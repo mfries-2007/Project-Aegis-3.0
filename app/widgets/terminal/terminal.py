@@ -35,8 +35,10 @@ class Terminal(QWidget):
         super().__init__()
 
         self.module = ModuleManager()
-        self.layout_manager.build(self.module)
+        
         self.layout_manager = TerminalLayout()
+        self.layout_manager.build(self.module)
+        
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0,0,0,0)
         layout.addWidget(self.layout_manager)

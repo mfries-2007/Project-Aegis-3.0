@@ -83,7 +83,7 @@ class TerminalLayout(QWidget):
         )
 
         bottom.addWidget(
-            modules.ai_decision,
+            modules.ai,
             4,
         )
 
