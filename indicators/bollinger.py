@@ -1,0 +1,32 @@
+"""
+Bollinger Bands
+"""
+
+from __future__ import annotations
+
+import pandas as pd
+
+
+def bollinger(candles, period=20):
+
+    if len(candles) < period:
+        return None
+
+    df = pd.DataFrame(candles)
+
+    close = df["close"]
+
+    sma = close.rolling(period).mean()
+
+    std = close.rolling(period).std()
+
+    upper = sma + 2 * std
+    lower = sma - 2 * std
+
+    return {
+
+        "upper": float(upper.iloc[-1]),
+        "middle": float(sma.iloc[-1]),
+        "lower": float(lower.iloc[-1]),
+
+    }

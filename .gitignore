@@ -1,0 +1,40 @@
+# Virtual Environment
+.venv/
+
+# Environment Variables
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Logs
+*.log
+logs/
+data/logs/
+
+# Cache
+.pytest_cache/
+.cache/
+data/cache/
+
+# VS Code
+.vscode/
+
+# Build
+build/
+dist/
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Reports
+data/reports/*.pdf
+data/reports/*.xlsx
+data/reports/*.csv
+
+# Journal
+data/journal/*
+!data/journal/.gitkeep
