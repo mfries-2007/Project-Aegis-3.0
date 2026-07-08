@@ -43,9 +43,9 @@ class Terminal(QWidget):
         layout.setContentsMargins(0,0,0,0)
         layout.addWidget(self.layout_manager)
 
-        self.toolbar = TerminalToolbar()
+        self.module.toolbar
 
-        self.layout_manager.root.addWidget(self.toolbar)
+        self.layout_manager.root.addWidget(self.module.toolbar)
 
         
         # =====================================
