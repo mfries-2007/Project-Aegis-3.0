@@ -1,13 +1,43 @@
-class Score:
+"""
+Market Score
+"""
 
-    def __init__(self):
 
-        self.value = 0
+def score(trend, momentum, strength):
 
-    def add(self, points):
+    score = 50
 
-        self.value += points
+    # Trend
 
-    def total(self):
+    if trend == "BULLISH":
+        score += 20
 
-        return self.value
+    elif trend == "BEARISH":
+        score -= 20
+
+    # Momentum
+
+    if momentum == "STRONG_BULLISH":
+        score += 25
+
+    elif momentum == "BULLISH":
+        score += 15
+
+    elif momentum == "BEARISH":
+        score -= 15
+
+    elif momentum == "STRONG_BEARISH":
+        score -= 25
+
+    # Strength
+
+    if strength == "STRONG":
+        score += 10
+
+    elif strength == "MODERATE":
+        score += 5
+
+    elif strength == "WEAK":
+        score -= 10
+
+    return max(0, min(score, 100))

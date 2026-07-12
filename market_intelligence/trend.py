@@ -1,15 +1,15 @@
-def trend_score(indicators):
+def trend(ind):
 
-    score = 0
+    ema20 = ind["ema20"]
+    ema50 = ind["ema50"]
 
-    if indicators["ema20"] > indicators["sma20"]:
-        score += 20
-    else:
-        score -= 20
+    if ema20 is None or ema50 is None:
+        return "SIDEWAYS"
 
-    if indicators["adx14"] is not None:
+    if ema20 > ema50:
+        return "BULLISH"
 
-        if indicators["adx14"] > 25:
-            score += 10
+    if ema20 < ema50:
+        return "BEARISH"
 
-    return score
+    return "SIDEWAYS"

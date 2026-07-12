@@ -53,16 +53,14 @@ class TerminalLayout(QWidget):
         left = QVBoxLayout()
 
         left.addWidget(
-            modules.ai,
-            4,
+            modules.ai_pulse,
+            5,
         )
 
         left.addWidget(
             modules.portfolio,
-            4,
+            5,
         )
-
-        left.addStretch(2)
 
         # --------------------------------
         # CENTER COLUMN
@@ -83,7 +81,7 @@ class TerminalLayout(QWidget):
         )
 
         bottom.addWidget(
-            modules.ai,
+            modules.ai_decision,
             4,
         )
 
@@ -100,12 +98,12 @@ class TerminalLayout(QWidget):
 
         right.addWidget(
             modules.orderbook,
-            75,
+            7,
         )
 
         right.addWidget(
             modules.indicators,
-            25,
+            3,
         )
 
         # --------------------------------
@@ -122,5 +120,5 @@ class TerminalLayout(QWidget):
 
         main.addLayout(
             right,
-            1,
+            2,
         )

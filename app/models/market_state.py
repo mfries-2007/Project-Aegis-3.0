@@ -16,6 +16,8 @@ class MarketState:
 
     ema50: float | None
 
+    sma20: float | None
+
     volume: float | None
 
     atr: float | None
@@ -25,6 +27,12 @@ class MarketState:
     funding: float | None
 
     open_interest: float | None
+
+    vwap: float | None
+
+    momentum: float | None
+
+    bollinger: dict | None
 
     recommendation: str
 

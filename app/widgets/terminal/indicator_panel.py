@@ -78,46 +78,65 @@ class IndicatorPanel(QWidget):
 
     def update_data(self, indicators):
 
+        def fmt(value, digits=2):
+            if value is None:
+                return "--"
+
+            try:
+                return f"{value:.{digits}f}"
+            except Exception:
+                return str(value)
+
         self.values["RSI"].setText(
-            f"{indicators['rsi14']:.2f}"
+            fmt(indicators.get("rsi14"))
         )
 
         self.values["EMA20"].setText(
-            f"{indicators['ema20']:.2f}"
+            fmt(indicators.get("ema20"))
         )
 
         self.values["EMA50"].setText(
-            f"{indicators['ema50']:.2f}"
+            fmt(indicators.get("ema50"))
         )
 
+        # Your engine currently calculates SMA20
         self.values["SMA200"].setText(
-            f"{indicators['sma200']:.2f}"
+            fmt(indicators.get("sma20"))
         )
 
         self.values["ATR"].setText(
-            f"{indicators['atr14']:.2f}"
+            fmt(indicators.get("atr14"))
         )
 
         self.values["ADX"].setText(
-            f"{indicators['adx14']:.2f}"
+            fmt(indicators.get("adx14"))
         )
 
         self.values["VWAP"].setText(
-            f"{indicators['vwap']:.2f}"
+            fmt(indicators.get("vwap"))
         )
 
         self.values["Momentum"].setText(
-            f"{indicators['momentum']:.2f}"
+            fmt(indicators.get("momentum"))
         )
 
-        self.values["MACD"].setText(
-            f"{indicators['macd']['histogram']:.4f}"
-        )
+        macd = indicators.get("macd")
 
-        upper = indicators["bollinger"]["upper"]
+        if macd:
+            self.values["MACD"].setText(
+                fmt(macd.get("histogram"), 4)
+            )
+        else:
+            self.values["MACD"].setText("--")
 
-        lower = indicators["bollinger"]["lower"]
+        boll = indicators.get("bollinger")
 
-        self.values["Bollinger"].setText(
-            f"{upper:.1f}/{lower:.1f}"
-        )
+        if boll:
+            upper = fmt(boll.get("upper"))
+            lower = fmt(boll.get("lower"))
+
+            self.values["Bollinger"].setText(
+                f"{upper}/{lower}"
+            )
+        else:
+            self.values["Bollinger"].setText("--")

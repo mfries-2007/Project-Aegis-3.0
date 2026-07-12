@@ -14,16 +14,16 @@ class CandleService:
         self.market = MarketService()
 
     def history(
-        self,
-        symbol: str,
-        resolution: str,
-        start: int,
-        end: int,
-    ):
+    self,
+    symbol: str,
+    resolution: str,
+    start: int,
+    end: int,
+):
 
-        return self.market.client.get_candles(
-            symbol,
-            resolution,
-            start,
-            end,
-        )
+        return self.market.candles(
+        symbol,
+        resolution,
+        start,
+        end,
+    )

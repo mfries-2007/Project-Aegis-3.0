@@ -4,14 +4,14 @@ Account Wrapper
 
 from __future__ import annotations
 
-from exchange.client import DeltaClient
+from exchange.client import ExchangeClient
 
 
 class AccountService:
 
     def __init__(self):
 
-        self.client = DeltaClient().sdk()
+        self.client = ExchangeClient().sdk()
 
     def balances(self):
 

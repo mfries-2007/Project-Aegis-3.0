@@ -19,23 +19,30 @@ class ProductMapper:
 
     def refresh(self):
 
+        self._cache.clear()
+
         products = self.market.products()
 
-        self._cache.clear()
+        if isinstance(products, dict):
+            products = products.get("result", [])
 
         for product in products:
 
-            self._cache[product["symbol"]] = product["id"]
+            symbol = product.get("symbol")
+            pid = product.get("id")
 
-    def product_id(self, symbol: str):
+            if symbol and pid:
+                self._cache[symbol] = pid
+
+    def product_id(self, symbol):
 
         return self._cache.get(symbol)
 
-    def product(self, symbol: str):
+    def product(self, symbol):
 
         pid = self.product_id(symbol)
 
         if pid is None:
             return None
 
-        return self.market.product(pid)
+        return self.market.orderbook(pid)

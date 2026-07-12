@@ -1,31 +1,23 @@
-def momentum_score(indicators):
+def momentum(ind):
 
-    score = 0
+    rsi = ind["rsi14"]
+    macd = ind["macd"]
 
-    rsi = indicators["rsi14"]
+    if rsi is None or macd is None:
+        return "NEUTRAL"
 
-    if rsi is not None:
+    hist = macd["histogram"]
 
-        if rsi < 30:
-            score += 10
+    if hist > 0 and rsi >= 60:
+        return "STRONG_BULLISH"
 
-        elif rsi > 70:
-            score -= 10
+    if hist > 0:
+        return "BULLISH"
 
-    macd = indicators["macd"]
+    if hist < 0 and rsi <= 40:
+        return "STRONG_BEARISH"
 
-    if macd:
+    if hist < 0:
+        return "BEARISH"
 
-        if macd["histogram"] > 0:
-            score += 15
-
-        else:
-            score -= 15
-
-    if indicators["momentum"] > 0:
-        score += 10
-
-    else:
-        score -= 10
-
-    return score
+    return "NEUTRAL"

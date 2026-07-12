@@ -21,7 +21,11 @@ class IndicatorEngine:
 
             "sma20": sma(candles, 20),
 
+            "sma200": sma(candles, 200),
+
             "ema20": ema(candles, 20),
+
+            "ema50": ema(candles, 50),
 
             "rsi14": rsi(candles, 14),
 

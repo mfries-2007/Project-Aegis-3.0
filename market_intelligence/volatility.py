@@ -1,15 +1,14 @@
-def volatility_score(indicators):
+def volatility(ind):
 
-    score = 0
+    atr = ind["atr14"]
 
-    bb = indicators["bollinger"]
+    if atr is None:
+        return "UNKNOWN"
 
-    if bb:
+    if atr > 500:
+        return "HIGH"
 
-        if indicators["ema20"] < bb["lower"]:
-            score += 10
+    if atr > 200:
+        return "MEDIUM"
 
-        elif indicators["ema20"] > bb["upper"]:
-            score -= 10
-
-    return score
+    return "LOW"

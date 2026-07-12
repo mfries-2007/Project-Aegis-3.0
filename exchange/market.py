@@ -1,30 +1,50 @@
 """
-Market Data Wrapper
+Market Service
 """
 
-from __future__ import annotations
+from exchange.client import ExchangeClient
 
-from exchange.client import DeltaClient
-
+from exchange.endpoints import (
+    PRODUCTS,
+    TICKER,
+    CANDLES,
+)
 
 class MarketService:
 
     def __init__(self):
 
-        self.client = DeltaClient().sdk()
+        self.client = ExchangeClient()
 
     def products(self):
 
-        return self.client.get_products()
+        return self.client.public_get(
+            PRODUCTS,
+        ).get("result", [])
 
-    def product(self, product_id: int):
+    def ticker(self, symbol):
 
-        return self.client.get_product(product_id)
+        return self.client.public_get(
+            TICKER,
+            params={
+                "symbol": symbol,
+            },
+        ).get("result", {})
 
-    def ticker(self, symbol: str):
+    def candles(self, symbol, resolution, start, end):
 
-        return self.client.get_ticker(symbol)
+        return self.client.public_get(
+            CANDLES,
+            params={
+                "symbol": symbol,
+                "resolution": resolution,
+                "start": start,
+                "end": end,
+            },
+        ).get("result", [])
 
-    def orderbook(self, product_id: int):
+    def orderbook(self, product_id):
 
-        return self.client.get_l2_orderbook(product_id)
+        return self.client.public_get(
+            f"/v2/l2orderbook/{product_id}",
+        ).get("result", {})

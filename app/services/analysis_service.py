@@ -20,7 +20,7 @@ class AnalysisService:
     def analyze(
         self,
         candles,
-        balance=10000,
+        balance=None,
     ):
 
         indicator_data = self.indicators.calculate(
@@ -38,6 +38,10 @@ class AnalysisService:
             price,
             balance,
         )
+        print("\n========== AI ==========")
+        print(intelligence)
+        print(decision)
+        print("========================\n")
 
         return {
 

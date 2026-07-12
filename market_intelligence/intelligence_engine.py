@@ -1,38 +1,53 @@
-from market_intelligence.score import Score
-from market_intelligence.trend import trend_score
-from market_intelligence.momentum import momentum_score
-from market_intelligence.volatility import volatility_score
+"""
+Market Intelligence Engine
+"""
+
+from market_intelligence.trend import trend
+from market_intelligence.momentum import momentum
+from market_intelligence.strength import strength
+from market_intelligence.volatility import volatility
 from market_intelligence.recommendation import recommendation
+from market_intelligence.score import score
 
 
 class IntelligenceEngine:
 
     def analyze(self, indicators):
 
-        score = Score()
+        market_trend = trend(indicators)
 
-        score.add(
-            trend_score(indicators)
+        market_momentum = momentum(indicators)
+
+        market_strength = strength(indicators)
+
+        market_volatility = volatility(indicators)
+
+        market_recommendation = recommendation(
+            market_trend,
+            market_momentum,
+            market_strength,
         )
 
-        score.add(
-            momentum_score(indicators)
+        market_score = score(
+            market_trend,
+            market_momentum,
+            market_strength,
         )
-
-        score.add(
-            volatility_score(indicators)
-        )
-
-        total = score.total()
 
         return {
 
-            "score": total,
+            "trend": market_trend,
 
-            "recommendation":
-            recommendation(total),
+            "momentum": market_momentum,
 
-            "indicators":
-            indicators,
+            "strength": market_strength,
+
+            "volatility": market_volatility,
+
+            "recommendation": market_recommendation,
+
+            "score": market_score,
+
+            "indicators": indicators,
 
         }

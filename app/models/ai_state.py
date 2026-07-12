@@ -18,4 +18,6 @@ class AIState:
 
     risk: str
 
-    reason: str
+    reasons: list[str]
+
+    leverage: str = "--"

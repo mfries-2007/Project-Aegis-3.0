@@ -22,7 +22,7 @@ from app.widgets.market.orderbook_widget import OrderBookWidget
 from app.widgets.terminal.toolbar import TerminalToolbar
 from app.widgets.terminal.watchlist import LeftSidebar
 from app.widgets.terminal.ai_panel import AIPanel
-from app.widgets.terminal.portfolio import Portfolio
+
 from app.widgets.terminal.positions_panel import PositionsPanel
 from app.widgets.terminal.indicator_panel import IndicatorPanel
 
@@ -57,12 +57,13 @@ class Terminal(QWidget):
         self.worker.moveToThread(self.thread)
         self.worker.updated.connect(self.update_terminal)
         self.worker.failed.connect(print)
-        """""
+       
         self.thread.start()
-        """""
+        
         self.timer = QTimer(self)
 
         self.timer.timeout.connect(
+         
             lambda: QMetaObject.invokeMethod(
                 self.worker,
                 "refresh",
@@ -81,25 +82,51 @@ class Terminal(QWidget):
 
 
     def update_terminal(self, state):
-        # Chart is disabled for now
-        # self.module.chart.update_chart(...)
-
+        print("GUI PRICE:", state.market.price)
+        print("GUI RSI:", state.market.rsi)
+        # Chart (coming later)
+        # self.module.chart.update_chart(state.market.candles)
+        print("Orderbook state")
+        print(state.orderbook)
         if state.orderbook is not None:
             self.module.orderbook.update_orderbook(
                 state.orderbook
             )
-
-        self.module.portfolio.update_data(
+        self.module.toolbar.update_toolbar(
+            state.market
+        )
+        self.module.ai_pulse.update_pulse(
+            state.market
+        )
+        
+        self.module.portfolio.update_portfolio(
             state.portfolio
         )
 
         self.module.positions.update_positions(
             state.positions
         )
-
-        self.module.ai.update_panel(
+        self.module.ai_decision.update_panel(
             state.ai
         )
+        self.module.ai_pulse.update_pulse(
+            state.market
+        )
+        
+        self.module.indicators.update_data(
+    {
+        "rsi14": state.market.rsi,
+        "ema20": state.market.ema20,
+        "ema50": state.market.ema50,
+        "sma20": None,          # we'll improve this shortly
+        "atr14": state.market.atr,
+        "adx14": state.market.adx,
+        "vwap": None,
+        "momentum": None,
+        "macd": state.market.macd,
+        "bollinger": None,
+    }
+)
 
     def closeEvent(self, event):
         self.timer.stop()
@@ -113,6 +140,7 @@ class Terminal(QWidget):
             Qt.QueuedConnection,
 
         )
+        self.worker.stop()
 
         self.thread.quit()
 

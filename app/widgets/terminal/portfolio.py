@@ -1,5 +1,5 @@
 """
-AEGIS Portfolio Panel
+Professional Portfolio Widget
 """
 
 from PySide6.QtCore import Qt
@@ -8,10 +8,51 @@ from PySide6.QtWidgets import (
     QLabel,
     QVBoxLayout,
     QGridLayout,
+    QFrame,
 )
 
 
-class Portfolio(QWidget):
+class Portfolio(QFrame):
+
+    def __init__(self, title):
+
+        super().__init__()
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(8, 6, 8, 6)
+
+        self.title = QLabel(title)
+        self.title.setStyleSheet("""
+        color:#888;
+        font-size:11px;
+        """)
+
+        self.value = QLabel("--")
+        self.value.setAlignment(Qt.AlignCenter)
+
+        self.value.setStyleSheet("""
+        color:white;
+        font-size:16px;
+        font-weight:bold;
+        """)
+
+        layout.addWidget(self.title)
+        layout.addWidget(self.value)
+
+        self.setStyleSheet("""
+        QFrame{
+            background:#1d1d1d;
+            border:1px solid #333;
+            border-radius:6px;
+        }
+        """)
+
+    def set_value(self, value):
+
+        self.value.setText(str(value))
+
+
+class PortfolioWidget(QWidget):
 
     def __init__(self):
 
@@ -24,79 +65,49 @@ class Portfolio(QWidget):
         title.setAlignment(Qt.AlignCenter)
 
         title.setStyleSheet("""
-        font-size:14px;
-        font-weight:bold;
         color:white;
+        font-size:15px;
+        font-weight:bold;
         """)
 
         root.addWidget(title)
 
         grid = QGridLayout()
 
+        self.balance = Portfolio("Wallet Balance")
+        self.equity = Portfolio("Net Equity")
+        self.margin = Portfolio("Available Margin")
+        self.realized = Portfolio("Realized PnL")
+        self.unrealized = Portfolio("Unrealized PnL")
+
+        grid.addWidget(self.balance,0,0)
+        grid.addWidget(self.equity,0,1)
+        grid.addWidget(self.margin,1,0)
+        grid.addWidget(self.realized,1,1)
+        grid.addWidget(self.unrealized,2,0,1,2)
+
         root.addLayout(grid)
-
-        self.labels = {}
-
-        rows = [
-
-            "Balance",
-
-            "Equity",
-
-            "Margin",
-
-            "Open PnL",
-
-            "Daily PnL",
-
-        ]
-
-        for i, row in enumerate(rows):
-
-            name = QLabel(row)
-
-            value = QLabel("--")
-
-            value.setAlignment(Qt.AlignRight)
-
-            value.setStyleSheet("""
-
-            color:white;
-
-            font-weight:bold;
-
-            """)
-
-            grid.addWidget(name, i, 0)
-
-            grid.addWidget(value, i, 1)
-
-            self.labels[row] = value
 
         root.addStretch()
 
-    def update_data(
+    def update_portfolio(self,state):
 
-        self,
+        self.balance.set_value(
+            f"${state.balance:,.2f}"
+        )
 
-        balance,
+        self.equity.set_value(
+            f"${state.equity:,.2f}"
+        )
 
-        equity,
+        self.margin.set_value(
+            f"${state.margin:,.2f}"
+        )
 
-        margin,
+        self.realized.set_value(
+            f"${state.realized_pnl:,.2f}"
+        )
 
-        open_pnl,
-
-        daily_pnl,
-
-    ):
-
-        self.labels["Balance"].setText(f"${balance:,.2f}")
-
-        self.labels["Equity"].setText(f"${equity:,.2f}")
-
-        self.labels["Margin"].setText(f"${margin:,.2f}")
-
-        self.labels["Open PnL"].setText(f"${open_pnl:,.2f}")
-
-        self.labels["Daily PnL"].setText(f"${daily_pnl:,.2f}")
+        self.unrealized.set_value(
+            f"${state.unrealized_pnl:,.2f}"
+        )

@@ -21,8 +21,11 @@ class TerminalToolbar(QWidget):
         layout = QHBoxLayout(self)
 
         layout.setContentsMargins(10, 6, 10, 6)
-
         layout.setSpacing(12)
+
+        # -------------------------
+        # Title
+        # -------------------------
 
         title = QLabel("AEGIS")
 
@@ -34,14 +37,22 @@ class TerminalToolbar(QWidget):
 
         layout.addWidget(title)
 
+        # -------------------------
+        # Symbol
+        # -------------------------
+
         self.symbol = QComboBox()
 
         self.symbol.addItems([
-            "BTCUSDT",
-            "ETHUSDT",
+            "BTCUSD",
+            "ETHUSD",
         ])
 
         layout.addWidget(self.symbol)
+
+        # -------------------------
+        # Timeframe
+        # -------------------------
 
         self.timeframe = QComboBox()
 
@@ -55,15 +66,51 @@ class TerminalToolbar(QWidget):
 
         layout.addWidget(self.timeframe)
 
+        # -------------------------
+        # Live Price
+        # -------------------------
+
+        self.price = QLabel("$0")
+
+        self.price.setStyleSheet("""
+        color:white;
+        font-size:15px;
+        font-weight:bold;
+        """)
+
+        layout.addWidget(self.price)
+
+        # -------------------------
+        # Market Direction
+        # -------------------------
+
+        self.direction = QLabel("WAIT")
+
+        self.direction.setStyleSheet("""
+        color:orange;
+        font-weight:bold;
+        """)
+
+        layout.addWidget(self.direction)
+
         layout.addStretch()
 
-        status = QLabel("● Connected")
+        # -------------------------
+        # Connection Status
+        # -------------------------
 
-        status.setAlignment(Qt.AlignRight)
+        self.status = QLabel("● Connected")
 
-        status.setStyleSheet("""
+        self.status.setAlignment(Qt.AlignRight)
+
+        self.status.setStyleSheet("""
         color:#00d26a;
         font-weight:bold;
         """)
 
-        layout.addWidget(status)
+        layout.addWidget(self.status)
+
+    
+    def update_toolbar(self, market):
+
+        self.symbol.setCurrentText(market.symbol)

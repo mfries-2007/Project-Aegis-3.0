@@ -11,13 +11,18 @@ class OrderBookService:
     def __init__(self):
 
         self.market = MarketService()
-
         self.mapper = ProductMapper()
 
     def get(self, symbol="BTCUSDT"):
 
-        product_id = self.mapper.product_id(symbol)
+        try:
+            product_id = self.mapper.product_id(symbol)
 
-        return self.market.client.get_l2_orderbook(
-            product_id
-        )
+            if product_id is None:
+                return None
+
+            return self.market.orderbook(product_id)
+
+        except Exception as e:
+            print("OrderBookService:", e)
+            return None
