@@ -22,17 +22,67 @@ class StrategyEngine:
 
     def evaluate(self, analysis):
 
+        results = []
         candidates = []
 
         for strategy in self.strategies:
 
             result = strategy.evaluate(analysis)
 
-            if result["valid"]:
+            results.append({
+
+                "strategy": result.get(
+                    "strategy",
+                    strategy.name,
+                ),
+
+                "valid": result.get(
+                    "valid",
+                    False,
+                ),
+
+                "side": result.get(
+                    "side",
+                ),
+
+                "confidence": result.get(
+                    "confidence",
+                    0,
+                ),
+
+                "reason": result.get(
+                    "reason",
+                    "",
+                ),
+
+            })
+
+            if result.get("valid"):
 
                 candidates.append(result)
 
+        print("\n========== STRATEGY ANALYSIS ==========")
+
+        for result in results:
+
+            print(
+
+                f'{result["strategy"]}: '
+
+                f'{"VALID" if result["valid"] else "INVALID"} '
+
+                f'| Side: {result["side"]} '
+
+                f'| Confidence: {result["confidence"]} '
+
+                f'| {result["reason"]}'
+
+            )
+
         if not candidates:
+
+            print("SELECTED: NONE")
+            print("========================================\n")
 
             return {
 
@@ -46,11 +96,34 @@ class StrategyEngine:
 
                 "reason": "No strategy matched",
 
+                "strategies": results,
+
             }
 
         candidates.sort(
+
             key=lambda x: x["confidence"],
+
             reverse=True,
+
         )
 
-        return candidates[0]
+        selected = candidates[0]
+
+        print(
+
+            f'SELECTED: '
+
+            f'{selected["strategy"]} '
+
+            f'{selected["side"]} '
+
+            f'({selected["confidence"]})'
+
+        )
+
+        print("========================================\n")
+
+        selected["strategies"] = results
+
+        return selected

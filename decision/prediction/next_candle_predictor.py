@@ -29,13 +29,16 @@ class NextCandlePredictor:
             bull += 10
             bear += 10
 
-        if setup["valid"]:
-            bull += 15 if setup["side"] == "BUY" else 0
-            bear += 15 if setup["side"] == "SELL" else 0
+        if setup.get("valid", False):
 
-        if trigger["valid"]:
-            bull += 20 if trigger["side"] == "BUY" else 0
-            bear += 20 if trigger["side"] == "SELL" else 0
+            setup_side = setup.get("side", "WAIT")
+
+            bull += 15 if setup_side == "BUY" else 0
+            bear += 15 if setup_side == "SELL" else 0
+
+        if trigger.get("valid", False):
+            bull += 20 if trigger.get("side") == "BUY" else 0
+            bear += 20 if trigger.get("side") == "SELL" else 0
 
         total = bull + bear
 

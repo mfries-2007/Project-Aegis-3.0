@@ -1,13 +1,9 @@
 class EntryTrigger:
 
     def confirm(
-
         self,
-
         candles,
-
         side,
-
     ):
 
         if len(candles) < 2:
@@ -16,42 +12,115 @@ class EntryTrigger:
 
                 "valid": False,
 
+                "pattern": "Not enough candles",
+
             }
+
+
+        if side not in ("BUY", "SELL"):
+
+            return {
+
+                "valid": False,
+
+                "pattern": "No trade direction",
+
+            }
+
 
         prev = candles[-2]
 
         curr = candles[-1]
 
+
         if side == "BUY":
 
-            bullish = (
+            bullish_previous = (
 
                 prev["close"] < prev["open"]
 
-                and curr["close"] > curr["high"] * 0.995
+            )
+
+
+            bullish_current = (
+
+                curr["close"] > curr["open"]
+
+                and curr["close"] >= curr["high"] * 0.997
 
             )
 
+
+            valid = (
+
+                bullish_previous
+
+                and bullish_current
+
+            )
+
+
             return {
 
-                "valid": bullish,
+                "valid": valid,
 
-                "pattern": "Bullish Confirmation",
+                "pattern": (
+
+                    "Bullish reversal"
+
+                    if valid
+
+                    else
+
+                    "No bullish trigger"
+
+                ),
 
             }
 
-        bearish = (
 
-            prev["close"] > prev["open"]
 
-            and curr["close"] < curr["low"] * 1.005
+        if side == "SELL":
 
-        )
+            bearish_previous = (
 
-        return {
+                prev["close"] > prev["open"]
 
-            "valid": bearish,
+            )
 
-            "pattern": "Bearish Confirmation",
 
-        }
+            bearish_current = (
+
+                curr["close"] < curr["open"]
+
+                and curr["close"] <= curr["low"] * 1.003
+
+            )
+
+
+            valid = (
+
+                bearish_previous
+
+                and bearish_current
+
+            )
+
+
+            return {
+
+                "valid": valid,
+
+                "pattern": (
+
+                    "Bearish reversal"
+
+                    if valid
+
+                    else
+
+                    "No bearish trigger"
+
+                ),
+
+            }
