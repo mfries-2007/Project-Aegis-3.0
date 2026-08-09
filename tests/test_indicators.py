@@ -1,30 +1,16 @@
-from market_data.candle_service import CandleService
-
 from indicators.indicator_engine import IndicatorEngine
 
-import time
 
-service = CandleService()
+def test_indicator_engine_returns_all_expected_metrics_for_short_history():
+    candles = [
+        {"close": 100.0 + index, "high": 101.0 + index,
+         "low": 99.0 + index, "volume": 10.0}
+        for index in range(5)
+    ]
 
-now = int(time.time())
+    result = IndicatorEngine().calculate(candles)
 
-candles = service.history(
-    "BTCUSDT",
-    "1m",
-    now - 7200,
-    now,
-)
-
-engine = IndicatorEngine()
-
-result = engine.calculate(candles)
-
-print()
-
-for key, value in result.items():
-
-    print(key)
-
-    print(value)
-
-    print()
+    assert set(result) == {
+        "sma20", "sma200", "ema20", "ema50", "rsi14", "macd",
+        "atr14", "adx14", "bollinger", "vwap", "momentum",
+    }

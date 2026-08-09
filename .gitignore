@@ -1,11 +1,9 @@
-@"
 .venv/
 venv/
 env/
 
 __pycache__/
-*.pyc
-*.pyo
+*.py[cod]
 
 .env
 .env.*
@@ -17,19 +15,14 @@ cache/
 data/
 
 *.db
-*.sqlite
-*.sqlite3
+*.sqlite*
 
 .vscode/
 .idea/
-
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
-
 build/
 dist/
-
 .DS_Store
 Thumbs.db
-"@ | Set-Content .gitignore

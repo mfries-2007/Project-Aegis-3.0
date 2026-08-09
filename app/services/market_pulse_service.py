@@ -4,6 +4,7 @@ AI Market Pulse Service
 
 from app.services.market_service import MarketService
 from app.services.analysis_service import AnalysisService
+from app.services.symbol_service import symbol_service
 
 
 class MarketPulseService:
@@ -16,13 +17,15 @@ class MarketPulseService:
 
     def pulse(self):
 
-        candles = self.market.latest_candles()
+        symbol = symbol_service.current()
+
+        candles = self.market.latest_candles(symbol)
 
         if not candles:
 
             return None
 
-        result = self.analysis.analyze(candles)
+        result = self.analysis.analyze(candles, symbol=symbol)
 
         indicators = result["indicators"]
 
@@ -30,9 +33,9 @@ class MarketPulseService:
 
         rsi = indicators.get("rsi14", 50)
 
-        adx = indicators.get("adx", 20)
+        adx = indicators.get("adx14") or 0
 
-        macd = indicators.get("macd", {})
+        macd = indicators.get("macd") or {}
 
         volume = candles[-1]["volume"]
 
@@ -70,7 +73,7 @@ class MarketPulseService:
 
             sentiment = "Neutral"
 
-        if volume > candles[-20]["volume"]:
+        if len(candles) >= 20 and volume > candles[-20]["volume"]:
 
             volume_state = "High"
 

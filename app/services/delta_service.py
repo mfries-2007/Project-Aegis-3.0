@@ -3,6 +3,8 @@ Delta Service
 """
 
 from exchange.client import ExchangeClient
+from market_data.product_mapper import ProductMapper
+from app.services.symbol_service import symbol_service
 
 from exchange.endpoints import (
     BALANCES,
@@ -12,12 +14,11 @@ from exchange.endpoints import (
 
 
 class DeltaService:
-
-    BTC_PRODUCT_ID = 27
-
     def __init__(self):
 
         self.client = ExchangeClient()
+
+        self.products = None
 
     def get_wallet(self):
 
@@ -34,12 +35,22 @@ class DeltaService:
 
         return {}
 
-    def get_positions(self):
+    def get_positions(self, symbol=None):
+
+        symbol = symbol or symbol_service.current()
+
+        if self.products is None:
+            self.products = ProductMapper()
+
+        product_id = self.products.product_id(symbol)
+
+        if product_id is None:
+            raise ValueError(f"No exchange product ID found for {symbol}.")
 
         response = self.client.get(
             POSITIONS,
             params={
-                "product_id": self.BTC_PRODUCT_ID,
+                "product_id": product_id,
             },
         )
 

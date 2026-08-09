@@ -23,6 +23,7 @@ from decision.structure.liquidity_sweep import LiquiditySweep
 from decision.structure.premium_discount import PremiumDiscount
 
 from decision.structure.supply_demand import SupplyDemand
+from app.services.symbol_service import symbol_service
 
 class AnalysisService:
 
@@ -66,8 +67,14 @@ class AnalysisService:
         balance=None,
         position=None,
         timeframe="1m",
+        symbol=None,
     ):
-        candles = list(reversed(candles))
+        if not candles:
+            raise ValueError("Analysis requires at least one candle.")
+
+        symbol = symbol or symbol_service.current()
+
+        candles = sorted(candles, key=lambda candle: candle["time"])
 
         price = candles[-1]["close"]
 
@@ -103,6 +110,8 @@ class AnalysisService:
         analysis["close"] = price
 
         analysis["timeframe"] = timeframe
+
+        analysis["symbol"] = symbol
 
         sr = self.support_resistance.calculate(
             candles

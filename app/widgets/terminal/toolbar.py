@@ -43,10 +43,9 @@ class TerminalToolbar(QWidget):
 
         self.symbol = QComboBox()
 
-        self.symbol.addItems([
-            "BTCUSD",
-            "ETHUSD",
-        ])
+        self.symbol.addItems(
+            self.symbol_service.available()
+        )
 
         self.symbol.setCurrentText(
             self.symbol_service.current()

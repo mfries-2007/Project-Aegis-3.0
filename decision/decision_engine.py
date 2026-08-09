@@ -50,6 +50,8 @@ from decision.trend_strength import TrendStrength
 from decision.volatility_classifier import VolatilityClassifier
 from decision.session_engine import SessionEngine
 from decision.verdict_engine import VerdictEngine
+from decision.narrative_engine import NarrativeEngine
+from decision.prediction.next_candle_predictor import NextCandlePredictor
 
 
 class DecisionEngine:
@@ -125,6 +127,10 @@ class DecisionEngine:
         self.session = SessionEngine()
 
         self.verdict = VerdictEngine()
+
+        self.narrative = NarrativeEngine()
+
+        self.predictor = NextCandlePredictor()
 
     def decide(
 
@@ -301,6 +307,12 @@ class DecisionEngine:
 
             liquidity,
 
+        )
+
+        execution_side = (
+            side
+            if filter_result["approved"]
+            else "WAIT"
         )
 
         # -------------------------------------------------
@@ -665,7 +677,7 @@ class DecisionEngine:
 
             {
 
-                "side": side,
+                "side": execution_side,
 
             },
 
@@ -721,28 +733,6 @@ class DecisionEngine:
         # Trade Management
         # -------------------------------------------------
 
-        if side != "WAIT" and self.trade_manager.current() is None:
-
-            self.trade_manager.open_trade(
-
-                {
-
-                    "side": side,
-
-                    "entry": current_price,
-
-                    "stop_loss": sl,
-
-                    "take_profit": tp,
-
-                    "position_size": qty,
-
-                    "confidence": confidence,
-
-                }
-
-            )
-
         trade_status = self.trade_manager.manage(
 
             current_price,
@@ -755,7 +745,7 @@ class DecisionEngine:
 
         targets = self.multi_target.calculate(
 
-            side,
+            execution_side,
 
             current_price,
 
@@ -769,7 +759,7 @@ class DecisionEngine:
 
         trailing_stop = self.trailing.calculate(
 
-            side,
+            execution_side,
 
             current_price,
 
@@ -787,7 +777,7 @@ class DecisionEngine:
 
         break_even_stop = self.break_even.calculate(
 
-            side,
+            execution_side,
 
             current_price,
 
@@ -803,7 +793,7 @@ class DecisionEngine:
 
         partial_exit = self.partial_exit.calculate(
 
-            side,
+            execution_side,
 
             current_price,
 
@@ -821,9 +811,53 @@ class DecisionEngine:
 
             {
 
-                "side": side,
+                "side": execution_side,
 
             },
+
+        )
+
+        prediction = self.predictor.predict(
+
+            analysis,
+
+            structure,
+
+            setup,
+
+            trigger,
+
+        )
+
+        narrative = self.narrative.build(
+
+            analysis,
+
+            structure,
+
+            order_block,
+
+            fvg,
+
+            liquidity,
+
+            premium_discount,
+
+            volume,
+
+            mtf,
+
+            strategy,
+
+            rr,
+
+            confidence,
+
+        )
+
+        trade_management = self.trade_manager.manage(
+
+            current_price,
 
         )
 
@@ -831,23 +865,17 @@ class DecisionEngine:
         # Journal
         # -------------------------------------------------
 
-        if side != "WAIT":
+        if execution_side != "WAIT":
 
             self.journal.record(
 
                 {
 
-                    "symbol": analysis.get(
-
-                        "symbol",
-
-                        "BTCUSD",
-
-                    ),
+                    "symbol": analysis["symbol"],
 
                     "strategy": strategy["strategy"],
 
-                    "side": side,
+                    "side": execution_side,
 
                     "entry": current_price,
 
@@ -877,9 +905,9 @@ class DecisionEngine:
 
         decision_data = {
 
-            "trade": side != "WAIT",
+            "trade": execution_side != "WAIT",
 
-            "side": side,
+            "side": execution_side,
 
             "confidence": confidence,
 
@@ -917,17 +945,17 @@ class DecisionEngine:
 
             "bias": side,
 
-            "side": side if filter_result["approved"] else "WAIT",
+            "side": execution_side,
 
-            "entry": current_price if side != "WAIT" else None,
+            "entry": current_price if execution_side != "WAIT" else None,
 
-            "stop_loss": sl,
+            "stop_loss": sl if execution_side != "WAIT" else None,
 
-            "take_profit": tp,
+            "take_profit": tp if execution_side != "WAIT" else None,
 
-            "leverage": leverage,
+            "leverage": leverage if execution_side != "WAIT" else 1,
 
-            "position_size": qty,
+            "position_size": qty if execution_side != "WAIT" else 0,
 
             "confidence": confidence,
 
@@ -1011,7 +1039,15 @@ class DecisionEngine:
 
             "session": session,
 
-            "recommended_leverage": leverage,
+            "recommended_leverage": (
+                leverage if execution_side != "WAIT" else 1
+            ),
+
+            "prediction": prediction,
+
+            "narrative": narrative,
+
+            "trade_management": trade_management,
 
             "verdict": verdict,
 

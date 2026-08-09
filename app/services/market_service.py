@@ -9,6 +9,7 @@ from __future__ import annotations
 import time
 
 from market_data.candle_service import CandleService
+from app.services.symbol_service import symbol_service
 
 
 class MarketService:
@@ -19,10 +20,12 @@ class MarketService:
 
     def latest_candles(
         self,
-        symbol: str = "BTCUSDT",
+        symbol: str | None = None,
         resolution: str = "1m",
         minutes: int = 200,
     ):
+
+        symbol = symbol or symbol_service.current()
 
         end = int(time.time())
 
@@ -39,10 +42,10 @@ class MarketService:
 
     def latest_price(
         self,
-        symbol: str = "BTCUSDT",
+        symbol: str | None = None,
     ):
 
-        candles = self.latest_candles(symbol)
+        candles = self.latest_candles(symbol or symbol_service.current())
 
         if not candles:
 

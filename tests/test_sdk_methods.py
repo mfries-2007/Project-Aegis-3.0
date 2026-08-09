@@ -1,14 +1,7 @@
-from delta_rest_client import DeltaRestClient
+from exchange.signer import sign
 
-print("=" * 80)
 
-methods = [
-    name
-    for name in dir(DeltaRestClient)
-    if not name.startswith("_")
-]
-
-methods.sort()
-
-for method in methods:
-    print(method)
+def test_request_signature_is_deterministic():
+    assert sign("secret", "payload") == (
+        "b82fcb791acec57859b989b430a826488ce2e479fdf92326bd0a2e8375a42ba4"
+    )

@@ -99,6 +99,7 @@ class TerminalStateService:
                     portfolio.balance,
                     positions,
                     "1m",
+                    symbol,
                 )
 
                 analysis_5m = self.analysis.analyze(
@@ -106,6 +107,7 @@ class TerminalStateService:
                     portfolio.balance,
                     positions,
                     "5m",
+                    symbol,
                 )
 
                 analysis_15m = self.analysis.analyze(
@@ -113,6 +115,7 @@ class TerminalStateService:
                     portfolio.balance,
                     positions,
                     "15m",
+                    symbol,
                 )
 
                 decision = result["decision"]
@@ -138,7 +141,7 @@ class TerminalStateService:
 
                     lifecycle_message=decision["lifecycle"]["message"],
 
-                    prediction=decision.get("prediction"),
+                    prediction=decision["prediction"],
 
                     narrative=decision["narrative"],
 
@@ -160,7 +163,7 @@ class TerminalStateService:
 
                     position_size=decision["position_size"],
 
-                    risk=decision.get("risk_score",0),
+                    risk=decision["risk"],
 
                     reasons=decision["reasons"],
 
@@ -168,19 +171,15 @@ class TerminalStateService:
 
                     risk_score=decision["risk_score"],
 
+                    recommended_leverage=decision["recommended_leverage"],
+
                     bull_probability=decision["bull_probability"],
 
                     bear_probability=decision["bear_probability"],
 
-                    position_status=decision.get(
-                        "position_status",
-                        "UNKNOWN",
-                    ),
+                    position_status=decision["position_status"],
 
-                    position_message=decision.get(
-                        "position_message",
-                        "",
-                    ),
+                    position_message=decision["position_message"],
 
                     holding_confidence=decision["holding_confidence"],
 
@@ -194,38 +193,19 @@ class TerminalStateService:
 
                     market_state=decision["market_state"],
 
-                    verdict=decision.get(
-                        "verdict",
-                        {},
-                    ),
+                    verdict=decision["verdict"],
 
-                    trade_management=decision.get(
-                        "trade_management",
-                        {},
-                    ),
+                    trade_management=decision["trade_management"],
 
-                    targets=decision.get(
-                        "targets",
-                        {},
-                    ),
+                    targets=decision["targets"],
 
-                    trailing_stop=decision.get(
-                        "trailing_stop",
-                    ),
+                    trailing_stop=decision["trailing_stop"],
 
-                    break_even=decision.get(
-                        "break_even",
-                    ),
+                    break_even=decision["break_even"],
 
-                    partial_exit=decision.get(
-                        "partial_exit",
-                        {},
-                    ),
+                    partial_exit=decision["partial_exit"],
 
-                    leverage=decision.get(
-                        "leverage",
-                        1,
-                    ),
+                    leverage=decision["leverage"],
 
                     action=decision["action"],
 
@@ -242,6 +222,7 @@ class TerminalStateService:
 
             import traceback
             traceback.print_exc()
+            raise
 
         if ai is None:
 

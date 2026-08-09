@@ -3,6 +3,7 @@ Chart Service
 """
 
 from app.services.market_service import MarketService
+from app.services.symbol_service import symbol_service
 
 
 class ChartService:
@@ -13,13 +14,13 @@ class ChartService:
 
     def candles(
         self,
-        symbol="BTCUSDT",
+        symbol=None,
         resolution="1m",
         limit=200,
     ):
 
         return self.market.latest_candles(
-            symbol=symbol,
+            symbol=symbol or symbol_service.current(),
             resolution=resolution,
             minutes=limit,
         )

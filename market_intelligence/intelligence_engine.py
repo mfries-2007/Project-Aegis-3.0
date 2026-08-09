@@ -39,8 +39,6 @@ class IntelligenceEngine:
             market_momentum,
             market_strength,
         )
-        print("Regime = ",market_regime)
-
         return {
 
             "trend": market_trend,

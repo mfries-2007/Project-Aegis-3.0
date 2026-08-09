@@ -1,5 +1,7 @@
 from PySide6.QtWidgets import QListWidget
 
+from app.services.symbol_service import symbol_service
+
 
 class WatchlistWidget(QListWidget):
 
@@ -7,20 +9,4 @@ class WatchlistWidget(QListWidget):
 
         super().__init__()
 
-        self.addItems(
-
-            [
-
-                "BTCUSDT",
-
-                "ETHUSDT",
-
-                "SOLUSDT",
-
-                "BNBUSDT",
-
-                "XRPUSDT",
-
-            ]
-
-        )
+        self.addItems(symbol_service.available())

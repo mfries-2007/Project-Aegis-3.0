@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import QTimer
 from app.services.market_pulse_service import MarketPulseService
+from app.services.symbol_service import symbol_service
 
 
 class LeftSidebar(QWidget):
@@ -77,21 +78,7 @@ class LeftSidebar(QWidget):
 
         root.addWidget(self.list)
 
-        for symbol in [
-
-            "BTCUSDT",
-
-            "ETHUSDT",
-
-            "SOLUSDT",
-
-            "XRPUSDT",
-
-            "BNBUSDT",
-
-            "DOGEUSDT",
-
-        ]:
+        for symbol in symbol_service.available():
 
             self.list.addItem(
                 QListWidgetItem(symbol)

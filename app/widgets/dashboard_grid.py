@@ -24,7 +24,7 @@ class DashboardGrid(QWidget):
         # --------------------------------------------------
 
         self.price = MetricCard(
-            "BTC Price",
+            "Market Price",
             "--",
         )
 

@@ -28,7 +28,7 @@ class TopBar(QFrame):
 
         layout.addStretch()
 
-        self.market = QLabel("BTCUSDT")
+        self.market = QLabel("Market")
 
         self.market.setObjectName("badge")
 

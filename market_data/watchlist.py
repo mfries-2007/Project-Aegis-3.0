@@ -1,16 +1,13 @@
-"""
-Market Watchlist
-"""
+"""Market Watchlist."""
+
+from config.constants import DEFAULT_SYMBOLS
 
 
 class Watchlist:
 
     def __init__(self):
 
-        self.symbols = [
-            "BTCUSDT",
-            "ETHUSDT",
-        ]
+        self.symbols = list(DEFAULT_SYMBOLS)
 
     def all(self):
 

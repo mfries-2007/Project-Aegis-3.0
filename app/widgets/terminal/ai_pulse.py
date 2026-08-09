@@ -68,9 +68,9 @@ class AIPulse(QWidget):
 
         rec = market.recommendation
 
-        if rec == "BUY":
+        if rec in {"BUY", "STRONG BUY"}:
             bias = "Bullish"
-        elif rec == "SELL":
+        elif rec in {"SELL", "STRONG SELL"}:
             bias = "Bearish"
         else:
             bias = "Neutral"

@@ -83,7 +83,7 @@ class AIPanel(QWidget):
         }
         """)
 
-        self.pulse = InfoRow("Market Pulse")
+        self.pulse = InfoRow("Market Bias")
         self.risk = InfoRow("Risk")
         self.entry = InfoRow("Entry")
         self.stop = InfoRow("Stop Loss")
@@ -140,7 +140,6 @@ class AIPanel(QWidget):
         """)
 
         confidence = int(decision.confidence)
-        print("GUI RECEIVED CONFIDENCE:", decision.confidence)
         self.confidence.setValue(f"{confidence}%")
         self.confidence_bar.setValue(confidence)
 

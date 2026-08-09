@@ -1,31 +1,40 @@
-import time
+from decision.execution.dynamic_leverage import DynamicLeverage
+from decision.structure.fvg_detector import FVGDetector
 
-from decision.decision_engine import DecisionEngine
-from indicators.indicator_engine import IndicatorEngine
-from market_data.candle_service import CandleService
-from market_intelligence.intelligence_engine import IntelligenceEngine
 
-service = CandleService()
+def test_dynamic_leverage_returns_a_positive_integer():
+    leverage = DynamicLeverage().calculate(
+        confidence=50,
+        risk_score=50,
+        market_state="RANGING",
+    )
 
-now = int(time.time())
+    assert isinstance(leverage, int)
+    assert leverage >= 1
 
-candles = service.history(
-    "BTCUSDT",
-    "1m",
-    now - 7200,
-    now,
-)
 
-analysis = IntelligenceEngine().analyze(
-    IndicatorEngine().calculate(candles)
-)
+def test_fvg_detector_always_reports_its_fill_status():
+    candles = [
+        {"high": 100.0, "low": 90.0},
+        {"high": 101.0, "low": 91.0},
+        {"high": 110.0, "low": 105.0},
+        {"high": 111.0, "low": 106.0},
+        {"high": 112.0, "low": 107.0},
+    ]
 
-price = candles[-1]["close"]
+    result = FVGDetector().detect(candles)
 
-decision = DecisionEngine().decide(
-    analysis,
-    price,
-    1000,
-)
+    assert result["valid"] is True
+    assert result["filled"] is False
 
-print(decision)
+
+def test_fvg_detector_reports_fill_status_when_no_gap_exists():
+    candles = [
+        {"high": 100.0, "low": 90.0}
+        for _ in range(5)
+    ]
+
+    result = FVGDetector().detect(candles)
+
+    assert result["valid"] is False
+    assert result["filled"] is False

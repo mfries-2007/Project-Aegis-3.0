@@ -4,6 +4,7 @@ Desktop OrderBook Service
 
 from exchange.market import MarketService
 from market_data.product_mapper import ProductMapper
+from app.services.symbol_service import symbol_service
 
 
 class OrderBookService:
@@ -13,7 +14,9 @@ class OrderBookService:
         self.market = MarketService()
         self.mapper = ProductMapper()
 
-    def get(self, symbol="BTCUSDT"):
+    def get(self, symbol=None):
+
+        symbol = symbol or symbol_service.current()
 
         try:
             product_id = self.mapper.product_id(symbol)

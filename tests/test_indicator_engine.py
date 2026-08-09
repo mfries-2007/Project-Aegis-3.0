@@ -1,27 +1,5 @@
-import time
+from indicators.ema import ema
 
-from indicators.indicator_engine import IndicatorEngine
-from market_data.candle_service import CandleService
 
-service = CandleService()
-
-now = int(time.time())
-
-candles = service.history(
-    "BTCUSDT",
-    "1m",
-    now - 7200,
-    now,
-)
-
-engine = IndicatorEngine()
-
-result = engine.calculate(candles)
-
-for key, value in result.items():
-
-    print("=" * 50)
-
-    print(key)
-
-    print(value)
+def test_ema_returns_none_without_enough_candles():
+    assert ema([{"close": 100.0}], 2) is None
