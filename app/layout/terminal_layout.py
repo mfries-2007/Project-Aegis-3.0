@@ -1,7 +1,5 @@
 """
 AEGIS Layout Manager
-
-Responsible only for arranging modules.
 """
 
 from PySide6.QtWidgets import (
@@ -28,97 +26,113 @@ class TerminalLayout(QWidget):
 
         self.root.setSpacing(8)
 
-    def build(self, modules):
-
-        # ==========================
-        # TOP TOOLBAR
-        # ==========================
+    def build(self, m):
 
         self.root.addWidget(
-            modules.toolbar
+            m.toolbar
         )
 
+        body = QHBoxLayout()
+
+        self.root.addLayout(body)
+
         # ==========================
-        # MAIN AREA
-        # ==========================
-
-        main = QHBoxLayout()
-
-        self.root.addLayout(main)
-
-        # --------------------------------
         # LEFT COLUMN
-        # --------------------------------
+        # ==========================
 
         left = QVBoxLayout()
 
         left.addWidget(
-            modules.ai_pulse,
-            5,
+            m.ai_pulse
         )
 
         left.addWidget(
-            modules.portfolio,
-            5,
+            m.portfolio
         )
 
-        # --------------------------------
+        left.addWidget(
+            m.risk
+        )
+
+        left.addWidget(
+            m.trade_quality
+        )
+
+        # ==========================
         # CENTER COLUMN
-        # --------------------------------
+        # ==========================
 
         center = QVBoxLayout()
 
         center.addWidget(
-            modules.chart,
-            6,
+            m.ai_metrics
         )
 
-        bottom = QHBoxLayout()
-
-        bottom.addWidget(
-            modules.positions,
-            6,
+        center.addWidget(
+            m.positions
         )
 
-        bottom.addWidget(
-            modules.ai_decision,
-            4,
+        center.addWidget(
+            m.ai_decision
         )
 
-        center.addLayout(
-            bottom,
-            4,
+        center.addWidget(
+            m.trade_explanation
         )
 
-        # --------------------------------
+        center.addWidget(
+            m.signal_history
+        )
+
+        # ==========================
         # RIGHT COLUMN
-        # --------------------------------
+        # ==========================
 
         right = QVBoxLayout()
 
         right.addWidget(
-            modules.orderbook,
-            7,
+            m.probability
         )
 
         right.addWidget(
-            modules.indicators,
-            3,
+            m.market_bias
         )
 
-        # --------------------------------
+        right.addWidget(
+            m.market_state
+        )
 
-        main.addLayout(
+        right.addWidget(
+            m.position_intelligence
+        )
+
+        right.addWidget(
+            m.entry_quality
+        )
+
+        right.addWidget(
+            m.exit_signal
+        )
+
+        right.addWidget(
+            m.action
+        )
+
+        right.addWidget(
+            m.indicators
+        )
+
+        body.addLayout(
             left,
-            1,
+            2,
         )
 
-        main.addLayout(
+        body.addLayout(
             center,
             4,
         )
 
-        main.addLayout(
+        body.addLayout(
             right,
-            2,
+            3,
         )

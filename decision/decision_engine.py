@@ -1,177 +1,1034 @@
-from decision.confidence import confidence
-from decision.entry import entry_signal
-from decision.stop_loss import stop_loss
-from decision.take_profit import take_profit
-from decision.risk import position_size
+"""
+Professional Decision Engine
+"""
+
+
+import strategy
+from strategy.strategy_engine import StrategyEngine
+
+from decision.ai_score import AIScore
+from decision.confluence_engine import ConfluenceEngine
+from decision.dynamic_confidence import DynamicConfidence
+from decision.probability import ProbabilityEngine
+from decision.trade_quality import TradeQuality
+from decision.market_bias import MarketBias
+from decision.market_state import MarketState
+from decision.signal_history import SignalHistory
+from decision.trade_filter import TradeFilter
+
+from decision.execution.position_evaluator import PositionEvaluator
+from decision.execution.action_engine import ActionEngine
+from decision.execution.entry_quality import EntryQuality
+from decision.execution.exit_engine import ExitEngine
+from decision.execution.volume_confirmation import VolumeConfirmation
+from decision.execution.multi_timeframe_engine import MultiTimeframeEngine
+from decision.execution.entry_trigger import EntryTrigger
+from decision.execution.trade_manager import TradeManager
+from decision.execution.dynamic_leverage import DynamicLeverage
+from decision.execution.multi_target import MultiTarget
+from decision.execution.trailing_stop import TrailingStop
+from decision.execution.break_even import BreakEven
+from decision.execution.partial_exit import PartialExit
+
+from decision.lifecycle.trade_lifecycle import TradeLifecycle
+from decision.statistics.trade_statistics import TradeStatistics
+from decision.journal.trade_journal import TradeJournal
+
+from decision.risk.market_risk import RiskScore
+from decision.risk.portfolio_risk import PortfolioRisk
+from decision.risk.performance_risk import PerformanceRisk
+from decision.risk.execution_risk import ExecutionRisk
+from decision.risk.final_risk import FinalRisk
+
+from decision.risk.adaptive_stop import adaptive_stop_loss
+from decision.risk.adaptive_target import adaptive_take_profit
+from decision.risk.risk_reward import risk_reward
+
+from decision.execution.risk import position_size
+
+from decision.trend_strength import TrendStrength
+from decision.volatility_classifier import VolatilityClassifier
+from decision.session_engine import SessionEngine
+from decision.verdict_engine import VerdictEngine
 
 
 class DecisionEngine:
 
+    def __init__(self):
+
+        self.strategy = StrategyEngine()
+
+        self.ai_score = AIScore()
+
+        self.confluence = ConfluenceEngine()
+
+        self.dynamic_confidence = DynamicConfidence()
+
+        self.risk_score = RiskScore()
+
+        self.portfolio_risk = PortfolioRisk()
+
+        self.performance_risk = PerformanceRisk()
+
+        self.execution_risk = ExecutionRisk()
+
+        self.final_risk = FinalRisk()
+
+        self.probability = ProbabilityEngine()
+
+        self.trade_quality = TradeQuality()
+
+        self.market_bias = MarketBias()
+
+        self.market_state = MarketState()
+
+        self.history = SignalHistory()
+
+        self.trade_filter = TradeFilter()
+
+        self.position = PositionEvaluator()
+
+        self.action = ActionEngine()
+
+        self.entry_quality = EntryQuality()
+
+        self.exit_engine = ExitEngine()
+
+        self.volume = VolumeConfirmation()
+
+        self.multi_timeframe = MultiTimeframeEngine()
+
+        self.entry_trigger = EntryTrigger()
+
+        self.trade_manager = TradeManager()
+
+        self.dynamic_leverage = DynamicLeverage()
+
+        self.multi_target = MultiTarget()
+
+        self.trailing = TrailingStop()
+
+        self.break_even = BreakEven()
+
+        self.partial_exit = PartialExit()
+
+        self.lifecycle = TradeLifecycle()
+
+        self.statistics = TradeStatistics()
+
+        self.journal = TradeJournal()
+
+        self.trend_strength = TrendStrength()
+
+        self.volatility = VolatilityClassifier()
+
+        self.session = SessionEngine()
+
+        self.verdict = VerdictEngine()
+
     def decide(
+
         self,
+
         analysis,
+
         current_price,
+
         account_balance,
+
+        candles,
+
+        structure,
+
+        setup,
+
+        pullback,
+
+        trigger,
+
+        order_block,
+
+        fvg,
+
+        liquidity,
+
+        premium_discount,
+
+        supply_demand,
+
+        position=None,
+
+        higher_timeframe=None,
+
     ):
+        # -------------------------------------------------
+        # Strategy
+        # -------------------------------------------------
 
-        side = entry_signal(analysis)
-        print("\n===== AI DEBUG =====")
-        print("Trend:", analysis["trend"])
-        print("Momentum:", analysis["momentum"])
-        print("Strength:", analysis["strength"])
-        print("Volatility:", analysis["volatility"])
-        print("Recommendation:", analysis["recommendation"])
-        print("Score:", analysis["score"])
+        strategy = self.strategy.evaluate(
 
-        ind = analysis["indicators"]
-        print("RSI:", ind["rsi14"])
-        print("MACD:", ind["macd"])
+            analysis,
 
-        print("Decision:", side)
-        print("====================\n")
-        if side is None:
-
-            return {
-
-                "trade": False,
-
-                "side": "WAIT",
-
-                "entry": None,
-
-                "stop_loss": None,
-
-                "take_profit": None,
-
-                "position_size": 0,
-
-                "confidence": confidence(
-                    analysis
-                ),
-
-                "risk": "NONE",
-
-                "market_pulse": analysis["recommendation"],
-
-                "reasons": [
-
-                    "No high-confidence setup detected."
-
-                ],
-
-                "analysis": analysis,
-
-            }
-
-        atr = analysis["indicators"]["atr14"]
-
-        sl = stop_loss(
-            current_price,
-            atr,
-            side,
         )
 
-        tp = take_profit(
-            current_price,
-            atr,
-            side,
+        side = strategy["side"] if strategy["valid"] else "WAIT"
+
+        # -------------------------------------------------
+        # Volume Confirmation
+        # -------------------------------------------------
+
+        volume = self.volume.confirm(
+
+            candles,
+
         )
 
-        size = position_size(
-            account_balance,
-            0.01,
-            current_price,
-            sl,
+        # -------------------------------------------------
+        # Multi Timeframe Confirmation
+        # -------------------------------------------------
+
+        higher = analysis.get(
+
+            "higher_timeframes",
+
+            {},
+
         )
 
-        rr = abs(tp - current_price) / abs(current_price - sl)
+        if "5m" in higher and "15m" in higher:
 
-        if rr >= 2:
+            mtf = self.multi_timeframe.analyze(
 
-            risk = "LOW"
+                analysis,
 
-        elif rr >= 1.5:
+                higher["5m"],
 
-            risk = "MEDIUM"
+                higher["15m"],
+
+            )
 
         else:
 
-            risk = "HIGH"
+            mtf = {
 
-        reasons = []
+                "confirmed": False,
 
-        if analysis["trend"] == "BULLISH":
+                "score": 0,
 
-            reasons.append(
-                "Bullish market trend."
+                "reasons": [],
+
+            }
+
+        # -------------------------------------------------
+        # Entry Trigger
+        # -------------------------------------------------
+
+        trigger_confirmation = self.entry_trigger.confirm(
+
+            candles,
+
+            side,
+
+        )
+
+        # -------------------------------------------------
+        # Stop Loss / Take Profit
+        # -------------------------------------------------
+
+        if side != "WAIT":
+
+            atr = analysis["indicators"]["atr14"]
+
+            sl = adaptive_stop_loss(
+
+                side,
+
+                current_price,
+
+                atr,
+
             )
 
-        elif analysis["trend"] == "BEARISH":
+            tp = adaptive_take_profit(
 
-            reasons.append(
-                "Bearish market trend."
+                side,
+
+                current_price,
+
+                sl,
+
             )
 
-        if analysis["momentum"] == "STRONG_BULLISH":
+            rr = risk_reward(
 
-            reasons.append(
-                "Strong bullish momentum confirmed."
+                current_price,
+
+                sl,
+
+                tp,
+
             )
 
-        elif analysis["momentum"] == "STRONG_BEARISH":
+        else:
 
-            reasons.append(
-                "Strong bearish momentum confirmed."
+            sl = None
+
+            tp = None
+
+            rr = 0
+
+        # -------------------------------------------------
+        # Trade Filter
+        # -------------------------------------------------
+
+        filter_result = self.trade_filter.evaluate(
+
+            setup,
+
+            pullback,
+
+            trigger_confirmation,
+
+            volume,
+
+            mtf,
+
+            rr,
+
+            order_block,
+
+            fvg,
+
+            liquidity,
+
+        )
+
+        # -------------------------------------------------
+        # Confluence
+        # -------------------------------------------------
+
+        confluence = self.confluence.calculate(
+
+            structure,
+
+            order_block,
+
+            fvg,
+
+            liquidity,
+
+            premium_discount,
+
+            supply_demand,
+
+            volume,
+
+            mtf,
+
+        )
+
+        # -------------------------------------------------
+        # AI Score
+        # -------------------------------------------------
+
+        ai_score = self.ai_score.calculate(
+
+            setup,
+
+            structure,
+
+            pullback,
+
+            trigger,
+
+            volume,
+
+            mtf,
+
+            rr,
+
+        )
+
+        # -------------------------------------------------
+        # Market Analysis
+        # -------------------------------------------------
+        
+        trend_strength = self.trend_strength.calculate(
+        
+            analysis,
+        
+            structure,
+        
+        )
+        
+        volatility = self.volatility.calculate(
+        
+            analysis,
+        
+        )
+        
+        session = self.session.calculate()
+
+        regime = {
+
+            "score": 0
+
+        }
+
+        if analysis.get("recommendation") == "STRONG BUY":
+
+            regime["score"] = 100
+
+        elif analysis.get("recommendation") == "BUY":
+
+            regime["score"] = 75
+
+        elif analysis.get("recommendation") == "WAIT":
+
+            regime["score"] = 50
+
+        elif analysis.get("recommendation") == "SELL":
+
+            regime["score"] = 25
+
+        elif analysis.get("recommendation") == "STRONG SELL":
+
+            regime["score"] = 0
+
+        # -------------------------------------------------
+        # Dynamic Confidence
+        # -------------------------------------------------
+
+        base_confidence = self.dynamic_confidence.calculate(
+
+            analysis,
+
+            strategy,
+
+        )
+
+        confidence = (
+
+            base_confidence * 0.25 +
+
+            confluence["score"] * 0.25 +
+
+            ai_score["score"] * 0.20 +
+
+            trend_strength["score"] * 0.15 +
+
+            regime["score"] * 0.10 +
+
+            volatility["score"] * 0.05
+
+        )
+
+        
+
+        # -------------------------------------------------
+        # Market Risk
+        # -------------------------------------------------
+
+        market_risk = self.risk_score.calculate(
+
+            analysis,
+
+        )
+
+        # -------------------------------------------------
+        # Statistics
+        # -------------------------------------------------
+
+        stats = self.statistics.summary()
+
+        # -------------------------------------------------
+        # Portfolio Risk
+        # -------------------------------------------------
+
+        portfolio_risk = self.portfolio_risk.calculate(
+
+            account_balance,
+
+            stats,
+
+        )
+
+        # -------------------------------------------------
+        # Performance Risk
+        # -------------------------------------------------
+
+        performance_risk = self.performance_risk.calculate(
+
+            stats,
+
+        )
+
+        # -------------------------------------------------
+        # Execution Risk
+        # -------------------------------------------------
+
+        execution_risk = self.execution_risk.calculate(
+
+            rr,
+
+            volume,
+
+            mtf,
+
+        )
+
+        # -------------------------------------------------
+        # Final Risk
+        # -------------------------------------------------
+
+        final_risk = self.final_risk.calculate(
+
+            market_risk,
+
+            portfolio_risk["score"],
+
+            performance_risk["score"],
+
+            execution_risk["score"],
+
+        )
+
+        risk_score = final_risk["score"]
+
+        confidence -= risk_score * 0.20
+
+        confidence = round(
+
+            max(
+
+                0,
+
+                min(
+
+                    confidence,
+
+                    100,
+
+                ),
+
             )
 
-        elif analysis["momentum"] == "BULLISH":
+        )
 
-            reasons.append(
-                "Bullish momentum detected."
+        risk_level = final_risk["level"]
+
+        # -------------------------------------------------
+        # Market Probability
+        # -------------------------------------------------
+
+        probability = self.probability.calculate(
+
+            analysis,
+
+            structure,
+
+            order_block,
+
+            fvg,
+
+            liquidity,
+
+            volume,
+
+            mtf,
+
+        )
+
+        # -------------------------------------------------
+        # Trade Quality
+        # -------------------------------------------------
+
+        trade_quality = self.trade_quality.calculate(
+
+            analysis,
+
+            strategy,
+
+            confidence,
+
+            probability,
+
+            risk_score,
+
+            confluence,
+
+        )
+
+        # -------------------------------------------------
+        # Market Information
+        # -------------------------------------------------
+
+        market_edge = max(
+
+            probability["bull"],
+
+            probability["bear"],
+
+        )
+
+        market_bias = self.market_bias.calculate(
+
+            analysis,
+
+        )
+
+        market_state = self.market_state.calculate(
+
+            analysis,
+
+        )
+
+        # -------------------------------------------------
+        # Dynamic Leverage
+        # -------------------------------------------------
+
+        leverage = self.dynamic_leverage.calculate(
+
+            confidence,
+
+            risk_score,
+
+            market_state,
+
+        )
+
+        # -------------------------------------------------
+        # Final Verdict
+        # -------------------------------------------------
+
+        verdict = self.verdict.calculate(
+
+            confidence,
+
+            probability,
+
+            trade_quality,
+
+            leverage,
+
+            risk_score,
+
+            market_state,
+
+        )
+
+        # -------------------------------------------------
+        # Position Size
+        # -------------------------------------------------
+
+        if side != "WAIT":
+
+            risk_percent = {
+
+                "LOW": 0.02,
+
+                "MEDIUM": 0.015,
+
+                "HIGH": 0.01,
+
+            }.get(
+
+                risk_level,
+
+                0.01,
+
             )
 
-        elif analysis["momentum"] == "BEARISH":
+            qty = position_size(
 
-            reasons.append(
-                "Bearish momentum detected."
+                account_balance,
+
+                risk_percent,
+
+                current_price,
+
+                sl,
+
             )
 
-        if analysis["strength"] == "STRONG":
+        else:
 
-            reasons.append(
-                "ADX confirms trend strength."
+            qty = 0
+
+                # -------------------------------------------------
+        # Position State
+        # -------------------------------------------------
+
+        position_state = self.position.evaluate(
+
+            position,
+
+            {
+
+                "side": side,
+
+            },
+
+        )
+
+        # -------------------------------------------------
+        # Action
+        # -------------------------------------------------
+
+        action = self.action.calculate(
+
+            strategy,
+
+            confidence,
+
+            probability,
+
+            risk_score,
+
+            position,
+
+        )
+
+        # -------------------------------------------------
+        # Entry Quality
+        # -------------------------------------------------
+
+        entry_quality = self.entry_quality.calculate(
+
+            confidence,
+
+            probability,
+
+            risk_score,
+
+        )
+
+        # -------------------------------------------------
+        # Exit Signal
+        # -------------------------------------------------
+
+        exit_signal = self.exit_engine.calculate(
+
+            position,
+
+            confidence,
+
+            probability,
+
+        )
+
+        # -------------------------------------------------
+        # Trade Management
+        # -------------------------------------------------
+
+        if side != "WAIT" and self.trade_manager.current() is None:
+
+            self.trade_manager.open_trade(
+
+                {
+
+                    "side": side,
+
+                    "entry": current_price,
+
+                    "stop_loss": sl,
+
+                    "take_profit": tp,
+
+                    "position_size": qty,
+
+                    "confidence": confidence,
+
+                }
+
             )
 
-        if analysis["volatility"] == "HIGH":
+        trade_status = self.trade_manager.manage(
 
-            reasons.append(
-                "High volatility. Manage risk carefully."
+            current_price,
+
+        )
+
+        # -------------------------------------------------
+        # Targets
+        # -------------------------------------------------
+
+        targets = self.multi_target.calculate(
+
+            side,
+
+            current_price,
+
+            sl,
+
+        )
+
+        # -------------------------------------------------
+        # Trailing Stop
+        # -------------------------------------------------
+
+        trailing_stop = self.trailing.calculate(
+
+            side,
+
+            current_price,
+
+            current_price,
+
+            sl,
+
+            analysis["indicators"]["atr14"],
+
+        )
+
+        # -------------------------------------------------
+        # Break Even
+        # -------------------------------------------------
+
+        break_even_stop = self.break_even.calculate(
+
+            side,
+
+            current_price,
+
+            current_price,
+
+            trailing_stop,
+
+        )
+
+        # -------------------------------------------------
+        # Partial Exit
+        # -------------------------------------------------
+
+        partial_exit = self.partial_exit.calculate(
+
+            side,
+
+            current_price,
+
+            tp,
+
+        )
+
+        # -------------------------------------------------
+        # Lifecycle
+        # -------------------------------------------------
+
+        lifecycle = self.lifecycle.evaluate(
+
+            position,
+
+            {
+
+                "side": side,
+
+            },
+
+        )
+
+        # -------------------------------------------------
+        # Journal
+        # -------------------------------------------------
+
+        if side != "WAIT":
+
+            self.journal.record(
+
+                {
+
+                    "symbol": analysis.get(
+
+                        "symbol",
+
+                        "BTCUSD",
+
+                    ),
+
+                    "strategy": strategy["strategy"],
+
+                    "side": side,
+
+                    "entry": current_price,
+
+                    "exit": None,
+
+                    "stop_loss": sl,
+
+                    "take_profit": tp,
+
+                    "confidence": confidence,
+
+                    "risk": risk_level,
+
+                    "pnl": 0,
+
+                    "result": "OPEN",
+
+                }
+
             )
 
-        return {
+        journal = self.journal.history()
 
-            "trade": True,
+        # -------------------------------------------------
+        # Statistics Update
+        # -------------------------------------------------
+
+        decision_data = {
+
+            "trade": side != "WAIT",
 
             "side": side,
 
+            "confidence": confidence,
+
             "entry": current_price,
+
+            "position": position,
+
+        }
+
+        self.history.save(
+
+            decision_data,
+
+        )
+
+        signal_history = self.history.get()
+
+        print("\n===== DECISION ENGINE =====")
+        print("Strategy :", strategy["strategy"])
+        print("Side     :", side)
+        print("Approved :", filter_result["approved"])
+        print("===========================\n")
+
+        print("\n========== FILTER ==========")
+        print(filter_result)
+        print("============================")
+
+        return {
+
+            "market_pulse": analysis["recommendation"],
+
+            "strategy": strategy["strategy"],
+
+            "valid": filter_result["approved"],
+
+            "bias": side,
+
+            "side": side if filter_result["approved"] else "WAIT",
+
+            "entry": current_price if side != "WAIT" else None,
 
             "stop_loss": sl,
 
             "take_profit": tp,
 
-            "position_size": size,
+            "leverage": leverage,
 
-            "confidence": confidence(
-                analysis
-            ),
+            "position_size": qty,
 
-            "risk": risk,
+            "confidence": confidence,
 
-            "market_pulse": analysis["recommendation"],
+            "holding_confidence": confidence,
 
-            "reasons": reasons,
+            "position": position,
+
+            "risk": risk_level,
+
+            "risk_score": risk_score,
+
+            "bull_probability": probability["bull"],
+
+            "bear_probability": probability["bear"],
+
+            "trade_quality": trade_quality,
+
+            "trade_grade": trade_quality,
+
+            "market_edge": market_edge,
+
+            "market_bias": market_bias,
+
+            "market_state": market_state,
+
+            "action": action,
+
+            "entry_quality": entry_quality,
+
+            "exit_signal": exit_signal,
+
+            "position_status": position_state["status"],
+
+            "position_message": position_state["message"],
 
             "analysis": analysis,
+
+            "signal_history": signal_history,
+
+            "journal": journal,
+
+            "statistics": stats,
+
+            "lifecycle": lifecycle,
+
+            "trade_status": trade_status,
+
+            "reasons": (
+
+                confluence["reasons"]
+
+                + filter_result["reasons"]
+
+                + portfolio_risk["reasons"]
+
+                + performance_risk["reasons"]
+
+                + execution_risk["reasons"]
+
+            ),
+
+            "score": ai_score["score"],
+
+            "score_breakdown": ai_score["breakdown"],
+
+            "confluence": confluence,
+
+            "filter": filter_result,
+
+            "probability": probability,
+
+            "volume": volume,
+
+            "mtf": mtf,
+
+            "rr": rr,
+
+            "trend_strength": trend_strength,
+
+            "volatility": volatility,
+
+            "session": session,
+
+            "recommended_leverage": leverage,
+
+            "verdict": verdict,
+
+            "targets": targets,
+
+            "trailing_stop": trailing_stop,
+
+            "break_even": break_even_stop,
+
+            "partial_exit": partial_exit,
+
+            "win_rate": stats["win_rate"],
+
+            "profit_factor": stats["profit_factor"],
+
+            "expectancy": stats["expectancy"],
+
+            "trade": filter_result["approved"],
 
         }

@@ -13,3 +13,5 @@ class PortfolioState:
     unrealized_pnl: float
 
     realized_pnl: float
+
+    position: dict | None = None

@@ -4,12 +4,12 @@ from app.models.market_state import MarketState
 
 from market_data.candle_service import CandleService
 from indicators.indicator_engine import IndicatorEngine
-
+from app.services.symbol_service import symbol_service
 
 class MarketStateService:
 
     def __init__(self):
-
+        self.symbol =  symbol_service
         self.candles = CandleService()
         self.indicators = IndicatorEngine()
 
@@ -17,21 +17,29 @@ class MarketStateService:
 
         end = int(time.time())
         start = end - (500 * 60)
-        self.last_start = start
-        self.last_end = end
+
+        symbol = self.symbol.current()
+
+        print("=" * 60)
+        print("MARKET STATE SYMBOL :", symbol)
+        print("=" * 60)
         
         candles = self.candles.history(
-            "BTCUSD",
+            symbol,
             "1m",
             start,
             end,
         )
 
+       
+
+        
+
         if not candles:
 
             return MarketState(
 
-                symbol="BTCUSD",
+                symbol=self.symbol.current(),
                 price=0,
 
                 rsi=None,
@@ -64,9 +72,11 @@ class MarketStateService:
         print("EMA20:", ind.get("ema20"))
         print("MACD:", ind.get("macd"))
         print("=" * 50)
+
+        symbol = self.symbol.current()
         return MarketState(
 
-            symbol="BTCUSD",
+            symbol=symbol,
 
             price=float(candles[-1]["close"]),
 

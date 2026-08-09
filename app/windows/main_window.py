@@ -1,4 +1,9 @@
-from PySide6.QtWidgets import QMainWindow
+from PySide6.QtCore import Qt
+
+from PySide6.QtWidgets import (
+    QMainWindow,
+    QScrollArea,
+)
 
 from app.widgets.terminal.terminal import Terminal
 
@@ -11,8 +16,26 @@ class MainWindow(QMainWindow):
 
         self.setWindowTitle("AEGIS")
 
-        self.resize(1700, 950)
+        self.resize(1600, 900)
+
+        terminal = Terminal()
+
+        scroll = QScrollArea()
+
+        scroll.setWidgetResizable(True)
+
+        scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarAlwaysOff
+        )
+
+        scroll.setVerticalScrollBarPolicy(
+            Qt.ScrollBarAsNeeded
+        )
+
+        scroll.setWidget(
+            terminal
+        )
 
         self.setCentralWidget(
-            Terminal()
+            scroll
         )

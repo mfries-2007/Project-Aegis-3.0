@@ -122,7 +122,7 @@ class AIPanel(QWidget):
 
     def update_panel(self, decision):
 
-        signal = decision.recommendation.upper()
+        signal = decision.side.upper()
 
         if signal == "LONG":
             color = "#00ff88"
@@ -145,7 +145,7 @@ class AIPanel(QWidget):
         self.confidence_bar.setValue(confidence)
 
         self.pulse.setValue(
-            decision.market_pulse
+            decision.recommendation
         )
 
         self.risk.setValue(

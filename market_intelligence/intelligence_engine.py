@@ -8,7 +8,7 @@ from market_intelligence.strength import strength
 from market_intelligence.volatility import volatility
 from market_intelligence.recommendation import recommendation
 from market_intelligence.score import score
-
+from market_intelligence.regime import regime
 
 class IntelligenceEngine:
 
@@ -22,6 +22,12 @@ class IntelligenceEngine:
 
         market_volatility = volatility(indicators)
 
+        market_regime = regime(
+            market_trend,
+            market_strength,
+            market_volatility,
+        )
+
         market_recommendation = recommendation(
             market_trend,
             market_momentum,
@@ -33,6 +39,7 @@ class IntelligenceEngine:
             market_momentum,
             market_strength,
         )
+        print("Regime = ",market_regime)
 
         return {
 
@@ -43,6 +50,8 @@ class IntelligenceEngine:
             "strength": market_strength,
 
             "volatility": market_volatility,
+
+            "regime": market_regime,
 
             "recommendation": market_recommendation,
 

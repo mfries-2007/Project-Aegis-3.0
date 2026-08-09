@@ -24,12 +24,24 @@ class MarketService:
 
     def ticker(self, symbol):
 
-        return self.client.public_get(
+        data = self.client.public_get(
             TICKER,
             params={
                 "symbol": symbol,
             },
         ).get("result", {})
+
+        if isinstance(data, list):
+
+            for product in data:
+
+                if product.get("symbol") == symbol:
+
+                    return product
+
+            return {}
+
+        return data
 
     def candles(self, symbol, resolution, start, end):
 

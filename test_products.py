@@ -1,12 +1,19 @@
-from exchange.client import ExchangeClient
+from exchange.market import MarketService
+import time
 
-c = ExchangeClient()
+market = MarketService()
 
-products = c.public_get("/v2/products")["result"]
+end = int(time.time())
+start = end - 3600
 
-for p in products:
-    if p["symbol"] == "BTCUSD":
-        print("BTCUSD:", p["id"])
+candles = market.candles(
+    "BTCUSD",
+    "1m",
+    start,
+    end,
+)
 
-    if p["symbol"] == "BTCUSDT":
-        print("BTCUSDT:", p["id"])
+print(type(candles))
+print(len(candles))
+
+print(candles[:5])

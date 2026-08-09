@@ -8,9 +8,13 @@ from app.services.market_state_service import MarketStateService
 from app.services.portfolio_service import PortfolioService
 from app.services.position_service import PositionService
 from app.services.analysis_service import AnalysisService
+from app.services.symbol_service import symbol_service
+from exchange.ticker_service import TickerService
 
 from app.models.ai_state import AIState
 from app.models.terminal_state import TerminalState
+from app.services.history_service import HistoryService
+
 
 
 class TerminalStateService:
@@ -18,91 +22,312 @@ class TerminalStateService:
     def __init__(self):
 
         self.market = MarketStateService()
+
         self.portfolio = PortfolioService()
+
         self.positions = PositionService()
+
         self.analysis = AnalysisService()
+
+        self.symbol = symbol_service
+
+        self.ticker = TickerService()
+
+        self.history = HistoryService()
 
     def build(self):
 
         market = self.market.build()
 
+        live_price = self.ticker.price(
+            self.symbol.current()
+        )
+
+        if live_price is not None:
+            market.price = live_price
+
         portfolio = self.portfolio.build()
 
         positions = self.positions.build()
 
-        ai = AIState(
-            recommendation="WAIT",
-            confidence=0,
-            entry=None,
-            stop_loss=None,
-            take_profit=None,
-            market_pulse="Neutral",
-            risk="Low",
-            reasons="Waiting for market analysis",
-            leverage="--",
-        )
+        ai = None
 
         try:
 
             end = int(time.time())
             start = end - (500 * 60)
 
-            candles = self.market.candles.history(
-                "BTCUSD",
+            symbol = self.symbol.current()
+
+            print("=" * 60)
+            print("TERMINAL STATE SYMBOL :", symbol)
+            print("=" * 60)
+
+            candles_1m = self.market.candles.history(
+                symbol,
                 "1m",
                 start,
                 end,
             )
 
-            if candles:
+            candles_5m = self.market.candles.history(
+                symbol,
+                "5m",
+                start,
+                end,
+            )
+
+            candles_15m = self.market.candles.history(
+                symbol,
+                "15m",
+                start,
+                end,
+            )
+
+            if (
+
+                candles_1m
+
+                and candles_5m
+
+                and candles_15m
+
+            ):
 
                 result = self.analysis.analyze(
-                    candles,
+                    candles_1m,
                     portfolio.balance,
+                    positions,
+                    "1m",
+                )
+
+                analysis_5m = self.analysis.analyze(
+                    candles_5m,
+                    portfolio.balance,
+                    positions,
+                    "5m",
+                )
+
+                analysis_15m = self.analysis.analyze(
+                    candles_15m,
+                    portfolio.balance,
+                    positions,
+                    "15m",
                 )
 
                 decision = result["decision"]
+                print("\n================ DECISION KEYS ================")
+                print(decision.keys())
+                print("===============================================")
                 analysis = result["analysis"]
 
+                analysis["higher_timeframes"] = {
+
+                    "5m": analysis_5m["analysis"],
+
+                    "15m": analysis_15m["analysis"],
+
+                }
+
                 market.recommendation = analysis["recommendation"]
-                
-                if decision["trade"]:
+                market.confidence = decision["confidence"]
 
-                    percent = decision["confidence"]
+                ai = AIState(
 
-                    market.confidence = percent
-                    print("AI COnfidence:",percent)
-                    ai = AIState(
-                        recommendation=decision["side"],
-                        confidence=percent,
-                        entry=decision["entry"],
-                        stop_loss=decision["stop_loss"],
-                        take_profit=decision["take_profit"],
-                        market_pulse=analysis["recommendation"],
-                        risk="Calculated",
-                        reasons=decision["reasons"],
-                        leverage="5x",
-                    )
+                    lifecycle=decision["lifecycle"]["stage"],
 
-                else:
+                    lifecycle_message=decision["lifecycle"]["message"],
 
-                    market.confidence = 0
+                    prediction=decision.get("prediction"),
 
-                    ai = AIState(
-                        recommendation="WAIT",
-                        confidence=decision["confidence"],
-                        entry=None,
-                        stop_loss=None,
-                        take_profit=None,
-                        market_pulse=analysis["recommendation"],
-                        risk="Low",
-                        reasons=decision["reasons"],
-                        leverage="--",
-                    )
+                    narrative=decision["narrative"],
 
-        except Exception as e:
+                    score_breakdown=decision["score_breakdown"],
 
-            print("AI ERROR:", e)
+                    recommendation=decision["market_pulse"],
+
+                    confidence=decision["confidence"],
+
+                    strategy=decision["strategy"],
+
+                    side=decision["side"],
+
+                    entry=decision["entry"],
+
+                    stop_loss=decision["stop_loss"],
+
+                    take_profit=decision["take_profit"],
+
+                    position_size=decision["position_size"],
+
+                    risk=decision.get("risk_score",0),
+
+                    reasons=decision["reasons"],
+
+                    analysis=decision["analysis"],
+
+                    risk_score=decision["risk_score"],
+
+                    bull_probability=decision["bull_probability"],
+
+                    bear_probability=decision["bear_probability"],
+
+                    position_status=decision.get(
+                        "position_status",
+                        "UNKNOWN",
+                    ),
+
+                    position_message=decision.get(
+                        "position_message",
+                        "",
+                    ),
+
+                    holding_confidence=decision["holding_confidence"],
+
+                    position=decision["position"],
+
+                    trade_quality=decision["trade_quality"],
+
+                    trade_grade=decision["trade_grade"],
+
+                    market_bias=decision["market_bias"],
+
+                    market_state=decision["market_state"],
+
+                    verdict=decision.get(
+                        "verdict",
+                        {},
+                    ),
+
+                    trade_management=decision.get(
+                        "trade_management",
+                        {},
+                    ),
+
+                    targets=decision.get(
+                        "targets",
+                        {},
+                    ),
+
+                    trailing_stop=decision.get(
+                        "trailing_stop",
+                    ),
+
+                    break_even=decision.get(
+                        "break_even",
+                    ),
+
+                    partial_exit=decision.get(
+                        "partial_exit",
+                        {},
+                    ),
+
+                    leverage=decision.get(
+                        "leverage",
+                        1,
+                    ),
+
+                    action=decision["action"],
+
+                    entry_quality=decision["entry_quality"],
+
+                    exit_signal=decision["exit_signal"],
+
+                    signal_history=decision["signal_history"],
+
+                    
+                )
+
+        except Exception:
+
+            import traceback
+            traceback.print_exc()
+
+        if ai is None:
+
+            ai = AIState(
+
+                recommendation="WAIT",
+
+                confidence=0,
+
+                strategy="NONE",
+
+                side="WAIT",
+
+                entry=None,
+
+                stop_loss=None,
+
+                take_profit=None,
+
+                position_size=0,
+
+                risk="NONE",
+
+                reasons=[],
+
+                analysis={},
+
+                risk_score=0,
+
+                bull_probability=50,
+
+                bear_probability=50,
+
+                position_status="UNKNOWN",
+
+                position_message="Waiting for analysis",
+
+                holding_confidence=0,
+
+                position={},
+
+                trade_quality=0,
+
+                trade_grade="--",
+
+                market_bias={},
+
+                market_state="UNKNOWN",
+
+                verdict={},
+
+                recommended_leverage=1,
+
+                trade_management={},
+
+                action="WAIT",
+
+                entry_quality="--",
+
+                exit_signal="--",
+
+                signal_history=[],
+
+                targets={},
+
+                trailing_stop=None,
+
+                break_even=None,
+
+                partial_exit={},
+
+                leverage=1,
+
+                score_breakdown={},
+
+                narrative=[],
+
+                prediction=None,
+
+                lifecycle="WAITING",
+
+                lifecycle_message="Waiting for analysis",
+
+)
+
+        history = self.history.build()
 
         return TerminalState(
 
@@ -116,4 +341,5 @@ class TerminalStateService:
 
             ai=ai,
 
+            history=history,
         )

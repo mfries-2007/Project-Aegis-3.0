@@ -1,15 +1,10 @@
-"""
-Open Positions Panel
-"""
-
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QWidget,
-    QLabel,
     QVBoxLayout,
+    QLabel,
     QTableWidget,
-    QHeaderView,
     QTableWidgetItem,
+    QHeaderView,
 )
 
 
@@ -19,79 +14,100 @@ class PositionsPanel(QWidget):
 
         super().__init__()
 
-        root = QVBoxLayout(self)
+        layout = QVBoxLayout(self)
 
         title = QLabel("OPEN POSITIONS")
-        title.setAlignment(Qt.AlignCenter)
+
         title.setStyleSheet("""
-        font-size:14px;
+        font-size:15px;
         font-weight:bold;
+        color:white;
         """)
 
-        root.addWidget(title)
+        layout.addWidget(title)
 
         self.table = QTableWidget()
-        self.table.setColumnCount(5)
-        self.table.setHorizontalHeaderLabels(
-            [
-                "Symbol",
-                "Side",
-                "Qty",
-                "Entry",
-                "PnL",
-            ]
+
+        self.table.setColumnCount(6)
+
+        self.table.setHorizontalHeaderLabels([
+            "Symbol",
+            "Side",
+            "Size",
+            "Entry",
+            "Mark",
+            "PnL %",
+        ])
+
+        self.table.horizontalHeader().setSectionResizeMode(
+            QHeaderView.Stretch
         )
 
-        header = self.table.horizontalHeader()
-        header.setSectionResizeMode(QHeaderView.Stretch)
+        self.table.verticalHeader().setVisible(False)
 
-        self.table.verticalHeader().hide()
-        self.table.setEditTriggers(QTableWidget.NoEditTriggers)
-        self.table.setSelectionMode(QTableWidget.NoSelection)
+        self.table.setAlternatingRowColors(True)
 
-        root.addWidget(self.table)
+        self.table.setEditTriggers(
+            QTableWidget.NoEditTriggers
+        )
+
+        layout.addWidget(self.table)
 
     def update_positions(self, positions):
 
         if positions is None:
-            positions = []
+
+            self.table.setRowCount(0)
+
+            return
+
+        if not isinstance(positions, list):
+
+            positions = [positions]
 
         self.table.setRowCount(len(positions))
 
-        for row, p in enumerate(positions):
+        for row, pos in enumerate(positions):
 
-            symbol = p.get("product_symbol", p.get("symbol", "-"))
-            side = p.get("side", "-")
-            qty = p.get("size", p.get("qty", 0))
-            entry = p.get("entry_price", p.get("entry", 0))
-            pnl = p.get("unrealized_pnl", p.get("pnl", 0))
+            symbol = getattr(pos, "symbol", "--")
+            side = getattr(pos, "side", "--")
+            size = getattr(pos, "size", 0)
+            entry = getattr(pos, "entry_price", 0)
+            mark = getattr(pos, "mark_price", 0)
+            pnl = getattr(pos, "pnl_percent", 0)
 
             self.table.setItem(
                 row,
                 0,
-                QTableWidgetItem(str(symbol)),
+                QTableWidgetItem(str(symbol))
             )
 
             self.table.setItem(
                 row,
                 1,
-                QTableWidgetItem(str(side)),
+                QTableWidgetItem(str(side))
             )
 
             self.table.setItem(
                 row,
                 2,
-                QTableWidgetItem(str(qty)),
+                QTableWidgetItem(f"{size}")
             )
 
             self.table.setItem(
                 row,
                 3,
-                QTableWidgetItem(f"{float(entry):,.2f}"),
+                QTableWidgetItem(f"{entry:.2f}")
             )
 
             self.table.setItem(
                 row,
                 4,
-                QTableWidgetItem(f"{float(pnl):,.2f}"),
+                QTableWidgetItem(f"{mark:.2f}")
+            )
+
+            self.table.setItem(
+                row,
+                5,
+                QTableWidgetItem(f"{pnl:.2f}")
             )

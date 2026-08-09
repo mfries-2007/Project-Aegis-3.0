@@ -4,8 +4,25 @@ Analysis Service
 
 from indicators.indicator_engine import IndicatorEngine
 from market_intelligence.intelligence_engine import IntelligenceEngine
-from decision.decision_engine import DecisionEngine
 
+from decision.support_resistance import SupportResistance
+from decision.structure.swing_detector import SwingDetector
+from decision.structure.market_structure_engine import MarketStructureEngine
+from decision.market_location import MarketLocation
+
+from decision.setup.setup_engine import SetupEngine
+from decision.pullback_engine import PullbackEngine
+from decision.trigger.trigger_engine import TriggerEngine
+
+from decision.decision_engine import DecisionEngine
+from decision.market_snapshot import MarketSnapshot
+
+from decision.structure.order_block import OrderBlock
+from decision.structure.fvg_detector import FVGDetector
+from decision.structure.liquidity_sweep import LiquiditySweep
+from decision.structure.premium_discount import PremiumDiscount
+
+from decision.structure.supply_demand import SupplyDemand
 
 class AnalysisService:
 
@@ -15,33 +32,216 @@ class AnalysisService:
 
         self.intelligence = IntelligenceEngine()
 
+        self.support_resistance = SupportResistance()
+
+        self.swing = SwingDetector()
+
+        self.structure = MarketStructureEngine()
+
+        self.order_block = OrderBlock()
+
+        self.fvg = FVGDetector()
+
+        self.liquidity_sweep = LiquiditySweep()
+
+        self.premium_discount = PremiumDiscount()
+
+        self.location = MarketLocation()
+
+        self.setup = SetupEngine()
+
+        self.pullback = PullbackEngine()
+
+        self.trigger = TriggerEngine()
+
         self.decision = DecisionEngine()
+
+        self.snapshot = MarketSnapshot()
+
+        self.supply_demand = SupplyDemand()
 
     def analyze(
         self,
         candles,
         balance=None,
+        position=None,
+        timeframe="1m",
     ):
+        candles = list(reversed(candles))
+
+        price = candles[-1]["close"]
+
+        print("\n========== CANDLE ORDER ==========")
+        print("First candle :", candles[0]["time"], candles[0]["close"])
+        print("Last candle  :", candles[-1]["time"], candles[-1]["close"])
+        print("==================================")
 
         indicator_data = self.indicators.calculate(
             candles
         )
 
-        intelligence = self.intelligence.analyze(
+        print("\n========== INDICATORS ==========")
+
+        print("Close :", candles[-1]["close"])
+
+        print("RSI   :", indicator_data["rsi14"])
+
+        print("EMA20 :", indicator_data["ema20"])
+
+        print("EMA50 :", indicator_data["ema50"])
+
+        print("MACD  :", indicator_data["macd"])
+
+        print("===============================")
+
+        indicator_data["close"] = price
+
+        analysis = self.intelligence.analyze(
             indicator_data
         )
 
-        price = candles[-1]["close"]
+        analysis["close"] = price
 
-        decision = self.decision.decide(
-            intelligence,
-            price,
-            balance,
+        analysis["timeframe"] = timeframe
+
+        sr = self.support_resistance.calculate(
+            candles
         )
-        print("\n========== AI ==========")
-        print(intelligence)
-        print(decision)
-        print("========================\n")
+
+        analysis["candles"] = candles
+
+        analysis["support"] = sr["support"]
+
+        analysis["resistance"] = sr["resistance"]
+
+        swings = self.swing.detect(
+            candles
+        )
+
+        structure = self.structure.analyze(
+            {
+                "candles": candles,
+                "trend": analysis["trend"],
+            }
+        )
+
+        order_block = self.order_block.detect(
+
+            candles,
+
+        )
+
+        fvg = self.fvg.detect(
+
+            candles,
+
+        )
+
+        liquidity = self.liquidity_sweep.detect(
+
+            candles,
+
+        )
+
+        premium_discount = self.premium_discount.detect(
+
+            candles,
+
+        )
+
+        supply_demand = self.supply_demand.detect(
+
+            candles,
+
+        )
+
+        location = self.location.calculate(
+            analysis,
+            price,
+        )
+
+        analysis["swings"] = swings
+
+        analysis["structure"] = structure
+
+        analysis["bos"] = structure["bos"]
+
+        analysis["choch"] = structure["choch"]
+
+        analysis["liquidity"] = structure["liquidity"]
+
+        analysis["location"] = location
+
+        analysis["supply_demand"] = supply_demand
+
+        analysis["order_block"] = order_block
+
+        analysis["fvg"] = fvg
+
+        analysis["liquidity_sweep"] = liquidity
+
+        analysis["premium_discount"] = premium_discount
+
+        setup = self.setup.build(
+            analysis,
+            price,
+        )
+
+        pullback = self.pullback.build(
+            analysis,
+            setup,
+            price,
+        )
+
+        trigger = self.trigger.build(
+            analysis,
+            setup,
+            pullback,
+            price,
+        )
+        decision = self.decision.decide(
+
+            analysis,
+
+            price,
+
+            balance,
+
+            candles,
+
+            structure,
+
+            setup,
+
+            pullback,
+
+            trigger,
+
+            order_block,
+
+            fvg,
+
+            liquidity,
+
+            premium_discount,
+
+            supply_demand,
+
+            position,
+
+            None,
+        )
+
+        print(
+            "AnalysisService:",
+            decision["side"],
+            decision["confidence"],
+        )
+        
+        snapshot = self.snapshot.build(
+            analysis,
+            decision,
+        )
 
         return {
 
@@ -49,8 +249,10 @@ class AnalysisService:
 
             "indicators": indicator_data,
 
-            "analysis": intelligence,
+            "analysis": analysis,
 
             "decision": decision,
+
+            "snapshot": snapshot,
 
         }

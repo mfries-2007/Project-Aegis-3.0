@@ -11,6 +11,8 @@ from PySide6.QtWidgets import (
     QComboBox,
 )
 
+from app.services.symbol_service import symbol_service
+
 
 class TerminalToolbar(QWidget):
 
@@ -18,14 +20,12 @@ class TerminalToolbar(QWidget):
 
         super().__init__()
 
+        self.symbol_service = symbol_service
+
         layout = QHBoxLayout(self)
 
         layout.setContentsMargins(10, 6, 10, 6)
         layout.setSpacing(12)
-
-        # -------------------------
-        # Title
-        # -------------------------
 
         title = QLabel("AEGIS")
 
@@ -37,9 +37,9 @@ class TerminalToolbar(QWidget):
 
         layout.addWidget(title)
 
-        # -------------------------
-        # Symbol
-        # -------------------------
+        # ---------------------------------
+        # SYMBOL
+        # ---------------------------------
 
         self.symbol = QComboBox()
 
@@ -48,11 +48,19 @@ class TerminalToolbar(QWidget):
             "ETHUSD",
         ])
 
+        self.symbol.setCurrentText(
+            self.symbol_service.current()
+        )
+
+        self.symbol.currentTextChanged.connect(
+            self.change_symbol
+        )
+
         layout.addWidget(self.symbol)
 
-        # -------------------------
-        # Timeframe
-        # -------------------------
+        # ---------------------------------
+        # TIMEFRAME
+        # ---------------------------------
 
         self.timeframe = QComboBox()
 
@@ -66,9 +74,9 @@ class TerminalToolbar(QWidget):
 
         layout.addWidget(self.timeframe)
 
-        # -------------------------
-        # Live Price
-        # -------------------------
+        # ---------------------------------
+        # PRICE
+        # ---------------------------------
 
         self.price = QLabel("$0")
 
@@ -80,9 +88,9 @@ class TerminalToolbar(QWidget):
 
         layout.addWidget(self.price)
 
-        # -------------------------
-        # Market Direction
-        # -------------------------
+        # ---------------------------------
+        # DIRECTION
+        # ---------------------------------
 
         self.direction = QLabel("WAIT")
 
@@ -95,9 +103,9 @@ class TerminalToolbar(QWidget):
 
         layout.addStretch()
 
-        # -------------------------
-        # Connection Status
-        # -------------------------
+        # ---------------------------------
+        # STATUS
+        # ---------------------------------
 
         self.status = QLabel("● Connected")
 
@@ -110,7 +118,36 @@ class TerminalToolbar(QWidget):
 
         layout.addWidget(self.status)
 
-    
+    def change_symbol(self, symbol):
+
+        self.symbol_service.set(symbol)
+
+        print()
+
+        print("=" * 60)
+
+        print("ACTIVE SYMBOL:", symbol)
+
+        print("=" * 60)
+
+        print()
+
     def update_toolbar(self, market):
 
-        self.symbol.setCurrentText(market.symbol)
+        if self.symbol.currentText() != market.symbol:
+
+            self.symbol.blockSignals(True)
+
+            self.symbol.setCurrentText(
+                market.symbol
+            )
+
+            self.symbol.blockSignals(False)
+
+        self.price.setText(
+            f"${market.price:,.2f}"
+        )
+
+        self.direction.setText(
+            market.recommendation
+        )

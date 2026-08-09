@@ -14,25 +14,50 @@ from app.widgets.terminal.portfolio import PortfolioWidget
 from app.widgets.terminal.positions_panel import PositionsPanel
 from app.widgets.terminal.indicator_panel import IndicatorPanel
 
+from app.widgets.terminal.ai_metrics import AIMetrics
+from app.widgets.terminal.probability_panel import ProbabilityPanel
+from app.widgets.terminal.position_intelligence import PositionIntelligence
+from app.widgets.terminal.trade_explanation import TradeExplanation
+from app.widgets.terminal.risk_gauge import RiskGauge
+
+from app.widgets.terminal.trade_quality_panel import TradeQualityPanel
+from app.widgets.terminal.market_bias_panel import MarketBiasPanel
+from app.widgets.terminal.market_state_panel import MarketStatePanel
+from app.widgets.terminal.action_panel import ActionPanel
+from app.widgets.terminal.entry_quality_panel import EntryQualityPanel
+from app.widgets.terminal.exit_signal_panel import ExitSignalPanel
+
+from app.widgets.terminal.signal_history_panel import SignalHistoryPanel
+
 
 class ModuleManager:
 
     def __init__(self):
 
-        # Top Toolbar
         self.toolbar = TerminalToolbar()
 
-        # Market Widgets
         self.chart = CandlestickChart()
         self.orderbook = OrderBookWidget()
 
-        # AI Widgets
         self.ai_pulse = AIPulse()
         self.ai_decision = AIPanel()
 
-        # Account Widgets
         self.portfolio = PortfolioWidget()
         self.positions = PositionsPanel()
 
-        # Indicators
         self.indicators = IndicatorPanel()
+
+        self.ai_metrics = AIMetrics()
+        self.probability = ProbabilityPanel()
+        self.position_intelligence = PositionIntelligence()
+        self.trade_explanation = TradeExplanation()
+        self.risk = RiskGauge()
+
+        self.trade_quality = TradeQualityPanel()
+        self.market_bias = MarketBiasPanel()
+        self.market_state = MarketStatePanel()
+        self.action = ActionPanel()
+        self.entry_quality = EntryQualityPanel()
+        self.exit_signal = ExitSignalPanel()
+
+        self.signal_history = SignalHistoryPanel()

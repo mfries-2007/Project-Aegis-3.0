@@ -1,20 +1,17 @@
 from dataclasses import dataclass
 
-from app.models.market_state import MarketState
-from app.models.portfolio_state import PortfolioState
-from app.models.ai_state import AIState
-from app.models.position_state import PositionState
-
 
 @dataclass
 class TerminalState:
 
-    market: MarketState
+    market: object
 
-    portfolio: PortfolioState
+    portfolio: object
 
-    positions: list[PositionState]
+    positions: object
 
-    orderbook: dict | None
+    orderbook: object
 
-    ai: AIState
+    ai: object
+
+    history: list

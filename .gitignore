@@ -1,40 +1,35 @@
-# Virtual Environment
+@"
 .venv/
+venv/
+env/
 
-# Environment Variables
-.env
-
-# Python
 __pycache__/
-*.py[cod]
-*$py.class
+*.pyc
+*.pyo
 
-# Logs
+.env
+.env.*
+!.env.example
+
 *.log
 logs/
-data/logs/
+cache/
+data/
 
-# Cache
-.pytest_cache/
-.cache/
-data/cache/
+*.db
+*.sqlite
+*.sqlite3
 
-# VS Code
 .vscode/
+.idea/
 
-# Build
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
 build/
 dist/
 
-# OS
-Thumbs.db
 .DS_Store
-
-# Reports
-data/reports/*.pdf
-data/reports/*.xlsx
-data/reports/*.csv
-
-# Journal
-data/journal/*
-!data/journal/.gitkeep
+Thumbs.db
+"@ | Set-Content .gitignore
