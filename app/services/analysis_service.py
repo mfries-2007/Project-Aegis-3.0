@@ -241,6 +241,11 @@ class AnalysisService:
             None,
         )
 
+        self.logger.log(
+            decision,
+            symbol
+        )
+
         print(
             "AnalysisService:",
             decision["side"],

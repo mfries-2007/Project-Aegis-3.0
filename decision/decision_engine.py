@@ -309,7 +309,11 @@ class DecisionEngine:
 
         )
 
-        execution_side = side
+        execution_side = (
+            side
+            if filter_result["approved"]
+            else "WAIT"
+        )
 
         # -------------------------------------------------
         # Confluence
