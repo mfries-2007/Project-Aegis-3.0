@@ -1,7 +1,7 @@
 """
 Analysis Service
 """
-
+from storage.signal_logger import SignalLogger
 from indicators.indicator_engine import IndicatorEngine
 from market_intelligence.intelligence_engine import IntelligenceEngine
 
@@ -28,6 +28,8 @@ from app.services.symbol_service import symbol_service
 class AnalysisService:
 
     def __init__(self):
+
+        self.logger = SignalLogger()
 
         self.indicators = IndicatorEngine()
 

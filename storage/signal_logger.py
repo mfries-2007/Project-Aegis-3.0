@@ -18,7 +18,7 @@ class SignalLogger:
         self.manager = DataManager()
 
 
-    def save(self, decision, analysis=None):
+    def log(self, decision, analysis=None):
 
         if decision.get("side") not in (
             "BUY",
