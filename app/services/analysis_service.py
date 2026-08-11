@@ -1,6 +1,10 @@
 """
 Analysis Service
 """
+import signal
+
+import decision
+from storage.trade_logger import TradeLogger
 from storage.signal_logger import SignalLogger
 from indicators.indicator_engine import IndicatorEngine
 from market_intelligence.intelligence_engine import IntelligenceEngine
@@ -30,6 +34,8 @@ class AnalysisService:
     def __init__(self):
 
         self.logger = SignalLogger()
+
+        self.trade_logger = TradeLogger()
 
         self.indicators = IndicatorEngine()
 
@@ -75,6 +81,23 @@ class AnalysisService:
             raise ValueError("Analysis requires at least one candle.")
 
         symbol = symbol or symbol_service.current()
+
+        active_signal = self.logger.active_for(symbol)
+
+        if (
+            active_signal
+            and self.decision.trade_manager.current() is None
+        ):
+            self.decision.trade_manager.open_trade(
+                {
+                    "signal_id": active_signal["id"],
+                    "symbol": symbol,
+                    "side": active_signal["side"],
+                    "entry": active_signal["entry"],
+                    "stop_loss": active_signal["stop_loss"],
+                    "take_profit": active_signal["take_profit"],
+                }
+            )
 
         candles = sorted(candles, key=lambda candle: candle["time"])
 
@@ -243,10 +266,33 @@ class AnalysisService:
             None,
         )
 
-        self.logger.log(
+        closed_trade = decision["trade_status"].get("trade")
+
+        if decision["trade_status"].get("closed") and closed_trade:
+            self.logger.close(
+                closed_trade.get("signal_id"),
+                closed_trade.get("reason"),
+            )
+
+            self.trade_logger.save(closed_trade)
+
+        signal = self.logger.log(
             decision,
-            symbol
+            analysis,
+            
         )
+
+        if signal:
+            self.decision.trade_manager.open_trade(
+                {
+                    "signal_id": signal["id"],
+                    "symbol": signal["symbol"],
+                    "side": signal["side"],
+                    "entry": signal["entry"],
+                    "stop_loss": signal["stop_loss"],
+                    "take_profit": signal["take_profit"],
+                }
+            )
 
         print(
             "AnalysisService:",
