@@ -124,14 +124,6 @@ class TerminalStateService:
                 print("===============================================")
                 analysis = result["analysis"]
 
-                analysis["higher_timeframes"] = {
-
-                    "5m": analysis_5m["analysis"],
-
-                    "15m": analysis_15m["analysis"],
-
-                }
-
                 market.recommendation = analysis["recommendation"]
                 market.confidence = decision["confidence"]
 
