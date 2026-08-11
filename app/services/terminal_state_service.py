@@ -55,7 +55,7 @@ class TerminalStateService:
         try:
 
             end = int(time.time())
-            start = end - (500 * 60)
+            start = end - (1000 * 60)
 
             symbol = self.symbol.current()
 
@@ -94,28 +94,18 @@ class TerminalStateService:
 
             ):
 
+                higher_timeframes = {
+                    "5m": candles_5m,
+                    "15m": candles_15m,
+                }
+
                 result = self.analysis.analyze(
                     candles_1m,
-                    portfolio.balance,
-                    positions,
-                    "1m",
-                    symbol,
-                )
-
-                analysis_5m = self.analysis.analyze(
-                    candles_5m,
-                    portfolio.balance,
-                    positions,
-                    "5m",
-                    symbol,
-                )
-
-                analysis_15m = self.analysis.analyze(
-                    candles_15m,
-                    portfolio.balance,
-                    positions,
-                    "15m",
-                    symbol,
+                    balance=portfolio.balance,
+                    position=positions,
+                    timeframe="1m",
+                    symbol=symbol,
+                    higher_timeframes=higher_timeframes,
                 )
 
                 decision = result["decision"]
