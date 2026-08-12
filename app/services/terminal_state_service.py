@@ -95,8 +95,16 @@ class TerminalStateService:
             ):
 
                 higher_timeframes = {
-                    "5m": candles_5m,
-                    "15m": candles_15m,
+                    "5m": self.analysis.timeframe_summary(
+                        candles_5m,
+                        "5m",
+                        symbol,
+                    ),
+                    "15m": self.analysis.timeframe_summary(
+                        candles_15m,
+                        "15m",
+                        symbol,
+                    ),
                 }
 
                 result = self.analysis.analyze(
