@@ -1,178 +1,132 @@
 """
-Institutional Liquidity Engine
+Institutional Liquidity Sweep Engine
 """
 
 
 class LiquiditySweep:
 
     def detect(
-
         self,
-
         candles,
-
     ):
 
         result = {
-
             "valid": False,
-
             "type": "NONE",
-
+            "direction": "NONE",
             "equal_highs": False,
-
             "equal_lows": False,
-
             "buy_side": False,
-
             "sell_side": False,
-
             "stop_hunt": False,
-
             "score": 0,
-
             "reason": "",
-
         }
 
         if len(candles) < 20:
-
+            result["reason"] = "Not enough candles"
             return result
 
         recent = candles[-20:]
 
-        tolerance = 0.0008
-
-        highs = []
-
-        lows = []
-
-        for c in recent:
-
-            highs.append(c["high"])
-
-            lows.append(c["low"])
-
-        equal_highs = False
-
-        equal_lows = False
-
-        highest = max(highs)
-
-        lowest = min(lows)
-
-        count = 0
-
-        for h in highs:
-
-            if abs(
-
-                h - highest
-
-            ) <= highest * tolerance:
-
-                count += 1
-
-        if count >= 2:
-
-            equal_highs = True
-
-        count = 0
-
-        for l in lows:
-
-            if abs(
-
-                l - lowest
-
-            ) <= lowest * tolerance:
-
-                count += 1
-
-        if count >= 2:
-
-            equal_lows = True
+        # The final candle is the potential sweep candle.
+        # Liquidity levels must be calculated from prior candles only.
+        reference = recent[:-1]
 
         last = recent[-1]
 
-        buy_side = False
+        tolerance = 0.0008
 
-        sell_side = False
+        highest = max(
+            candle["high"]
+            for candle in reference
+        )
 
-        stop_hunt = False
+        lowest = min(
+            candle["low"]
+            for candle in reference
+        )
 
-        score = 0
+        equal_high_count = sum(
+            1
+            for candle in reference
+            if abs(candle["high"] - highest)
+            <= highest * tolerance
+        )
 
-        reason = []
+        equal_low_count = sum(
+            1
+            for candle in reference
+            if abs(candle["low"] - lowest)
+            <= lowest * tolerance
+        )
 
-        if equal_highs:
+        equal_highs = equal_high_count >= 2
 
-            if last["high"] > highest:
+        equal_lows = equal_low_count >= 2
 
-                buy_side = True
+        # Price takes prior equal highs: buy-side liquidity is swept.
+        buy_side = (
+            equal_highs
+            and last["high"] > highest
+        )
 
-                stop_hunt = True
+        # Price takes prior equal lows: sell-side liquidity is swept.
+        sell_side = (
+            equal_lows
+            and last["low"] < lowest
+        )
 
-                score += 15
+        # A candle taking both sides is ambiguous, not a trade setup.
+        ambiguous = buy_side and sell_side
 
-                reason.append(
+        valid = (
+            (buy_side or sell_side)
+            and not ambiguous
+        )
 
-                    "Buy-side liquidity swept"
+        if buy_side:
+            sweep_type = "BUY"
 
-                )
+            # A high sweep supports a possible bearish reversal.
+            direction = "SELL"
 
-        if equal_lows:
+        elif sell_side:
+            sweep_type = "SELL"
 
-            if last["low"] < lowest:
+            # A low sweep supports a possible bullish reversal.
+            direction = "BUY"
 
-                sell_side = True
+        else:
+            sweep_type = "NONE"
+            direction = "NONE"
 
-                stop_hunt = True
+        reasons = []
 
-                score += 15
+        if buy_side:
+            reasons.append("Buy-side liquidity swept")
 
-                reason.append(
+        if sell_side:
+            reasons.append("Sell-side liquidity swept")
 
-                    "Sell-side liquidity swept"
+        if ambiguous:
+            reasons.append(
+                "Both liquidity sides swept: ambiguous"
+            )
 
-                )
-
-        result.update({
-
-            "valid": stop_hunt,
-
-            "type": (
-
-                "BUY"
-
-                if buy_side
-
-                else
-
-                "SELL"
-
-                if sell_side
-
-                else
-
-                "NONE"
-
-            ),
-
-            "equal_highs": equal_highs,
-
-            "equal_lows": equal_lows,
-
-            "buy_side": buy_side,
-
-            "sell_side": sell_side,
-
-            "stop_hunt": stop_hunt,
-
-            "score": score,
-
-            "reason": ", ".join(reason),
-
-        })
+        result.update(
+            {
+                "valid": valid,
+                "type": sweep_type,
+                "direction": direction,
+                "equal_highs": equal_highs,
+                "equal_lows": equal_lows,
+                "buy_side": buy_side,
+                "sell_side": sell_side,
+                "stop_hunt": valid,
+                "score": 15 if valid else 0,
+                "reason": ", ".join(reasons),
+            }
+        )
 
         return result
