@@ -27,79 +27,44 @@ from decision.structure.premium_discount import PremiumDiscount
 from decision.structure.supply_demand import SupplyDemand
 
 from app.services.symbol_service import symbol_service
+from app.services.trade_mode_service import trade_mode_service
 
 
 class AnalysisService:
 
     def __init__(self):
-
         self.logger = SignalLogger()
-
         self.trade_logger = TradeLogger()
-
         self.indicators = IndicatorEngine()
-
         self.intelligence = IntelligenceEngine()
-
         self.support_resistance = SupportResistance()
-
         self.swing = SwingDetector()
-
         self.structure = MarketStructureEngine()
-
         self.order_block = OrderBlock()
-
         self.fvg = FVGDetector()
-
         self.liquidity_sweep = LiquiditySweep()
-
         self.premium_discount = PremiumDiscount()
-
         self.location = MarketLocation()
-
         self.setup = SetupEngine()
-
         self.pullback = PullbackEngine()
-
         self.trigger = TriggerEngine()
-
         self.decision = DecisionEngine()
-
         self.snapshot = MarketSnapshot()
-
         self.supply_demand = SupplyDemand()
 
-    def timeframe_summary(
-        self,
-        candles,
-        timeframe,
-        symbol,
-    ):
-
+    def timeframe_summary(self, candles, timeframe, symbol):
         if not candles:
             raise ValueError(
                 f"No candles available for {timeframe} analysis."
             )
 
-        candles = sorted(
-            candles,
-            key=lambda candle: candle["time"],
-        )
-
-        indicator_data = self.indicators.calculate(
-            candles
-        )
-
+        candles = sorted(candles, key=lambda candle: candle["time"])
+        indicator_data = self.indicators.calculate(candles)
         indicator_data["close"] = candles[-1]["close"]
 
-        analysis = self.intelligence.analyze(
-            indicator_data
-        )
-
+        analysis = self.intelligence.analyze(indicator_data)
         analysis["close"] = candles[-1]["close"]
-
         analysis["timeframe"] = timeframe
-
         analysis["symbol"] = symbol
 
         return analysis
@@ -112,14 +77,13 @@ class AnalysisService:
         timeframe="1m",
         symbol=None,
         higher_timeframes=None,
+        mode=None,
     ):
-
         if not candles:
-            raise ValueError(
-                "Analysis requires at least one candle."
-            )
+            raise ValueError("Analysis requires at least one candle.")
 
         symbol = symbol or symbol_service.current()
+        mode = mode or trade_mode_service.current()
 
         active_signal = self.logger.active_for(symbol)
 
@@ -127,40 +91,24 @@ class AnalysisService:
             active_signal
             and self.decision.trade_manager.current() is None
         ):
-            self.decision.trade_manager.open_trade(
-                {
-                    "signal_id": active_signal["id"],
-                    "symbol": symbol,
-                    "side": active_signal["side"],
-                    "entry": active_signal["entry"],
-                    "stop_loss": active_signal["stop_loss"],
-                    "take_profit": active_signal["take_profit"],
-                }
-            )
+            self.decision.trade_manager.open_trade({
+                "signal_id": active_signal["id"],
+                "symbol": symbol,
+                "side": active_signal["side"],
+                "entry": active_signal["entry"],
+                "stop_loss": active_signal["stop_loss"],
+                "take_profit": active_signal["take_profit"],
+            })
 
-        candles = sorted(
-            candles,
-            key=lambda candle: candle["time"],
-        )
-
+        candles = sorted(candles, key=lambda candle: candle["time"])
         price = candles[-1]["close"]
 
         print("\n========== CANDLE ORDER ==========")
-        print(
-            "First candle :",
-            candles[0]["time"],
-            candles[0]["close"],
-        )
-        print(
-            "Last candle  :",
-            candles[-1]["time"],
-            candles[-1]["close"],
-        )
+        print("First candle :", candles[0]["time"], candles[0]["close"])
+        print("Last candle  :", candles[-1]["time"], candles[-1]["close"])
         print("==================================")
 
-        indicator_data = self.indicators.calculate(
-            candles
-        )
+        indicator_data = self.indicators.calculate(candles)
 
         print("\n========== INDICATORS ==========")
         print("Close :", candles[-1]["close"])
@@ -171,108 +119,48 @@ class AnalysisService:
         print("===============================")
 
         indicator_data["close"] = price
-
-        analysis = self.intelligence.analyze(
-            indicator_data
-        )
-
+        analysis = self.intelligence.analyze(indicator_data)
         analysis["close"] = price
-
         analysis["timeframe"] = timeframe
-
         analysis["symbol"] = symbol
+        analysis["trade_mode"] = mode
 
-        # This is present before DecisionEngine.decide() runs.
         if higher_timeframes is not None:
-            analysis["higher_timeframes"] = (
-                higher_timeframes
-            )
+            analysis["higher_timeframes"] = higher_timeframes
 
-        sr = self.support_resistance.calculate(
-            candles
-        )
-
+        sr = self.support_resistance.calculate(candles)
         analysis["candles"] = candles
-
         analysis["support"] = sr["support"]
-
         analysis["resistance"] = sr["resistance"]
 
-        swings = self.swing.detect(
-            candles
-        )
+        swings = self.swing.detect(candles)
+        structure = self.structure.analyze({
+            "candles": candles,
+            "trend": analysis["trend"],
+        })
 
-        structure = self.structure.analyze(
-            {
-                "candles": candles,
-                "trend": analysis["trend"],
-            }
-        )
-
-        order_block = self.order_block.detect(
-            candles
-        )
-
-        fvg = self.fvg.detect(
-            candles
-        )
-
-        liquidity = self.liquidity_sweep.detect(
-            candles
-        )
-
-        premium_discount = self.premium_discount.detect(
-            candles
-        )
-
-        supply_demand = self.supply_demand.detect(
-            candles
-        )
-
-        location = self.location.calculate(
-            analysis,
-            price,
-        )
+        order_block = self.order_block.detect(candles)
+        fvg = self.fvg.detect(candles)
+        liquidity = self.liquidity_sweep.detect(candles)
+        premium_discount = self.premium_discount.detect(candles)
+        supply_demand = self.supply_demand.detect(candles)
+        location = self.location.calculate(analysis, price)
 
         analysis["swings"] = swings
-
         analysis["structure"] = structure
-
         analysis["bos"] = structure["bos"]
-
         analysis["choch"] = structure["choch"]
-
         analysis["liquidity"] = structure["liquidity"]
-
         analysis["location"] = location
-
         analysis["supply_demand"] = supply_demand
-
         analysis["order_block"] = order_block
-
         analysis["fvg"] = fvg
-
         analysis["liquidity_sweep"] = liquidity
-
         analysis["premium_discount"] = premium_discount
 
-        setup = self.setup.build(
-            analysis,
-            price,
-        )
-
-        pullback = self.pullback.build(
-            analysis,
-            setup,
-            price,
-        )
-
-        trigger = self.trigger.build(
-            analysis,
-            setup,
-            pullback,
-            price,
-        )
+        setup = self.setup.build(analysis, price)
+        pullback = self.pullback.build(analysis, setup, price)
+        trigger = self.trigger.build(analysis, setup, pullback, price)
 
         decision = self.decision.decide(
             analysis,
@@ -290,50 +178,33 @@ class AnalysisService:
             supply_demand,
             position,
             None,
+            mode,
         )
 
-        closed_trade = decision["trade_status"].get(
-            "trade"
-        )
+        closed_trade = decision["trade_status"].get("trade")
 
-        if (
-            decision["trade_status"].get("closed")
-            and closed_trade
-        ):
+        if decision["trade_status"].get("closed") and closed_trade:
             self.logger.close(
                 closed_trade.get("signal_id"),
                 closed_trade.get("reason"),
             )
-
             self.trade_logger.save(closed_trade)
 
-        signal = self.logger.log(
-            decision,
-            analysis,
-        )
+        signal = self.logger.log(decision, analysis)
 
         if signal:
-            self.decision.trade_manager.open_trade(
-                {
-                    "signal_id": signal["id"],
-                    "symbol": signal["symbol"],
-                    "side": signal["side"],
-                    "entry": signal["entry"],
-                    "stop_loss": signal["stop_loss"],
-                    "take_profit": signal["take_profit"],
-                }
-            )
+            self.decision.trade_manager.open_trade({
+                "signal_id": signal["id"],
+                "symbol": signal["symbol"],
+                "side": signal["side"],
+                "entry": signal["entry"],
+                "stop_loss": signal["stop_loss"],
+                "take_profit": signal["take_profit"],
+            })
 
-        print(
-            "AnalysisService:",
-            decision["side"],
-            decision["confidence"],
-        )
+        print("AnalysisService:", decision["side"], decision["confidence"])
 
-        snapshot = self.snapshot.build(
-            analysis,
-            decision,
-        )
+        snapshot = self.snapshot.build(analysis, decision)
 
         return {
             "price": price,
