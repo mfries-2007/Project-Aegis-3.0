@@ -11,16 +11,12 @@ from storage.data_manager import DataManager
 class TradeLogger:
 
     def __init__(self):
-
         self.manager = DataManager()
-
         self._saved_signal_ids = self._load_saved_signal_ids()
 
     def save(self, trade):
-
         signal_id = trade.get("signal_id")
 
-        # A trade is permanent only when it has genuinely closed.
         if (
             not signal_id
             or signal_id in self._saved_signal_ids
@@ -30,15 +26,10 @@ class TradeLogger:
             return None
 
         reason = trade.get("reason", "UNKNOWN")
-
         result = trade.get("result")
 
         if result is None:
-            result = (
-                "WIN"
-                if reason == "TAKE PROFIT"
-                else "LOSS"
-            )
+            result = "WIN" if reason == "TAKE PROFIT" else "LOSS"
 
         record = {
             "signal_id": signal_id,
@@ -51,21 +42,23 @@ class TradeLogger:
             "pnl": trade.get("pnl"),
             "duration": trade.get("duration"),
             "reason": reason,
+            "strategy": trade.get("strategy"),
+            "confidence": trade.get("confidence"),
+            "timeframe": trade.get("timeframe", "1m"),
+            "mode": trade.get("mode", "SWING"),
         }
 
         with open(
             self.manager.trade_file,
             "a",
-            encoding="utf-8"
+            encoding="utf-8",
         ) as file:
             file.write(json.dumps(record) + "\n")
 
         self._saved_signal_ids.add(signal_id)
-
         return record
 
     def _load_saved_signal_ids(self):
-
         if not self.manager.trade_file.exists():
             return set()
 
@@ -73,7 +66,7 @@ class TradeLogger:
 
         with open(
             self.manager.trade_file,
-            encoding="utf-8"
+            encoding="utf-8",
         ) as file:
             for line in file:
                 try:
