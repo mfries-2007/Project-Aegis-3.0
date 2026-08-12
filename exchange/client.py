@@ -5,6 +5,7 @@ AEGIS HTTP Client
 from __future__ import annotations
 
 import time
+from urllib import response
 from urllib.parse import urlencode
 
 import requests
@@ -150,6 +151,12 @@ class ExchangeClient:
             params=params,
             timeout=10,
         )
+
+        if not response.ok:
+            print("\n==========Delta API ERROR==========")
+            print("STATUS :", response.status_code)
+            print("BODY   :", response.text)
+            print("=====================================\n")
 
         response.raise_for_status()
 
