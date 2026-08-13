@@ -1,48 +1,27 @@
-"""
-AEGIS Trade Mode Service
-
-Controls the active trading style.
-
-SCALP:
-Short-duration opportunities with tighter
-entry requirements and faster targets.
-
-SWING:
-Higher-timeframe continuation setups with
-stricter structural confirmation.
-"""
-
 
 class TradeModeService:
 
-    MODES = (
-        "SCALP",
-        "SWING",
-    )
-
     def __init__(self):
-
         self._mode = "SCALP"
 
-    def set_mode(self, mode):
-
-        mode = str(mode).upper()
-
-        if mode not in self.MODES:
-            raise ValueError(
-                f"Invalid trade mode: {mode}"
-            )
-
-        self._mode = mode
-
-    def get_mode(self):
-
+    def current(self):
         return self._mode
 
-    def is_scalp(self):
+    def set(self, mode):
+        mode = str(mode).upper()
 
-        return self._mode == "SCALP"
+        if mode not in ("SCALP", "SWING"):
+            return
 
-    def is_swing(self):
+        self._mode = mode
+        print("[TRADE MODE] Active Mode ->", self._mode)
 
-        return self._mode == "SWING"
+    def available(self):
+        return [
+            "SCALP",
+            "SWING",
+        ]
+
+
+trade_mode_service = TradeModeService()
+

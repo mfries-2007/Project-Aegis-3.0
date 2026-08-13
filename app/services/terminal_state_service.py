@@ -4,19 +4,12 @@ Terminal State Service
 
 import time
 
-from app.services.market_state_service import (
-    MarketStateService,
-)
-from app.services.portfolio_service import (
-    PortfolioService,
-)
-from app.services.position_service import (
-    PositionService,
-)
-from app.services.analysis_service import (
-    AnalysisService,
-)
+from app.services.market_state_service import MarketStateService
+from app.services.portfolio_service import PortfolioService
+from app.services.position_service import PositionService
+from app.services.analysis_service import AnalysisService
 from app.services.symbol_service import symbol_service
+from app.services.trade_mode_service import trade_mode_service
 from exchange.ticker_service import TickerService
 
 from app.models.ai_state import AIState
@@ -27,94 +20,51 @@ from app.services.history_service import HistoryService
 class TerminalStateService:
 
     def __init__(self):
-
         self.market = MarketStateService()
-
         self.portfolio = PortfolioService()
-
         self.positions = PositionService()
-
         self.analysis = AnalysisService()
-
         self.symbol = symbol_service
-
+        self.trade_mode = trade_mode_service
         self.ticker = TickerService()
-
         self.history = HistoryService()
 
     def build(self):
-
         market = self.market.build()
-
-        live_price = self.ticker.price(
-            self.symbol.current()
-        )
+        live_price = self.ticker.price(self.symbol.current())
 
         if live_price is not None:
             market.price = live_price
 
         portfolio = self.portfolio.build()
-
         positions = self.positions.build()
-
         ai = None
 
         try:
-
             end = int(time.time())
-
-            # 1,000 minutes provides about 66 x 15m candles:
-            # enough history for the EMA50-based 15m trend.
             start = end - (1000 * 60)
-
             symbol = self.symbol.current()
+            mode = self.trade_mode.current()
 
             print("=" * 60)
             print("TERMINAL STATE SYMBOL :", symbol)
+            print("TRADE MODE            :", mode)
             print("=" * 60)
 
-            candles_1m = self.market.candles.history(
-                symbol,
-                "1m",
-                start,
-                end,
-            )
+            candles_1m = self.market.candles.history(symbol, "1m", start, end)
+            candles_5m = self.market.candles.history(symbol, "5m", start, end)
+            candles_15m = self.market.candles.history(symbol, "15m", start, end)
 
-            candles_5m = self.market.candles.history(
-                symbol,
-                "5m",
-                start,
-                end,
-            )
-
-            candles_15m = self.market.candles.history(
-                symbol,
-                "15m",
-                start,
-                end,
-            )
-
-            if (
-                candles_1m
-                and candles_5m
-                and candles_15m
-            ):
-
+            if candles_1m and candles_5m and candles_15m:
                 higher_timeframes = {
                     "5m": self.analysis.timeframe_summary(
-                        candles_5m,
-                        "5m",
-                        symbol,
+                        candles_5m, "5m", symbol
                     ),
                     "15m": self.analysis.timeframe_summary(
-                        candles_15m,
-                        "15m",
-                        symbol,
+                        candles_15m, "15m", symbol
                     ),
                 }
 
-                # The higher-timeframe analyses are passed before
-                # DecisionEngine.decide() is called.
                 result = self.analysis.analyze(
                     candles_1m,
                     balance=portfolio.balance,
@@ -122,36 +72,25 @@ class TerminalStateService:
                     timeframe="1m",
                     symbol=symbol,
                     higher_timeframes=higher_timeframes,
+                    mode=mode,
                 )
 
                 decision = result["decision"]
 
-                print(
-                    "\n================ DECISION KEYS ================"
-                )
+                print("\n================ DECISION KEYS ================")
                 print(decision.keys())
-                print(
-                    "==============================================="
-                )
+                print("===============================================")
 
                 analysis = result["analysis"]
-
-                market.recommendation = analysis[
-                    "recommendation"
-                ]
-
+                market.recommendation = analysis["recommendation"]
                 market.confidence = decision["confidence"]
 
                 ai = AIState(
                     lifecycle=decision["lifecycle"]["stage"],
-                    lifecycle_message=decision[
-                        "lifecycle"
-                    ]["message"],
+                    lifecycle_message=decision["lifecycle"]["message"],
                     prediction=decision["prediction"],
                     narrative=decision["narrative"],
-                    score_breakdown=decision[
-                        "score_breakdown"
-                    ],
+                    score_breakdown=decision["score_breakdown"],
                     recommendation=decision["market_pulse"],
                     confidence=decision["confidence"],
                     strategy=decision["strategy"],
@@ -164,33 +103,19 @@ class TerminalStateService:
                     reasons=decision["reasons"],
                     analysis=decision["analysis"],
                     risk_score=decision["risk_score"],
-                    recommended_leverage=decision[
-                        "recommended_leverage"
-                    ],
-                    bull_probability=decision[
-                        "bull_probability"
-                    ],
-                    bear_probability=decision[
-                        "bear_probability"
-                    ],
-                    position_status=decision[
-                        "position_status"
-                    ],
-                    position_message=decision[
-                        "position_message"
-                    ],
-                    holding_confidence=decision[
-                        "holding_confidence"
-                    ],
+                    recommended_leverage=decision["recommended_leverage"],
+                    bull_probability=decision["bull_probability"],
+                    bear_probability=decision["bear_probability"],
+                    position_status=decision["position_status"],
+                    position_message=decision["position_message"],
+                    holding_confidence=decision["holding_confidence"],
                     position=decision["position"],
                     trade_quality=decision["trade_quality"],
                     trade_grade=decision["trade_grade"],
                     market_bias=decision["market_bias"],
                     market_state=decision["market_state"],
                     verdict=decision["verdict"],
-                    trade_management=decision[
-                        "trade_management"
-                    ],
+                    trade_management=decision["trade_management"],
                     targets=decision["targets"],
                     trailing_stop=decision["trailing_stop"],
                     break_even=decision["break_even"],
@@ -203,15 +128,11 @@ class TerminalStateService:
                 )
 
         except Exception:
-
             import traceback
-
             traceback.print_exc()
-
             raise
 
         if ai is None:
-
             ai = AIState(
                 recommendation="WAIT",
                 confidence=0,

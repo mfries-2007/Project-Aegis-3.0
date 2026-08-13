@@ -5,6 +5,7 @@ Professional Decision Engine
 
 import strategy
 from strategy.strategy_engine import StrategyEngine
+from decision.signal_memory import SignalMemory
 
 from decision.ai_score import AIScore
 from decision.confluence_engine import ConfluenceEngine
@@ -86,6 +87,8 @@ class DecisionEngine:
 
         self.history = SignalHistory()
 
+        self.signal_memory = SignalMemory()
+
         self.trade_filter = TradeFilter()
 
         self.position = PositionEvaluator()
@@ -165,6 +168,8 @@ class DecisionEngine:
         position=None,
 
         higher_timeframe=None,
+
+        trade_mode="SCALP",
 
     ):
         # -------------------------------------------------
@@ -902,6 +907,16 @@ class DecisionEngine:
         # -------------------------------------------------
         # Statistics Update
         # -------------------------------------------------
+
+        memory_allowed = self.signal_memory.check(
+            execution_side,
+            current_price,
+        )
+
+
+        if not memory_allowed:
+
+            execution_side = "WAIT"
 
         decision_data = {
 
