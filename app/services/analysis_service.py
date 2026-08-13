@@ -112,6 +112,7 @@ class AnalysisService:
         timeframe="1m",
         symbol=None,
         higher_timeframes=None,
+        trade_mode="SCALP",
     ):
 
         if not candles:
@@ -181,6 +182,8 @@ class AnalysisService:
         analysis["timeframe"] = timeframe
 
         analysis["symbol"] = symbol
+
+        analysis["trade_mode"] = trade_mode
 
         # This is present before DecisionEngine.decide() runs.
         if higher_timeframes is not None:
@@ -290,6 +293,7 @@ class AnalysisService:
             supply_demand,
             position,
             None,
+            trade_mode,
         )
 
         closed_trade = decision["trade_status"].get(
