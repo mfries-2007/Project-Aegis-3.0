@@ -107,6 +107,24 @@ class MultiTimeframeEngine:
 
         confirmed = score >= 60
 
+        # --------------------
+        # MTF Trend
+        # --------------------
+
+        if (
+
+            five_min["trend"]
+
+            == fifteen_min["trend"]
+
+        ):
+
+            trend = five_min["trend"]
+
+        else:
+
+            trend = one_min["trend"]
+
         return {
 
             "confirmed": confirmed,
@@ -114,5 +132,7 @@ class MultiTimeframeEngine:
             "score": score,
 
             "reasons": reasons,
+
+            "trend": trend,
 
         }

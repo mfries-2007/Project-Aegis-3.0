@@ -171,6 +171,8 @@ class DecisionEngine:
 
         trade_mode="SCALP",
 
+        backtest=False,
+
     ):
         # -------------------------------------------------
         # Strategy
@@ -311,6 +313,10 @@ class DecisionEngine:
             fvg,
 
             liquidity,
+
+            mode=trade_mode,
+
+            strategy=strategy,
 
         )
 
@@ -870,36 +876,25 @@ class DecisionEngine:
         # Journal
         # -------------------------------------------------
 
-        if execution_side != "WAIT":
+        if (
+            execution_side != "WAIT"
+            and not backtest
+        ):
 
             self.journal.record(
-
                 {
-
                     "symbol": analysis["symbol"],
-
                     "strategy": strategy["strategy"],
-
                     "side": execution_side,
-
                     "entry": current_price,
-
                     "exit": None,
-
                     "stop_loss": sl,
-
                     "take_profit": tp,
-
                     "confidence": confidence,
-
                     "risk": risk_level,
-
                     "pnl": 0,
-
                     "result": "OPEN",
-
                 }
-
             )
 
         journal = self.journal.history()
@@ -932,13 +927,18 @@ class DecisionEngine:
 
         }
 
-        self.history.save(
+        if not backtest:
+            self.history.save(
 
-            decision_data,
+                decision_data,
 
+            )
+
+        signal_history = (
+            []
+            if backtest
+            else self.history.get()
         )
-
-        signal_history = self.history.get()
 
         print("\n===== DECISION ENGINE =====")
         print("Strategy :", strategy["strategy"])

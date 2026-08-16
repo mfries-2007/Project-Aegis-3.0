@@ -74,7 +74,7 @@ class TerminalStateService:
 
             symbol = self.symbol.current()
 
-            trade_mode = self.trade_mode.get_mode()
+            trade_mode = self.trade_mode.current()
 
             print("=" * 60)
             print("TERMINAL STATE SYMBOL :", symbol)

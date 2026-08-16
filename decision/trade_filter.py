@@ -16,7 +16,7 @@ class TradeFilter:
         order_block,
         fvg,
         liquidity,
-        mode="SWING",
+        mode="SCALP",
         strategy=None,
     ):
 
