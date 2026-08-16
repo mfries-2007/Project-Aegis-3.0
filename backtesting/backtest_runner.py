@@ -4,6 +4,8 @@ AEGIS Backtest Runner
 
 from backtesting.backtest_engine import BacktestEngine
 from backtesting.backtest_report import BacktestReport
+from backtesting.backtest_validator import BacktestValidator
+from backtesting.strategy_performance import StrategyPerformance
 
 
 class BacktestRunner:
@@ -17,7 +19,11 @@ class BacktestRunner:
             analysis_service
         )
 
+        self.strategy_performance = StrategyPerformance()
+
         self.report = BacktestReport()
+
+        self.validator = BacktestValidator()
 
     # ---------------------------------------------------------
     # Single Backtest
@@ -38,17 +44,31 @@ class BacktestRunner:
             trade_mode=trade_mode,
         )
 
+        validation = self.validator.validate(
+            result
+        )
+
         report = self.report.generate(
             result
+        )
+
+        strategy_performance = (
+            self.strategy_performance.analyze(
+                result
+            )
         )
 
         return {
             "result": result,
             "report": report,
+            "validation": validation,
+            "strategy_performance": (
+                strategy_performance
+            ),
         }
 
     # ---------------------------------------------------------
-    # Run All Modes
+    # All Modes
     # ---------------------------------------------------------
 
     def run_all_modes(
@@ -75,7 +95,7 @@ class BacktestRunner:
         return results
 
     # ---------------------------------------------------------
-    # Run All Symbols + Modes
+    # Full BTC / ETH Matrix
     # ---------------------------------------------------------
 
     def run_matrix(
