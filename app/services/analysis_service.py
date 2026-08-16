@@ -2,6 +2,8 @@
 Analysis Service
 """
 
+from signal import signal
+
 from storage.trade_logger import TradeLogger
 from storage.signal_logger import SignalLogger
 
@@ -113,6 +115,7 @@ class AnalysisService:
         symbol=None,
         higher_timeframes=None,
         trade_mode="SCALP",
+        backtest=False,
     ):
 
         if not candles:
@@ -294,6 +297,7 @@ class AnalysisService:
             position,
             None,
             trade_mode,
+            backtest,
         )
 
         closed_trade = decision["trade_status"].get(
@@ -301,7 +305,8 @@ class AnalysisService:
         )
 
         if (
-            decision["trade_status"].get("closed")
+            not backtest
+            and decision["trade_status"].get("closed")
             and closed_trade
         ):
             self.logger.close(
@@ -311,22 +316,27 @@ class AnalysisService:
 
             self.trade_logger.save(closed_trade)
 
-        signal = self.logger.log(
-            decision,
-            analysis,
-        )
+        signal = None
 
-        if signal:
-            self.decision.trade_manager.open_trade(
-                {
-                    "signal_id": signal["id"],
-                    "symbol": signal["symbol"],
-                    "side": signal["side"],
-                    "entry": signal["entry"],
-                    "stop_loss": signal["stop_loss"],
-                    "take_profit": signal["take_profit"],
-                }
+        if not backtest:
+
+            signal = self.logger.log(
+                decision,
+                analysis,
             )
+
+            if signal:
+
+                self.decision.trade_manager.open_trade(
+                    {
+                        "signal_id": signal["id"],
+                        "symbol": signal["symbol"],
+                        "side": signal["side"],
+                        "entry": signal["entry"],
+                        "stop_loss": signal["stop_loss"],
+                        "take_profit": signal["take_profit"],
+                    }
+                )
 
         print(
             "AnalysisService:",

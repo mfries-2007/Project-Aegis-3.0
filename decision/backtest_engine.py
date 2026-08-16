@@ -15,34 +15,36 @@ class BacktestEngine:
         self.analysis = analysis_service
 
     # ---------------------------------------------------------
-    # Candle aggregation
+    # Aggregate lower timeframe candles
     # ---------------------------------------------------------
 
     def _aggregate_candles(
         self,
         candles,
-        timeframe_minutes,
+        minutes,
     ):
 
         if not candles:
             return []
 
-        timeframe_seconds = timeframe_minutes * 60
+        interval = minutes * 60
 
         buckets = {}
 
         for candle in candles:
 
-            timestamp = int(candle["time"])
+            timestamp = int(
+                candle["time"]
+            )
 
-            bucket = (
-                timestamp // timeframe_seconds
-            ) * timeframe_seconds
+            bucket_time = (
+                timestamp // interval
+            ) * interval
 
-            if bucket not in buckets:
+            if bucket_time not in buckets:
 
-                buckets[bucket] = {
-                    "time": bucket,
+                buckets[bucket_time] = {
+                    "time": bucket_time,
                     "open": candle["open"],
                     "high": candle["high"],
                     "low": candle["low"],
@@ -55,7 +57,9 @@ class BacktestEngine:
 
             else:
 
-                current = buckets[bucket]
+                current = buckets[
+                    bucket_time
+                ]
 
                 current["high"] = max(
                     current["high"],
@@ -67,7 +71,9 @@ class BacktestEngine:
                     candle["low"],
                 )
 
-                current["close"] = candle["close"]
+                current["close"] = candle[
+                    "close"
+                ]
 
                 current["volume"] += candle.get(
                     "volume",
@@ -80,42 +86,190 @@ class BacktestEngine:
         ]
 
     # ---------------------------------------------------------
-    # Higher timeframe context
+    # Check historical TP / SL
     # ---------------------------------------------------------
 
-    def _higher_timeframes(
+    def _check_exit(
         self,
-        candles,
+        position,
+        candle,
     ):
 
-        candles_5m = self._aggregate_candles(
-            candles,
-            5,
-        )
-
-        candles_15m = self._aggregate_candles(
-            candles,
-            15,
-        )
-
-        if not candles_5m or not candles_15m:
+        if position is None:
             return None
 
+        side = position["side"]
+
+        sl = position["stop_loss"]
+        tp = position["take_profit"]
+
+        high = candle["high"]
+        low = candle["low"]
+
+        # -----------------------------------------------------
+        # BUY
+        # -----------------------------------------------------
+
+        if side == "BUY":
+
+            sl_hit = low <= sl
+            tp_hit = high >= tp
+
+        # -----------------------------------------------------
+        # SELL
+        # -----------------------------------------------------
+
+        else:
+
+            sl_hit = high >= sl
+            tp_hit = low <= tp
+
+        # -----------------------------------------------------
+        # Both levels touched in the same candle.
+        #
+        # We cannot know which occurred first because OHLC data
+        # does not contain intrabar sequencing.
+        #
+        # Conservative assumption:
+        # count STOP LOSS first.
+        # -----------------------------------------------------
+
+        if sl_hit:
+
+            return {
+                "exit": sl,
+                "reason": "STOP LOSS",
+            }
+
+        if tp_hit:
+
+            return {
+                "exit": tp,
+                "reason": "TAKE PROFIT",
+            }
+
+        return None
+
+    # ---------------------------------------------------------
+    # Calculate PnL
+    # ---------------------------------------------------------
+
+    def _pnl(
+        self,
+        position,
+        exit_price,
+    ):
+
+        if position["side"] == "BUY":
+
+            return (
+                exit_price
+                - position["entry"]
+            )
+
+        return (
+            position["entry"]
+            - exit_price
+        )
+
+    # ---------------------------------------------------------
+    # Create completed backtest trade
+    # ---------------------------------------------------------
+
+    def _complete_trade(
+        self,
+        position,
+        candle,
+        exit_data,
+    ):
+
+        entry = position["entry"]
+        exit_price = exit_data["exit"]
+
+        pnl = self._pnl(
+            position,
+            exit_price,
+        )
+
+        if position["side"] == "BUY":
+
+            risk_per_unit = (
+                entry
+                - position["stop_loss"]
+            )
+
+        else:
+
+            risk_per_unit = (
+                position["stop_loss"]
+                - entry
+            )
+
+        if risk_per_unit > 0:
+
+            r_multiple = (
+                pnl / risk_per_unit
+            )
+
+        else:
+
+            r_multiple = 0
+
+        opened_at = position[
+            "opened_at"
+        ]
+
+        closed_at = candle[
+            "time"
+        ]
+
         return {
-            "5m": self.analysis.timeframe_summary(
-                candles_5m,
-                "5m",
-                self._symbol,
+            "signal_id": (
+                position["signal_id"]
             ),
-            "15m": self.analysis.timeframe_summary(
-                candles_15m,
-                "15m",
-                self._symbol,
+            "symbol": position[
+                "symbol"
+            ],
+            "strategy": position[
+                "strategy"
+            ],
+            "side": position[
+                "side"
+            ],
+            "entry": entry,
+            "exit": exit_price,
+            "stop_loss": position[
+                "stop_loss"
+            ],
+            "take_profit": position[
+                "take_profit"
+            ],
+            "opened_at": opened_at,
+            "closed_at": closed_at,
+            "duration_seconds": (
+                closed_at
+                - opened_at
             ),
+            "exit_reason": exit_data[
+                "reason"
+            ],
+            "pnl": pnl,
+            "risk_per_unit": risk_per_unit,
+            "r_multiple": r_multiple,
+            "confidence": position[
+                "confidence"
+            ],
+            "timeframe": position[
+                "timeframe"
+            ],
+            "mode": position[
+                "mode"
+            ],
+            "backtest": True,
         }
 
     # ---------------------------------------------------------
-    # Run
+    # Run backtest
     # ---------------------------------------------------------
 
     def run(
@@ -126,58 +280,50 @@ class BacktestEngine:
         trade_mode="SCALP",
     ):
 
-        self._symbol = symbol
-
         candles = sorted(
             candles,
             key=lambda candle: candle["time"],
         )
 
-        results = []
+        decisions = []
 
         completed_trades = []
 
         position = None
 
+        self.analysis.decision.trade_manager.active_trade = None
+
         # -----------------------------------------------------
-        # Candle-by-candle simulation
+        # Minimum history
         # -----------------------------------------------------
 
         for index in range(
-            0,
+            100,
             len(candles),
         ):
 
-            # Never analyze until enough history exists.
-            if index < 100:
-                continue
-
-            # IMPORTANT:
-            # The current candle is the newest candle available
-            # to the decision.
-            #
-            # No candles after this index are visible.
-            visible_candles = candles[
+            visible = candles[
                 : index + 1
             ]
 
-            current_price = visible_candles[-1][
-                "close"
-            ]
+            current_candle = visible[-1]
 
             # -------------------------------------------------
-            # Build higher-timeframe context from ONLY candles
-            # available up to this point.
+            # Build ONLY from candles currently available.
             # -------------------------------------------------
 
-            candles_5m = self._aggregate_candles(
-                visible_candles,
-                5,
+            candles_5m = (
+                self._aggregate_candles(
+                    visible,
+                    5,
+                )
             )
 
-            candles_15m = self._aggregate_candles(
-                visible_candles,
-                15,
+            candles_15m = (
+                self._aggregate_candles(
+                    visible,
+                    15,
+                )
             )
 
             if (
@@ -202,32 +348,62 @@ class BacktestEngine:
             }
 
             # -------------------------------------------------
-            # Run the SAME live analysis pipeline.
+            # First check whether an already-open trade has
+            # reached TP or SL.
+            #
+            # This uses the CURRENT candle only.
+            # -------------------------------------------------
+
+            if position is not None:
+
+                exit_data = self._check_exit(
+                    position,
+                    current_candle,
+                )
+
+                if exit_data:
+
+                    completed_trade = (
+                        self._complete_trade(
+                            position,
+                            current_candle,
+                            exit_data,
+                        )
+                    )
+
+                    completed_trades.append(
+                        completed_trade
+                    )
+
+                    position = None
+
+            # -------------------------------------------------
+            # Analyze current market.
             # -------------------------------------------------
 
             result = self.analysis.analyze(
-                visible_candles,
+                visible,
                 balance=balance,
                 position=position,
                 timeframe="1m",
                 symbol=symbol,
                 higher_timeframes=higher_timeframes,
                 trade_mode=trade_mode,
+                backtest=True,
             )
 
-            decision = result["decision"]
+            decision = result[
+                "decision"
+            ]
 
-            # -------------------------------------------------
-            # Record every decision separately.
-            #
-            # This is BACKTEST output only.
-            # It is NOT written to live signal storage.
-            # -------------------------------------------------
-
-            results.append(
+            decisions.append(
                 {
-                    "time": visible_candles[-1]["time"],
-                    "price": current_price,
+                    "time": current_candle[
+                        "time"
+                    ],
+                    "price": current_candle[
+                        "close"
+                    ],
                     "symbol": symbol,
                     "mode": trade_mode,
                     "decision": deepcopy(
@@ -237,79 +413,72 @@ class BacktestEngine:
             )
 
             # -------------------------------------------------
-            # Position lifecycle
+            # Open ONLY a genuinely approved signal.
             # -------------------------------------------------
 
-            trade_status = decision.get(
-                "trade_status",
-                {},
-            )
+            if position is None:
 
-            if trade_status.get("closed"):
-
-                trade = trade_status.get(
-                    "trade"
+                approved = decision.get(
+                    "valid",
+                    False,
                 )
 
-                if trade:
+                side = decision.get(
+                    "side"
+                )
 
-                    completed_trades.append(
-                        deepcopy(trade)
+                entry = decision.get(
+                    "entry"
+                )
+
+                stop_loss = decision.get(
+                    "stop_loss"
+                )
+
+                take_profit = decision.get(
+                    "take_profit"
+                )
+
+                if (
+                    approved
+                    and side in (
+                        "BUY",
+                        "SELL",
                     )
+                    and entry is not None
+                    and stop_loss is not None
+                    and take_profit is not None
+                ):
 
-                position = None
-
-            # -------------------------------------------------
-            # Open a position only when AEGIS actually
-            # approves a BUY/SELL signal.
-            # -------------------------------------------------
-
-            side = decision.get(
-                "side"
-            )
-
-            approved = decision.get(
-                "valid",
-                False,
-            )
-
-            if (
-                approved
-                and side in (
-                    "BUY",
-                    "SELL",
-                )
-                and position is None
-            ):
-
-                position = {
-                    "symbol": symbol,
-                    "side": side,
-                    "entry": decision.get(
-                        "entry"
-                    ),
-                    "stop_loss": decision.get(
-                        "stop_loss"
-                    ),
-                    "take_profit": decision.get(
-                        "take_profit"
-                    ),
-                    "opened_at": visible_candles[-1][
-                        "time"
-                    ],
-                    "strategy": decision.get(
-                        "strategy"
-                    ),
-                    "confidence": decision.get(
-                        "confidence"
-                    ),
-                    "timeframe": "1m",
-                    "mode": trade_mode,
-                }
+                    position = {
+                        "signal_id": (
+                            f"BT-{symbol}-"
+                            f"{trade_mode}-"
+                            f"{current_candle['time']}"
+                        ),
+                        "symbol": symbol,
+                        "strategy": decision.get(
+                            "strategy"
+                        ),
+                        "side": side,
+                        "entry": entry,
+                        "stop_loss": stop_loss,
+                        "take_profit": take_profit,
+                        "opened_at": current_candle[
+                            "time"
+                        ],
+                        "confidence": decision.get(
+                            "confidence",
+                            0,
+                        ),
+                        "timeframe": "1m",
+                        "mode": trade_mode,
+                    }
 
         return {
             "symbol": symbol,
             "mode": trade_mode,
-            "decisions": results,
+            "decisions": decisions,
             "completed_trades": completed_trades,
+            "open_position": position,
         }

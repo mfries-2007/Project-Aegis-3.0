@@ -744,11 +744,19 @@ class DecisionEngine:
         # Trade Management
         # -------------------------------------------------
 
-        trade_status = self.trade_manager.manage(
+        if backtest:
 
-            current_price,
+            trade_status = {
+                "status": "BACKTEST",
+                "closed": False,
+                "trade": None,
+            }
 
-        )
+        else:
+
+            trade_status = self.trade_manager.manage(
+                current_price,
+            )
 
         # -------------------------------------------------
         # Targets
