@@ -2,8 +2,6 @@
 Analysis Service
 """
 
-from signal import signal
-
 from storage.trade_logger import TradeLogger
 from storage.signal_logger import SignalLogger
 
@@ -71,6 +69,10 @@ class AnalysisService:
 
         self.supply_demand = SupplyDemand()
 
+    # ---------------------------------------------------------
+    # Timeframe Summary
+    # ---------------------------------------------------------
+
     def timeframe_summary(
         self,
         candles,
@@ -106,6 +108,10 @@ class AnalysisService:
 
         return analysis
 
+    # ---------------------------------------------------------
+    # Main Analysis
+    # ---------------------------------------------------------
+
     def analyze(
         self,
         candles,
@@ -125,22 +131,38 @@ class AnalysisService:
 
         symbol = symbol or symbol_service.current()
 
-        active_signal = self.logger.active_for(symbol)
+        # -----------------------------------------------------
+        # LIVE TRADE RECOVERY
+        #
+        # This must NEVER happen during backtesting.
+        # -----------------------------------------------------
 
-        if (
-            active_signal
-            and self.decision.trade_manager.current() is None
-        ):
-            self.decision.trade_manager.open_trade(
-                {
-                    "signal_id": active_signal["id"],
-                    "symbol": symbol,
-                    "side": active_signal["side"],
-                    "entry": active_signal["entry"],
-                    "stop_loss": active_signal["stop_loss"],
-                    "take_profit": active_signal["take_profit"],
-                }
+        if not backtest:
+
+            active_signal = self.logger.active_for(
+                symbol
             )
+
+            if (
+                active_signal
+                and self.decision.trade_manager.current()
+                is None
+            ):
+
+                self.decision.trade_manager.open_trade(
+                    {
+                        "signal_id": active_signal["id"],
+                        "symbol": symbol,
+                        "side": active_signal["side"],
+                        "entry": active_signal["entry"],
+                        "stop_loss": active_signal["stop_loss"],
+                        "take_profit": active_signal["take_profit"],
+                    }
+                )
+
+        # -----------------------------------------------------
+        # Candle Ordering
+        # -----------------------------------------------------
 
         candles = sorted(
             candles,
@@ -149,32 +171,72 @@ class AnalysisService:
 
         price = candles[-1]["close"]
 
-        print("\n========== CANDLE ORDER ==========")
+        print(
+            "\n========== CANDLE ORDER =========="
+        )
+
         print(
             "First candle :",
             candles[0]["time"],
             candles[0]["close"],
         )
+
         print(
             "Last candle  :",
             candles[-1]["time"],
             candles[-1]["close"],
         )
-        print("==================================")
+
+        print(
+            "=================================="
+        )
+
+        # -----------------------------------------------------
+        # Indicators
+        # -----------------------------------------------------
 
         indicator_data = self.indicators.calculate(
             candles
         )
 
-        print("\n========== INDICATORS ==========")
-        print("Close :", candles[-1]["close"])
-        print("RSI   :", indicator_data["rsi14"])
-        print("EMA20 :", indicator_data["ema20"])
-        print("EMA50 :", indicator_data["ema50"])
-        print("MACD  :", indicator_data["macd"])
-        print("===============================")
+        print(
+            "\n========== INDICATORS =========="
+        )
+
+        print(
+            "Close :",
+            candles[-1]["close"],
+        )
+
+        print(
+            "RSI   :",
+            indicator_data["rsi14"],
+        )
+
+        print(
+            "EMA20 :",
+            indicator_data["ema20"],
+        )
+
+        print(
+            "EMA50 :",
+            indicator_data["ema50"],
+        )
+
+        print(
+            "MACD  :",
+            indicator_data["macd"],
+        )
+
+        print(
+            "==============================="
+        )
 
         indicator_data["close"] = price
+
+        # -----------------------------------------------------
+        # Market Intelligence
+        # -----------------------------------------------------
 
         analysis = self.intelligence.analyze(
             indicator_data
@@ -188,11 +250,21 @@ class AnalysisService:
 
         analysis["trade_mode"] = trade_mode
 
-        # This is present before DecisionEngine.decide() runs.
+        analysis["backtest"] = backtest
+
+        # -----------------------------------------------------
+        # Higher Timeframes
+        # -----------------------------------------------------
+
         if higher_timeframes is not None:
+
             analysis["higher_timeframes"] = (
                 higher_timeframes
             )
+
+        # -----------------------------------------------------
+        # Support / Resistance
+        # -----------------------------------------------------
 
         sr = self.support_resistance.calculate(
             candles
@@ -204,6 +276,10 @@ class AnalysisService:
 
         analysis["resistance"] = sr["resistance"]
 
+        # -----------------------------------------------------
+        # Market Structure
+        # -----------------------------------------------------
+
         swings = self.swing.detect(
             candles
         )
@@ -214,6 +290,10 @@ class AnalysisService:
                 "trend": analysis["trend"],
             }
         )
+
+        # -----------------------------------------------------
+        # Smart Money Concepts
+        # -----------------------------------------------------
 
         order_block = self.order_block.detect(
             candles
@@ -235,10 +315,18 @@ class AnalysisService:
             candles
         )
 
+        # -----------------------------------------------------
+        # Market Location
+        # -----------------------------------------------------
+
         location = self.location.calculate(
             analysis,
             price,
         )
+
+        # -----------------------------------------------------
+        # Store Structure Data
+        # -----------------------------------------------------
 
         analysis["swings"] = swings
 
@@ -262,10 +350,18 @@ class AnalysisService:
 
         analysis["premium_discount"] = premium_discount
 
+        # -----------------------------------------------------
+        # Setup
+        # -----------------------------------------------------
+
         setup = self.setup.build(
             analysis,
             price,
         )
+
+        # -----------------------------------------------------
+        # Pullback
+        # -----------------------------------------------------
 
         pullback = self.pullback.build(
             analysis,
@@ -273,12 +369,20 @@ class AnalysisService:
             price,
         )
 
+        # -----------------------------------------------------
+        # Trigger
+        # -----------------------------------------------------
+
         trigger = self.trigger.build(
             analysis,
             setup,
             pullback,
             price,
         )
+
+        # -----------------------------------------------------
+        # Decision Engine
+        # -----------------------------------------------------
 
         decision = self.decision.decide(
             analysis,
@@ -300,25 +404,31 @@ class AnalysisService:
             backtest,
         )
 
-        closed_trade = decision["trade_status"].get(
-            "trade"
-        )
-
-        if (
-            not backtest
-            and decision["trade_status"].get("closed")
-            and closed_trade
-        ):
-            self.logger.close(
-                closed_trade.get("signal_id"),
-                closed_trade.get("reason"),
-            )
-
-            self.trade_logger.save(closed_trade)
-
-        signal = None
+        # -----------------------------------------------------
+        # LIVE TRADE LOGGING
+        #
+        # Backtests must NEVER write to live logs.
+        # -----------------------------------------------------
 
         if not backtest:
+
+            closed_trade = decision[
+                "trade_status"
+            ].get("trade")
+
+            if (
+                decision["trade_status"].get("closed")
+                and closed_trade
+            ):
+
+                self.logger.close(
+                    closed_trade.get("signal_id"),
+                    closed_trade.get("reason"),
+                )
+
+                self.trade_logger.save(
+                    closed_trade
+                )
 
             signal = self.logger.log(
                 decision,
@@ -338,16 +448,28 @@ class AnalysisService:
                     }
                 )
 
+        # -----------------------------------------------------
+        # Debug
+        # -----------------------------------------------------
+
         print(
             "AnalysisService:",
             decision["side"],
             decision["confidence"],
         )
 
+        # -----------------------------------------------------
+        # Snapshot
+        # -----------------------------------------------------
+
         snapshot = self.snapshot.build(
             analysis,
             decision,
         )
+
+        # -----------------------------------------------------
+        # Result
+        # -----------------------------------------------------
 
         return {
             "price": price,
