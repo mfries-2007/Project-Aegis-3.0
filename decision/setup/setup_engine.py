@@ -37,13 +37,57 @@ class SetupEngine:
 
         location = analysis["location"]
 
-        ob = analysis.get("order_block")
+        ob = analysis.get(
 
-        fvg = analysis.get("fvg")
+            "order_block",
 
-        sweep = analysis.get("liquidity_sweep")
+            {
 
-        pd = analysis.get("premium_discount")
+                "valid": False,
+
+                "direction": None,
+
+            },
+
+        )
+
+        fvg = analysis.get(
+
+            "fvg",
+
+            {
+
+                "valid": False,
+
+            },
+
+        )
+
+        sweep = analysis.get(
+
+            "liquidity_sweep",
+
+            {
+
+                "valid": False,
+
+                "direction": None,
+
+            },
+
+        )
+
+        pd = analysis.get(
+
+            "premium_discount",
+
+            {
+
+                "zone": "UNKNOWN",
+
+            },
+
+        )
 
         # -------------------------
         # BUY SETUP

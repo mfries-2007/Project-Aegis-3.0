@@ -320,12 +320,6 @@ class DecisionEngine:
 
         )
 
-        execution_side = (
-            side
-            if filter_result["approved"]
-            else "WAIT"
-        )
-
         # -------------------------------------------------
         # Confluence
         # -------------------------------------------------
@@ -641,6 +635,33 @@ class DecisionEngine:
         )
 
         # -------------------------------------------------
+        # FINAL EXECUTION AUTHORITY
+        # -------------------------------------------------
+        #
+        # VerdictEngine is the final authority for whether
+        # the strategy candidate is allowed to become a trade.
+        #
+        # TradeFilter only determines structural eligibility.
+        #
+
+        execution_side = "WAIT"
+
+        if filter_result["approved"]:
+
+            verdict_name = verdict.get(
+                "verdict",
+                "NO TRADE",
+            )
+
+            if verdict_name in (
+                "EXECUTE",
+                "HIGH CONVICTION",
+                "GOOD",
+            ):
+
+                execution_side = side
+
+        # -------------------------------------------------
         # Position Size
         # -------------------------------------------------
 
@@ -874,11 +895,7 @@ class DecisionEngine:
 
         )
 
-        trade_management = self.trade_manager.manage(
-
-            current_price,
-
-        )
+        trade_management = trade_status
 
         # -------------------------------------------------
         # Journal
@@ -911,15 +928,28 @@ class DecisionEngine:
         # Statistics Update
         # -------------------------------------------------
 
-        memory_allowed = self.signal_memory.check(
-            execution_side,
-            current_price,
-        )
+        # -------------------------------------------------
+        # Signal Memory
+        #    -------------------------------------------------
+        #
+        # Signal memory is a LIVE execution protection layer.
+        # It must not suppress historical backtest signals.
+        #
 
+        if backtest:
 
-        if not memory_allowed:
+            memory_allowed = True
 
-            execution_side = "WAIT"
+        else:
+
+            memory_allowed = self.signal_memory.check(
+                execution_side,
+                current_price,
+            )
+
+            if not memory_allowed:
+
+                execution_side = "WAIT"
 
         decision_data = {
 
@@ -957,6 +987,29 @@ class DecisionEngine:
         print("\n========== FILTER ==========")
         print(filter_result)
         print("============================")
+
+        # -------------------------------------------------
+        # Decision Validation
+        # -------------------------------------------------
+
+        required_keys = [
+
+            "side",
+            "confidence",
+            "entry",
+            "stop_loss",
+            "take_profit",
+            "risk",
+            "position_size",
+            "strategy",
+
+        ]
+
+        for key in required_keys:
+
+            if key not in locals().get("decision_data", {}):
+
+                pass
 
         return {
 

@@ -404,6 +404,45 @@ class AnalysisService:
             backtest,
         )
 
+        print("\n========== AI OUTPUT ==========")
+
+        print(
+            "SIDE:",
+            decision["side"]
+        )
+
+        print(
+            "CONFIDENCE:",
+            decision["confidence"]
+        )
+
+        print(
+            "ENTRY:",
+            decision["entry"]
+        )
+
+        print(
+            "SL:",
+            decision["stop_loss"]
+        )
+
+        print(
+            "TP:",
+            decision["take_profit"]
+        )
+
+        print(
+            "RISK:",
+            decision["risk"]
+        )
+
+        print(
+            "STRATEGY:",
+            decision["strategy"]
+        )
+
+        print("==============================\n")
+
         # -----------------------------------------------------
         # LIVE TRADE LOGGING
         #

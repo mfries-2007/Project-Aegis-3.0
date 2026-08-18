@@ -17,6 +17,10 @@ class StrategyPerformance:
 
         strategies = {}
 
+        # -----------------------------------------------------
+        # Build strategy statistics
+        # -----------------------------------------------------
+
         for trade in trades:
 
             strategy = trade.get(
@@ -30,10 +34,13 @@ class StrategyPerformance:
                     "trades": 0,
                     "wins": 0,
                     "losses": 0,
+                    "gross_profit": 0.0,
+                    "gross_loss": 0.0,
                     "pnl": 0.0,
                     "r": 0.0,
                     "best_pnl": None,
                     "worst_pnl": None,
+                    "max_drawdown": 0.0,
                 }
 
             stats = strategies[
@@ -56,17 +63,33 @@ class StrategyPerformance:
 
             stats["trades"] += 1
 
+            # -------------------------------------------------
+            # Win / Loss
+            # -------------------------------------------------
+
             if pnl > 0:
 
                 stats["wins"] += 1
+                stats["gross_profit"] += pnl
 
             elif pnl < 0:
 
                 stats["losses"] += 1
+                stats["gross_loss"] += abs(
+                    pnl
+                )
+
+            # -------------------------------------------------
+            # PnL / R
+            # -------------------------------------------------
 
             stats["pnl"] += pnl
 
             stats["r"] += r_multiple
+
+            # -------------------------------------------------
+            # Best / Worst
+            # -------------------------------------------------
 
             if (
                 stats["best_pnl"] is None
@@ -92,48 +115,81 @@ class StrategyPerformance:
                 "trades"
             ]
 
-            if trades_count > 0:
+            if trades_count <= 0:
 
-                stats["win_rate"] = round(
-                    (
-                        stats["wins"]
-                        / trades_count
-                    )
-                    * 100,
-                    2,
+                continue
+
+            # ---------------------------------------------
+            # Win rate
+            # ---------------------------------------------
+
+            stats["win_rate"] = round(
+                (
+                    stats["wins"]
+                    / trades_count
                 )
+                * 100,
+                2,
+            )
 
-                stats["average_pnl"] = round(
-                    stats["pnl"]
-                    / trades_count,
-                    8,
-                )
+            # ---------------------------------------------
+            # Average PnL
+            # ---------------------------------------------
 
-                stats["average_r"] = round(
-                    stats["r"]
-                    / trades_count,
+            stats["average_pnl"] = round(
+                stats["pnl"]
+                / trades_count,
+                8,
+            )
+
+            # ---------------------------------------------
+            # Average R
+            # ---------------------------------------------
+
+            stats["average_r"] = round(
+                stats["r"]
+                / trades_count,
+                4,
+            )
+
+            # ---------------------------------------------
+            # Profit Factor
+            # ---------------------------------------------
+
+            if stats["gross_loss"] > 0:
+
+                stats["profit_factor"] = round(
+                    stats["gross_profit"]
+                    / stats["gross_loss"],
                     4,
+                )
+
+            elif stats["gross_profit"] > 0:
+
+                stats["profit_factor"] = float(
+                    "inf"
                 )
 
             else:
 
-                stats["win_rate"] = 0.0
-
-                stats["average_pnl"] = 0.0
-
-                stats["average_r"] = 0.0
+                stats["profit_factor"] = 0.0
 
         # -----------------------------------------------------
-        # Rank strategies
+        # Strategy ranking
         # -----------------------------------------------------
 
         ranked = sorted(
+
             strategies.items(),
+
             key=lambda item: (
                 item[1]["pnl"],
                 item[1]["average_r"],
+                item[1]["win_rate"],
             ),
+
             reverse=True,
+
         )
 
         ranking = []
@@ -149,16 +205,28 @@ class StrategyPerformance:
             ranking.append(
                 {
                     "rank": index,
+
                     "strategy": strategy,
-                    "pnl": stats["pnl"],
+
+                    "pnl": round(
+                        stats["pnl"],
+                        8,
+                    ),
+
                     "win_rate": stats[
                         "win_rate"
                     ],
+
                     "trades": stats[
                         "trades"
                     ],
+
                     "average_r": stats[
                         "average_r"
+                    ],
+
+                    "profit_factor": stats[
+                        "profit_factor"
                     ],
                 }
             )
