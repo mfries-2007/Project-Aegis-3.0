@@ -1,184 +1,167 @@
 """
-AEGIS Trade Database
+Trade Database
+Stores completed trades for learning and analysis
 """
 
-from __future__ import annotations
-
-import json
 from pathlib import Path
+import sqlite3
+from datetime import datetime
 
 
 class TradeDatabase:
 
+    DB_PATH = Path("data") / "aegis.db"
+
     def __init__(self):
 
-        self.base_dir = Path("data") / "trades"
-
-        self.base_dir.mkdir(
+        self.DB_PATH.parent.mkdir(
             parents=True,
-            exist_ok=True,
+            exist_ok=True
         )
 
-    def _file(
-        self,
-        symbol: str,
-        mode: str,
-    ) -> Path:
-
-        return (
-            self.base_dir
-            / f"{symbol}_{mode.lower()}_trades.json"
+        self.connection = sqlite3.connect(
+            self.DB_PATH,
+            check_same_thread=False
         )
+
+        self.create_table()
+
+
+    def create_table(self):
+
+        cursor = self.connection.cursor()
+
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS trades
+            (
+
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+            symbol TEXT,
+
+            strategy TEXT,
+
+            side TEXT,
+
+            entry REAL,
+
+            stop_loss REAL,
+
+            take_profit REAL,
+
+            exit_price REAL,
+
+            pnl REAL,
+
+            r_multiple REAL,
+
+            confidence INTEGER,
+
+            result TEXT,
+
+            timestamp TEXT
+
+            )
+
+            """
+        )
+
+        self.connection.commit()
+
 
     def save(
         self,
-        trade: dict,
+        trade: dict
     ):
 
-        symbol = trade.get(
-            "symbol",
-            "UNKNOWN",
-        )
+        cursor = self.connection.cursor()
 
-        mode = trade.get(
-            "mode",
-            "SCALP",
-        )
+        cursor.execute(
+            """
+            INSERT INTO trades
+            (
 
-        path = self._file(
             symbol,
-            mode,
-        )
+            strategy,
+            side,
+            entry,
+            stop_loss,
+            take_profit,
+            exit_price,
+            pnl,
+            r_multiple,
+            confidence,
+            result,
+            timestamp
 
-        trades = self.load(
-            symbol,
-            mode,
-        )
-
-        trade_id = trade.get(
-            "trade_id"
-        )
-
-        if trade_id is None:
-
-            trade_id = (
-                f"{symbol}-"
-                f"{mode}-"
-                f"{trade.get('opened_at', 0)}"
             )
 
-            trade["trade_id"] = trade_id
+            VALUES
 
-        replaced = False
+            (?,?,?,?,?,?,?,?,?,?,?,?)
 
-        for index, existing in enumerate(
-            trades
-        ):
+            """,
 
-            if (
-                existing.get("trade_id")
-                == trade_id
-            ):
+            (
 
-                trades[index] = trade
+            trade.get("symbol"),
 
-                replaced = True
+            trade.get("strategy"),
 
-                break
+            trade.get("side"),
 
-        if not replaced:
+            trade.get("entry"),
 
-            trades.append(trade)
+            trade.get("stop_loss"),
 
-        path.write_text(
-            json.dumps(
-                trades,
-                indent=2,
-            ),
-            encoding="utf-8",
-        )
+            trade.get("take_profit"),
 
-        return trade
+            trade.get("exit"),
 
-    def load(
-        self,
-        symbol: str,
-        mode: str,
-    ):
+            trade.get("pnl"),
 
-        path = self._file(
-            symbol,
-            mode,
-        )
+            trade.get("r"),
 
-        if not path.exists():
+            trade.get("confidence"),
 
-            return []
+            trade.get("result"),
 
-        try:
+            datetime.now().isoformat()
 
-            return json.loads(
-                path.read_text(
-                    encoding="utf-8"
-                )
             )
 
-        except (
-            json.JSONDecodeError,
-            OSError,
-        ):
-
-            return []
-
-    def all(
-        self,
-    ):
-
-        trades = []
-
-        for symbol in (
-            "BTCUSD",
-            "ETHUSD",
-        ):
-
-            for mode in (
-                "SCALP",
-                "SWING",
-            ):
-
-                trades.extend(
-                    self.load(
-                        symbol,
-                        mode,
-                    )
-                )
-
-        return trades
-
-    def count(
-        self,
-        symbol: str,
-        mode: str,
-    ):
-
-        return len(
-            self.load(
-                symbol,
-                mode,
-            )
         )
 
-    def clear(
-        self,
-        symbol: str,
-        mode: str,
-    ):
+        self.connection.commit()
 
-        path = self._file(
-            symbol,
-            mode,
+
+
+    def save_trade(
+        self,
+        trade: dict
+    ):
+        """
+        Wrapper used by TradeManager
+        """
+
+        self.save(trade)
+
+
+
+    def all(self):
+
+        cursor = self.connection.cursor()
+
+        cursor.execute(
+            """
+            SELECT *
+
+            FROM trades
+
+            ORDER BY id DESC
+
+            """
         )
 
-        if path.exists():
-
-            path.unlink()
+        return cursor.fetchall()

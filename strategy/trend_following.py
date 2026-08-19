@@ -7,7 +7,16 @@ class TrendFollowingStrategy(BaseStrategy):
 
     def evaluate(self, analysis):
 
-        if analysis["regime"] not in (
+        regime = analysis.get("regime")
+        trend = analysis.get("trend")
+        momentum = analysis.get("momentum")
+        strength = analysis.get("strength")
+
+        # -------------------------------------------------
+        # MARKET REGIME CHECK
+        # -------------------------------------------------
+
+        if regime not in (
             "TRENDING_BULL",
             "TRENDING_BEAR",
         ):
@@ -19,49 +28,99 @@ class TrendFollowingStrategy(BaseStrategy):
                 "reason": "Market not trending",
             }
 
-        trend = analysis["trend"]
-        momentum = analysis["momentum"]
-        strength = analysis["strength"]
+        # -------------------------------------------------
+        # BULLISH TREND
+        # -------------------------------------------------
 
-        if (
-            trend == "BULLISH"
-            and momentum in (
+        if regime == "TRENDING_BULL":
+
+            score = 0
+            reasons = []
+
+            if trend == "BULLISH":
+                score += 40
+                reasons.append("Bull trend")
+
+            if momentum in (
                 "BULLISH",
                 "STRONG_BULLISH",
-            )
-            and strength in (
+            ):
+                score += 30
+                reasons.append("Bull momentum")
+
+            if strength in (
                 "MODERATE",
                 "STRONG",
-            )
-        ):
+            ):
+                score += 30
+                reasons.append("Trend strength confirmed")
+
+            if score >= 70:
+
+                return {
+                    "valid": True,
+                    "strategy": self.name,
+                    "side": "BUY",
+                    "confidence": score,
+                    "reason": ", ".join(reasons),
+                }
 
             return {
-                "valid": True,
+                "valid": False,
                 "strategy": self.name,
-                "side": "BUY",
-                "confidence": 88,
-                "reason": "Bull trend confirmed",
+                "side": None,
+                "confidence": score,
+                "reason": "Bull trend confirmation insufficient",
             }
 
-        if (
-            trend == "BEARISH"
-            and momentum in (
+        # -------------------------------------------------
+        # BEARISH TREND
+        # -------------------------------------------------
+
+        if regime == "TRENDING_BEAR":
+
+            score = 0
+            reasons = []
+
+            if trend == "BEARISH":
+                score += 40
+                reasons.append("Bear trend")
+
+            if momentum in (
                 "BEARISH",
                 "STRONG_BEARISH",
-            )
-            and strength in (
+            ):
+                score += 30
+                reasons.append("Bear momentum")
+
+            if strength in (
                 "MODERATE",
                 "STRONG",
-            )
-        ):
+            ):
+                score += 30
+                reasons.append("Trend strength confirmed")
+
+            if score >= 70:
+
+                return {
+                    "valid": True,
+                    "strategy": self.name,
+                    "side": "SELL",
+                    "confidence": score,
+                    "reason": ", ".join(reasons),
+                }
 
             return {
-                "valid": True,
+                "valid": False,
                 "strategy": self.name,
-                "side": "SELL",
-                "confidence": 88,
-                "reason": "Bear trend confirmed",
+                "side": None,
+                "confidence": score,
+                "reason": "Bear trend confirmation insufficient",
             }
+
+        # -------------------------------------------------
+        # FALLBACK
+        # -------------------------------------------------
 
         return {
             "valid": False,

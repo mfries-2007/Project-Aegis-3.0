@@ -1,8 +1,8 @@
 from strategy.trend_following import TrendFollowingStrategy
-from strategy.pullback import PullbackStrategy
 from strategy.breakout import BreakoutStrategy
 from strategy.range import RangeStrategy
-
+from strategy.liquidity_sweep import LiquiditySweepStrategy
+from strategy.fvg import FVGStrategy
 
 class StrategyEngine:
 
@@ -12,11 +12,13 @@ class StrategyEngine:
 
             TrendFollowingStrategy(),
 
-            PullbackStrategy(),
-
             BreakoutStrategy(),
 
             RangeStrategy(),
+
+            LiquiditySweepStrategy(),
+
+            FVGStrategy(),
 
         ]
 

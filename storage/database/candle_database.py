@@ -1,231 +1,325 @@
 """
-AEGIS Historical Candle Database
+Candle Database
 """
 
-import json
+from __future__ import annotations
+
+import sqlite3
 from pathlib import Path
 
 
 class CandleDatabase:
 
+
+    DB_PATH = Path("data") / "aegis.db"
+
+
     def __init__(self):
 
-        self.base_dir = (
-            Path("data") / "candles"
-        )
-
-        self.base_dir.mkdir(
+        self.DB_PATH.parent.mkdir(
             parents=True,
             exist_ok=True,
         )
 
 
-    def _file(
-        self,
-        symbol,
-        timeframe,
-    ):
-
-        symbol_dir = (
-            self.base_dir / symbol
-        )
-
-        symbol_dir.mkdir(
-            parents=True,
-            exist_ok=True,
-        )
-
-        return (
-            symbol_dir
-            / f"{timeframe}.json"
+        self.connection = sqlite3.connect(
+            self.DB_PATH,
+            check_same_thread=False,    
         )
 
 
-    def _read(
-        self,
-        symbol,
-        timeframe,
-    ):
-
-        path = self._file(
-            symbol,
-            timeframe,
-        )
-
-        if not path.exists():
-
-            return []
-
-        try:
-
-            return json.loads(
-                path.read_text(
-                    encoding="utf-8"
-                )
-            )
-
-        except (
-            json.JSONDecodeError,
-            OSError,
-        ):
-
-            return []
+        self.create_table()
 
 
-    def _write(
-        self,
-        symbol,
-        timeframe,
-        candles,
-    ):
 
-        path = self._file(
-            symbol,
-            timeframe,
-        )
+    # ---------------------------------
+    # Create Table
+    # ---------------------------------
 
-        path.write_text(
-            json.dumps(
-                candles,
-                indent=2,
-            ),
-            encoding="utf-8",
-        )
+    def create_table(self):
+
+        cursor = self.connection.cursor()
 
 
-    def save(
-        self,
-        symbol,
-        timeframe,
-        candle,
-    ):
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS candles (
 
-        candles = self._read(
-            symbol,
-            timeframe,
-        )
+                symbol TEXT,
 
-        timestamp = candle["time"]
+                resolution TEXT,
 
-        for index, existing in enumerate(candles):
+                time INTEGER,
 
-            if existing["time"] == timestamp:
+                open REAL,
 
-                candles[index] = candle
+                high REAL,
 
-                self._write(
+                low REAL,
+
+                close REAL,
+
+                volume REAL,
+
+                PRIMARY KEY(
                     symbol,
-                    timeframe,
-                    candles,
+                    resolution,
+                    time
                 )
 
-                return
-
-
-        candles.append(candle)
-
-        candles.sort(
-            key=lambda item: item["time"]
+            )
+            """
         )
 
-        self._write(
-            symbol,
-            timeframe,
-            candles,
-        )
 
+        self.connection.commit()
+
+
+
+    # ---------------------------------
+    # Save Candles
+    # ---------------------------------
 
     def save_many(
         self,
         symbol,
-        timeframe,
+        resolution,
         candles,
     ):
 
-        if not candles:
 
-            return
+        cursor = self.connection.cursor()
 
-        existing = self._read(
-            symbol,
-            timeframe,
-        )
 
-        indexed = {
-            candle["time"]: candle
-            for candle in existing
-        }
 
         for candle in candles:
 
-            indexed[
-                candle["time"]
-            ] = candle
 
-        result = sorted(
-            indexed.values(),
-            key=lambda item: item["time"],
-        )
+            cursor.execute(
 
-        self._write(
-            symbol,
-            timeframe,
-            result,
-        )
+                """
+                INSERT OR REPLACE INTO candles
+                (
+                    symbol,
+                    resolution,
+                    time,
+                    open,
+                    high,
+                    low,
+                    close,
+                    volume
+                )
+
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+
+                """,
+
+                (
+
+                    symbol,
+
+                    resolution,
+
+                    int(candle["time"]),
+
+                    float(candle["open"]),
+
+                    float(candle["high"]),
+
+                    float(candle["low"]),
+
+                    float(candle["close"]),
+
+                    float(
+                        candle.get(
+                            "volume",
+                            0
+                        )
+                    ),
+
+                )
+
+            )
 
 
-    def get(
+
+        self.connection.commit()
+
+
+
+    # ---------------------------------
+    # Load Candles
+    # ---------------------------------
+
+    def load(
+
         self,
+
         symbol,
-        timeframe,
+
+        resolution,
+
+        start=None,
+
+        end=None,
+
     ):
 
-        return self._read(
+
+        cursor = self.connection.cursor()
+
+
+
+        query = """
+
+            SELECT
+
+            time,
+            open,
+            high,
+            low,
+            close,
+            volume
+
+            FROM candles
+
+            WHERE symbol=?
+
+            AND resolution=?
+
+        """
+
+
+        params = [
+
             symbol,
-            timeframe,
+
+            resolution,
+
+        ]
+
+
+
+        if start is not None:
+
+            query += """
+
+            AND time >= ?
+
+            """
+
+            params.append(
+                start
+            )
+
+
+
+        if end is not None:
+
+            query += """
+
+            AND time <= ?
+
+            """
+
+            params.append(
+                end
+            )
+
+
+
+        query += """
+
+        ORDER BY time ASC
+
+        """
+
+
+
+        cursor.execute(
+            query,
+            params,
         )
 
+
+        rows = cursor.fetchall()
+
+
+
+        candles = []
+
+
+
+        for row in rows:
+
+
+            candles.append(
+
+                {
+
+                    "time": row[0],
+
+                    "open": row[1],
+
+                    "high": row[2],
+
+                    "low": row[3],
+
+                    "close": row[4],
+
+                    "volume": row[5],
+
+                }
+
+            )
+
+
+
+        return candles
+
+
+
+    # ---------------------------------
+    # Count
+    # ---------------------------------
 
     def count(
+
         self,
+
         symbol,
-        timeframe,
+
+        resolution,
+
     ):
 
-        return len(
-            self._read(
+
+        cursor = self.connection.cursor()
+
+
+        cursor.execute(
+
+            """
+
+            SELECT COUNT(*)
+
+            FROM candles
+
+            WHERE symbol=?
+
+            AND resolution=?
+
+            """,
+
+            (
+
                 symbol,
-                timeframe,
+
+                resolution,
+
             )
+
         )
 
 
-    def latest(
-        self,
-        symbol,
-        timeframe,
-        limit=500,
-    ):
-
-        candles = self._read(
-            symbol,
-            timeframe,
-        )
-
-        return candles[-limit:]
-
-
-    def clear(
-        self,
-        symbol,
-        timeframe,
-    ):
-
-        path = self._file(
-            symbol,
-            timeframe,
-        )
-
-        if path.exists():
-
-            path.unlink()
+        return cursor.fetchone()[0]

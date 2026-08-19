@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from storage.database.candle_database import CandleDatabase
 from exchange.market import MarketService
 
 
@@ -18,10 +19,16 @@ class CandleService:
 
         self.market = MarketService()
 
+        self.database = CandleDatabase()
+
         self.BASE_DIR.mkdir(
             parents=True,
             exist_ok=True,
         )
+
+    # ---------------------------------
+    # JSON backup path
+    # ---------------------------------
 
     def _file(
         self,
@@ -43,6 +50,11 @@ class CandleService:
             / f"{resolution}.json"
         )
 
+
+    # ---------------------------------
+    # Fetch Historical Candles
+    # ---------------------------------
+
     def history(
         self,
         symbol: str,
@@ -57,12 +69,14 @@ class CandleService:
             resolution,
         )
 
+
         candles = self.market.candles(
             symbol,
             resolution,
             start,
             end,
         )
+
 
         if candles:
 
@@ -72,7 +86,14 @@ class CandleService:
                 candles,
             )
 
+
         return candles
+
+
+
+    # ---------------------------------
+    # Save Candles
+    # ---------------------------------
 
     def save(
         self,
@@ -82,27 +103,48 @@ class CandleService:
     ):
 
         if not candles:
+
             return
+
+
+        # Primary storage
+        # Database
+
+        self.database.save_many(
+            symbol,
+            resolution,
+            candles,
+        )
+
+
+        # Secondary backup
+        # JSON archive
 
         path = self._file(
             symbol,
             resolution,
         )
 
+
         existing = {}
+
 
         if path.exists():
 
             try:
 
+                old = json.loads(
+                    path.read_text(
+                        encoding="utf-8"
+                    )
+                )
+
+
                 existing = {
                     int(candle["time"]): candle
-                    for candle in json.loads(
-                        path.read_text(
-                            encoding="utf-8"
-                        )
-                    )
+                    for candle in old
                 }
+
 
             except (
                 json.JSONDecodeError,
@@ -111,85 +153,98 @@ class CandleService:
 
                 existing = {}
 
+
+
         for candle in candles:
 
             existing[
                 int(candle["time"])
             ] = candle
 
+
+
         ordered = sorted(
+
             existing.values(),
-            key=lambda candle: int(
-                candle["time"]
-            ),
+
+            key=lambda candle:
+                int(candle["time"])
+
         )
 
+
+
         path.write_text(
+
             json.dumps(
                 ordered,
                 indent=2,
             ),
-            encoding="utf-8",
+
+            encoding="utf-8"
+
         )
+
+
+
+    # ---------------------------------
+    # Load Historical Candles
+    # ---------------------------------
 
     def load(
+
         self,
+
         symbol: str,
+
         resolution: str,
+
         start: int | None = None,
+
         end: int | None = None,
+
     ):
 
-        path = self._file(
+
+        candles = self.database.load(
+
             symbol,
+
             resolution,
+
+            start,
+
+            end,
+
         )
 
-        if not path.exists():
-            return []
-
-        try:
-
-            candles = json.loads(
-                path.read_text(
-                    encoding="utf-8"
-                )
-            )
-
-        except (
-            json.JSONDecodeError,
-            OSError,
-        ):
-
-            return []
-
-        if start is not None:
-
-            candles = [
-                candle
-                for candle in candles
-                if int(candle["time"]) >= start
-            ]
-
-        if end is not None:
-
-            candles = [
-                candle
-                for candle in candles
-                if int(candle["time"]) <= end
-            ]
 
         return candles
 
+
+
+    # ---------------------------------
+    # Candle Count
+    # ---------------------------------
+
     def count(
+
         self,
+
         symbol: str,
+
         resolution: str,
+
     ):
 
-        return len(
-            self.load(
-                symbol,
-                resolution,
-            )
+
+        candles = self.database.load(
+
+            symbol,
+
+            resolution,
+
         )
+
+
+        return len(candles)

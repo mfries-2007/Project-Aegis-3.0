@@ -2,10 +2,12 @@
 Professional Trade Manager
 """
 
+from storage.database.trade_database import TradeDatabase
 
 class TradeManager:
 
     def __init__(self):
+        self.trade_db = TradeDatabase()
 
         self.active_trade = None
 
@@ -32,6 +34,8 @@ class TradeManager:
             trade["trailing_stop"] = trade["stop_loss"]
 
             self.active_trade = trade
+
+            self.trade_db.save_trade(trade)
 
     # -----------------------------
     # Active Trade
@@ -79,6 +83,8 @@ class TradeManager:
 
         self.active_trade = None
 
+        self.trade_db.save_trade(trade)
+
         return trade
 
     # -----------------------------
@@ -98,6 +104,8 @@ class TradeManager:
         self.active_trade["stop_loss"] = self.active_trade["entry"]
 
         self.active_trade["break_even"] = True
+
+        self.trade_db.save_trade(self.active_trade)
 
     # -----------------------------
     # Trailing Stop
@@ -128,6 +136,8 @@ class TradeManager:
             if new_stop < self.active_trade["stop_loss"]:
 
                 self.active_trade["stop_loss"] = new_stop
+
+        self.trade_db.save_trade(self.active_trade)
 
     # -----------------------------
     # Manager

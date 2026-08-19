@@ -1,104 +1,413 @@
 """
-Professional Probability Engine
+Professional Probability Engine 2.0
+Directional market probability engine.
+
+Purpose:
+- Calculate bullish and bearish probability independently.
+- Respect directional market structure.
+- Respect directional Order Blocks.
+- Respect directional FVGs.
+- Respect liquidity sweeps.
+- Respect volume and higher-timeframe confirmation.
+- Avoid assuming BOS is always bullish or CHoCH is always bearish.
 """
 
 
 class ProbabilityEngine:
 
     def calculate(
-
         self,
-
         analysis,
-
         structure,
-
         order_block,
-
         fvg,
-
         liquidity,
-
         volume,
-
         mtf,
-
     ):
 
-        bull = 50
-        bear = 50
+        bull_score = 50
+        bear_score = 50
 
-        # Trend
+        # -------------------------------------------------
+        # TREND
+        # -------------------------------------------------
 
-        if analysis["trend"] == "BULLISH":
-            bull += 10
-            bear -= 10
+        trend = analysis.get(
+            "trend",
+            "NEUTRAL",
+        )
 
-        elif analysis["trend"] == "BEARISH":
-            bear += 10
-            bull -= 10
+        if trend == "BULLISH":
 
-        # Structure
+            bull_score += 12
+            bear_score -= 12
 
-        if structure["bos"]:
-            bull += 8
+        elif trend == "BEARISH":
 
-        if structure["choch"]:
-            bear += 8
+            bear_score += 12
+            bull_score -= 12
 
-        # Order Block
+        # -------------------------------------------------
+        # MOMENTUM
+        # -------------------------------------------------
 
-        if order_block["valid"]:
+        momentum = analysis.get(
+            "momentum",
+            "NEUTRAL",
+        )
 
-            if order_block["direction"] == "BUY":
-                bull += 10
+        if momentum in (
+            "BULLISH",
+            "STRONG_BULLISH",
+        ):
+
+            bull_score += 8
+
+        elif momentum in (
+            "BEARISH",
+            "STRONG_BEARISH",
+        ):
+
+            bear_score += 8
+
+        # -------------------------------------------------
+        # MARKET STRUCTURE
+        # -------------------------------------------------
+
+        bos = structure.get(
+            "bos",
+            False,
+        )
+
+        choch = structure.get(
+            "choch",
+            False,
+        )
+
+        structure_direction = structure.get(
+            "direction",
+            structure.get(
+                "trend",
+                None,
+            ),
+        )
+
+        if isinstance(
+            structure_direction,
+            str,
+        ):
+
+            structure_direction = (
+                structure_direction.upper()
+            )
+
+        # Directional BOS
+
+        if bos:
+
+            if structure_direction in (
+                "BULLISH",
+                "BULL",
+                "BUY",
+            ):
+
+                bull_score += 10
+
+            elif structure_direction in (
+                "BEARISH",
+                "BEAR",
+                "SELL",
+            ):
+
+                bear_score += 10
+
             else:
-                bear += 10
 
-        # Fair Value Gap
+                # Unknown BOS direction.
+                # Use current market trend as fallback.
 
-        if fvg["valid"]:
+                if trend == "BULLISH":
 
-            if fvg["direction"] == "BUY":
-                bull += 6
+                    bull_score += 6
+
+                elif trend == "BEARISH":
+
+                    bear_score += 6
+
+        # Directional CHoCH
+
+        if choch:
+
+            if structure_direction in (
+                "BULLISH",
+                "BULL",
+                "BUY",
+            ):
+
+                bull_score += 8
+
+            elif structure_direction in (
+                "BEARISH",
+                "BEAR",
+                "SELL",
+            ):
+
+                bear_score += 8
+
             else:
-                bear += 6
 
-        # Liquidity
+                if trend == "BULLISH":
 
-        if liquidity["buy_side"]:
-            bear += 8
+                    bull_score += 5
 
-        if liquidity["sell_side"]:
-            bull += 8
+                elif trend == "BEARISH":
 
-        # Volume
+                    bear_score += 5
 
-        if volume["confirmed"]:
+        # -------------------------------------------------
+        # ORDER BLOCK
+        # -------------------------------------------------
 
-            if analysis["trend"] == "BULLISH":
-                bull += 5
+        if isinstance(
+            order_block,
+            dict,
+        ):
 
-            elif analysis["trend"] == "BEARISH":
-                bear += 5
+            if order_block.get(
+                "valid",
+                False,
+            ):
 
-        # Higher Timeframe
+                direction = order_block.get(
+                    "direction",
+                    "NONE",
+                )
 
-        if mtf["confirmed"]:
+                if direction == "BUY":
 
-            if mtf["trend"] == "BULLISH":
-                bull += 8
+                    bull_score += 10
 
-            elif mtf["trend"] == "BEARISH":
-                bear += 8
+                elif direction == "SELL":
 
-        bull = max(0, min(100, bull))
-        bear = max(0, min(100, bear))
+                    bear_score += 10
 
-        total = bull + bear
+        # -------------------------------------------------
+        # FAIR VALUE GAP
+        # -------------------------------------------------
 
-        bull = round((bull / total) * 100)
-        bear = 100 - bull
+        if isinstance(
+            fvg,
+            dict,
+        ):
+
+            if fvg.get(
+                "valid",
+                False,
+            ):
+
+                direction = fvg.get(
+                    "direction",
+                    "NONE",
+                )
+
+                quality = fvg.get(
+                    "quality",
+                    "NONE",
+                )
+
+                if direction == "BUY":
+
+                    bull_score += 6
+
+                elif direction == "SELL":
+
+                    bear_score += 6
+
+                # Quality bonus
+
+                if quality in (
+                    "HIGH",
+                    "VERY_HIGH",
+                ):
+
+                    if direction == "BUY":
+
+                        bull_score += 3
+
+                    elif direction == "SELL":
+
+                        bear_score += 3
+
+        # -------------------------------------------------
+        # LIQUIDITY SWEEP
+        # -------------------------------------------------
+
+        if isinstance(
+            liquidity,
+            dict,
+        ):
+
+            # Buy-side liquidity sweep:
+            # Stops above highs are taken.
+            # This can support bearish reversal.
+
+            if liquidity.get(
+                "buy_side",
+                False,
+            ):
+
+                bear_score += 8
+
+            # Sell-side liquidity sweep:
+            # Stops below lows are taken.
+            # This can support bullish reversal.
+
+            if liquidity.get(
+                "sell_side",
+                False,
+            ):
+
+                bull_score += 8
+
+        # -------------------------------------------------
+        # VOLUME
+        # -------------------------------------------------
+
+        if isinstance(
+            volume,
+            dict,
+        ):
+
+            if volume.get(
+                "confirmed",
+                False,
+            ):
+
+                if trend == "BULLISH":
+
+                    bull_score += 5
+
+                elif trend == "BEARISH":
+
+                    bear_score += 5
+
+        # -------------------------------------------------
+        # HIGHER TIMEFRAME
+        # -------------------------------------------------
+
+        if isinstance(
+            mtf,
+            dict,
+        ):
+
+            if mtf.get(
+                "confirmed",
+                False,
+            ):
+
+                mtf_trend = mtf.get(
+                    "trend",
+                    "NEUTRAL",
+                )
+
+                if mtf_trend == "BULLISH":
+
+                    bull_score += 8
+
+                elif mtf_trend == "BEARISH":
+
+                    bear_score += 8
+
+        # -------------------------------------------------
+        # CLAMP RAW SCORES
+        # -------------------------------------------------
+
+        bull_score = max(
+            0,
+            min(
+                100,
+                bull_score,
+            ),
+        )
+
+        bear_score = max(
+            0,
+            min(
+                100,
+                bear_score,
+            ),
+        )
+
+        # -------------------------------------------------
+        # NORMALIZE
+        # -------------------------------------------------
+
+        total = (
+            bull_score
+            + bear_score
+        )
+
+        if total <= 0:
+
+            bull = 50
+            bear = 50
+
+        else:
+
+            bull = round(
+                (
+                    bull_score
+                    / total
+                ) * 100
+            )
+
+            bear = (
+                100
+                - bull
+            )
+
+        # -------------------------------------------------
+        # DEBUG
+        # -------------------------------------------------
+
+        print(
+            "\n========== PROBABILITY =========="
+        )
+
+        print(
+            "Trend          :",
+            trend,
+        )
+
+        print(
+            "Momentum       :",
+            momentum,
+        )
+
+        print(
+            "Bull Score     :",
+            bull_score,
+        )
+
+        print(
+            "Bear Score     :",
+            bear_score,
+        )
+
+        print(
+            "Bull Probability:",
+            bull,
+        )
+
+        print(
+            "Bear Probability:",
+            bear,
+        )
+
+        print(
+            "================================\n"
+        )
 
         return {
 
