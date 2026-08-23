@@ -7,14 +7,89 @@ class BreakoutStrategy(BaseStrategy):
 
     def evaluate(self, analysis):
 
-        regime = analysis.get("regime")
-        trend = analysis.get("trend")
-        momentum = analysis.get("momentum")
-        strength = analysis.get("strength")
+        trend = analysis.get(
+            "trend"
+        )
 
-        breakout = analysis.get("breakout")
+        momentum = analysis.get(
+            "momentum"
+        )
 
-        if not breakout:
+        strength = analysis.get(
+            "strength"
+        )
+
+        regime = analysis.get(
+            "regime"
+        )
+
+        breakout = analysis.get(
+            "breakout",
+            {}
+        )
+
+        volume = analysis.get(
+            "volume",
+            {}
+        )
+
+        if not isinstance(breakout, dict):
+
+            breakout = {}
+
+        if not isinstance(volume, dict):
+
+            volume = {}
+
+        # -------------------------------------------------
+        # BREAKOUT DATA
+        # -------------------------------------------------
+
+        detected = breakout.get(
+            "detected",
+            False
+        )
+
+        direction = breakout.get(
+            "side",
+            breakout.get(
+                "direction"
+            )
+        )
+
+        confirmed = breakout.get(
+            "confirmed",
+            False
+        )
+
+        strength_score = breakout.get(
+            "strength",
+            0
+        )
+
+        retest = breakout.get(
+            "retest",
+            False
+        )
+
+        rejection = breakout.get(
+            "rejection",
+            False
+        )
+
+        level = breakout.get(
+            "level"
+        )
+
+        breakout_price = breakout.get(
+            "price"
+        )
+
+        # -------------------------------------------------
+        # BASIC VALIDATION
+        # -------------------------------------------------
+
+        if not detected:
 
             return {
                 "valid": False,
@@ -24,21 +99,9 @@ class BreakoutStrategy(BaseStrategy):
                 "reason": "No breakout detected",
             }
 
-        if not breakout.get("confirmed", False):
-
-            return {
-                "valid": False,
-                "strategy": self.name,
-                "side": None,
-                "confidence": 0,
-                "reason": "Breakout not confirmed",
-            }
-
-        direction = breakout.get("direction")
-
         if direction not in (
-            "BULLISH",
-            "BEARISH",
+            "BUY",
+            "SELL",
         ):
 
             return {
@@ -46,160 +109,332 @@ class BreakoutStrategy(BaseStrategy):
                 "strategy": self.name,
                 "side": None,
                 "confidence": 0,
-                "reason": "Invalid breakout direction",
+                "reason": "Breakout direction unclear",
             }
 
-        score = 0
-        reasons = []
+        # -------------------------------------------------
+        # BASE CONFIDENCE
+        # -------------------------------------------------
 
-        # --------------------------------------------------
-        # BREAKOUT DIRECTION
-        # --------------------------------------------------
+        confidence = 55
 
-        score += 40
+        # -------------------------------------------------
+        # BREAKOUT CONFIRMATION
+        # -------------------------------------------------
 
-        reasons.append(
-            "Confirmed breakout"
+        if confirmed:
+
+            confidence += 15
+
+        else:
+
+            confidence -= 5
+
+        # -------------------------------------------------
+        # BREAKOUT STRENGTH
+        #
+        # Supports either numeric strength or labels.
+        # -------------------------------------------------
+
+        if isinstance(
+            strength_score,
+            (int, float),
+        ):
+
+            if strength_score >= 80:
+
+                confidence += 12
+
+            elif strength_score >= 60:
+
+                confidence += 8
+
+            elif strength_score >= 40:
+
+                confidence += 4
+
+            elif strength_score > 0:
+
+                confidence -= 3
+
+        elif isinstance(
+            strength_score,
+            str,
+        ):
+
+            strength_name = strength_score.upper()
+
+            if strength_name == "STRONG":
+
+                confidence += 12
+
+            elif strength_name == "MODERATE":
+
+                confidence += 7
+
+            elif strength_name == "WEAK":
+
+                confidence -= 5
+
+        # -------------------------------------------------
+        # VOLUME
+        # -------------------------------------------------
+
+        volume_confirmed = volume.get(
+            "confirmed",
+            False
         )
 
-        # --------------------------------------------------
-        # TREND ALIGNMENT
-        # --------------------------------------------------
+        if volume_confirmed:
 
-        if direction == "BULLISH":
+            confidence += 10
+
+        # Volume is confirmation, not an absolute requirement.
+        # This prevents legitimate breakouts from being
+        # permanently rejected just because volume data is weak.
+
+        # -------------------------------------------------
+        # RETEST
+        #
+        # A successful retest is stronger than a raw breakout.
+        # -------------------------------------------------
+
+        if retest:
+
+            confidence += 8
+
+        # -------------------------------------------------
+        # REJECTION
+        #
+        # Rejection can confirm that the broken level is
+        # holding as new support/resistance.
+        # -------------------------------------------------
+
+        if rejection:
+
+            confidence += 5
+
+        # -------------------------------------------------
+        # TREND ALIGNMENT
+        # -------------------------------------------------
+
+        if direction == "BUY":
 
             if trend == "BULLISH":
 
-                score += 20
-
-                reasons.append(
-                    "Trend aligned bullish"
-                )
+                confidence += 8
 
             elif trend == "BEARISH":
 
-                score -= 20
+                confidence -= 5
 
-                reasons.append(
-                    "Trend conflicts with breakout"
-                )
-
-        elif direction == "BEARISH":
+        elif direction == "SELL":
 
             if trend == "BEARISH":
 
-                score += 20
-
-                reasons.append(
-                    "Trend aligned bearish"
-                )
+                confidence += 8
 
             elif trend == "BULLISH":
 
-                score -= 20
+                confidence -= 5
 
-                reasons.append(
-                    "Trend conflicts with breakout"
-                )
+        # -------------------------------------------------
+        # MOMENTUM ALIGNMENT
+        # -------------------------------------------------
 
-        # --------------------------------------------------
-        # MOMENTUM
-        # --------------------------------------------------
-
-        if direction == "BULLISH":
+        if direction == "BUY":
 
             if momentum in (
                 "BULLISH",
                 "STRONG_BULLISH",
-                "STRONG",
             ):
 
-                score += 15
+                confidence += 7
 
-                reasons.append(
-                    "Bullish momentum confirmed"
-                )
+            elif momentum == "STRONG_BEARISH":
 
-        elif direction == "BEARISH":
+                confidence -= 7
+
+        elif direction == "SELL":
 
             if momentum in (
                 "BEARISH",
                 "STRONG_BEARISH",
-                "STRONG",
             ):
 
-                score += 15
+                confidence += 7
 
-                reasons.append(
-                    "Bearish momentum confirmed"
-                )
+            elif momentum == "STRONG_BULLISH":
 
-        # --------------------------------------------------
+                confidence -= 7
+
+        # -------------------------------------------------
         # MARKET STRENGTH
-        # --------------------------------------------------
+        # -------------------------------------------------
 
         if strength == "STRONG":
 
-            score += 15
-
-            reasons.append(
-                "Strong market strength"
-            )
+            confidence += 5
 
         elif strength == "MODERATE":
 
-            score += 8
+            confidence += 3
 
-            reasons.append(
-                "Moderate market strength"
+        # -------------------------------------------------
+        # RANGE BREAKOUT
+        #
+        # Breakouts from ranges are valid, but we want
+        # stronger confirmation before accepting them.
+        # -------------------------------------------------
+
+        if regime in (
+            "RANGING",
+            "RANGE",
+        ):
+
+            if not volume_confirmed and not retest:
+
+                confidence -= 8
+
+        # -------------------------------------------------
+        # LEVEL VALIDATION
+        #
+        # If the detector provides both a level and the
+        # breakout price, verify that price actually crossed
+        # the level in the expected direction.
+        # -------------------------------------------------
+
+        if (
+            isinstance(level, (int, float))
+            and isinstance(
+                breakout_price,
+                (int, float),
             )
+        ):
 
-        # --------------------------------------------------
+            if direction == "BUY":
+
+                if breakout_price <= level:
+
+                    return {
+                        "valid": False,
+                        "strategy": self.name,
+                        "side": direction,
+                        "confidence": 0,
+                        "reason": (
+                            "BUY breakout did not "
+                            "close above breakout level"
+                        ),
+                    }
+
+            elif direction == "SELL":
+
+                if breakout_price >= level:
+
+                    return {
+                        "valid": False,
+                        "strategy": self.name,
+                        "side": direction,
+                        "confidence": 0,
+                        "reason": (
+                            "SELL breakout did not "
+                            "close below breakout level"
+                        ),
+                    }
+
+        # -------------------------------------------------
+        # FINAL CONFIDENCE
+        # -------------------------------------------------
+
+        confidence = max(
+            0,
+            min(
+                int(confidence),
+                95,
+            ),
+        )
+
+        # -------------------------------------------------
         # MINIMUM QUALITY
-        # --------------------------------------------------
+        # -------------------------------------------------
 
-        if score < 60:
+        if confidence < 70:
 
             return {
                 "valid": False,
                 "strategy": self.name,
-                "side": None,
-                "confidence": max(score, 0),
-                "reason": "Breakout quality insufficient",
+                "side": direction,
+                "confidence": confidence,
+                "reason": (
+                    "Breakout confirmation "
+                    "too weak"
+                ),
             }
 
-        # --------------------------------------------------
-        # LONG BREAKOUT
-        # --------------------------------------------------
+        # -------------------------------------------------
+        # FINAL BREAKOUT
+        # -------------------------------------------------
 
-        if direction == "BULLISH":
+        reasons = [
+            "Breakout confirmed"
+        ]
 
-            return {
-                "valid": True,
-                "strategy": self.name,
-                "side": "BUY",
-                "confidence": min(score, 95),
-                "reason": "; ".join(reasons),
-            }
+        if volume_confirmed:
 
-        # --------------------------------------------------
-        # SHORT BREAKOUT
-        # --------------------------------------------------
+            reasons.append(
+                "Volume confirmed"
+            )
 
-        if direction == "BEARISH":
+        if retest:
 
-            return {
-                "valid": True,
-                "strategy": self.name,
-                "side": "SELL",
-                "confidence": min(score, 95),
-                "reason": "; ".join(reasons),
-            }
+            reasons.append(
+                "Successful retest"
+            )
+
+        if rejection:
+
+            reasons.append(
+                "Level rejection confirmed"
+            )
+
+        if direction == "BUY":
+
+            if trend == "BULLISH":
+
+                reasons.append(
+                    "Bull trend aligned"
+                )
+
+            if momentum in (
+                "BULLISH",
+                "STRONG_BULLISH",
+            ):
+
+                reasons.append(
+                    "Bull momentum aligned"
+                )
+
+        elif direction == "SELL":
+
+            if trend == "BEARISH":
+
+                reasons.append(
+                    "Bear trend aligned"
+                )
+
+            if momentum in (
+                "BEARISH",
+                "STRONG_BEARISH",
+            ):
+
+                reasons.append(
+                    "Bear momentum aligned"
+                )
 
         return {
-            "valid": False,
+            "valid": True,
             "strategy": self.name,
-            "side": None,
-            "confidence": 0,
-            "reason": "Breakout rejected",
+            "side": direction,
+            "confidence": confidence,
+            "reason": ", ".join(reasons),
         }

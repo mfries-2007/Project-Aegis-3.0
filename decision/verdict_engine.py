@@ -21,19 +21,35 @@ class VerdictEngine:
 
         market_state,
 
+        trigger_confirmed=False,
+
+        volume_confirmed=False,
+
+        mtf_confirmed=False,
+
     ):
+
+        # -------------------------------------------------
+        # Probability Edge
+        # -------------------------------------------------
 
         edge = max(
 
-            probability["bull"],
+            probability.get(
+                "bull",
+                0,
+            ),
 
-            probability["bear"],
+            probability.get(
+                "bear",
+                0,
+            ),
 
         )
 
-        # ---------------------------------
-        # Reject dangerous trades
-        # ---------------------------------
+        # -------------------------------------------------
+        # Risk Protection
+        # -------------------------------------------------
 
         if risk_score >= 80:
 
@@ -45,6 +61,10 @@ class VerdictEngine:
 
             }
 
+        # -------------------------------------------------
+        # Market State Protection
+        # -------------------------------------------------
+
         if market_state == "VOLATILE":
 
             return {
@@ -55,9 +75,45 @@ class VerdictEngine:
 
             }
 
-        # ---------------------------------
+        # -------------------------------------------------
+        # Trade Quality
+        # -------------------------------------------------
+
+        quality = str(
+            trade_quality
+            or "F"
+        ).upper()
+
+        institutional_quality = quality == "A+"
+
+        strong_quality = quality in (
+            "A+",
+            "A",
+        )
+
+        acceptable_quality = quality in (
+            "A+",
+            "A",
+            "B",
+        )
+
+        # -------------------------------------------------
+        # Execution Confirmation
+        # -------------------------------------------------
+
+        execution_confirmed = (
+
+            trigger_confirmed
+
+            and volume_confirmed
+
+            and mtf_confirmed
+
+        )
+
+        # -------------------------------------------------
         # Institutional Grade
-        # ---------------------------------
+        # -------------------------------------------------
 
         if (
 
@@ -65,17 +121,33 @@ class VerdictEngine:
 
             and edge >= 80
 
-            and trade_quality == "INSTITUTIONAL"
+            and institutional_quality
 
         ):
 
+            if execution_confirmed:
+
+                return {
+
+                    "verdict": "EXECUTE",
+
+                    "message":
+                        "Institutional Grade Setup",
+
+                }
+
             return {
 
-                "verdict": "EXECUTE",
+                "verdict": "WATCH",
 
-                "message": "Institutional Grade Setup",
+                "message":
+                    "Institutional setup awaiting execution confirmation",
 
             }
+
+        # -------------------------------------------------
+        # High Conviction
+        # -------------------------------------------------
 
         if (
 
@@ -83,40 +155,94 @@ class VerdictEngine:
 
             and edge >= 70
 
+            and strong_quality
+
         ):
 
-            return {
+            if execution_confirmed:
 
-                "verdict": "HIGH CONVICTION",
+                return {
 
-                "message": "Strong Probability Setup",
+                    "verdict": "HIGH CONVICTION",
 
-            }
+                    "message":
+                        "Strong Probability Setup",
 
-        if confidence >= 70:
-
-            return {
-
-                "verdict": "GOOD",
-
-                "message": "Tradable Setup",
-
-            }
-
-        if confidence >= 60:
+                }
 
             return {
 
                 "verdict": "WATCH",
 
-                "message": "Wait for confirmation",
+                "message":
+                    "Strong setup awaiting execution confirmation",
 
             }
+
+        # -------------------------------------------------
+        # Good Setup
+        # -------------------------------------------------
+
+        if (
+
+            confidence >= 70
+
+            and edge >= 60
+
+            and acceptable_quality
+
+        ):
+
+            if execution_confirmed:
+
+                return {
+
+                    "verdict": "GOOD",
+
+                    "message":
+                        "Tradable Setup",
+
+                }
+
+            return {
+
+                "verdict": "WATCH",
+
+                "message":
+                    "Tradable setup awaiting execution confirmation",
+
+            }
+
+        # -------------------------------------------------
+        # Watch
+        # -------------------------------------------------
+
+        if (
+
+            confidence >= 60
+
+            and edge >= 55
+
+        ):
+
+            return {
+
+                "verdict": "WATCH",
+
+                "message":
+                    "Wait for confirmation",
+
+            }
+
+        # -------------------------------------------------
+        # No Trade
+        # -------------------------------------------------
 
         return {
 
             "verdict": "NO TRADE",
 
-            "message": "Low Confidence",
+            "message":
+                "Low confidence setup",
 
         }

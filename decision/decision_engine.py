@@ -7,6 +7,8 @@ import strategy
 from strategy.strategy_engine import StrategyEngine
 from decision.signal_memory import SignalMemory
 
+from decision.risk.account_projection import AccountProjection
+
 from decision.ai_score import AIScore
 from decision.confluence_engine import ConfluenceEngine
 from decision.dynamic_confidence import DynamicConfidence
@@ -35,6 +37,8 @@ from decision.lifecycle.trade_lifecycle import TradeLifecycle
 from decision.statistics.trade_statistics import TradeStatistics
 from decision.journal.trade_journal import TradeJournal
 
+from decision.trade_candidate import TradeCandidateEngine
+
 from decision.risk.market_risk import RiskScore
 from decision.risk.portfolio_risk import PortfolioRisk
 from decision.risk.performance_risk import PerformanceRisk
@@ -60,6 +64,8 @@ class DecisionEngine:
     def __init__(self):
 
         self.strategy = StrategyEngine()
+
+        self.account_projection = AccountProjection()
 
         self.ai_score = AIScore()
 
@@ -90,6 +96,8 @@ class DecisionEngine:
         self.signal_memory = SignalMemory()
 
         self.trade_filter = TradeFilter()
+
+        self.trade_candidate = TradeCandidateEngine()
 
         self.position = PositionEvaluator()
 
@@ -179,12 +187,22 @@ class DecisionEngine:
         # -------------------------------------------------
 
         strategy = self.strategy.evaluate(
-
             analysis,
-
         )
 
-        side = strategy["side"] if strategy["valid"] else "WAIT"
+        strategy_side = strategy.get("side")
+
+        if strategy_side not in ("BUY", "SELL"):
+
+            strategy_side = strategy.get(
+                "direction"
+            )
+
+        if strategy_side not in ("BUY", "SELL"):
+
+            strategy_side = "WAIT"
+
+        side = strategy_side
 
         # -------------------------------------------------
         # Volume Confirmation
@@ -248,46 +266,32 @@ class DecisionEngine:
         # Stop Loss / Take Profit
         # -------------------------------------------------
 
-        if side != "WAIT":
+        if side in ("BUY", "SELL"):
 
             atr = analysis["indicators"]["atr14"]
 
             sl = adaptive_stop_loss(
-
                 side,
-
                 current_price,
-
                 atr,
-
             )
 
             tp = adaptive_take_profit(
-
                 side,
-
                 current_price,
-
                 sl,
-
             )
 
             rr = risk_reward(
-
                 current_price,
-
                 sl,
-
                 tp,
-
             )
 
         else:
 
             sl = None
-
             tp = None
-
             rr = 0
 
         # -------------------------------------------------
@@ -342,6 +346,101 @@ class DecisionEngine:
 
             mtf,
 
+        )
+
+        # -------------------------------------------------
+        # Directional Confluence Gate
+        # -------------------------------------------------
+
+        strategy_side = side
+
+        confluence_bias = confluence.get(
+            "bias",
+            "NEUTRAL",
+        )
+
+        bull_score = confluence.get(
+            "bull_score",
+            0,
+        )
+
+        bear_score = confluence.get(
+            "bear_score",
+            0,
+        )
+
+        directional_conflict = False
+
+        # Strong opposing confluence blocks the strategy.
+
+        if strategy_side == "BUY":
+
+            if (
+                confluence_bias == "SELL"
+                and bear_score >= 60
+            ):
+
+                directional_conflict = True
+
+        elif strategy_side == "SELL":
+
+            if (
+                confluence_bias == "BUY"
+                and bull_score >= 60
+            ):
+
+                directional_conflict = True
+
+        if directional_conflict:
+
+            side = "WAIT"
+
+        if side == "WAIT":
+
+            sl = None
+            tp = None
+            rr = 0
+
+        # -------------------------------------------------
+        # Directional Gate Debug
+        # -------------------------------------------------
+
+        print(
+            "\n========== DIRECTIONAL GATE =========="
+        )
+
+        print(
+            "Strategy Side       :",
+            strategy_side,
+        )
+
+        print(
+            "Confluence Bias     :",
+            confluence_bias,
+        )
+
+        print(
+            "Bull Score          :",
+            bull_score,
+        )
+
+        print(
+            "Bear Score          :",
+            bear_score,
+        )
+
+        print(
+            "Directional Conflict:",
+            directional_conflict,
+        )
+
+        print(
+            "Final Candidate Side:",
+            side,
+        )
+
+        print(
+            "=======================================\n"
         )
 
         # -------------------------------------------------
@@ -426,15 +525,15 @@ class DecisionEngine:
 
         confidence = (
 
-            base_confidence * 0.25 +
+            base_confidence * 0.30 +
 
-            confluence["score"] * 0.25 +
+            confluence["score"] * 0.30 +
 
             ai_score["score"] * 0.20 +
 
-            trend_strength["score"] * 0.15 +
+            trend_strength["score"] * 0.10 +
 
-            regime["score"] * 0.10 +
+            regime["score"] * 0.05 +
 
             volatility["score"] * 0.05
 
@@ -512,7 +611,17 @@ class DecisionEngine:
 
         risk_score = final_risk["score"]
 
-        confidence -= risk_score * 0.20
+        print("\n========== CONFIDENCE DEBUG ==========")
+        print("Base Confidence :", base_confidence)
+        print("Confluence      :", confluence["score"])
+        print("AI Score        :", ai_score["score"])
+        print("Trend Strength  :", trend_strength["score"])
+        print("Regime          :", regime["score"])
+        print("Volatility      :", volatility["score"])
+        print("Risk Score      :", risk_score)
+        print("=======================================\n")
+
+        confidence -= risk_score * 0.10
 
         confidence = round(
 
@@ -614,58 +723,263 @@ class DecisionEngine:
 
         )
 
+        risk_percent = {
+            "LOW": 0.02,
+            "MEDIUM": 0.015,
+            "HIGH": 0.01,
+        }.get(
+            risk_level,
+            0.01,
+        )
+
         # -------------------------------------------------
-        # Final Verdict
+        # CANDIDATE SIDE
         # -------------------------------------------------
+
+        candidate_side = (
+            side
+            if side in ("BUY", "SELL")
+            else "WAIT"
+        )
+
+        candidate_sl = (
+            sl
+            if candidate_side in ("BUY", "SELL")
+            else None
+        )
+
+        candidate_tp = (
+            tp
+            if candidate_side in ("BUY", "SELL")
+            else None
+        )
+
+        # -------------------------------------------------
+        # TRADE CANDIDATE LEVELS
+        # -------------------------------------------------
+
+        candidate_side = strategy.get("side")
+
+        if candidate_side not in ("BUY", "SELL"):
+
+            candidate_side = strategy.get(
+                "direction"
+            )
+
+        if candidate_side not in ("BUY", "SELL"):
+
+            candidate_side = "WAIT"
+
+        candidate_sl = None
+        candidate_tp = None
+
+        if candidate_side in ("BUY", "SELL"):
+
+            candidate_atr = analysis["indicators"]["atr14"]
+
+            candidate_sl = adaptive_stop_loss(
+                candidate_side,
+                current_price,
+                candidate_atr,
+            )
+
+            candidate_tp = adaptive_take_profit(
+                candidate_side,
+                current_price,
+                candidate_sl,
+            )
+
+        # -------------------------------------------------
+        # ACCOUNT PROJECTION
+        # -------------------------------------------------
+
+        account_projection = self.account_projection.calculate(
+            balance=account_balance,
+            entry=(
+                current_price
+                if candidate_side in ("BUY", "SELL")
+                else None
+            ),
+            stop_loss=(
+                candidate_sl
+                if candidate_side in ("BUY", "SELL")
+                else None
+            ),
+            take_profit=(
+                candidate_tp
+                if candidate_side in ("BUY", "SELL")
+                else None
+            ),
+            leverage=(
+                leverage
+                if candidate_side in ("BUY", "SELL")
+                else 1
+            ),
+            risk_percent=risk_percent,
+        )
+
+        print("\n========== ACCOUNT PROJECTION ==========")
+        print("Balance           :", account_balance)
+        print("Entry             :", account_projection.get("entry"))
+        print("Stop Loss         :", account_projection.get("stop_loss"))
+        print("Take Profit       :", account_projection.get("take_profit"))
+        print("Required Leverage :", account_projection.get("required_leverage"))
+        print("Maximum Leverage  :", account_projection.get("maximum_leverage"))
+        print("Margin Required   :", account_projection.get("margin_required"))
+        print("Available Margin  :", account_projection.get("available_margin"))
+        print("Affordable        :", account_projection.get("affordable"))
+        print("Valid             :", account_projection.get("valid"))
+        print("=========================================\n")
+
+        # -------------------------------------------------
+        # FINAL VERDICT
+        # -------------------------------------------------
+
+        print("\n========== VERDICT INPUT DEBUG ==========")
+        print("Confidence       :", confidence)
+        print("Bull Probability :", probability["bull"])
+        print("Bear Probability :", probability["bear"])
+        print("Trade Quality    :", trade_quality)
+        print("Leverage         :", leverage)
+        print("Risk Score       :", risk_score)
+        print("Market State     :", market_state)
+        print("=========================================\n")
 
         verdict = self.verdict.calculate(
-
             confidence,
-
             probability,
-
             trade_quality,
-
             leverage,
-
             risk_score,
-
             market_state,
-
+            trigger_confirmed=trigger_confirmation.get(
+                "confirmed",
+                False,
+            ),
+            volume_confirmed=volume.get(
+                "confirmed",
+                False,
+            ),
+            mtf_confirmed=mtf.get(
+                "confirmed",
+                False,
+            ),
         )
+
+        # -------------------------------------------------
+        # TRADE CANDIDATE
+        # -------------------------------------------------
+
+        candidate = self.trade_candidate.evaluate(
+            strategy=strategy,
+            confluence=confluence,
+            trade_filter=filter_result,
+            account_projection=account_projection,
+            entry=(
+                current_price
+                if candidate_side in ("BUY", "SELL")
+                else None
+            ),
+            stop_loss=(
+                candidate_sl
+                if candidate_side in ("BUY", "SELL")
+                else None
+            ),
+            take_profit=(
+                candidate_tp
+                if candidate_side in ("BUY", "SELL")
+                else None
+            ),
+        )
+
+        print("\n========== TRADE CANDIDATE ==========")
+        print("Valid       :", candidate["valid"])
+        print("Side        :", candidate["side"])
+        print("Strategy    :", candidate["strategy"])
+        print("Confidence  :", candidate["confidence"])
+        print("Reasons     :", candidate["reasons"])
+        print("Warnings    :", candidate["warnings"])
+        print("=====================================\n")
 
         # -------------------------------------------------
         # FINAL EXECUTION AUTHORITY
         # -------------------------------------------------
-        #
-        # VerdictEngine is the final authority for whether
-        # the strategy candidate is allowed to become a trade.
-        #
-        # TradeFilter only determines structural eligibility.
-        #
+
+        print("\n========== VERDICT DEBUG ==========")
+        print("Verdict :", verdict)
+        print("Candidate Valid :", candidate["valid"])
+        print("Candidate Side  :", candidate["side"])
+        print("===================================\n")
 
         execution_side = "WAIT"
 
-        if filter_result["approved"]:
+        if candidate["valid"]:
 
             verdict_name = verdict.get(
                 "verdict",
                 "NO TRADE",
             )
 
-            if verdict_name in (
-                "EXECUTE",
-                "HIGH CONVICTION",
-                "GOOD",
+            trigger_confirmed = filter_result.get(
+                "trigger_confirmed",
+                False,
+            )
+
+            volume_confirmed = filter_result.get(
+                "volume_confirmed",
+                False,
+            )
+
+            mtf_confirmed = filter_result.get(
+                "mtf_confirmed",
+                False,
+            )
+
+            confirmation_ready = (
+
+                trigger_confirmed
+
+                and volume_confirmed
+
+                and mtf_confirmed
+
+            )
+
+            if (
+
+                verdict_name in (
+                    "EXECUTE",
+                    "HIGH CONVICTION",
+                    "GOOD",
+                )
+
+                and confirmation_ready
+
             ):
 
-                execution_side = side
+                execution_side = candidate["side"]
+
+            elif (
+
+                verdict_name in (
+                    "EXECUTE",
+                    "HIGH CONVICTION",
+                    "GOOD",
+                )
+
+                and not confirmation_ready
+
+            ):
+
+                execution_side = "WAIT"
+
+        
 
         # -------------------------------------------------
         # Position Size
         # -------------------------------------------------
 
-        if side != "WAIT":
+        if strategy["valid"]:
 
             risk_percent = {
 
@@ -699,7 +1013,7 @@ class DecisionEngine:
 
             qty = 0
 
-                # -------------------------------------------------
+        # -------------------------------------------------
         # Position State
         # -------------------------------------------------
 
@@ -980,7 +1294,7 @@ class DecisionEngine:
 
         print("\n===== DECISION ENGINE =====")
         print("Strategy :", strategy["strategy"])
-        print("Side     :", side)
+        print("Side     :", execution_side)
         print("Approved :", filter_result["approved"])
         print("===========================\n")
 
@@ -988,36 +1302,13 @@ class DecisionEngine:
         print(filter_result)
         print("============================")
 
-        # -------------------------------------------------
-        # Decision Validation
-        # -------------------------------------------------
-
-        required_keys = [
-
-            "side",
-            "confidence",
-            "entry",
-            "stop_loss",
-            "take_profit",
-            "risk",
-            "position_size",
-            "strategy",
-
-        ]
-
-        for key in required_keys:
-
-            if key not in locals().get("decision_data", {}):
-
-                pass
-
         return {
 
             "market_pulse": analysis["recommendation"],
 
             "strategy": strategy["strategy"],
 
-            "valid": filter_result["approved"],
+            "valid": candidate["valid"],
 
             "bias": side,
 
@@ -1141,6 +1432,8 @@ class DecisionEngine:
 
             "expectancy": stats["expectancy"],
 
-            "trade": filter_result["approved"],
+            "trade": execution_side != "WAIT",
+
+            "account_projection": account_projection,
 
         }

@@ -22,26 +22,55 @@ class LiquiditySweepStrategy(BaseStrategy):
                 "reason": "Liquidity sweep data unavailable",
             }
 
-        detected = liquidity.get(
-            "detected",
+        # -------------------------------------------------
+        # DETECTOR DATA
+        # -------------------------------------------------
+
+        valid = liquidity.get(
+            "valid",
             False
         )
 
-        side = liquidity.get(
-            "side"
+        direction = liquidity.get(
+            "direction",
+            "NONE"
         )
 
-        confirmed = liquidity.get(
-            "confirmed",
+        buy_side = liquidity.get(
+            "buy_side",
             False
         )
 
-        strength = liquidity.get(
-            "strength",
-            "WEAK"
+        sell_side = liquidity.get(
+            "sell_side",
+            False
         )
 
-        if not detected:
+        equal_highs = liquidity.get(
+            "equal_highs",
+            False
+        )
+
+        equal_lows = liquidity.get(
+            "equal_lows",
+            False
+        )
+
+        stop_hunt = liquidity.get(
+            "stop_hunt",
+            False
+        )
+
+        score = liquidity.get(
+            "score",
+            0
+        )
+
+        # -------------------------------------------------
+        # NO VALID SWEEP
+        # -------------------------------------------------
+
+        if not valid:
 
             return {
                 "valid": False,
@@ -51,10 +80,32 @@ class LiquiditySweepStrategy(BaseStrategy):
                 "reason": "No liquidity sweep detected",
             }
 
-        if side not in (
+        # -------------------------------------------------
+        # DIRECTION
+        #
+        # Buy-side liquidity swept:
+        #     possible bearish reversal -> SELL
+        #
+        # Sell-side liquidity swept:
+        #     possible bullish reversal -> BUY
+        # -------------------------------------------------
+
+        if direction in (
             "BUY",
             "SELL",
         ):
+
+            side = direction
+
+        elif sell_side and not buy_side:
+
+            side = "BUY"
+
+        elif buy_side and not sell_side:
+
+            side = "SELL"
+
+        else:
 
             return {
                 "valid": False,
@@ -64,16 +115,77 @@ class LiquiditySweepStrategy(BaseStrategy):
                 "reason": "Liquidity sweep direction unclear",
             }
 
-        confidence = 60
+        # -------------------------------------------------
+        # CONFIDENCE
+        # -------------------------------------------------
 
-        if confirmed:
-            confidence += 15
+        confidence = 55
 
-        if strength == "STRONG":
-            confidence += 15
+        # Equal liquidity level confirmed
+        if equal_highs or equal_lows:
 
-        elif strength == "MODERATE":
-            confidence += 8
+            confidence += 10
+
+        # Detector identified a stop hunt
+        if stop_hunt:
+
+            confidence += 10
+
+        # Detector score
+        if score >= 15:
+
+            confidence += 10
+
+        elif score >= 10:
+
+            confidence += 7
+
+        elif score >= 5:
+
+            confidence += 4
+
+        # -------------------------------------------------
+        # QUALITY
+        # -------------------------------------------------
+
+        if (
+            buy_side
+            and equal_highs
+        ):
+
+            quality = "STRONG"
+
+        elif (
+            sell_side
+            and equal_lows
+        ):
+
+            quality = "STRONG"
+
+        elif equal_highs or equal_lows:
+
+            quality = "MODERATE"
+
+        else:
+
+            quality = "WEAK"
+
+        # -------------------------------------------------
+        # QUALITY GATE
+        #
+        # A sweep without a meaningful liquidity pool
+        # should not become a standalone trade.
+        # -------------------------------------------------
+
+        if quality == "WEAK":
+
+            return {
+                "valid": False,
+                "strategy": self.name,
+                "side": side,
+                "confidence": confidence,
+                "reason": "Liquidity sweep quality too weak",
+            }
 
         confidence = min(
             confidence,
@@ -87,13 +199,23 @@ class LiquiditySweepStrategy(BaseStrategy):
                 "strategy": self.name,
                 "side": side,
                 "confidence": confidence,
-                "reason": "Liquidity sweep confirmation too weak",
+                "reason": (
+                    "Liquidity sweep confirmation "
+                    "too weak"
+                ),
             }
+
+        # -------------------------------------------------
+        # VALID SWEEP
+        # -------------------------------------------------
 
         return {
             "valid": True,
             "strategy": self.name,
             "side": side,
             "confidence": confidence,
-            "reason": "Liquidity sweep confirmed",
+            "reason": (
+                f"{side} liquidity sweep "
+                f"confirmed ({quality})"
+            ),
         }

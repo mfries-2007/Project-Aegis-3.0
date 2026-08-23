@@ -4,6 +4,7 @@ from strategy.range import RangeStrategy
 from strategy.liquidity_sweep import LiquiditySweepStrategy
 from strategy.fvg import FVGStrategy
 
+
 class StrategyEngine:
 
     def __init__(self):
@@ -31,7 +32,7 @@ class StrategyEngine:
 
             result = strategy.evaluate(analysis)
 
-            results.append({
+            normalized = {
 
                 "strategy": result.get(
                     "strategy",
@@ -45,6 +46,7 @@ class StrategyEngine:
 
                 "side": result.get(
                     "side",
+                    None,
                 ),
 
                 "confidence": result.get(
@@ -57,13 +59,21 @@ class StrategyEngine:
                     "",
                 ),
 
-            })
+            }
 
-            if result.get("valid"):
+            results.append(normalized)
+
+            if normalized["valid"]:
 
                 candidates.append(result)
 
-        print("\n========== STRATEGY ANALYSIS ==========")
+        # -------------------------------------------------
+        # DEBUG
+        # -------------------------------------------------
+
+        print(
+            "\n========== STRATEGY ANALYSIS =========="
+        )
 
         for result in results:
 
@@ -81,10 +91,17 @@ class StrategyEngine:
 
             )
 
+        # -------------------------------------------------
+        # NO CANDIDATES
+        # -------------------------------------------------
+
         if not candidates:
 
             print("SELECTED: NONE")
-            print("========================================\n")
+
+            print(
+                "========================================\n"
+            )
 
             return {
 
@@ -100,32 +117,164 @@ class StrategyEngine:
 
                 "strategies": results,
 
+                "candidates": [],
+
             }
 
-        candidates.sort(
+        # -------------------------------------------------
+        # SEPARATE DIRECTIONS
+        # -------------------------------------------------
 
-            key=lambda x: x["confidence"],
+        buy_candidates = [
 
-            reverse=True,
+            candidate
+            for candidate in candidates
+            if candidate.get("side") == "BUY"
 
-        )
+        ]
 
-        selected = candidates[0]
+        sell_candidates = [
+
+            candidate
+            for candidate in candidates
+            if candidate.get("side") == "SELL"
+
+        ]
+
+        # -------------------------------------------------
+        # DIRECTIONAL CONFLICT
+        # -------------------------------------------------
+
+        if buy_candidates and sell_candidates:
+
+            best_buy = max(
+
+                buy_candidates,
+
+                key=lambda x: x.get(
+                    "confidence",
+                    0,
+                ),
+
+            )
+
+            best_sell = max(
+
+                sell_candidates,
+
+                key=lambda x: x.get(
+                    "confidence",
+                    0,
+                ),
+
+            )
+
+            buy_confidence = best_buy.get(
+                "confidence",
+                0,
+            )
+
+            sell_confidence = best_sell.get(
+                "confidence",
+                0,
+            )
+
+            confidence_gap = abs(
+                buy_confidence
+                - sell_confidence
+            )
+
+            # -------------------------------------------------
+            # CONFLICT RULE
+            # -------------------------------------------------
+
+            if confidence_gap < 15:
+
+                print(
+                    "CONFLICT: BUY and SELL strategies "
+                    "are too close"
+                )
+
+                print(
+                    "SELECTED: NONE"
+                )
+
+                print(
+                    "========================================\n"
+                )
+
+                return {
+
+                    "valid": False,
+
+                    "strategy": "Conflicting Strategies",
+
+                    "side": None,
+
+                    "confidence": 0,
+
+                    "reason": (
+                        f"BUY {buy_confidence} vs "
+                        f"SELL {sell_confidence}"
+                    ),
+
+                    "strategies": results,
+
+                    "candidates": candidates,
+
+                    "conflict": True,
+
+                }
+
+            if buy_confidence > sell_confidence:
+
+                selected = best_buy
+
+            else:
+
+                selected = best_sell
+
+        else:
+
+            # -------------------------------------------------
+            # SINGLE DIRECTION
+            # -------------------------------------------------
+
+            selected = max(
+
+                candidates,
+
+                key=lambda x: x.get(
+                    "confidence",
+                    0,
+                ),
+
+            )
+
+        # -------------------------------------------------
+        # FINAL RESULT
+        # -------------------------------------------------
 
         print(
 
             f'SELECTED: '
-
-            f'{selected["strategy"]} '
-
-            f'{selected["side"]} '
-
-            f'({selected["confidence"]})'
+            f'{selected.get("strategy", "None")} '
+            f'{selected.get("side")} '
+            f'({selected.get("confidence", 0)})'
 
         )
 
-        print("========================================\n")
+        print(
+            "========================================\n"
+        )
 
         selected["strategies"] = results
+
+        selected["candidates"] = candidates
+
+        selected["conflict"] = (
+            bool(buy_candidates)
+            and bool(sell_candidates)
+        )
 
         return selected

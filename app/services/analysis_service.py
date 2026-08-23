@@ -17,6 +17,8 @@ from decision.setup.setup_engine import SetupEngine
 from decision.pullback_engine import PullbackEngine
 from decision.trigger.trigger_engine import TriggerEngine
 
+from decision.trade_candidate import TradeCandidateEngine
+
 from decision.decision_engine import DecisionEngine
 from decision.market_snapshot import MarketSnapshot
 
@@ -26,7 +28,9 @@ from decision.structure.liquidity_sweep import LiquiditySweep
 from decision.structure.premium_discount import PremiumDiscount
 from decision.structure.supply_demand import SupplyDemand
 
+from decision.structure.breakout_detector import BreakoutDetector 
 from app.services.symbol_service import symbol_service
+from decision.structure.range_detector import RangeDetector
 
 
 class AnalysisService:
@@ -35,6 +39,8 @@ class AnalysisService:
 
         self.logger = SignalLogger()
 
+        self.trade_candidate = TradeCandidateEngine()
+
         self.trade_logger = TradeLogger()
 
         self.indicators = IndicatorEngine()
@@ -42,6 +48,10 @@ class AnalysisService:
         self.intelligence = IntelligenceEngine()
 
         self.support_resistance = SupportResistance()
+
+        self.range_detector = RangeDetector()
+
+        self.breakout_detector = BreakoutDetector()
 
         self.swing = SwingDetector()
 
@@ -98,6 +108,35 @@ class AnalysisService:
 
         analysis = self.intelligence.analyze(
             indicator_data
+        )
+
+        print(
+            "\n========== REGIME DEBUG =========="
+        )
+
+        print(
+            "Trend      :",
+            analysis.get("trend")
+        )
+
+        print(
+            "Strength   :",
+        analysis.get("strength")
+)
+
+        print(
+            "Volatility :",
+            analysis.get("volatility")
+        )
+
+
+        print(
+            "Regime     :",
+            analysis.get("regime")
+        )
+
+        print(
+            "==================================\n"
         )
 
         analysis["close"] = candles[-1]["close"]
@@ -315,6 +354,62 @@ class AnalysisService:
             candles
         )
 
+        range_data = self.range_detector.detect(
+            candles
+        )
+
+        print(
+            "\n========== RANGE DEBUG =========="
+        )
+
+        print(
+            "Detected         :",
+            range_data["detected"]
+        )
+
+        print(
+            "Support          :",
+            range_data["support"]
+        )
+
+        print(
+            "Resistance       :",
+            range_data["resistance"]
+            )
+
+        print(
+            "Position         :",
+            range_data["position"]
+        )
+
+        print(
+            "Confirmed        :",
+            range_data["confirmed"]
+        )
+
+        print(
+            "Reaction         :",
+            range_data["reaction"]
+        )
+
+        print(
+            "Boundary Strength:",
+            range_data["boundary_strength"]
+        )
+
+        print(
+            "Quality          :",
+            range_data["quality"]
+        )
+
+        print(
+            "=================================\n"
+        )
+
+        breakout_data = self.breakout_detector.detect(
+            candles
+        )
+
         # -----------------------------------------------------
         # Market Location
         # -----------------------------------------------------
@@ -329,6 +424,10 @@ class AnalysisService:
         # -----------------------------------------------------
 
         analysis["swings"] = swings
+
+        analysis["range"] = range_data
+
+        analysis["breakout"] = breakout_data
 
         analysis["structure"] = structure
 
@@ -402,6 +501,101 @@ class AnalysisService:
             None,
             trade_mode,
             backtest,
+        )
+
+                # -----------------------------------------------------
+        # TRADE CANDIDATE
+        # -----------------------------------------------------
+
+        trade_candidate = self.trade_candidate.evaluate(
+            strategy={
+                "valid": decision.get(
+                    "side"
+                ) in (
+                    "BUY",
+                    "SELL",
+                ),
+
+                "side": decision.get(
+                    "side"
+                ),
+
+                "strategy": decision.get(
+                    "strategy"
+                ),
+
+                "confidence": decision.get(
+                    "confidence",
+                    0,
+                ),
+            },
+
+            confluence=decision.get(
+                "confluence",
+                {},
+            ),
+
+            trade_filter=decision.get(
+                "filter",
+                {},
+            ),
+
+            account_projection=decision.get(
+                "account_projection",
+                {},
+            ),
+
+            entry=decision.get(
+                "entry"
+            ),
+
+            stop_loss=decision.get(
+                "stop_loss"
+            ),
+
+            take_profit=decision.get(
+                "take_profit"
+            ),
+        )
+
+        decision["trade_candidate"] = trade_candidate
+
+        print(
+            "\n========== TRADE CANDIDATE =========="
+        )
+
+        print(
+            "Valid       :",
+            trade_candidate["valid"],
+        )
+
+        print(
+            "Side        :",
+            trade_candidate["side"],
+        )
+
+        print(
+            "Strategy    :",
+            trade_candidate["strategy"],
+        )
+
+        print(
+            "Confidence  :",
+            trade_candidate["confidence"],
+        )
+
+        print(
+            "Reasons     :",
+            trade_candidate["reasons"],
+        )
+
+        print(
+            "Warnings    :",
+            trade_candidate["warnings"],
+        )
+
+        print(
+            "=====================================\n"
         )
 
         print("\n========== AI OUTPUT ==========")

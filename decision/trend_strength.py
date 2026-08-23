@@ -6,114 +6,176 @@ Professional Trend Strength Engine
 class TrendStrength:
 
     def calculate(
-
         self,
-
         analysis,
-
         structure,
-
     ):
 
         score = 0
 
         reasons = []
 
-        adx = analysis["indicators"]["adx14"]
+        indicators = analysis.get(
+            "indicators",
+            {},
+        )
 
-        ema20 = analysis["indicators"]["ema20"]
+        adx = indicators.get(
+            "adx14"
+        )
 
-        ema50 = analysis["indicators"]["ema50"]
+        ema20 = indicators.get(
+            "ema20"
+        )
 
-        price = analysis["close"]
+        ema50 = indicators.get(
+            "ema50"
+        )
 
-        # -------------------------
+        price = analysis.get(
+            "close"
+        )
+
+        # -------------------------------------------------
         # ADX
-        # -------------------------
+        # -------------------------------------------------
 
         if adx is not None:
 
             if adx >= 40:
 
-                score += 4
-                reasons.append("Very Strong ADX")
+                score += 40
+
+                reasons.append(
+                    "Very Strong ADX"
+                )
 
             elif adx >= 30:
 
-                score += 3
-                reasons.append("Strong ADX")
+                score += 30
+
+                reasons.append(
+                    "Strong ADX"
+                )
 
             elif adx >= 20:
 
-                score += 2
-                reasons.append("Healthy Trend")
+                score += 20
+
+                reasons.append(
+                    "Healthy Trend"
+                )
 
             else:
 
-                score += 0
-                reasons.append("Weak Trend")
+                reasons.append(
+                    "Weak Trend"
+                )
 
-        # -------------------------
-        # EMA Alignment
-        # -------------------------
+        # -------------------------------------------------
+        # EMA ALIGNMENT
+        # -------------------------------------------------
 
-        if ema20 and ema50:
+        if (
+            ema20 is not None
+            and ema50 is not None
+        ):
 
             if ema20 > ema50:
 
-                score += 2
-                reasons.append("EMA20 > EMA50")
+                score += 20
+
+                reasons.append(
+                    "EMA20 > EMA50"
+                )
 
             elif ema20 < ema50:
 
-                score += 2
-                reasons.append("EMA20 < EMA50")
+                score += 20
 
-        # -------------------------
-        # BOS
-        # -------------------------
+                reasons.append(
+                    "EMA20 < EMA50"
+                )
 
-        if structure["bos"]:
+        # -------------------------------------------------
+        # BREAK OF STRUCTURE
+        # -------------------------------------------------
 
-            score += 2
-            reasons.append("Break Of Structure")
+        if structure.get(
+            "bos",
+            False,
+        ):
 
-        # -------------------------
-        # CHOCH
-        # -------------------------
+            score += 20
 
-        if structure["choch"]:
+            reasons.append(
+                "Break Of Structure"
+            )
 
-            score += 1
-            reasons.append("Change Of Character")
+        # -------------------------------------------------
+        # CHANGE OF CHARACTER
+        # -------------------------------------------------
 
-        # -------------------------
-        # Price Location
-        # -------------------------
+        if structure.get(
+            "choch",
+            False,
+        ):
 
-        if ema20:
+            score += 10
+
+            reasons.append(
+                "Change Of Character"
+            )
+
+        # -------------------------------------------------
+        # PRICE LOCATION
+        # -------------------------------------------------
+
+        if (
+            price is not None
+            and ema20 is not None
+        ):
+
+            score += 10
 
             if price > ema20:
 
-                score += 1
+                reasons.append(
+                    "Price above EMA20"
+                )
 
             else:
 
-                score += 1
+                reasons.append(
+                    "Price below EMA20"
+                )
 
-        if score >= 9:
+        # -------------------------------------------------
+        # LIMIT
+        # -------------------------------------------------
+
+        score = min(
+            score,
+            100,
+        )
+
+        # -------------------------------------------------
+        # STRENGTH CLASSIFICATION
+        # -------------------------------------------------
+
+        if score >= 80:
 
             strength = "EXTREME"
 
-        elif score >= 7:
+        elif score >= 65:
 
             strength = "VERY_STRONG"
 
-        elif score >= 5:
+        elif score >= 50:
 
             strength = "STRONG"
 
-        elif score >= 3:
+        elif score >= 30:
 
             strength = "MODERATE"
 

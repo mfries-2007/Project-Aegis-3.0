@@ -1,7 +1,6 @@
 """
-Professional Fair Value Gap Detector
+Professional Fair Value Gap Detector 2.0
 """
-
 
 class FVGDetector:
 
@@ -17,6 +16,9 @@ class FVGDetector:
             "quality": "NONE",
             "score": 0,
             "filled": False,
+            "fresh": False,
+            "age": None,
+            "impulse": False,
             "reason": "",
         }
 
@@ -24,93 +26,361 @@ class FVGDetector:
             result["reason"] = "Not enough candles"
             return result
 
-        recent = candles[-20:]
+        candles = sorted(
+            candles,
+            key=lambda candle: candle["time"],
+        )
 
-        best_gap = None
-        best_size = 0
+        recent = candles[-30:]
+
+        candidates = []
+
+        # -------------------------------------------------
+        # Detect 3-candle Fair Value Gaps
+        # -------------------------------------------------
 
         for i in range(2, len(recent)):
 
             c1 = recent[i - 2]
+            c2 = recent[i - 1]
             c3 = recent[i]
+
+            # ---------------------------------------------
+            # Bullish FVG
+            #
+            # Candle 1 high remains below
+            # Candle 3 low.
+            # ---------------------------------------------
 
             if c1["high"] < c3["low"]:
 
                 gap = c3["low"] - c1["high"]
 
-                if gap > best_size:
+                if gap <= 0:
+                    continue
 
-                    best_size = gap
+                middle_range = (
+                    c2["high"] - c2["low"]
+                )
 
-                    best_gap = {
+                if middle_range <= 0:
+                    continue
+
+                body = abs(
+                    c2["close"] - c2["open"]
+                )
+
+                body_ratio = (
+                    body / middle_range
+                )
+
+                impulse = body_ratio >= 0.60
+
+                candidates.append(
+                    {
                         "direction": "BUY",
                         "upper": c3["low"],
                         "lower": c1["high"],
+                        "size": gap,
                         "index": i,
+                        "body_ratio": body_ratio,
+                        "impulse": impulse,
                     }
+                )
+
+            # ---------------------------------------------
+            # Bearish FVG
+            #
+            # Candle 1 low remains above
+            # Candle 3 high.
+            # ---------------------------------------------
 
             if c1["low"] > c3["high"]:
 
                 gap = c1["low"] - c3["high"]
 
-                if gap > best_size:
+                if gap <= 0:
+                    continue
 
-                    best_size = gap
+                middle_range = (
+                    c2["high"] - c2["low"]
+                )
 
-                    best_gap = {
+                if middle_range <= 0:
+                    continue
+
+                body = abs(
+                    c2["close"] - c2["open"]
+                )
+
+                body_ratio = (
+                    body / middle_range
+                )
+
+                impulse = body_ratio >= 0.60
+
+                candidates.append(
+                    {
                         "direction": "SELL",
                         "upper": c1["low"],
                         "lower": c3["high"],
+                        "size": gap,
                         "index": i,
+                        "body_ratio": body_ratio,
+                        "impulse": impulse,
                     }
+                )
 
-        if best_gap is None:
-            result["reason"] = "No FVG"
+        if not candidates:
+            result["reason"] = "No FVG detected"
             return result
 
-        strength = min(int(best_size * 5), 100)
+        # -------------------------------------------------
+        # Prefer recent FVGs
+        #
+        # Old gaps are less useful for current entries.
+        # -------------------------------------------------
 
-        if strength >= 80:
-            quality = "VERY_HIGH"
-            score = 10
-        elif strength >= 60:
-            quality = "HIGH"
-            score = 8
-        elif strength >= 40:
-            quality = "GOOD"
-            score = 6
-        elif strength >= 20:
-            quality = "AVERAGE"
-            score = 4
-        else:
-            quality = "LOW"
-            score = 2
+        candidates.sort(
+            key=lambda gap: (
+                gap["index"],
+                gap["size"],
+            ),
+            reverse=True,
+        )
 
-        later_candles = recent[best_gap["index"] + 1:]
+        best_gap = candidates[0]
+
+        # -------------------------------------------------
+        # Check mitigation / fill
+        # -------------------------------------------------
+
+        later_candles = recent[
+            best_gap["index"] + 1:
+        ]
+
+        filled = False
 
         if best_gap["direction"] == "BUY":
-            filled = any(
-                candle["low"] <= best_gap["lower"]
-                for candle in later_candles
-            )
+
+            for candle in later_candles:
+
+                if candle["low"] <= best_gap["lower"]:
+
+                    filled = True
+                    break
+
         else:
-            filled = any(
-                candle["high"] >= best_gap["upper"]
-                for candle in later_candles
+
+            for candle in later_candles:
+
+                if candle["high"] >= best_gap["upper"]:
+
+                    filled = True
+                    break
+
+        # -------------------------------------------------
+        # Age
+        # -------------------------------------------------
+
+        age = (
+            len(recent)
+            - 1
+            - best_gap["index"]
+        )
+
+        fresh = age <= 3
+
+        # -------------------------------------------------
+        # Relative Gap Size
+        #
+        # Compare FVG size against recent candle ranges.
+        # This avoids price-scale dependent scoring.
+        # -------------------------------------------------
+
+        ranges = []
+
+        for candle in recent[-10:]:
+
+            candle_range = (
+                candle["high"]
+                - candle["low"]
             )
 
+            if candle_range > 0:
+
+                ranges.append(
+                    candle_range
+                )
+
+        if ranges:
+
+            average_range = (
+                sum(ranges)
+                / len(ranges)
+            )
+
+        else:
+
+            average_range = 0
+
+        if average_range <= 0:
+
+            relative_size = 0
+
+        else:
+
+            relative_size = (
+                best_gap["size"]
+                / average_range
+            )
+
+        # -------------------------------------------------
+        # Quality Score
+        # -------------------------------------------------
+
+        score = 0
+
+        # Gap size
+        if relative_size >= 0.80:
+
+            score += 35
+
+        elif relative_size >= 0.50:
+
+            score += 25
+
+        elif relative_size >= 0.25:
+
+            score += 15
+
+        else:
+
+            score += 5
+
+        # Impulse candle
+        if best_gap["impulse"]:
+
+            score += 25
+
+        # Freshness
+        if fresh:
+
+            score += 20
+
+        elif age <= 6:
+
+            score += 10
+
+        # Unfilled gap
+        if not filled:
+
+            score += 20
+
+        score = min(
+            score,
+            100,
+        )
+
+        # -------------------------------------------------
+        # Quality Classification
+        # -------------------------------------------------
+
+        if score >= 85:
+
+            quality = "VERY_HIGH"
+
+        elif score >= 70:
+
+            quality = "HIGH"
+
+        elif score >= 55:
+
+            quality = "GOOD"
+
+        elif score >= 40:
+
+            quality = "AVERAGE"
+
+        else:
+
+            quality = "LOW"
+
+        # -------------------------------------------------
+        # Weak FVG Rejection
+        #
+        # A tiny, old, mitigated gap should not become
+        # a strategy candidate.
+        # -------------------------------------------------
+
+        if score < 40:
+
+            return {
+                **result,
+                "reason": "FVG quality too weak",
+                "direction": best_gap["direction"],
+                "upper": best_gap["upper"],
+                "lower": best_gap["lower"],
+                "entry": (
+                    best_gap["upper"]
+                    + best_gap["lower"]
+                ) / 2,
+                "size": best_gap["size"],
+                "quality": quality,
+                "score": score,
+                "filled": filled,
+                "fresh": fresh,
+                "age": age,
+                "impulse": best_gap["impulse"],
+            }
+
+        # -------------------------------------------------
+        # Final Result
+        # -------------------------------------------------
+
         return {
+
             "valid": True,
-            "direction": best_gap["direction"],
-            "upper": best_gap["upper"],
-            "lower": best_gap["lower"],
-            "entry": (
-                best_gap["upper"] +
-                best_gap["lower"]
-            ) / 2,
-            "size": best_size,
-            "quality": quality,
-            "score": score,
-            "filled": filled,
-            "reason": "Fair Value Gap",
+
+            "direction":
+                best_gap["direction"],
+
+            "upper":
+                best_gap["upper"],
+
+            "lower":
+                best_gap["lower"],
+
+            "entry":
+                (
+                    best_gap["upper"]
+                    + best_gap["lower"]
+                ) / 2,
+
+            "size":
+                best_gap["size"],
+
+            "quality":
+                quality,
+
+            "score":
+                score,
+
+            "filled":
+                filled,
+
+            "fresh":
+                fresh,
+
+            "age":
+                age,
+
+            "impulse":
+                best_gap["impulse"],
+
+            "reason":
+                (
+                    f'{quality} '
+                    f'{best_gap["direction"]} FVG'
+                ),
         }

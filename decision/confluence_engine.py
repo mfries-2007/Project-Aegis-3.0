@@ -1,9 +1,17 @@
 """
-Professional Confluence Engine
+Professional Directional Confluence Engine 2.0
 
-Combines directional market structure, smart-money concepts,
-volume, higher-timeframe alignment, and market location into
-one normalized confluence score.
+Calculates bullish and bearish confluence independently.
+
+The engine does NOT treat every market feature as generic
+"trade quality".
+
+Each feature contributes according to its direction:
+
+    BUY  -> bullish confluence
+    SELL -> bearish confluence
+
+Neutral information does not artificially inflate the score.
 """
 
 
@@ -21,194 +29,343 @@ class ConfluenceEngine:
         mtf,
     ):
 
-        score = 0
-        reasons = []
+        bull_score = 0
+        bear_score = 0
 
-        max_score = 100
+        bull_reasons = []
+        bear_reasons = []
 
         # -------------------------------------------------
         # MARKET STRUCTURE
         # -------------------------------------------------
 
-        if structure.get(
+        bos = structure.get(
             "bos",
-            False,
-        ):
+            {},
+        )
 
-            score += 18
+        if isinstance(bos, dict):
 
-            reasons.append(
-                "Break Of Structure"
-            )
+            if bos.get(
+                "confirmed",
+                False,
+            ):
 
-        if structure.get(
+                direction = bos.get(
+                    "direction",
+                    "NONE",
+                )
+
+                score = bos.get(
+                    "score",
+                    0,
+                )
+
+                if direction == "BULLISH":
+
+                    bull_score += score
+
+                    bull_reasons.append(
+                        "Bullish Break Of Structure"
+                    )
+
+                elif direction == "BEARISH":
+
+                    bear_score += score
+
+                    bear_reasons.append(
+                        "Bearish Break Of Structure"
+                    )
+
+        # -------------------------------------------------
+        # CHANGE OF CHARACTER
+        # -------------------------------------------------
+
+        choch = structure.get(
             "choch",
-            False,
-        ):
+            {},
+        )
 
-            score += 15
+        if isinstance(choch, dict):
 
-            reasons.append(
-                "Change Of Character"
-            )
+            if choch.get(
+                "confirmed",
+                False,
+            ):
+
+                direction = choch.get(
+                    "direction",
+                    "NONE",
+                )
+
+                score = choch.get(
+                    "score",
+                    0,
+                )
+
+                if direction == "BULLISH":
+
+                    bull_score += score
+
+                    bull_reasons.append(
+                        "Bullish Change Of Character"
+                    )
+
+                elif direction == "BEARISH":
+
+                    bear_score += score
+
+                    bear_reasons.append(
+                        "Bearish Change Of Character"
+                    )
 
         # -------------------------------------------------
         # ORDER BLOCK
         # -------------------------------------------------
 
-        if order_block.get(
-            "valid",
-            False,
+        if isinstance(
+            order_block,
+            dict,
         ):
 
-            score += order_block.get(
-                "score",
-                0,
-            )
-
-            reasons.append(
-                f'Order Block '
-                f'({order_block.get("quality", "UNKNOWN")})'
-            )
-
             if order_block.get(
-                "fresh",
+                "valid",
                 False,
             ):
 
-                score += 5
-
-                reasons.append(
-                    "Fresh Order Block"
+                direction = order_block.get(
+                    "direction",
+                    "NONE",
                 )
 
-            if order_block.get(
-                "impulse",
-                False,
-            ):
-
-                score += 5
-
-                reasons.append(
-                    "Strong Institutional Impulse"
+                score = order_block.get(
+                    "score",
+                    0,
                 )
+
+                if order_block.get(
+                    "fresh",
+                    False,
+                ):
+
+                    score += 5
+
+                if order_block.get(
+                    "impulse",
+                    False,
+                ):
+
+                    score += 5
+
+                score = min(
+                    score,
+                    30,
+                )
+
+                quality = order_block.get(
+                    "quality",
+                    "UNKNOWN",
+                )
+
+                if direction == "BUY":
+
+                    bull_score += score
+
+                    bull_reasons.append(
+                        f"BUY Order Block ({quality})"
+                    )
+
+                    if order_block.get(
+                        "fresh",
+                        False,
+                    ):
+
+                        bull_reasons.append(
+                            "Fresh BUY Order Block"
+                        )
+
+                    if order_block.get(
+                        "impulse",
+                        False,
+                    ):
+
+                        bull_reasons.append(
+                            "BUY Institutional Impulse"
+                        )
+
+                elif direction == "SELL":
+
+                    bear_score += score
+
+                    bear_reasons.append(
+                        f"SELL Order Block ({quality})"
+                    )
+
+                    if order_block.get(
+                        "fresh",
+                        False,
+                    ):
+
+                        bear_reasons.append(
+                            "Fresh SELL Order Block"
+                        )
+
+                    if order_block.get(
+                        "impulse",
+                        False,
+                    ):
+
+                        bear_reasons.append(
+                            "SELL Institutional Impulse"
+                        )
 
         # -------------------------------------------------
         # FAIR VALUE GAP
         # -------------------------------------------------
 
-        if fvg.get(
-            "valid",
-            False,
+        if isinstance(
+            fvg,
+            dict,
         ):
 
-            score += fvg.get(
-                "score",
-                0,
-            )
-
-            reasons.append(
-                f'FVG '
-                f'({fvg.get("quality", "UNKNOWN")})'
-            )
-
-            # Only award open-imbalance points when
-            # an actual valid FVG exists.
-
-            if not fvg.get(
-                "filled",
+            if fvg.get(
+                "valid",
                 False,
             ):
 
-                score += 5
-
-                reasons.append(
-                    "Open imbalance"
+                direction = fvg.get(
+                    "direction",
+                    "NONE",
                 )
 
-            else:
-
-                reasons.append(
-                    "FVG already mitigated"
+                quality = fvg.get(
+                    "quality",
+                    "LOW",
                 )
+
+                score = fvg.get(
+                    "score",
+                    0,
+                )
+
+                # Mitigated FVGs should not receive the
+                # open-imbalance bonus.
+
+                if not fvg.get(
+                    "filled",
+                    False,
+                ):
+
+                    score += 5
+
+                # Quality limits.
+
+                score = min(
+                    score,
+                    15,
+                )
+
+                if direction == "BUY":
+
+                    bull_score += score
+
+                    bull_reasons.append(
+                        f"BUY FVG ({quality})"
+                    )
+
+                    if not fvg.get(
+                        "filled",
+                        False,
+                    ):
+
+                        bull_reasons.append(
+                            "Open BUY imbalance"
+                        )
+
+                elif direction == "SELL":
+
+                    bear_score += score
+
+                    bear_reasons.append(
+                        f"SELL FVG ({quality})"
+                    )
+
+                    if not fvg.get(
+                        "filled",
+                        False,
+                    ):
+
+                        bear_reasons.append(
+                            "Open SELL imbalance"
+                        )
 
         # -------------------------------------------------
         # LIQUIDITY SWEEP
         # -------------------------------------------------
 
-        if liquidity.get(
-            "valid",
-            False,
+        if isinstance(
+            liquidity,
+            dict,
         ):
 
-            score += liquidity.get(
-                "score",
-                0,
-            )
+            if liquidity.get(
+                "valid",
+                False,
+            ):
 
-            reason = liquidity.get(
-                "reason",
-                "",
-            )
-
-            if reason:
-
-                reasons.append(
-                    reason
+                direction = liquidity.get(
+                    "direction",
+                    "NONE",
                 )
 
-            else:
-
-                reasons.append(
-                    "Liquidity Sweep"
+                score = liquidity.get(
+                    "score",
+                    0,
                 )
 
-        # Equal highs / lows provide additional
-        # liquidity evidence.
+                quality = liquidity.get(
+                    "quality",
+                    "UNKNOWN",
+                )
 
-        if liquidity.get(
-            "equal_highs",
-            False,
-        ):
+                if direction == "BUY":
 
-            score += 3
+                    bull_score += score
 
-            reasons.append(
-                "Equal Highs"
-            )
+                    bull_reasons.append(
+                        f"Sell-side Liquidity Sweep ({quality})"
+                    )
 
-        if liquidity.get(
-            "equal_lows",
-            False,
-        ):
+                elif direction == "SELL":
 
-            score += 3
+                    bear_score += score
 
-            reasons.append(
-                "Equal Lows"
-            )
+                    bear_reasons.append(
+                        f"Buy-side Liquidity Sweep ({quality})"
+                    )
 
         # -------------------------------------------------
         # PREMIUM / DISCOUNT
         # -------------------------------------------------
 
         zone = premium_discount.get(
-            "zone"
+            "zone",
+            "NONE",
         )
 
         if zone == "DISCOUNT":
 
-            score += 8
+            bull_score += 8
 
-            reasons.append(
+            bull_reasons.append(
                 "Discount Zone"
             )
 
         elif zone == "PREMIUM":
 
-            score += 8
+            bear_score += 8
 
-            reasons.append(
+            bear_reasons.append(
                 "Premium Zone"
             )
 
@@ -216,70 +373,220 @@ class ConfluenceEngine:
         # VOLUME
         # -------------------------------------------------
 
-        if volume.get(
-            "confirmed",
-            False,
+        if isinstance(
+            volume,
+            dict,
         ):
 
-            score += volume.get(
-                "score",
-                0,
-            )
+            if volume.get(
+                "confirmed",
+                False,
+            ):
 
-            reasons.append(
-                "Volume Confirmed"
-            )
+                score = volume.get(
+                    "score",
+                    0,
+                )
+
+                trend = (
+                    volume.get(
+                        "direction"
+                    )
+                    or
+                    volume.get(
+                        "trend"
+                    )
+                )
+
+                if trend == "BULLISH":
+
+                    bull_score += score
+
+                    bull_reasons.append(
+                        "Bullish Volume Confirmation"
+                    )
+
+                elif trend == "BEARISH":
+
+                    bear_score += score
+
+                    bear_reasons.append(
+                        "Bearish Volume Confirmation"
+                    )
+
+                else:
+
+                    # Existing volume engine may not expose
+                    # direction. In that case use no
+                    # directional score rather than
+                    # falsely rewarding one side.
+
+                    pass
 
         # -------------------------------------------------
         # HIGHER TIMEFRAME
         # -------------------------------------------------
 
-        if mtf.get(
-            "confirmed",
-            False,
+        if isinstance(
+            mtf,
+            dict,
         ):
 
-            score += mtf.get(
-                "score",
-                0,
-            )
+            if mtf.get(
+                "confirmed",
+                False,
+            ):
 
-            reasons.append(
-                "Higher TF Alignment"
-            )
+                direction = mtf.get(
+                    "trend",
+                    "NONE",
+                )
+
+                score = mtf.get(
+                    "score",
+                    0,
+                )
+
+                if direction == "BULLISH":
+
+                    bull_score += score
+
+                    bull_reasons.append(
+                        "Bullish Higher TF Alignment"
+                    )
+
+                elif direction == "BEARISH":
+
+                    bear_score += score
+
+                    bear_reasons.append(
+                        "Bearish Higher TF Alignment"
+                    )
 
         # -------------------------------------------------
         # SUPPLY / DEMAND
         # -------------------------------------------------
+        #
+        # IMPORTANT:
+        #
+        # Current SupplyDemand engine reports:
+        #
+        #     state = ACTIVE
+        #     score = 50
+        #
+        # but does NOT report direction.
+        #
+        # Therefore we deliberately DO NOT award the
+        # existing 50 points here.
+        #
+        # Otherwise an undirected zone can manufacture
+        # enormous confluence scores.
+        # -------------------------------------------------
 
-        if supply_demand.get(
-            "state"
-        ) == "ACTIVE":
+        if isinstance(
+            supply_demand,
+            dict,
+        ):
 
-            score += supply_demand.get(
-                "score",
-                0,
+            direction = supply_demand.get(
+                "direction",
+                "NONE",
             )
 
-            reasons.append(
-                "Supply/Demand zone active"
-            )
+            if (
+                supply_demand.get(
+                    "state"
+                ) == "ACTIVE"
+                and direction in (
+                    "BUY",
+                    "BULLISH",
+                )
+            ):
+
+                score = min(
+                    supply_demand.get(
+                        "score",
+                        0,
+                    ),
+                    10,
+                )
+
+                bull_score += score
+
+                bull_reasons.append(
+                    "Active Demand Zone"
+                )
+
+            elif (
+                supply_demand.get(
+                    "state"
+                ) == "ACTIVE"
+                and direction in (
+                    "SELL",
+                    "BEARISH",
+                )
+            ):
+
+                score = min(
+                    supply_demand.get(
+                        "score",
+                        0,
+                    ),
+                    10,
+                )
+
+                bear_score += score
+
+                bear_reasons.append(
+                    "Active Supply Zone"
+                )
 
         # -------------------------------------------------
-        # FINAL SCORE CAP
+        # SCORE CAPS
         # -------------------------------------------------
 
-        score = min(
-            score,
-            max_score,
+        bull_score = min(
+            bull_score,
+            100,
+        )
+
+        bear_score = min(
+            bear_score,
+            100,
         )
 
         # -------------------------------------------------
-        # NORMALIZED STRENGTH
+        # OVERALL CONFLUENCE
         # -------------------------------------------------
 
+        score = max(
+            bull_score,
+            bear_score,
+        )
+
+        if bull_score > bear_score:
+
+            bias = "BUY"
+
+            reasons = bull_reasons
+
+        elif bear_score > bull_score:
+
+            bias = "SELL"
+
+            reasons = bear_reasons
+
+        else:
+
+            bias = "NEUTRAL"
+
+            reasons = (
+                bull_reasons
+                + bear_reasons
+            )
+
         strength = round(
-            score / max_score,
+            score / 100,
             2,
         )
 
@@ -288,26 +595,46 @@ class ConfluenceEngine:
         # -------------------------------------------------
 
         print(
-            "\n========== CONFLUENCE =========="
+            "\n========== DIRECTIONAL CONFLUENCE =========="
         )
 
         print(
-            "Score    :",
+            "Bull Score :",
+            bull_score,
+        )
+
+        print(
+            "Bear Score :",
+            bear_score,
+        )
+
+        print(
+            "Bias       :",
+            bias,
+        )
+
+        print(
+            "Score      :",
             score,
         )
 
         print(
-            "Strength :",
+            "Strength   :",
             strength,
         )
 
         print(
-            "Reasons  :",
-            reasons,
+            "Bull Reasons:",
+            bull_reasons,
         )
 
         print(
-            "================================\n"
+            "Bear Reasons:",
+            bear_reasons,
+        )
+
+        print(
+            "============================================\n"
         )
 
         # -------------------------------------------------
@@ -318,9 +645,19 @@ class ConfluenceEngine:
 
             "score": score,
 
-            "max_score": max_score,
+            "max_score": 100,
 
             "strength": strength,
+
+            "bias": bias,
+
+            "bull_score": bull_score,
+
+            "bear_score": bear_score,
+
+            "bull_reasons": bull_reasons,
+
+            "bear_reasons": bear_reasons,
 
             "reasons": reasons,
 

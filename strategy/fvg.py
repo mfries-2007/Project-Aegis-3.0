@@ -22,49 +22,35 @@ class FVGStrategy(BaseStrategy):
                 "reason": "FVG data unavailable",
             }
 
-        detected = fvg.get(
-            "detected",
+        # -------------------------------------------------
+        # DETECTION
+        # -------------------------------------------------
+
+        valid = fvg.get(
+            "valid",
             False
         )
 
-        side = fvg.get(
-            "side"
-        )
-
-        confirmed = fvg.get(
-            "confirmed",
-            False
-        )
-
-        mitigated = fvg.get(
-            "mitigated",
-            False
-        )
-
-        strength = fvg.get(
-            "strength",
-            "WEAK"
-        )
-
-        if not detected:
+        if not valid:
 
             return {
                 "valid": False,
                 "strategy": self.name,
                 "side": None,
                 "confidence": 0,
-                "reason": "No FVG detected",
+                "reason": fvg.get(
+                    "reason",
+                    "No FVG detected",
+                ),
             }
 
-        if mitigated:
+        # -------------------------------------------------
+        # DIRECTION
+        # -------------------------------------------------
 
-            return {
-                "valid": False,
-                "strategy": self.name,
-                "side": side,
-                "confidence": 0,
-                "reason": "FVG already mitigated",
-            }
+        side = fvg.get(
+            "direction"
+        )
 
         if side not in (
             "BUY",
@@ -79,21 +65,84 @@ class FVGStrategy(BaseStrategy):
                 "reason": "FVG direction unclear",
             }
 
+        # -------------------------------------------------
+        # MITIGATION
+        # -------------------------------------------------
+
+        filled = fvg.get(
+            "filled",
+            False
+        )
+
+        if filled:
+
+            return {
+                "valid": False,
+                "strategy": self.name,
+                "side": side,
+                "confidence": 0,
+                "reason": "FVG already mitigated",
+            }
+
+        # -------------------------------------------------
+        # QUALITY
+        # -------------------------------------------------
+
+        quality = fvg.get(
+            "quality",
+            "LOW"
+        )
+
+        score = fvg.get(
+            "score",
+            0
+        )
+
+        # -------------------------------------------------
+        # CONFIDENCE
+        # -------------------------------------------------
+
         confidence = 60
 
-        if confirmed:
-            confidence += 15
+        if quality == "VERY_HIGH":
+            confidence += 25
 
-        if strength == "STRONG":
-            confidence += 15
+        elif quality == "HIGH":
+            confidence += 20
 
-        elif strength == "MODERATE":
-            confidence += 8
+        elif quality == "GOOD":
+            confidence += 12
+
+        elif quality == "AVERAGE":
+            confidence += 5
+
+        elif quality == "LOW":
+            confidence -= 10
+
+        # Detector score contributes modestly.
+        confidence += min(
+            int(score),
+            10,
+        )
 
         confidence = min(
             confidence,
             95,
         )
+
+        # -------------------------------------------------
+        # MINIMUM QUALITY
+        # -------------------------------------------------
+
+        if quality == "LOW":
+
+            return {
+                "valid": False,
+                "strategy": self.name,
+                "side": side,
+                "confidence": confidence,
+                "reason": "FVG quality too weak",
+            }
 
         if confidence < 70:
 
@@ -105,10 +154,17 @@ class FVGStrategy(BaseStrategy):
                 "reason": "FVG confirmation too weak",
             }
 
+        # -------------------------------------------------
+        # VALID FVG
+        # -------------------------------------------------
+
         return {
             "valid": True,
             "strategy": self.name,
             "side": side,
             "confidence": confidence,
-            "reason": "FVG confirmed",
+            "reason": (
+                f"{side} FVG confirmed "
+                f"({quality})"
+            ),
         }

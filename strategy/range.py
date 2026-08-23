@@ -15,7 +15,12 @@ class RangeStrategy(BaseStrategy):
         )
 
         if not isinstance(range_data, dict):
+
             range_data = {}
+
+        # -------------------------------------------------
+        # RANGE DATA
+        # -------------------------------------------------
 
         detected = range_data.get(
             "detected",
@@ -37,6 +42,21 @@ class RangeStrategy(BaseStrategy):
         confirmed = range_data.get(
             "confirmed",
             False
+        )
+
+        reaction = range_data.get(
+            "reaction",
+            False
+        )
+
+        boundary_strength = range_data.get(
+            "boundary_strength",
+            0
+        )
+
+        range_quality = range_data.get(
+            "quality",
+            "UNKNOWN"
         )
 
         # -------------------------------------------------
@@ -98,24 +118,24 @@ class RangeStrategy(BaseStrategy):
             }
 
         # -------------------------------------------------
-        # PRICE LOCATION
+        # RANGE POSITION
+        #
+        # LOW  -> BUY from support
+        # HIGH -> SELL from resistance
+        # MID  -> NO TRADE
         # -------------------------------------------------
 
         if position == "LOW":
 
             side = "BUY"
 
-            reason = (
-                "Price near range support"
-            )
+            reason = "Price near range support"
 
         elif position == "HIGH":
 
             side = "SELL"
 
-            reason = (
-                "Price near range resistance"
-            )
+            reason = "Price near range resistance"
 
         else:
 
@@ -128,37 +148,37 @@ class RangeStrategy(BaseStrategy):
             }
 
         # -------------------------------------------------
-        # CONFIDENCE
+        # BASE CONFIDENCE
         # -------------------------------------------------
 
-        confidence = 60
+        confidence = 55
 
-        # Boundary confirmation is important.
+        # -------------------------------------------------
+        # BOUNDARY CONFIRMATION
+        # -------------------------------------------------
+
         if confirmed:
+
             confidence += 15
+
         else:
-            confidence -= 10
+
+            confidence -= 5
 
         # -------------------------------------------------
-        # REACTION QUALITY
+        # PRICE REACTION
+        #
+        # A range entry should preferably show rejection
+        # from the boundary.
         # -------------------------------------------------
-
-        reaction = range_data.get(
-            "reaction",
-            False
-        )
 
         if reaction:
-            confidence += 10
+
+            confidence += 12
 
         # -------------------------------------------------
-        # RANGE POSITION QUALITY
+        # BOUNDARY STRENGTH
         # -------------------------------------------------
-
-        boundary_strength = range_data.get(
-            "boundary_strength",
-            0
-        )
 
         if isinstance(
             boundary_strength,
@@ -166,13 +186,39 @@ class RangeStrategy(BaseStrategy):
         ):
 
             if boundary_strength >= 80:
+
                 confidence += 10
 
             elif boundary_strength >= 60:
-                confidence += 5
+
+                confidence += 6
+
+            elif boundary_strength >= 40:
+
+                confidence += 2
+
+            else:
+
+                confidence -= 5
 
         # -------------------------------------------------
-        # AVOID TREND CONFLICT
+        # RANGE QUALITY
+        # -------------------------------------------------
+
+        if range_quality == "HIGH":
+
+            confidence += 8
+
+        elif range_quality == "MEDIUM":
+
+            confidence += 4
+
+        elif range_quality == "LOW":
+
+            confidence -= 8
+
+        # -------------------------------------------------
+        # MARKET CONDITIONS
         # -------------------------------------------------
 
         trend = analysis.get(
@@ -187,49 +233,64 @@ class RangeStrategy(BaseStrategy):
             "strength"
         )
 
-        # A range strategy should NOT blindly fight
-        # a strong directional market.
+        # A strong trend makes range reversals dangerous.
 
         if strength == "STRONG":
 
-            confidence -= 10
+            confidence -= 8
 
-        # Strong trend against the intended range
-        # reversal reduces confidence.
+        # -------------------------------------------------
+        # BUY RANGE ENTRY
+        # -------------------------------------------------
 
         if side == "BUY":
 
-            if trend == "BEARISH":
+            if trend == "BULLISH":
+
+                confidence += 4
+
+            elif trend == "BEARISH":
+
                 confidence -= 5
 
-            if momentum == "STRONG_BEARISH":
-                confidence -= 5
+            if momentum in (
+                "BULLISH",
+                "STRONG_BULLISH",
+            ):
+
+                confidence += 5
+
+            elif momentum == "STRONG_BEARISH":
+
+                confidence -= 6
+
+        # -------------------------------------------------
+        # SELL RANGE ENTRY
+        # -------------------------------------------------
 
         elif side == "SELL":
 
-            if trend == "BULLISH":
+            if trend == "BEARISH":
+
+                confidence += 4
+
+            elif trend == "BULLISH":
+
                 confidence -= 5
 
-            if momentum == "STRONG_BULLISH":
-                confidence -= 5
+            if momentum in (
+                "BEARISH",
+                "STRONG_BEARISH",
+            ):
+
+                confidence += 5
+
+            elif momentum == "STRONG_BULLISH":
+
+                confidence -= 6
 
         # -------------------------------------------------
-        # RANGE QUALITY
-        # -------------------------------------------------
-
-        range_quality = range_data.get(
-            "quality",
-            "UNKNOWN"
-        )
-
-        if range_quality == "HIGH":
-            confidence += 5
-
-        elif range_quality == "LOW":
-            confidence -= 10
-
-        # -------------------------------------------------
-        # FINAL CONFIDENCE
+        # CONFIDENCE LIMIT
         # -------------------------------------------------
 
         confidence = max(
@@ -241,7 +302,7 @@ class RangeStrategy(BaseStrategy):
         )
 
         # -------------------------------------------------
-        # MINIMUM TRADE QUALITY
+        # HARD QUALITY GATE
         # -------------------------------------------------
 
         if confidence < 70:
@@ -253,7 +314,7 @@ class RangeStrategy(BaseStrategy):
                 "confidence": confidence,
                 "reason": (
                     f"{reason}, "
-                    "but confirmation is insufficient"
+                    "but range entry quality is insufficient"
                 ),
             }
 
