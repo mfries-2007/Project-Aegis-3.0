@@ -1,5 +1,12 @@
 """
 Professional AI Verdict Engine
+
+The Verdict Engine is a final quality gate.
+
+It is intentionally selective.
+A setup must have strong probability,
+confidence, quality and execution confirmation
+before AEGIS is allowed to execute it.
 """
 
 
@@ -33,58 +40,54 @@ class VerdictEngine:
         # Probability Edge
         # -------------------------------------------------
 
+        bull_probability = probability.get(
+            "bull",
+            0,
+        )
+
+        bear_probability = probability.get(
+            "bear",
+            0,
+        )
+
         edge = max(
-
-            probability.get(
-                "bull",
-                0,
-            ),
-
-            probability.get(
-                "bear",
-                0,
-            ),
-
+            bull_probability,
+            bear_probability,
         )
 
         # -------------------------------------------------
-        # Risk Protection
+        # HARD RISK BLOCK
         # -------------------------------------------------
 
-        if risk_score >= 80:
+        if risk_score >= 70:
 
             return {
-
                 "verdict": "AVOID",
-
                 "message": "Risk too high",
-
             }
 
         # -------------------------------------------------
-        # Market State Protection
+        # MARKET STATE BLOCK
         # -------------------------------------------------
 
         if market_state == "VOLATILE":
 
             return {
-
                 "verdict": "WAIT",
-
                 "message": "Market too volatile",
-
             }
 
         # -------------------------------------------------
-        # Trade Quality
+        # TRADE QUALITY
         # -------------------------------------------------
 
         quality = str(
-            trade_quality
-            or "F"
+            trade_quality or "F"
         ).upper()
 
-        institutional_quality = quality == "A+"
+        institutional_quality = (
+            quality == "A+"
+        )
 
         strong_quality = quality in (
             "A+",
@@ -98,21 +101,25 @@ class VerdictEngine:
         )
 
         # -------------------------------------------------
-        # Execution Confirmation
+        # EXECUTION CONFIRMATION
         # -------------------------------------------------
 
         execution_confirmed = (
 
             trigger_confirmed
 
-            and volume_confirmed
-
-            and mtf_confirmed
+            and (
+                volume_confirmed
+                or mtf_confirmed
+            ) 
 
         )
 
         # -------------------------------------------------
-        # Institutional Grade
+        # INSTITUTIONAL GRADE
+        #
+        # Highest quality.
+        # Requires every major condition.
         # -------------------------------------------------
 
         if (
@@ -123,126 +130,114 @@ class VerdictEngine:
 
             and institutional_quality
 
+            and risk_score < 40
+
         ):
 
             if execution_confirmed:
 
                 return {
-
                     "verdict": "EXECUTE",
-
-                    "message":
-                        "Institutional Grade Setup",
-
+                    "message": "Institutional Grade Setup",
                 }
 
             return {
-
                 "verdict": "WATCH",
-
                 "message":
-                    "Institutional setup awaiting execution confirmation",
-
+                    "Institutional setup awaiting "
+                    "execution confirmation",
             }
 
         # -------------------------------------------------
-        # High Conviction
+        # HIGH CONVICTION
+        #
+        # Strong setup.
+        # Still requires complete confirmation.
         # -------------------------------------------------
 
         if (
 
-            confidence >= 80
+            confidence >= 82
 
-            and edge >= 70
+            and edge >= 72
 
             and strong_quality
 
+            and risk_score < 40
+
         ):
 
             if execution_confirmed:
 
                 return {
-
                     "verdict": "HIGH CONVICTION",
-
                     "message":
-                        "Strong Probability Setup",
-
+                        "High conviction confirmed setup",
                 }
 
             return {
-
                 "verdict": "WATCH",
-
                 "message":
                     "Strong setup awaiting execution confirmation",
-
             }
 
         # -------------------------------------------------
-        # Good Setup
+        # GOOD SETUP
+        #
+        # Tradable, but still selective.
         # -------------------------------------------------
 
         if (
 
-            confidence >= 70
+            confidence >= 75
 
-            and edge >= 60
+            and edge >= 65
 
             and acceptable_quality
+
+            and risk_score < 35
 
         ):
 
             if execution_confirmed:
 
                 return {
-
                     "verdict": "GOOD",
-
                     "message":
-                        "Tradable Setup",
-
+                        "High quality confirmed setup",
                 }
 
             return {
-
                 "verdict": "WATCH",
-
                 "message":
-                    "Tradable setup awaiting execution confirmation",
-
+                    "High quality setup awaiting confirmation",
             }
 
         # -------------------------------------------------
-        # Watch
+        # WATCH
+        #
+        # Potential setup, not executable.
         # -------------------------------------------------
 
         if (
 
             confidence >= 60
 
-            and edge >= 55
+            and edge >= 60
 
         ):
 
             return {
-
                 "verdict": "WATCH",
-
                 "message":
-                    "Wait for confirmation",
-
+                    "Potential setup, confirmation required",
             }
 
         # -------------------------------------------------
-        # No Trade
+        # NO TRADE
         # -------------------------------------------------
 
         return {
-
             "verdict": "NO TRADE",
-
-            "message":
-                "Low confidence setup",
-
+            "message": "Insufficient setup quality",
         }

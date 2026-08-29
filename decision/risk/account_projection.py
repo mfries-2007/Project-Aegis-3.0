@@ -27,7 +27,7 @@ class AccountProjection:
         if balance is None or balance <= 0:
             return self._empty()
 
-        if entry is None:
+        if entry is None or entry <= 0:
             return self._empty()
 
         if stop_loss is None:
@@ -37,10 +37,17 @@ class AccountProjection:
             return self._empty()
 
         if leverage is None or leverage <= 0:
-            leverage = 1
+            leverage = 1.0
 
         if risk_percent is None or risk_percent <= 0:
             risk_percent = 0.01
+
+        balance = float(balance)
+        entry = float(entry)
+        stop_loss = float(stop_loss)
+        take_profit = float(take_profit)
+        leverage = float(leverage)
+        risk_percent = float(risk_percent)
 
         # -------------------------------------------------
         # Account Risk
@@ -67,7 +74,7 @@ class AccountProjection:
             return self._empty()
 
         # -------------------------------------------------
-        # Position Size
+        # Risk-Based Position Size
         # -------------------------------------------------
 
         quantity = (
@@ -76,7 +83,7 @@ class AccountProjection:
         )
 
         # -------------------------------------------------
-        # Notional
+        # Position Notional
         # -------------------------------------------------
 
         notional = (
@@ -84,111 +91,46 @@ class AccountProjection:
             * entry
         )
 
+        if notional <= 0:
+            return self._empty()
+
         # -------------------------------------------------
         # Required Leverage
+        #
+        # Theoretical leverage required to hold the
+        # risk-sized position using the available balance.
         # -------------------------------------------------
 
         required_leverage = (
             notional
             / balance
-            if balance > 0
-            else 0
+        )
+
+        # -------------------------------------------------
+        # Recommended Leverage
+        #
+        # Supplied by DynamicLeverage.
+        # This is account-balance based.
+        # -------------------------------------------------
+
+        effective_leverage = max(
+            leverage,
+            1.0,
         )
 
         # -------------------------------------------------
         # Maximum Leverage
         # -------------------------------------------------
 
-        maximum_leverage = 20.0
+        maximum_leverage = 150.0
 
-        # -------------------------------------------------
-        # Effective Leverage
-        # -------------------------------------------------
-
-        effective_leverage = max(
-            float(leverage),
-            required_leverage,
-            1.0,
+        effective_leverage = min(
+            effective_leverage,
+            maximum_leverage,
         )
 
-        # Never exceed exchange/account limit.
-
-        if effective_leverage > maximum_leverage:
-
-            return {
-
-                "balance": balance,
-
-                "risk_percent": (
-                    risk_percent * 100
-                ),
-
-                "risk_amount": risk_amount,
-
-                "entry": entry,
-
-                "stop_loss": stop_loss,
-
-                "take_profit": take_profit,
-
-                "stop_distance": stop_distance,
-
-                "target_distance": target_distance,
-
-                "quantity": quantity,
-
-                "notional": notional,
-
-                "margin_required": (
-                    notional
-                    / effective_leverage
-                ),
-
-                "leverage": effective_leverage,
-
-                "required_leverage": required_leverage,
-
-                "maximum_leverage": maximum_leverage,
-
-                "available_margin": balance,
-
-                "affordable": False,
-
-                "valid": False,
-
-                "potential_loss": (
-                    stop_distance * quantity
-                ),
-
-                "potential_profit": (
-                    target_distance * quantity
-                ),
-
-                "loss_percent": (
-                    (
-                        stop_distance
-                        * quantity
-                    )
-                    / balance
-                ) * 100,
-
-                "profit_percent": (
-                    (
-                        target_distance
-                        * quantity
-                    )
-                    / balance
-                ) * 100,
-
-                "risk_reward": (
-                    target_distance
-                    / stop_distance
-                ),
-
-            }
-
         # -------------------------------------------------
-        # Margin
+        # Margin Required
         # -------------------------------------------------
 
         margin_required = (
@@ -199,7 +141,7 @@ class AccountProjection:
         available_margin = balance
 
         # -------------------------------------------------
-        # Floating Point Protection
+        # Affordability
         # -------------------------------------------------
 
         margin_tolerance = max(
@@ -236,17 +178,13 @@ class AccountProjection:
         # -------------------------------------------------
 
         loss_percent = (
-
             potential_loss
             / balance
-
         ) * 100
 
         profit_percent = (
-
             potential_profit
             / balance
-
         ) * 100
 
         # -------------------------------------------------
@@ -254,18 +192,14 @@ class AccountProjection:
         # -------------------------------------------------
 
         rr = (
-
             potential_profit
             / potential_loss
-
             if potential_loss > 0
-
             else 0
-
         )
 
         # -------------------------------------------------
-        # Final Validity
+        # Validity
         # -------------------------------------------------
 
         valid = affordable
@@ -286,7 +220,7 @@ class AccountProjection:
                 risk_percent * 100
             ),
 
-            "risk_amount": potential_loss,
+            "risk_amount": risk_amount,
 
             "entry": entry,
 
@@ -305,6 +239,8 @@ class AccountProjection:
             "margin_required": margin_required,
 
             "leverage": effective_leverage,
+
+            "recommended_leverage": effective_leverage,
 
             "required_leverage": required_leverage,
 
@@ -329,7 +265,7 @@ class AccountProjection:
         }
 
     # -------------------------------------------------
-    # Empty result
+    # Empty Result
     # -------------------------------------------------
 
     def _empty(self):
@@ -360,9 +296,11 @@ class AccountProjection:
 
             "leverage": 1,
 
+            "recommended_leverage": 1,
+
             "required_leverage": None,
 
-            "maximum_leverage": 20.0,
+            "maximum_leverage": 150.0,
 
             "available_margin": 0,
 

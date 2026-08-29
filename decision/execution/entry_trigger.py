@@ -24,6 +24,7 @@ class EntryTrigger:
         if candles is None or len(candles) < 2:
 
             return {
+                "confirmed": False,
                 "valid": False,
                 "pattern": "Not enough candles",
                 "side": side,
@@ -32,6 +33,7 @@ class EntryTrigger:
         if side not in ("BUY", "SELL"):
 
             return {
+                "confirmed": False,
                 "valid": False,
                 "pattern": "No trade direction",
                 "side": side,
@@ -62,30 +64,24 @@ class EntryTrigger:
                 curr["close"] >= curr["high"] * 0.997
             )
 
-            valid = (
+            confirmed = (
                 previous_bearish
                 and current_bullish
                 and close_near_high
             )
 
             return {
-
-                "valid": valid,
-
+                "confirmed": confirmed,
+                "valid": confirmed,
                 "pattern": (
                     "Bullish reversal"
-                    if valid
+                    if confirmed
                     else "No bullish trigger"
                 ),
-
                 "side": "BUY",
-
                 "previous_bearish": previous_bearish,
-
                 "current_bullish": current_bullish,
-
                 "close_near_high": close_near_high,
-
             }
 
         # -------------------------------------------------
@@ -106,28 +102,22 @@ class EntryTrigger:
                 curr["close"] <= curr["low"] * 1.003
             )
 
-            valid = (
+            confirmed = (
                 previous_bullish
                 and current_bearish
                 and close_near_low
             )
 
             return {
-
-                "valid": valid,
-
+                "confirmed": confirmed,
+                "valid": confirmed,
                 "pattern": (
                     "Bearish reversal"
-                    if valid
+                    if confirmed
                     else "No bearish trigger"
                 ),
-
                 "side": "SELL",
-
                 "previous_bullish": previous_bullish,
-
                 "current_bearish": current_bearish,
-
                 "close_near_low": close_near_low,
-
             }

@@ -503,60 +503,31 @@ class AnalysisService:
             backtest,
         )
 
-                # -----------------------------------------------------
+        # -----------------------------------------------------
         # TRADE CANDIDATE
         # -----------------------------------------------------
 
-        trade_candidate = self.trade_candidate.evaluate(
-            strategy={
-                "valid": decision.get(
-                    "side"
-                ) in (
-                    "BUY",
-                    "SELL",
-                ),
+        trade_candidate = decision.get(
+            "trade_candidate"
+        )
 
-                "side": decision.get(
-                    "side"
-                ),
+        if trade_candidate is None:
 
+            trade_candidate = {
+                "valid": False,
+                "side": None,
                 "strategy": decision.get(
                     "strategy"
                 ),
-
                 "confidence": decision.get(
                     "confidence",
                     0,
                 ),
-            },
-
-            confluence=decision.get(
-                "confluence",
-                {},
-            ),
-
-            trade_filter=decision.get(
-                "filter",
-                {},
-            ),
-
-            account_projection=decision.get(
-                "account_projection",
-                {},
-            ),
-
-            entry=decision.get(
-                "entry"
-            ),
-
-            stop_loss=decision.get(
-                "stop_loss"
-            ),
-
-            take_profit=decision.get(
-                "take_profit"
-            ),
-        )
+                "reasons": [
+                    "Trade candidate unavailable"
+                ],
+                "warnings": [],
+            }
 
         decision["trade_candidate"] = trade_candidate
 
@@ -566,76 +537,53 @@ class AnalysisService:
 
         print(
             "Valid       :",
-            trade_candidate["valid"],
+            trade_candidate.get(
+                "valid",
+                False,
+            ),
         )
 
         print(
             "Side        :",
-            trade_candidate["side"],
+            trade_candidate.get(
+                "side"
+            ),
         )
 
         print(
             "Strategy    :",
-            trade_candidate["strategy"],
+            trade_candidate.get(
+                "strategy"
+            ),
         )
 
         print(
             "Confidence  :",
-            trade_candidate["confidence"],
+            trade_candidate.get(
+                "confidence",
+                0,
+            ),
         )
 
         print(
             "Reasons     :",
-            trade_candidate["reasons"],
+            trade_candidate.get(
+                "reasons",
+                [],
+            ),
         )
 
         print(
             "Warnings    :",
-            trade_candidate["warnings"],
+            trade_candidate.get(
+                "warnings",
+                [],
+            ),
         )
 
         print(
             "=====================================\n"
         )
-
-        print("\n========== AI OUTPUT ==========")
-
-        print(
-            "SIDE:",
-            decision["side"]
-        )
-
-        print(
-            "CONFIDENCE:",
-            decision["confidence"]
-        )
-
-        print(
-            "ENTRY:",
-            decision["entry"]
-        )
-
-        print(
-            "SL:",
-            decision["stop_loss"]
-        )
-
-        print(
-            "TP:",
-            decision["take_profit"]
-        )
-
-        print(
-            "RISK:",
-            decision["risk"]
-        )
-
-        print(
-            "STRATEGY:",
-            decision["strategy"]
-        )
-
-        print("==============================\n")
 
         # -----------------------------------------------------
         # LIVE TRADE LOGGING

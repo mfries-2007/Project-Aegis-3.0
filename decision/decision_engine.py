@@ -2,7 +2,6 @@
 Professional Decision Engine
 """
 
-
 import strategy
 from strategy.strategy_engine import StrategyEngine
 from decision.signal_memory import SignalMemory
@@ -48,8 +47,6 @@ from decision.risk.final_risk import FinalRisk
 from decision.risk.adaptive_stop import adaptive_stop_loss
 from decision.risk.adaptive_target import adaptive_take_profit
 from decision.risk.risk_reward import risk_reward
-
-from decision.execution.risk import position_size
 
 from decision.trend_strength import TrendStrength
 from decision.volatility_classifier import VolatilityClassifier
@@ -144,44 +141,26 @@ class DecisionEngine:
         self.predictor = NextCandlePredictor()
 
     def decide(
-
         self,
-
         analysis,
-
         current_price,
-
         account_balance,
-
         candles,
-
         structure,
-
         setup,
-
         pullback,
-
         trigger,
-
         order_block,
-
         fvg,
-
         liquidity,
-
         premium_discount,
-
         supply_demand,
-
         position=None,
-
         higher_timeframe=None,
-
         trade_mode="SCALP",
-
         backtest=False,
-
     ):
+
         # -------------------------------------------------
         # Strategy
         # -------------------------------------------------
@@ -209,9 +188,7 @@ class DecisionEngine:
         # -------------------------------------------------
 
         volume = self.volume.confirm(
-
             candles,
-
         )
 
         # -------------------------------------------------
@@ -219,35 +196,24 @@ class DecisionEngine:
         # -------------------------------------------------
 
         higher = analysis.get(
-
             "higher_timeframes",
-
             {},
-
         )
 
         if "5m" in higher and "15m" in higher:
 
             mtf = self.multi_timeframe.analyze(
-
                 analysis,
-
                 higher["5m"],
-
                 higher["15m"],
-
             )
 
         else:
 
             mtf = {
-
                 "confirmed": False,
-
                 "score": 0,
-
                 "reasons": [],
-
             }
 
         # -------------------------------------------------
@@ -255,11 +221,8 @@ class DecisionEngine:
         # -------------------------------------------------
 
         trigger_confirmation = self.entry_trigger.confirm(
-
             candles,
-
             side,
-
         )
 
         # -------------------------------------------------
@@ -299,29 +262,17 @@ class DecisionEngine:
         # -------------------------------------------------
 
         filter_result = self.trade_filter.evaluate(
-
             setup,
-
             pullback,
-
             trigger_confirmation,
-
             volume,
-
             mtf,
-
             rr,
-
             order_block,
-
             fvg,
-
             liquidity,
-
             mode=trade_mode,
-
             strategy=strategy,
-
         )
 
         # -------------------------------------------------
@@ -329,23 +280,14 @@ class DecisionEngine:
         # -------------------------------------------------
 
         confluence = self.confluence.calculate(
-
             structure,
-
             order_block,
-
             fvg,
-
             liquidity,
-
             premium_discount,
-
             supply_demand,
-
             volume,
-
             mtf,
-
         )
 
         # -------------------------------------------------
@@ -371,8 +313,6 @@ class DecisionEngine:
 
         directional_conflict = False
 
-        # Strong opposing confluence blocks the strategy.
-
         if strategy_side == "BUY":
 
             if (
@@ -392,6 +332,14 @@ class DecisionEngine:
                 directional_conflict = True
 
         if directional_conflict:
+
+            side = "WAIT"
+
+        # -------------------------------------------------
+        # STRATEGY CONFLICT
+        # -------------------------------------------------
+
+        if strategy.get("valid") is False:
 
             side = "WAIT"
 
@@ -448,47 +396,32 @@ class DecisionEngine:
         # -------------------------------------------------
 
         ai_score = self.ai_score.calculate(
-
             setup,
-
             structure,
-
             pullback,
-
             trigger,
-
             volume,
-
             mtf,
-
             rr,
-
         )
 
         # -------------------------------------------------
         # Market Analysis
         # -------------------------------------------------
-        
+
         trend_strength = self.trend_strength.calculate(
-        
             analysis,
-        
             structure,
-        
         )
-        
+
         volatility = self.volatility.calculate(
-        
             analysis,
-        
         )
-        
+
         session = self.session.calculate()
 
         regime = {
-
             "score": 0
-
         }
 
         if analysis.get("recommendation") == "STRONG BUY":
@@ -516,39 +449,25 @@ class DecisionEngine:
         # -------------------------------------------------
 
         base_confidence = self.dynamic_confidence.calculate(
-
             analysis,
-
             strategy,
-
         )
 
         confidence = (
-
-            base_confidence * 0.30 +
-
-            confluence["score"] * 0.30 +
-
-            ai_score["score"] * 0.20 +
-
-            trend_strength["score"] * 0.10 +
-
-            regime["score"] * 0.05 +
-
-            volatility["score"] * 0.05
-
+            base_confidence * 0.30
+            + confluence["score"] * 0.30
+            + ai_score["score"] * 0.20
+            + trend_strength["score"] * 0.10
+            + regime["score"] * 0.05
+            + volatility["score"] * 0.05
         )
-
-        
 
         # -------------------------------------------------
         # Market Risk
         # -------------------------------------------------
 
         market_risk = self.risk_score.calculate(
-
             analysis,
-
         )
 
         # -------------------------------------------------
@@ -562,11 +481,8 @@ class DecisionEngine:
         # -------------------------------------------------
 
         portfolio_risk = self.portfolio_risk.calculate(
-
             account_balance,
-
             stats,
-
         )
 
         # -------------------------------------------------
@@ -574,9 +490,7 @@ class DecisionEngine:
         # -------------------------------------------------
 
         performance_risk = self.performance_risk.calculate(
-
             stats,
-
         )
 
         # -------------------------------------------------
@@ -584,13 +498,9 @@ class DecisionEngine:
         # -------------------------------------------------
 
         execution_risk = self.execution_risk.calculate(
-
             rr,
-
             volume,
-
             mtf,
-
         )
 
         # -------------------------------------------------
@@ -598,15 +508,10 @@ class DecisionEngine:
         # -------------------------------------------------
 
         final_risk = self.final_risk.calculate(
-
             market_risk,
-
             portfolio_risk["score"],
-
             performance_risk["score"],
-
             execution_risk["score"],
-
         )
 
         risk_score = final_risk["score"]
@@ -624,21 +529,13 @@ class DecisionEngine:
         confidence -= risk_score * 0.10
 
         confidence = round(
-
             max(
-
                 0,
-
                 min(
-
                     confidence,
-
                     100,
-
                 ),
-
             )
-
         )
 
         risk_level = final_risk["level"]
@@ -648,21 +545,13 @@ class DecisionEngine:
         # -------------------------------------------------
 
         probability = self.probability.calculate(
-
             analysis,
-
             structure,
-
             order_block,
-
             fvg,
-
             liquidity,
-
             volume,
-
             mtf,
-
         )
 
         # -------------------------------------------------
@@ -670,19 +559,12 @@ class DecisionEngine:
         # -------------------------------------------------
 
         trade_quality = self.trade_quality.calculate(
-
             analysis,
-
             strategy,
-
             confidence,
-
             probability,
-
             risk_score,
-
             confluence,
-
         )
 
         # -------------------------------------------------
@@ -690,38 +572,21 @@ class DecisionEngine:
         # -------------------------------------------------
 
         market_edge = max(
-
             probability["bull"],
-
             probability["bear"],
-
         )
 
         market_bias = self.market_bias.calculate(
-
             analysis,
-
         )
 
         market_state = self.market_state.calculate(
-
             analysis,
-
         )
 
         # -------------------------------------------------
         # Dynamic Leverage
         # -------------------------------------------------
-
-        leverage = self.dynamic_leverage.calculate(
-
-            confidence,
-
-            risk_score,
-
-            market_state,
-
-        )
 
         risk_percent = {
             "LOW": 0.02,
@@ -730,6 +595,11 @@ class DecisionEngine:
         }.get(
             risk_level,
             0.01,
+        )
+
+        leverage = self.dynamic_leverage.calculate(
+            balance=account_balance,
+            maximum_leverage=150.0,
         )
 
         # -------------------------------------------------
@@ -753,41 +623,6 @@ class DecisionEngine:
             if candidate_side in ("BUY", "SELL")
             else None
         )
-
-        # -------------------------------------------------
-        # TRADE CANDIDATE LEVELS
-        # -------------------------------------------------
-
-        candidate_side = strategy.get("side")
-
-        if candidate_side not in ("BUY", "SELL"):
-
-            candidate_side = strategy.get(
-                "direction"
-            )
-
-        if candidate_side not in ("BUY", "SELL"):
-
-            candidate_side = "WAIT"
-
-        candidate_sl = None
-        candidate_tp = None
-
-        if candidate_side in ("BUY", "SELL"):
-
-            candidate_atr = analysis["indicators"]["atr14"]
-
-            candidate_sl = adaptive_stop_loss(
-                candidate_side,
-                current_price,
-                candidate_atr,
-            )
-
-            candidate_tp = adaptive_take_profit(
-                candidate_side,
-                current_price,
-                candidate_sl,
-            )
 
         # -------------------------------------------------
         # ACCOUNT PROJECTION
@@ -819,16 +654,26 @@ class DecisionEngine:
         )
 
         print("\n========== ACCOUNT PROJECTION ==========")
-        print("Balance           :", account_balance)
-        print("Entry             :", account_projection.get("entry"))
-        print("Stop Loss         :", account_projection.get("stop_loss"))
-        print("Take Profit       :", account_projection.get("take_profit"))
-        print("Required Leverage :", account_projection.get("required_leverage"))
-        print("Maximum Leverage  :", account_projection.get("maximum_leverage"))
-        print("Margin Required   :", account_projection.get("margin_required"))
-        print("Available Margin  :", account_projection.get("available_margin"))
-        print("Affordable        :", account_projection.get("affordable"))
-        print("Valid             :", account_projection.get("valid"))
+        print("Balance            :", account_balance)
+        print("Entry              :", account_projection.get("entry"))
+        print("Stop Loss          :", account_projection.get("stop_loss"))
+        print("Take Profit        :", account_projection.get("take_profit"))
+        print("Recommended Leverage:",
+              account_projection.get("leverage"))
+        print("Recommended Leverage :",
+              account_projection.get("recommended_leverage"))
+        print("Required Leverage  :",
+              account_projection.get("required_leverage"))
+        print("Maximum Leverage   :",
+              account_projection.get("maximum_leverage"))
+        print("Margin Required    :",
+              account_projection.get("margin_required"))
+        print("Available Margin   :",
+              account_projection.get("available_margin"))
+        print("Affordable         :",
+              account_projection.get("affordable"))
+        print("Valid              :",
+              account_projection.get("valid"))
         print("=========================================\n")
 
         # -------------------------------------------------
@@ -890,7 +735,10 @@ class DecisionEngine:
                 if candidate_side in ("BUY", "SELL")
                 else None
             ),
+            confidence=confidence,
         )
+
+        candidate["symbol"] = analysis.get("symbol")
 
         print("\n========== TRADE CANDIDATE ==========")
         print("Valid       :", candidate["valid"])
@@ -935,98 +783,75 @@ class DecisionEngine:
                 False,
             )
 
-            confirmation_ready = (
+            # -------------------------------------------------
+            # CONFIRMATION AUTHORITY
+            # -------------------------------------------------
 
-                trigger_confirmed
+            if trade_mode == "SCALP":
 
-                and volume_confirmed
+                confirmation_ready = (
+                    trigger_confirmed
+                    and (
+                        volume_confirmed
+                        or mtf_confirmed
+                    )
+                )
 
-                and mtf_confirmed
+            else:
 
-            )
+                confirmation_ready = (
+                    trigger_confirmed
+                    and volume_confirmed
+                    and mtf_confirmed
+                )
 
             if (
-
                 verdict_name in (
                     "EXECUTE",
                     "HIGH CONVICTION",
                     "GOOD",
                 )
-
                 and confirmation_ready
-
             ):
 
                 execution_side = candidate["side"]
 
             elif (
-
                 verdict_name in (
                     "EXECUTE",
                     "HIGH CONVICTION",
                     "GOOD",
                 )
-
                 and not confirmation_ready
-
             ):
 
                 execution_side = "WAIT"
 
-        
-
         # -------------------------------------------------
-        # Position Size
+        # POSITION SIZE
         # -------------------------------------------------
+        #
+        # Position sizing is intentionally NOT implemented.
+        #
+        # AEGIS currently does not have a dedicated position
+        # sizing engine. Therefore DecisionEngine must not
+        # calculate, estimate, or fabricate quantity.
+        #
+        # A future PositionSizingEngine should be responsible
+        # for this independently.
+        #
 
-        if strategy["valid"]:
-
-            risk_percent = {
-
-                "LOW": 0.02,
-
-                "MEDIUM": 0.015,
-
-                "HIGH": 0.01,
-
-            }.get(
-
-                risk_level,
-
-                0.01,
-
-            )
-
-            qty = position_size(
-
-                account_balance,
-
-                risk_percent,
-
-                current_price,
-
-                sl,
-
-            )
-
-        else:
-
-            qty = 0
+        qty = 0
 
         # -------------------------------------------------
         # Position State
         # -------------------------------------------------
 
         position_state = self.position.evaluate(
-
             position,
-
             {
-
                 "side": execution_side,
-
             },
-
         )
 
         # -------------------------------------------------
@@ -1034,17 +859,11 @@ class DecisionEngine:
         # -------------------------------------------------
 
         action = self.action.calculate(
-
             strategy,
-
             confidence,
-
             probability,
-
             risk_score,
-
             position,
-
         )
 
         # -------------------------------------------------
@@ -1052,13 +871,9 @@ class DecisionEngine:
         # -------------------------------------------------
 
         entry_quality = self.entry_quality.calculate(
-
             confidence,
-
             probability,
-
             risk_score,
-
         )
 
         # -------------------------------------------------
@@ -1066,13 +881,9 @@ class DecisionEngine:
         # -------------------------------------------------
 
         exit_signal = self.exit_engine.calculate(
-
             position,
-
             confidence,
-
             probability,
-
         )
 
         # -------------------------------------------------
@@ -1098,13 +909,9 @@ class DecisionEngine:
         # -------------------------------------------------
 
         targets = self.multi_target.calculate(
-
             execution_side,
-
             current_price,
-
             sl,
-
         )
 
         # -------------------------------------------------
@@ -1112,17 +919,11 @@ class DecisionEngine:
         # -------------------------------------------------
 
         trailing_stop = self.trailing.calculate(
-
             execution_side,
-
             current_price,
-
             current_price,
-
             sl,
-
             analysis["indicators"]["atr14"],
-
         )
 
         # -------------------------------------------------
@@ -1130,15 +931,10 @@ class DecisionEngine:
         # -------------------------------------------------
 
         break_even_stop = self.break_even.calculate(
-
             execution_side,
-
             current_price,
-
             current_price,
-
             trailing_stop,
-
         )
 
         # -------------------------------------------------
@@ -1146,13 +942,9 @@ class DecisionEngine:
         # -------------------------------------------------
 
         partial_exit = self.partial_exit.calculate(
-
             execution_side,
-
             current_price,
-
             tp,
-
         )
 
         # -------------------------------------------------
@@ -1160,53 +952,39 @@ class DecisionEngine:
         # -------------------------------------------------
 
         lifecycle = self.lifecycle.evaluate(
-
             position,
-
             {
-
                 "side": execution_side,
-
             },
-
         )
+
+        # -------------------------------------------------
+        # Prediction
+        # -------------------------------------------------
 
         prediction = self.predictor.predict(
-
             analysis,
-
             structure,
-
             setup,
-
             trigger,
-
         )
 
+        # -------------------------------------------------
+        # Narrative
+        # -------------------------------------------------
+
         narrative = self.narrative.build(
-
             analysis,
-
             structure,
-
             order_block,
-
             fvg,
-
             liquidity,
-
             premium_discount,
-
             volume,
-
             mtf,
-
             strategy,
-
             rr,
-
             confidence,
-
         )
 
         trade_management = trade_status
@@ -1244,11 +1022,10 @@ class DecisionEngine:
 
         # -------------------------------------------------
         # Signal Memory
-        #    -------------------------------------------------
         #
         # Signal memory is a LIVE execution protection layer.
         # It must not suppress historical backtest signals.
-        #
+        # -------------------------------------------------
 
         if backtest:
 
@@ -1280,10 +1057,9 @@ class DecisionEngine:
         }
 
         if not backtest:
+
             self.history.save(
-
                 decision_data,
-
             )
 
         signal_history = (
@@ -1314,15 +1090,32 @@ class DecisionEngine:
 
             "side": execution_side,
 
-            "entry": current_price if execution_side != "WAIT" else None,
+            "entry": (
+                current_price
+                if execution_side != "WAIT"
+                else None
+            ),
 
-            "stop_loss": sl if execution_side != "WAIT" else None,
+            "stop_loss": (
+                sl
+                if execution_side != "WAIT"
+                else None
+            ),
 
-            "take_profit": tp if execution_side != "WAIT" else None,
+            "take_profit": (
+                tp
+                if execution_side != "WAIT"
+                else None
+            ),
 
-            "leverage": leverage if execution_side != "WAIT" else 1,
+            "leverage": (
+                leverage
+                if execution_side != "WAIT"
+                else 1
+            ),
 
-            "position_size": qty if execution_side != "WAIT" else 0,
+            # Position sizing is not implemented yet.
+            "position_size": 0,
 
             "confidence": confidence,
 
@@ -1371,17 +1164,11 @@ class DecisionEngine:
             "trade_status": trade_status,
 
             "reasons": (
-
                 confluence["reasons"]
-
                 + filter_result["reasons"]
-
                 + portfolio_risk["reasons"]
-
                 + performance_risk["reasons"]
-
                 + execution_risk["reasons"]
-
             ),
 
             "score": ai_score["score"],
@@ -1407,7 +1194,9 @@ class DecisionEngine:
             "session": session,
 
             "recommended_leverage": (
-                leverage if execution_side != "WAIT" else 1
+                leverage
+                if execution_side != "WAIT"
+                else 1
             ),
 
             "prediction": prediction,
@@ -1436,4 +1225,5 @@ class DecisionEngine:
 
             "account_projection": account_projection,
 
+            "trade_candidate": candidate,
         }

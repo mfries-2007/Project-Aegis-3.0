@@ -7,12 +7,96 @@ from copy import deepcopy
 
 class BacktestEngine:
 
+    # ---------------------------------------------------------
+    # Configuration
+    # ---------------------------------------------------------
+
+    LOT_SIZE = {
+        "BTCUSD": 0.001,
+        "ETHUSD": 0.001,
+    }
+
+    # Fee rate is configurable.
+    # Example:
+    # 0.0005 = 0.05%
+    #
+    # This is intentionally NOT hard-coded to a Delta fee because
+    # the existing AEGIS fee configuration was not present in the
+    # supplied backtest code.
+    DEFAULT_FEE_RATE = 0.00059
+
+    # ---------------------------------------------------------
+    # Initialization
+    # ---------------------------------------------------------
+
     def __init__(
         self,
         analysis_service,
+        fee_rate=None,
     ):
-
         self.analysis = analysis_service
+
+        if fee_rate is None:
+            fee_rate = self.DEFAULT_FEE_RATE
+
+        self.fee_rate = float(fee_rate)
+
+    # ---------------------------------------------------------
+    # Lot Size
+    # ---------------------------------------------------------
+
+    def _lot_size(
+        self,
+        symbol,
+    ):
+        return float(
+            self.LOT_SIZE.get(
+                symbol.upper(),
+                0.001,
+            )
+        )
+
+    # ---------------------------------------------------------
+    # Convert lots to BTC quantity
+    # ---------------------------------------------------------
+
+    def _lots_to_quantity(
+        self,
+        symbol,
+        lots,
+    ):
+        lot_size = self._lot_size(
+            symbol
+        )
+
+        return (
+            float(lots)
+            * lot_size
+        )
+
+    # ---------------------------------------------------------
+    # Normalize lots
+    # ---------------------------------------------------------
+
+    def _normalize_lots(
+        self,
+        lots,
+    ):
+        try:
+            lots = float(lots)
+        except (
+            TypeError,
+            ValueError,
+        ):
+            return 0
+
+        if lots <= 0:
+            return 0
+
+        return max(
+            1,
+            int(lots),
+        )
 
     # ---------------------------------------------------------
     # Aggregate lower timeframe candles
@@ -23,7 +107,6 @@ class BacktestEngine:
         candles,
         minutes,
     ):
-
         if not candles:
             return []
 
@@ -94,7 +177,6 @@ class BacktestEngine:
         position,
         candle,
     ):
-
         if position is None:
             return None
 
@@ -125,13 +207,12 @@ class BacktestEngine:
             tp_hit = low <= tp
 
         # -----------------------------------------------------
-        # Both levels touched in the same candle.
+        # Both levels touched in same candle.
         #
-        # We cannot know which occurred first because OHLC data
-        # does not contain intrabar sequencing.
+        # OHLC data cannot tell us which occurred first.
         #
         # Conservative assumption:
-        # count STOP LOSS first.
+        # STOP LOSS first.
         # -----------------------------------------------------
 
         if sl_hit:
@@ -151,29 +232,77 @@ class BacktestEngine:
         return None
 
     # ---------------------------------------------------------
-    # Calculate PnL
+    # Calculate Gross PnL
+    #
+    # IMPORTANT:
+    #
+    # PnL is now based on actual BTC quantity.
+    #
+    # Example:
+    #
+    # BTC = $80,000
+    # Move = $100
+    # 1 lot = 0.001 BTC
+    #
+    # Gross PnL:
+    #
+    # $100 × 0.001 = $0.10
+    #
     # ---------------------------------------------------------
 
-    def _pnl(
+    def _gross_pnl(
         self,
         position,
         exit_price,
     ):
+        entry = float(
+            position["entry"]
+        )
+
+        exit_price = float(
+            exit_price
+        )
+
+        quantity = float(
+            position["quantity"]
+        )
 
         if position["side"] == "BUY":
 
-            return (
+            price_difference = (
                 exit_price
-                - position["entry"]
+                - entry
+            )
+
+        else:
+
+            price_difference = (
+                entry
+                - exit_price
             )
 
         return (
-            position["entry"]
-            - exit_price
+            price_difference
+            * quantity
         )
 
     # ---------------------------------------------------------
-    # Create completed backtest trade
+    # Calculate Trading Fee
+    # ---------------------------------------------------------
+
+    def _fee(
+        self,
+        price,
+        quantity,
+    ):
+        return (
+            float(price)
+            * float(quantity)
+            * self.fee_rate
+        )
+
+    # ---------------------------------------------------------
+    # Complete Trade
     # ---------------------------------------------------------
 
     def _complete_trade(
@@ -181,39 +310,120 @@ class BacktestEngine:
         position,
         candle,
         exit_data,
+        balance_before,
     ):
+        entry = float(
+            position["entry"]
+        )
 
-        entry = position["entry"]
-        exit_price = exit_data["exit"]
+        exit_price = float(
+            exit_data["exit"]
+        )
 
-        pnl = self._pnl(
+        quantity = float(
+            position["quantity"]
+        )
+
+        lots = int(
+            position["lots"]
+        )
+
+        # -----------------------------------------------------
+        # Gross PnL
+        # -----------------------------------------------------
+
+        gross_pnl = self._gross_pnl(
             position,
             exit_price,
         )
+
+        # -----------------------------------------------------
+        # Fees
+        # -----------------------------------------------------
+
+        entry_fee = self._fee(
+            entry,
+            quantity,
+        )
+
+        exit_fee = self._fee(
+            exit_price,
+            quantity,
+        )
+
+        total_fees = (
+            entry_fee
+            + exit_fee
+        )
+
+        # -----------------------------------------------------
+        # Net PnL
+        # -----------------------------------------------------
+
+        net_pnl = (
+            gross_pnl
+            - total_fees
+        )
+
+        # -----------------------------------------------------
+        # Risk
+        # -----------------------------------------------------
 
         if position["side"] == "BUY":
 
             risk_per_unit = (
                 entry
-                - position["stop_loss"]
+                - float(
+                    position["stop_loss"]
+                )
             )
 
         else:
 
             risk_per_unit = (
-                position["stop_loss"]
+                float(
+                    position["stop_loss"]
+                )
                 - entry
             )
 
-        if risk_per_unit > 0:
+        # -----------------------------------------------------
+        # Monetary Risk
+        #
+        # Price risk × actual quantity
+        # -----------------------------------------------------
+
+        risk_amount = (
+            risk_per_unit
+            * quantity
+        )
+
+        # -----------------------------------------------------
+        # R Multiple
+        #
+        # Fees are deliberately excluded from R calculation.
+        # R represents the price-risk structure of the trade.
+        # -----------------------------------------------------
+
+        if risk_amount > 0:
 
             r_multiple = (
-                pnl / risk_per_unit
+                gross_pnl
+                / risk_amount
             )
 
         else:
 
-            r_multiple = 0
+            r_multiple = 0.0
+
+        # -----------------------------------------------------
+        # Balance after trade
+        # -----------------------------------------------------
+
+        balance_after = (
+            float(balance_before)
+            + net_pnl
+        )
 
         opened_at = position[
             "opened_at"
@@ -224,52 +434,181 @@ class BacktestEngine:
         ]
 
         return {
-            "signal_id": (
-                position["signal_id"]
-            ),
+            "signal_id": position[
+                "signal_id"
+            ],
+
             "symbol": position[
                 "symbol"
             ],
+
             "strategy": position[
                 "strategy"
             ],
+
             "side": position[
                 "side"
             ],
+
+            # -------------------------------------------------
+            # Price
+            # -------------------------------------------------
+
             "entry": entry,
+
             "exit": exit_price,
+
             "stop_loss": position[
                 "stop_loss"
             ],
+
             "take_profit": position[
                 "take_profit"
             ],
+
+            # -------------------------------------------------
+            # Lot Accounting
+            # -------------------------------------------------
+
+            "lots": lots,
+
+            "lot_size": position[
+                "lot_size"
+            ],
+
+            "quantity": quantity,
+
+            # -------------------------------------------------
+            # Balance Accounting
+            # -------------------------------------------------
+
+            "balance_before": (
+                float(balance_before)
+            ),
+
+            "balance_after": (
+                balance_after
+            ),
+
+            # -------------------------------------------------
+            # PnL
+            # -------------------------------------------------
+
+            "gross_pnl": gross_pnl,
+
+            "entry_fee": entry_fee,
+
+            "exit_fee": exit_fee,
+
+            "total_fees": total_fees,
+
+            "pnl": net_pnl,
+
+            # -------------------------------------------------
+            # Risk
+            # -------------------------------------------------
+
+            "risk_per_unit": (
+                risk_per_unit
+            ),
+
+            "risk_amount": (
+                risk_amount
+            ),
+
+            "r_multiple": (
+                r_multiple
+            ),
+
+            # -------------------------------------------------
+            # Timing
+            # -------------------------------------------------
+
             "opened_at": opened_at,
+
             "closed_at": closed_at,
+
             "duration_seconds": (
                 closed_at
                 - opened_at
             ),
+
+            # -------------------------------------------------
+            # Exit
+            # -------------------------------------------------
+
             "exit_reason": exit_data[
                 "reason"
             ],
-            "pnl": pnl,
-            "risk_per_unit": risk_per_unit,
-            "r_multiple": r_multiple,
+
+            # -------------------------------------------------
+            # Decision Information
+            # -------------------------------------------------
+
             "confidence": position[
                 "confidence"
             ],
+
             "timeframe": position[
                 "timeframe"
             ],
+
             "mode": position[
                 "mode"
             ],
+
             "backtest": True,
         }
 
     # ---------------------------------------------------------
-    # Run backtest
+    # Extract Lots From Decision
+    # ---------------------------------------------------------
+
+    def _extract_lots(
+        self,
+        decision,
+        balance,
+        entry,
+    ):
+        """
+        Extract the number of lots from the decision.
+
+        Priority:
+
+        1. decision["lots"]
+        2. decision["position_size"]
+        3. fallback = 1 lot
+
+        position_size may represent lots in the current AEGIS
+        decision system. If it is not available, one lot is used.
+        """
+
+        lots = decision.get(
+            "lots"
+        )
+
+        if lots is None:
+
+            lots = decision.get(
+                "position_size"
+            )
+
+        if lots is None:
+
+            lots = 1
+
+        lots = self._normalize_lots(
+            lots
+        )
+
+        if lots <= 0:
+
+            lots = 1
+
+        return lots
+
+    # ---------------------------------------------------------
+    # Run Backtest
     # ---------------------------------------------------------
 
     def run(
@@ -279,7 +618,6 @@ class BacktestEngine:
         symbol,
         trade_mode="SCALP",
     ):
-
         candles = sorted(
             candles,
             key=lambda candle: candle["time"],
@@ -290,6 +628,27 @@ class BacktestEngine:
         completed_trades = []
 
         position = None
+
+        # -----------------------------------------------------
+        # IMPORTANT
+        #
+        # This is the actual evolving backtest balance.
+        #
+        # It starts with the supplied starting balance and is
+        # updated after every completed trade.
+        # -----------------------------------------------------
+
+        current_balance = float(
+            balance
+        )
+
+        starting_balance = float(
+            balance
+        )
+
+        # -----------------------------------------------------
+        # Reset live trade manager state
+        # -----------------------------------------------------
 
         self.analysis.decision.trade_manager.active_trade = None
 
@@ -306,10 +665,12 @@ class BacktestEngine:
                 : index + 1
             ]
 
-            current_candle = visible[-1]
+            current_candle = visible[
+                -1
+            ]
 
             # -------------------------------------------------
-            # Build ONLY from candles currently available.
+            # Build 5m candles
             # -------------------------------------------------
 
             candles_5m = (
@@ -318,6 +679,10 @@ class BacktestEngine:
                     5,
                 )
             )
+
+            # -------------------------------------------------
+            # Build 15m candles
+            # -------------------------------------------------
 
             candles_15m = (
                 self._aggregate_candles(
@@ -332,33 +697,43 @@ class BacktestEngine:
             ):
                 continue
 
+            # -------------------------------------------------
+            # Higher timeframe analysis
+            # -------------------------------------------------
+
             higher_timeframes = {
 
-                "5m": self.analysis.timeframe_summary(
-                    candles_5m,
-                    "5m",
-                    symbol,
+                "5m": (
+                    self.analysis.timeframe_summary(
+                        candles_5m,
+                        "5m",
+                        symbol,
+                    )
                 ),
 
-                "15m": self.analysis.timeframe_summary(
-                    candles_15m,
-                    "15m",
-                    symbol,
+                "15m": (
+                    self.analysis.timeframe_summary(
+                        candles_15m,
+                        "15m",
+                        symbol,
+                    )
                 ),
             }
 
             # -------------------------------------------------
-            # First check whether an already-open trade has
-            # reached TP or SL.
+            # First check existing position
             #
-            # This uses the CURRENT candle only.
+            # TP / SL must be checked BEFORE creating a new
+            # decision for the current candle.
             # -------------------------------------------------
 
             if position is not None:
 
-                exit_data = self._check_exit(
-                    position,
-                    current_candle,
+                exit_data = (
+                    self._check_exit(
+                        position,
+                        current_candle,
+                    )
                 )
 
                 if exit_data:
@@ -368,6 +743,7 @@ class BacktestEngine:
                             position,
                             current_candle,
                             exit_data,
+                            current_balance,
                         )
                     )
 
@@ -375,20 +751,47 @@ class BacktestEngine:
                         completed_trade
                     )
 
+                    # -----------------------------------------
+                    # IMPORTANT:
+                    #
+                    # Balance now includes the completed
+                    # trade's NET PnL after fees.
+                    # -----------------------------------------
+
+                    current_balance = (
+                        completed_trade[
+                            "balance_after"
+                        ]
+                    )
+
                     position = None
 
             # -------------------------------------------------
-            # Analyze current market.
+            # Analyze Current Market
+            #
+            # IMPORTANT:
+            #
+            # Pass the CURRENT balance, not the original
+            # starting balance.
             # -------------------------------------------------
 
             result = self.analysis.analyze(
                 visible,
-                balance=balance,
+
+                balance=current_balance,
+
                 position=position,
+
                 timeframe="1m",
+
                 symbol=symbol,
-                higher_timeframes=higher_timeframes,
+
+                higher_timeframes=(
+                    higher_timeframes
+                ),
+
                 trade_mode=trade_mode,
+
                 backtest=True,
             )
 
@@ -396,16 +799,28 @@ class BacktestEngine:
                 "decision"
             ]
 
+            # -------------------------------------------------
+            # Store decision
+            # -------------------------------------------------
+
             decisions.append(
                 {
                     "time": current_candle[
                         "time"
                     ],
+
                     "price": current_candle[
                         "close"
                     ],
+
                     "symbol": symbol,
+
                     "mode": trade_mode,
+
+                    "balance": (
+                        current_balance
+                    ),
+
                     "decision": deepcopy(
                         decision
                     ),
@@ -413,7 +828,7 @@ class BacktestEngine:
             )
 
             # -------------------------------------------------
-            # Open ONLY a genuinely approved signal.
+            # Open ONLY approved signal
             # -------------------------------------------------
 
             if position is None:
@@ -439,6 +854,10 @@ class BacktestEngine:
                     "take_profit"
                 )
 
+                # -------------------------------------------------
+                # Validate basic decision
+                # -------------------------------------------------
+
                 if (
                     approved
                     and side in (
@@ -450,35 +869,186 @@ class BacktestEngine:
                     and take_profit is not None
                 ):
 
+                    entry = float(
+                        entry
+                    )
+
+                    # ---------------------------------------------
+                    # Determine lot count
+                    # ---------------------------------------------
+
+                    lots = self._extract_lots(
+                        decision,
+                        current_balance,
+                        entry,
+                    )
+
+                    # ---------------------------------------------
+                    # Determine actual BTC quantity
+                    # ---------------------------------------------
+
+                    lot_size = self._lot_size(
+                        symbol
+                    )
+
+                    quantity = (
+                        lots
+                        * lot_size
+                    )
+
+                    # ---------------------------------------------
+                    # Do not allow zero quantity
+                    # ---------------------------------------------
+
+                    if quantity <= 0:
+                        continue
+
+                    # ---------------------------------------------
+                    # Entry fee
+                    #
+                    # This is recorded immediately as a cost
+                    # associated with opening the position.
+                    #
+                    # We don't deduct it from current_balance
+                    # yet because the position has not closed.
+                    #
+                    # The final completed trade deducts both
+                    # entry and exit fees from realized PnL.
+                    # ---------------------------------------------
+
+                    entry_fee = self._fee(
+                        entry,
+                        quantity,
+                    )
+
+                    # ---------------------------------------------
+                    # Create position
+                    # ---------------------------------------------
+
                     position = {
+
                         "signal_id": (
                             f"BT-{symbol}-"
                             f"{trade_mode}-"
                             f"{current_candle['time']}"
                         ),
+
                         "symbol": symbol,
+
                         "strategy": decision.get(
                             "strategy"
                         ),
+
                         "side": side,
+
                         "entry": entry,
-                        "stop_loss": stop_loss,
-                        "take_profit": take_profit,
-                        "opened_at": current_candle[
-                            "time"
-                        ],
+
+                        "stop_loss": float(
+                            stop_loss
+                        ),
+
+                        "take_profit": float(
+                            take_profit
+                        ),
+
+                        # -----------------------------------------
+                        # LOT SYSTEM
+                        # -----------------------------------------
+
+                        "lots": lots,
+
+                        "lot_size": lot_size,
+
+                        "quantity": quantity,
+
+                        # -----------------------------------------
+                        # Balance snapshot
+                        # -----------------------------------------
+
+                        "balance_before": (
+                            current_balance
+                        ),
+
+                        # -----------------------------------------
+                        # Entry fee snapshot
+                        # -----------------------------------------
+
+                        "entry_fee": entry_fee,
+
+                        # -----------------------------------------
+                        # Timing
+                        # -----------------------------------------
+
+                        "opened_at": (
+                            current_candle[
+                                "time"
+                            ]
+                        ),
+
+                        # -----------------------------------------
+                        # Decision information
+                        # -----------------------------------------
+
                         "confidence": decision.get(
                             "confidence",
                             0,
                         ),
+
                         "timeframe": "1m",
+
                         "mode": trade_mode,
                     }
 
+        # ---------------------------------------------------------
+        # Final Result
+        # ---------------------------------------------------------
+
         return {
+
             "symbol": symbol,
+
             "mode": trade_mode,
+
+            # -----------------------------------------------------
+            # Balance
+            # -----------------------------------------------------
+
+            "starting_balance": (
+                starting_balance
+            ),
+
+            "ending_balance": (
+                current_balance
+            ),
+
+            "net_pnl": (
+                current_balance
+                - starting_balance
+            ),
+
+            # -----------------------------------------------------
+            # Decisions / Trades
+            # -----------------------------------------------------
+
             "decisions": decisions,
-            "completed_trades": completed_trades,
+
+            "completed_trades": (
+                completed_trades
+            ),
+
             "open_position": position,
+
+            # -----------------------------------------------------
+            # Fee Information
+            # -----------------------------------------------------
+
+            "fee_rate": self.fee_rate,
+
+            # -----------------------------------------------------
+            # Lot Information
+            # -----------------------------------------------------
+
+            "lot_size": self._lot_size(
+                symbol
+            ),
         }

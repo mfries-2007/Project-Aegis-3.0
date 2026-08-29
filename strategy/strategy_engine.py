@@ -12,13 +12,9 @@ class StrategyEngine:
         self.strategies = [
 
             TrendFollowingStrategy(),
-
             BreakoutStrategy(),
-
             RangeStrategy(),
-
             LiquiditySweepStrategy(),
-
             FVGStrategy(),
 
         ]
@@ -64,8 +60,7 @@ class StrategyEngine:
             results.append(normalized)
 
             if normalized["valid"]:
-
-                candidates.append(result)
+                candidates.append(normalized)
 
         # -------------------------------------------------
         # DEBUG
@@ -78,17 +73,11 @@ class StrategyEngine:
         for result in results:
 
             print(
-
                 f'{result["strategy"]}: '
-
                 f'{"VALID" if result["valid"] else "INVALID"} '
-
                 f'| Side: {result["side"]} '
-
                 f'| Confidence: {result["confidence"]} '
-
                 f'| {result["reason"]}'
-
             )
 
         # -------------------------------------------------
@@ -98,7 +87,6 @@ class StrategyEngine:
         if not candidates:
 
             print("SELECTED: NONE")
-
             print(
                 "========================================\n"
             )
@@ -106,18 +94,13 @@ class StrategyEngine:
             return {
 
                 "valid": False,
-
                 "strategy": "None",
-
                 "side": None,
-
                 "confidence": 0,
-
                 "reason": "No strategy matched",
-
                 "strategies": results,
-
                 "candidates": [],
+                "conflict": False,
 
             }
 
@@ -126,19 +109,15 @@ class StrategyEngine:
         # -------------------------------------------------
 
         buy_candidates = [
-
             candidate
             for candidate in candidates
             if candidate.get("side") == "BUY"
-
         ]
 
         sell_candidates = [
-
             candidate
             for candidate in candidates
             if candidate.get("side") == "SELL"
-
         ]
 
         # -------------------------------------------------
@@ -148,25 +127,13 @@ class StrategyEngine:
         if buy_candidates and sell_candidates:
 
             best_buy = max(
-
                 buy_candidates,
-
-                key=lambda x: x.get(
-                    "confidence",
-                    0,
-                ),
-
+                key=lambda x: x.get("confidence", 0),
             )
 
             best_sell = max(
-
                 sell_candidates,
-
-                key=lambda x: x.get(
-                    "confidence",
-                    0,
-                ),
-
+                key=lambda x: x.get("confidence", 0),
             )
 
             buy_confidence = best_buy.get(
@@ -185,54 +152,58 @@ class StrategyEngine:
             )
 
             # -------------------------------------------------
-            # CONFLICT RULE
+            # STRONG CLEAR WINNER
             # -------------------------------------------------
 
-            if confidence_gap < 15:
+            if confidence_gap >= 15:
 
-                print(
-                    "CONFLICT: BUY and SELL strategies "
-                    "are too close"
-                )
+                if buy_confidence > sell_confidence:
 
-                print(
-                    "SELECTED: NONE"
-                )
+                    selected = best_buy
 
-                print(
-                    "========================================\n"
-                )
+                else:
 
-                return {
+                    selected = best_sell
 
-                    "valid": False,
-
-                    "strategy": "Conflicting Strategies",
-
-                    "side": None,
-
-                    "confidence": 0,
-
-                    "reason": (
-                        f"BUY {buy_confidence} vs "
-                        f"SELL {sell_confidence}"
-                    ),
-
-                    "strategies": results,
-
-                    "candidates": candidates,
-
-                    "conflict": True,
-
-                }
-
-            if buy_confidence > sell_confidence:
-
-                selected = best_buy
+            # -------------------------------------------------
+            # CLOSE CONFLICT
+            #
+            # Instead of destroying the strategy candidate,
+            # retain the stronger setup but mark the conflict.
+            # The downstream confluence/filter/verdict layers
+            # remain responsible for rejecting unsafe trades.
+            # -------------------------------------------------
 
             else:
 
-                selected = best_sell
+                if buy_confidence >= sell_confidence:
+
+                    selected = best_buy
+
+                else:
+
+                    selected = best_sell
+
+                selected = dict(selected)
+
+                selected["conflict"] = True
+
+                selected["conflict_reason"] = (
+                    f'BUY {buy_confidence} vs '
+                    f'SELL {sell_confidence}'
+                )
+
+                selected["reason"] = (
+                    f'{selected.get("reason", "")} '
+                    f'| Strategy conflict: '
+                    f'BUY {buy_confidence} vs '
+                    f'SELL {sell_confidence}'
+                )
+
+                print(
+                    "CONFLICT: BUY and SELL strategies "
+                    "are close"
+                )
 
         else:
 
@@ -241,14 +212,11 @@ class StrategyEngine:
             # -------------------------------------------------
 
             selected = max(
-
                 candidates,
-
                 key=lambda x: x.get(
                     "confidence",
                     0,
                 ),
-
             )
 
         # -------------------------------------------------
@@ -256,12 +224,10 @@ class StrategyEngine:
         # -------------------------------------------------
 
         print(
-
             f'SELECTED: '
             f'{selected.get("strategy", "None")} '
             f'{selected.get("side")} '
             f'({selected.get("confidence", 0)})'
-
         )
 
         print(
@@ -269,12 +235,11 @@ class StrategyEngine:
         )
 
         selected["strategies"] = results
-
         selected["candidates"] = candidates
 
-        selected["conflict"] = (
-            bool(buy_candidates)
-            and bool(sell_candidates)
+        selected["conflict"] = selected.get(
+            "conflict",
+            bool(buy_candidates and sell_candidates),
         )
 
         return selected

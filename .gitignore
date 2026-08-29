@@ -13,7 +13,9 @@ __pycache__/
 logs/
 cache/
 data/
-
+backtest_output.txt
+backtest_output/
+tests/
 *.db
 *.sqlite*
 

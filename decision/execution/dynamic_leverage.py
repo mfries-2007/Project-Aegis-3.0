@@ -1,41 +1,123 @@
 """
 Professional Dynamic Leverage Engine
+
+Leverage is determined ONLY from available account balance.
+
+Confidence, market state, risk score, stop-loss distance,
+and trade quality do NOT determine leverage.
 """
 
 
 class DynamicLeverage:
 
+    MAX_LEVERAGE = 150.0
+
     def calculate(
-
         self,
-
-        confidence,
-
-        risk_score,
-
-        market_state,
-
+        balance,
+        entry=None,
+        stop_loss=None,
+        risk_percent=None,
+        maximum_leverage=None,
     ):
 
-        if market_state == "RANGING":
-            return 2
+        # -------------------------------------------------
+        # Validation
+        # -------------------------------------------------
 
-        if confidence < 40:
-            return 2
+        if balance is None:
+            return 1.0
 
-        if confidence < 60:
-            return 3
+        try:
+            balance = float(balance)
+        except (TypeError, ValueError):
+            return 1.0
 
-        if confidence < 75:
-            return 5
+        if balance <= 0:
+            return 1.0
 
-        if confidence < 85:
-            return 7
+        # -------------------------------------------------
+        # Maximum Exchange Leverage
+        # -------------------------------------------------
 
-        if risk_score > 70:
-            return 2
+        if maximum_leverage is None:
+            maximum_leverage = self.MAX_LEVERAGE
 
-        if risk_score > 50:
-            return 3
+        try:
+            maximum_leverage = float(
+                maximum_leverage
+            )
+        except (TypeError, ValueError):
+            maximum_leverage = self.MAX_LEVERAGE
 
-        return 10
+        if maximum_leverage <= 0:
+            maximum_leverage = self.MAX_LEVERAGE
+
+        # -------------------------------------------------
+        # BALANCE BASED LEVERAGE
+        #
+        # Smaller account:
+        # Higher leverage is required to make practical
+        # use of the available margin.
+        #
+        # Larger account:
+        # Lower leverage is sufficient.
+        # -------------------------------------------------
+
+        if balance < 5:
+
+            leverage = 150.0
+
+        elif balance < 10:
+
+            leverage = 125.0
+
+        elif balance < 25:
+
+            leverage = 100.0
+
+        elif balance < 50:
+
+            leverage = 75.0
+
+        elif balance < 100:
+
+            leverage = 50.0
+
+        elif balance < 250:
+
+            leverage = 40.0
+
+        elif balance < 500:
+
+            leverage = 30.0
+
+        elif balance < 1000:
+
+            leverage = 25.0
+
+        elif balance < 2500:
+
+            leverage = 20.0
+
+        else:
+
+            leverage = 15.0
+
+        # -------------------------------------------------
+        # Exchange / Account Cap
+        # -------------------------------------------------
+
+        leverage = min(
+            leverage,
+            maximum_leverage,
+        )
+
+        # -------------------------------------------------
+        # Final
+        # -------------------------------------------------
+
+        return round(
+            leverage,
+            2,
+        )
