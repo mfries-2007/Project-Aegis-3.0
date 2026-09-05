@@ -17,35 +17,55 @@ class MarketService:
     def __init__(self):
 
         self.candles = CandleService()
+        self.symbol = symbol_service
 
     def latest_candles(
+
         self,
+
         symbol: str | None = None,
+
         resolution: str = "1m",
+
         minutes: int = 200,
+
     ):
 
-        symbol = symbol or symbol_service.current()
+        if symbol is None:
+
+            symbol = self.symbol.current()
 
         end = int(time.time())
 
         start = end - (minutes * 60)
 
         data = self.candles.history(
+
             symbol=symbol,
+
             resolution=resolution,
+
             start=start,
+
             end=end,
+
         )
 
         return data or []
 
     def latest_price(
+
         self,
+
         symbol: str | None = None,
+
     ):
 
-        candles = self.latest_candles(symbol or symbol_service.current())
+        candles = self.latest_candles(
+
+            symbol=symbol,
+
+        )
 
         if not candles:
 

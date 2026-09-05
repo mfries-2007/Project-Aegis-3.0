@@ -1,5 +1,5 @@
-from decision.bos_detector import BOSDetector
-from decision.choch_detector import CHOCHDetector
+from decision.structure.bos_detector import BOSDetector
+from decision.structure.choch_detector import CHOCHDetector
 
 
 class MarketStructure:

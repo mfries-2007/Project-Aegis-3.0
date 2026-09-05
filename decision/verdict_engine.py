@@ -1,40 +1,28 @@
 """
 Professional AI Verdict Engine
 
-The Verdict Engine is a final quality gate.
+Final quality gate for AEGIS.
 
-It is intentionally selective.
-A setup must have strong probability,
-confidence, quality and execution confirmation
-before AEGIS is allowed to execute it.
+SCALP and SWING use different confirmation requirements.
 """
-
 
 class VerdictEngine:
 
     def calculate(
-
         self,
-
         confidence,
-
         probability,
-
         trade_quality,
-
         leverage,
-
         risk_score,
-
         market_state,
-
         trigger_confirmed=False,
-
         volume_confirmed=False,
-
         mtf_confirmed=False,
-
+        mode="SCALP",
     ):
+
+        mode = str(mode).upper()
 
         # -------------------------------------------------
         # Probability Edge
@@ -101,44 +89,71 @@ class VerdictEngine:
         )
 
         # -------------------------------------------------
-        # EXECUTION CONFIRMATION
+        # MODE-SPECIFIC CONFIRMATION
         # -------------------------------------------------
 
-        execution_confirmed = (
+        if mode == "SCALP":
 
-            trigger_confirmed
+            execution_confirmed = (
+                trigger_confirmed
+                and (
+                    volume_confirmed
+                    or mtf_confirmed
+                )
+            )
 
-            and (
-                volume_confirmed
-                or mtf_confirmed
-            ) 
+            institutional_confidence = 88
+            institutional_edge = 78
 
-        )
+            conviction_confidence = 78
+            conviction_edge = 70
+
+            good_confidence = 70
+            good_edge = 62
+
+            watch_confidence = 55
+            watch_edge = 55
+
+        else:
+
+            execution_confirmed = (
+                trigger_confirmed
+                and volume_confirmed
+                and mtf_confirmed
+            )
+
+            institutional_confidence = 90
+            institutional_edge = 80
+
+            conviction_confidence = 82
+            conviction_edge = 72
+
+            good_confidence = 75
+            good_edge = 65
+
+            watch_confidence = 60
+            watch_edge = 60
 
         # -------------------------------------------------
         # INSTITUTIONAL GRADE
-        #
-        # Highest quality.
-        # Requires every major condition.
         # -------------------------------------------------
 
         if (
-
-            confidence >= 90
-
-            and edge >= 80
-
+            confidence >= institutional_confidence
+            and edge >= institutional_edge
             and institutional_quality
-
             and risk_score < 40
-
         ):
 
             if execution_confirmed:
 
                 return {
                     "verdict": "EXECUTE",
-                    "message": "Institutional Grade Setup",
+                    "message": (
+                        "Institutional Grade "
+                        + mode
+                        + " Setup"
+                    ),
                 }
 
             return {
@@ -150,21 +165,13 @@ class VerdictEngine:
 
         # -------------------------------------------------
         # HIGH CONVICTION
-        #
-        # Strong setup.
-        # Still requires complete confirmation.
         # -------------------------------------------------
 
         if (
-
-            confidence >= 82
-
-            and edge >= 72
-
+            confidence >= conviction_confidence
+            and edge >= conviction_edge
             and strong_quality
-
             and risk_score < 40
-
         ):
 
             if execution_confirmed:
@@ -172,31 +179,27 @@ class VerdictEngine:
                 return {
                     "verdict": "HIGH CONVICTION",
                     "message":
-                        "High conviction confirmed setup",
+                        "High conviction "
+                        + mode
+                        + " setup confirmed",
                 }
 
             return {
                 "verdict": "WATCH",
                 "message":
-                    "Strong setup awaiting execution confirmation",
+                    "Strong setup awaiting "
+                    "execution confirmation",
             }
 
         # -------------------------------------------------
         # GOOD SETUP
-        #
-        # Tradable, but still selective.
         # -------------------------------------------------
 
         if (
-
-            confidence >= 75
-
-            and edge >= 65
-
+            confidence >= good_confidence
+            and edge >= good_edge
             and acceptable_quality
-
             and risk_score < 35
-
         ):
 
             if execution_confirmed:
@@ -204,7 +207,9 @@ class VerdictEngine:
                 return {
                     "verdict": "GOOD",
                     "message":
-                        "High quality confirmed setup",
+                        "High quality "
+                        + mode
+                        + " setup confirmed",
                 }
 
             return {
@@ -215,22 +220,18 @@ class VerdictEngine:
 
         # -------------------------------------------------
         # WATCH
-        #
-        # Potential setup, not executable.
         # -------------------------------------------------
 
         if (
-
-            confidence >= 60
-
-            and edge >= 60
-
+            confidence >= watch_confidence
+            and edge >= watch_edge
         ):
 
             return {
                 "verdict": "WATCH",
                 "message":
-                    "Potential setup, confirmation required",
+                    mode
+                    + " setup requires confirmation",
             }
 
         # -------------------------------------------------

@@ -5,7 +5,7 @@ Professional Decision Engine
 import strategy
 from strategy.strategy_engine import StrategyEngine
 from decision.signal_memory import SignalMemory
-
+from decision.risk.position_size import PositionSize
 from decision.risk.account_projection import AccountProjection
 
 from decision.ai_score import AIScore
@@ -63,6 +63,8 @@ class DecisionEngine:
         self.strategy = StrategyEngine()
 
         self.account_projection = AccountProjection()
+
+        self.position_size = PositionSize()
 
         self.ai_score = AIScore()
 
@@ -420,30 +422,11 @@ class DecisionEngine:
 
         session = self.session.calculate()
 
-        regime = {
-            "score": 0
-        }
-
-        if analysis.get("recommendation") == "STRONG BUY":
-
-            regime["score"] = 100
-
-        elif analysis.get("recommendation") == "BUY":
-
-            regime["score"] = 75
-
-        elif analysis.get("recommendation") == "WAIT":
-
-            regime["score"] = 50
-
-        elif analysis.get("recommendation") == "SELL":
-
-            regime["score"] = 25
-
-        elif analysis.get("recommendation") == "STRONG SELL":
-
-            regime["score"] = 0
-
+        regime_score = self.calculate_regime_score(
+            analysis,
+            side,
+        )
+        
         # -------------------------------------------------
         # Dynamic Confidence
         # -------------------------------------------------
@@ -458,7 +441,7 @@ class DecisionEngine:
             + confluence["score"] * 0.30
             + ai_score["score"] * 0.20
             + trend_strength["score"] * 0.10
-            + regime["score"] * 0.05
+            + regime_score * 0.05
             + volatility["score"] * 0.05
         )
 
@@ -521,7 +504,7 @@ class DecisionEngine:
         print("Confluence      :", confluence["score"])
         print("AI Score        :", ai_score["score"])
         print("Trend Strength  :", trend_strength["score"])
-        print("Regime          :", regime["score"])
+        print("Regime          :", regime_score)
         print("Volatility      :", volatility["score"])
         print("Risk Score      :", risk_score)
         print("=======================================\n")
@@ -709,14 +692,23 @@ class DecisionEngine:
                 "confirmed",
                 False,
             ),
+            mode=trade_mode,
         )
 
         # -------------------------------------------------
         # TRADE CANDIDATE
         # -------------------------------------------------
 
+        candidate_strategy = dict(strategy)
+
+        candidate_strategy["side"] = (
+            side
+            if side in ("BUY", "SELL")
+            else None
+        )
+
         candidate = self.trade_candidate.evaluate(
-            strategy=strategy,
+            strategy=candidate_strategy,
             confluence=confluence,
             trade_filter=filter_result,
             account_projection=account_projection,
@@ -736,6 +728,7 @@ class DecisionEngine:
                 else None
             ),
             confidence=confidence,
+            verdict=verdict,
         )
 
         candidate["symbol"] = analysis.get("symbol")
@@ -830,18 +823,20 @@ class DecisionEngine:
         # -------------------------------------------------
         # POSITION SIZE
         # -------------------------------------------------
-        #
-        # Position sizing is intentionally NOT implemented.
-        #
-        # AEGIS currently does not have a dedicated position
-        # sizing engine. Therefore DecisionEngine must not
-        # calculate, estimate, or fabricate quantity.
-        #
-        # A future PositionSizingEngine should be responsible
-        # for this independently.
-        #
 
-        qty = 0
+        if execution_side in ("BUY", "SELL"):
+
+            qty = self.position_size.calculate(
+                balance=account_balance,
+                entry=current_price,
+                stop_loss=sl,
+                risk_percent=risk_percent,
+                leverage=leverage,
+            )
+
+        else:
+
+            qty = 0
 
         # -------------------------------------------------
         # Position State
@@ -1050,7 +1045,13 @@ class DecisionEngine:
 
             "confidence": confidence,
 
-            "entry": current_price,
+            "entry": (
+                current_price
+                if execution_side != "WAIT"
+                else None
+            ),
+
+            "position_size": qty,
 
             "position": position,
 
@@ -1115,7 +1116,7 @@ class DecisionEngine:
             ),
 
             # Position sizing is not implemented yet.
-            "position_size": 0,
+            "position_size": qty,
 
             "confidence": confidence,
 
@@ -1227,3 +1228,59 @@ class DecisionEngine:
 
             "trade_candidate": candidate,
         }
+
+    def calculate_regime_score(self, analysis, side):
+    
+
+        side = str(side or "").upper()
+
+        higher_timeframes = analysis.get("higher_timeframes", {})
+
+        if not isinstance(higher_timeframes, dict):
+            higher_timeframes = {}
+
+        scores = []
+
+        for timeframe in ("5m", "15m", "1h"):
+            data = higher_timeframes.get(timeframe)
+
+            if not isinstance(data, dict):
+                continue
+
+            trend = str(data.get("trend", "")).upper()
+            strength = str(data.get("strength", "")).upper()
+            regime = str(data.get("regime", "")).upper()
+
+            score = 50
+
+            if side == "BUY":
+                if trend == "BULLISH":
+                    score += 25
+                elif trend == "BEARISH":
+                    score -= 25
+
+            elif side == "SELL":
+                if trend == "BEARISH":
+                    score += 25
+                elif trend == "BULLISH":
+                    score -= 25
+
+            if strength == "STRONG":
+                score += 15
+            elif strength == "MODERATE":
+                score += 10
+            elif strength == "WEAK":
+                score -= 5
+
+            if side == "BUY" and "TRENDING_BEAR" in regime:
+                score -= 15
+
+            elif side == "SELL" and "TRENDING_BULL" in regime:
+                score -= 15
+
+            scores.append(max(0, min(score, 100)))
+
+        if not scores:
+            return 50
+
+        return round(sum(scores) / len(scores))

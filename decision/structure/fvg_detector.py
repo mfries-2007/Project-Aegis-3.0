@@ -2,6 +2,7 @@
 Professional Fair Value Gap Detector 2.0
 """
 
+
 class FVGDetector:
 
     def detect(self, candles):
@@ -26,10 +27,19 @@ class FVGDetector:
             result["reason"] = "Not enough candles"
             return result
 
-        candles = sorted(
-            candles,
-            key=lambda candle: candle["time"],
-        )
+        # -------------------------------------------------
+        # Candle Ordering
+        #
+        # If timestamps exist, use them.
+        # Otherwise preserve the supplied candle order.
+        # -------------------------------------------------
+
+        if all("time" in candle for candle in candles):
+
+            candles = sorted(
+                candles,
+                key=lambda candle: candle["time"],
+            )
 
         recent = candles[-30:]
 
@@ -66,15 +76,26 @@ class FVGDetector:
                 if middle_range <= 0:
                     continue
 
-                body = abs(
-                    c2["close"] - c2["open"]
-                )
+                # OHLC body data is optional.
+                if (
+                    "open" in c2
+                    and "close" in c2
+                ):
 
-                body_ratio = (
-                    body / middle_range
-                )
+                    body = abs(
+                        c2["close"] - c2["open"]
+                    )
 
-                impulse = body_ratio >= 0.60
+                    body_ratio = (
+                        body / middle_range
+                    )
+
+                    impulse = body_ratio >= 0.60
+
+                else:
+
+                    body_ratio = 0.0
+                    impulse = False
 
                 candidates.append(
                     {
@@ -109,15 +130,26 @@ class FVGDetector:
                 if middle_range <= 0:
                     continue
 
-                body = abs(
-                    c2["close"] - c2["open"]
-                )
+                # OHLC body data is optional.
+                if (
+                    "open" in c2
+                    and "close" in c2
+                ):
 
-                body_ratio = (
-                    body / middle_range
-                )
+                    body = abs(
+                        c2["close"] - c2["open"]
+                    )
 
-                impulse = body_ratio >= 0.60
+                    body_ratio = (
+                        body / middle_range
+                    )
+
+                    impulse = body_ratio >= 0.60
+
+                else:
+
+                    body_ratio = 0.0
+                    impulse = False
 
                 candidates.append(
                     {
@@ -132,13 +164,12 @@ class FVGDetector:
                 )
 
         if not candidates:
+
             result["reason"] = "No FVG detected"
             return result
 
         # -------------------------------------------------
         # Prefer recent FVGs
-        #
-        # Old gaps are less useful for current entries.
         # -------------------------------------------------
 
         candidates.sort(
@@ -193,9 +224,6 @@ class FVGDetector:
 
         # -------------------------------------------------
         # Relative Gap Size
-        #
-        # Compare FVG size against recent candle ranges.
-        # This avoids price-scale dependent scoring.
         # -------------------------------------------------
 
         ranges = []
@@ -241,7 +269,6 @@ class FVGDetector:
 
         score = 0
 
-        # Gap size
         if relative_size >= 0.80:
 
             score += 35
@@ -258,12 +285,10 @@ class FVGDetector:
 
             score += 5
 
-        # Impulse candle
         if best_gap["impulse"]:
 
             score += 25
 
-        # Freshness
         if fresh:
 
             score += 20
@@ -272,7 +297,6 @@ class FVGDetector:
 
             score += 10
 
-        # Unfilled gap
         if not filled:
 
             score += 20
@@ -308,9 +332,6 @@ class FVGDetector:
 
         # -------------------------------------------------
         # Weak FVG Rejection
-        #
-        # A tiny, old, mitigated gap should not become
-        # a strategy candidate.
         # -------------------------------------------------
 
         if score < 40:
@@ -339,48 +360,23 @@ class FVGDetector:
         # -------------------------------------------------
 
         return {
-
             "valid": True,
-
-            "direction":
-                best_gap["direction"],
-
-            "upper":
-                best_gap["upper"],
-
-            "lower":
-                best_gap["lower"],
-
-            "entry":
-                (
-                    best_gap["upper"]
-                    + best_gap["lower"]
-                ) / 2,
-
-            "size":
-                best_gap["size"],
-
-            "quality":
-                quality,
-
-            "score":
-                score,
-
-            "filled":
-                filled,
-
-            "fresh":
-                fresh,
-
-            "age":
-                age,
-
-            "impulse":
-                best_gap["impulse"],
-
-            "reason":
-                (
-                    f'{quality} '
-                    f'{best_gap["direction"]} FVG'
-                ),
+            "direction": best_gap["direction"],
+            "upper": best_gap["upper"],
+            "lower": best_gap["lower"],
+            "entry": (
+                best_gap["upper"]
+                + best_gap["lower"]
+            ) / 2,
+            "size": best_gap["size"],
+            "quality": quality,
+            "score": score,
+            "filled": filled,
+            "fresh": fresh,
+            "age": age,
+            "impulse": best_gap["impulse"],
+            "reason": (
+                f'{quality} '
+                f'{best_gap["direction"]} FVG'
+            ),
         }

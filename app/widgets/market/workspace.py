@@ -15,12 +15,12 @@ class MarketWorkspace(QWidget):
         # LEFT SIDE (BIG CHART)
         left = QVBoxLayout()
 
-        self.chart = CandlestickChart()
+        self.module.chart
 
         left.addWidget(self.chart)
 
         # RIGHT SIDE (ORDERBOOK FIXED WIDTH)
-        self.orderbook = OrderBookWidget()
+        self.module.orderbook
         self.orderbook.setMaximumWidth(380)
         self.orderbook.setMinimumWidth(320)
 

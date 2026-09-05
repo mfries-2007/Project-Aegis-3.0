@@ -48,7 +48,7 @@ class MarketPage(QWidget):
             6,
         )
 
-        self.orderbook = OrderBookWidget()
+        self.module.orderbook
 
         root.addWidget(
             self.orderbook,

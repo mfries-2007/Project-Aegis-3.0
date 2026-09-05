@@ -1,11 +1,11 @@
 """
-AEGIS Entry Trigger
+AEGIS Entry Trigger Engine
 
 Confirms whether the latest candles provide
-a valid execution trigger for the selected side.
+a valid directional execution trigger.
 
-This module does NOT decide whether a strategy
-is valid. It only confirms entry timing.
+This module does NOT decide trade direction.
+It only confirms entry timing.
 """
 
 
@@ -17,8 +17,10 @@ class EntryTrigger:
         side,
     ):
 
+        side = str(side).upper()
+
         # -------------------------------------------------
-        # Validation
+        # VALIDATION
         # -------------------------------------------------
 
         if candles is None or len(candles) < 2:
@@ -26,8 +28,8 @@ class EntryTrigger:
             return {
                 "confirmed": False,
                 "valid": False,
-                "pattern": "Not enough candles",
                 "side": side,
+                "pattern": "Insufficient candle data",
             }
 
         if side not in ("BUY", "SELL"):
@@ -35,89 +37,104 @@ class EntryTrigger:
             return {
                 "confirmed": False,
                 "valid": False,
-                "pattern": "No trade direction",
                 "side": side,
+                "pattern": "Invalid trade side",
+            }
+
+        try:
+
+            previous = candles[-2]
+            current = candles[-1]
+
+            previous_high = float(
+                previous["high"]
+            )
+
+            previous_low = float(
+                previous["low"]
+            )
+
+            current_open = float(
+                current["open"]
+            )
+
+            current_high = float(
+                current["high"]
+            )
+
+            current_low = float(
+                current["low"]
+            )
+
+            current_close = float(
+                current["close"]
+            )
+
+        except (
+            KeyError,
+            TypeError,
+            ValueError,
+        ):
+
+            return {
+                "confirmed": False,
+                "valid": False,
+                "side": side,
+                "pattern": "Invalid candle data",
             }
 
         # -------------------------------------------------
-        # Latest Candles
-        # -------------------------------------------------
-
-        prev = candles[-2]
-        curr = candles[-1]
-
-        # -------------------------------------------------
-        # BUY TRIGGER
+        # BUY
         # -------------------------------------------------
 
         if side == "BUY":
 
-            previous_bearish = (
-                prev["close"] < prev["open"]
+            bullish_candle = (
+                current_close > current_open
             )
 
-            current_bullish = (
-                curr["close"] > curr["open"]
+            bullish_breakout = (
+                current_high > previous_high
+                and current_close > previous_high
+                and bullish_candle
             )
 
-            close_near_high = (
-                curr["close"] >= curr["high"] * 0.997
-            )
-
-            confirmed = (
-                previous_bearish
-                and current_bullish
-                and close_near_high
-            )
+            confirmed = bullish_breakout
 
             return {
                 "confirmed": confirmed,
                 "valid": confirmed,
+                "side": "BUY",
                 "pattern": (
-                    "Bullish reversal"
+                    "Bullish breakout"
                     if confirmed
                     else "No bullish trigger"
                 ),
-                "side": "BUY",
-                "previous_bearish": previous_bearish,
-                "current_bullish": current_bullish,
-                "close_near_high": close_near_high,
             }
 
         # -------------------------------------------------
-        # SELL TRIGGER
+        # SELL
         # -------------------------------------------------
 
-        if side == "SELL":
+        bearish_candle = (
+            current_close < current_open
+        )
 
-            previous_bullish = (
-                prev["close"] > prev["open"]
-            )
+        bearish_breakout = (
+            current_low < previous_low
+            and current_close < previous_low
+            and bearish_candle
+        )
 
-            current_bearish = (
-                curr["close"] < curr["open"]
-            )
+        confirmed = bearish_breakout
 
-            close_near_low = (
-                curr["close"] <= curr["low"] * 1.003
-            )
-
-            confirmed = (
-                previous_bullish
-                and current_bearish
-                and close_near_low
-            )
-
-            return {
-                "confirmed": confirmed,
-                "valid": confirmed,
-                "pattern": (
-                    "Bearish reversal"
-                    if confirmed
-                    else "No bearish trigger"
-                ),
-                "side": "SELL",
-                "previous_bullish": previous_bullish,
-                "current_bearish": current_bearish,
-                "close_near_low": close_near_low,
-            }
+        return {
+            "confirmed": confirmed,
+            "valid": confirmed,
+            "side": "SELL",
+            "pattern": (
+                "Bearish breakout"
+                if confirmed
+                else "No bearish trigger"
+            ),
+        }

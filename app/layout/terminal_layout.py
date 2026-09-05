@@ -119,6 +119,10 @@ class TerminalLayout(QWidget):
         )
 
         right.addWidget(
+            m.signal_history
+        )
+
+        right.addWidget(
             m.indicators
         )
 

@@ -149,6 +149,10 @@ class Terminal(QWidget):
             state.ai
         )
 
+        self.module.signal_history.update_panel(
+            state.ai
+        )
+
         # =======================
         # Indicators
         # =======================

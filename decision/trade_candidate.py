@@ -14,7 +14,8 @@ class TradeCandidateEngine:
         entry,
         stop_loss,
         take_profit,
-        confidence=None,
+        confidence,
+        verdict=None,
     ):
 
         reasons = []
@@ -110,7 +111,7 @@ class TradeCandidateEngine:
                 else bull_score
             )
 
-            if opposing_score >= 50:
+            if opposing_score >= 60:
 
                 reasons.append(
                     "Strategy and confluence direction conflict"
@@ -286,10 +287,13 @@ class TradeCandidateEngine:
                 0,
             )
 
-        if confidence < 70:
+        # Minimum confidence required for a trade candidate.
+        # Weak candidates must not enter execution/backtesting.
+        minimum_confidence = 70
 
-            warnings.append(
-                "Strategy confidence is below 70"
+        if confidence < minimum_confidence:
+            reasons.append(
+                f"confidence below minimum ({confidence} < {minimum_confidence})"
             )
 
         if confluence_score < 50:
@@ -304,51 +308,58 @@ class TradeCandidateEngine:
 
         valid = len(reasons) == 0
 
+        # Candidate validity means the setup is structurally acceptable.
+        # Execution readiness additionally requires the final VerdictEngine decision.
+        verdict_name = "NO TRADE"
+
+        if isinstance(verdict, dict):
+            verdict_name = verdict.get("verdict", "NO TRADE")
+
+        execution_ready = (
+            valid
+            and verdict_name in {
+                "EXECUTE",
+                "HIGH CONVICTION",
+                "GOOD",
+            }
+        )
+
         return {
-
             "valid": valid,
+            "candidate_valid": valid,
+            "execution_ready": execution_ready,
 
-            "side": (
-                strategy_side
-                if valid
-                else None
-            ),
-
+            "side": strategy_side,
             "strategy": strategy.get(
                 "strategy",
+                strategy.get("name"),
             ),
 
             "confidence": confidence,
+            "approved": len(reasons) == 0,
 
             "confluence_score": confluence_score,
-
+            "confluence_bias": confluence_bias,
             "bull_score": bull_score,
-
             "bear_score": bear_score,
 
-            "confluence_bias": confluence_bias,
-
+            "leverage": required_leverage,
             "required_leverage": required_leverage,
-
             "maximum_leverage": maximum_leverage,
 
             "margin_required": margin_required,
-
             "available_margin": available_margin,
-
             "affordable": account_projection.get(
                 "affordable",
                 False,
             ),
 
             "entry": entry,
-
             "stop_loss": stop_loss,
-
             "take_profit": take_profit,
 
+            "verdict": verdict_name,
+
             "reasons": reasons,
-
             "warnings": warnings,
-
         }

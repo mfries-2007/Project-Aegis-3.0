@@ -1,4 +1,5 @@
-from PySide6.QtWidgets import QFrame,QVBoxLayout,QLabel
+from PySide6.QtWidgets import QFrame, QLabel, QVBoxLayout
+from PySide6.QtCore import Qt
 
 
 class EntryQualityPanel(QFrame):
@@ -7,14 +8,21 @@ class EntryQualityPanel(QFrame):
 
         super().__init__()
 
-        layout=QVBoxLayout(self)
+        self.setFrameShape(QFrame.StyledPanel)
 
-        layout.addWidget(QLabel("Entry Quality"))
+        layout = QVBoxLayout(self)
 
-        self.value=QLabel("--")
+        title = QLabel("ENTRY QUALITY")
+        title.setAlignment(Qt.AlignCenter)
 
+        self.value = QLabel("--")
+        self.value.setAlignment(Qt.AlignCenter)
+
+        layout.addWidget(title)
         layout.addWidget(self.value)
 
-    def update_panel(self,ai):
+    def update_panel(self, ai):
 
-        self.value.setText(ai.entry_quality)
+        self.value.setText(
+            ai.entry_quality
+        )
