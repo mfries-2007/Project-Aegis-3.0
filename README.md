@@ -90,6 +90,12 @@ reaches the target win rate, and has positive expectancy. This research does
 not automatically alter thresholds or claim that the AI has learned; changes
 must be reviewed and verified with manual backtests.
 
+The strategy layer also rejects breakout and FVG candidates that directly
+oppose a confirmed trending regime, and exposes regime alignment in each
+strategy result. This is a conservative quality improvement intended to
+reduce counter-trend traps; it may reduce trade frequency and must be measured
+with the manual backtesting workflow.
+
 Each record must include, where available:
 
 - Market snapshot, symbol, timeframe, and timestamp
