@@ -15,3 +15,7 @@ class TerminalState:
     ai: object
 
     history: list
+
+    execution_mode: str = "ANALYSIS"
+    paper_account: object | None = None
+    paper_report: dict | None = None

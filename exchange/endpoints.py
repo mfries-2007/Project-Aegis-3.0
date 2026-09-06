@@ -2,7 +2,7 @@
 Delta Exchange API Endpoints
 """
 
-BASE_URL = "https://cdn.india.deltaex.org"
+BASE_URL = "https://api.india.delta.exchange"
 
 # Public
 PRODUCTS = "/v2/products"

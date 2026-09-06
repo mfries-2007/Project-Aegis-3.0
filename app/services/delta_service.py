@@ -27,13 +27,20 @@ class DeltaService:
         )
 
         wallets = response.get("result", [])
+        if isinstance(wallets, dict):
+            wallets = wallets.get("wallets", wallets.get("balances", [wallets]))
 
         for wallet in wallets:
-
-            if wallet["asset_symbol"] == "USD":
+            asset = str(
+                wallet.get("asset_symbol", wallet.get("asset", ""))
+            ).upper()
+            if asset in ("USD", "USDT"):
                 return wallet
 
-        return {}
+        raise RuntimeError(
+            "Delta Exchange returned no USD/USDT wallet balance. "
+            f"Assets received: {[w.get('asset_symbol', w.get('asset')) for w in wallets]}"
+        )
 
     def get_positions(self, symbol=None):
 

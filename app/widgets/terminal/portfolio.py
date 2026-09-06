@@ -79,12 +79,16 @@ class PortfolioWidget(QWidget):
         self.margin = Portfolio("Available Margin")
         self.realized = Portfolio("Realized PnL")
         self.unrealized = Portfolio("Unrealized PnL")
+        self.win_rate = Portfolio("Paper Win Rate")
+        self.trades = Portfolio("Closed Trades")
 
         grid.addWidget(self.balance,0,0)
         grid.addWidget(self.equity,0,1)
         grid.addWidget(self.margin,1,0)
         grid.addWidget(self.realized,1,1)
         grid.addWidget(self.unrealized,2,0,1,2)
+        grid.addWidget(self.win_rate,3,0)
+        grid.addWidget(self.trades,3,1)
 
         root.addLayout(grid)
 
@@ -111,3 +115,5 @@ class PortfolioWidget(QWidget):
         self.unrealized.set_value(
             f"${state.unrealized_pnl:,.2f}"
         )
+        self.win_rate.set_value(f"{state.win_rate:.1f}%")
+        self.trades.set_value(str(state.trades))

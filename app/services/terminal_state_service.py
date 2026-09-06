@@ -18,8 +18,10 @@ from app.services.analysis_service import (
 )
 from app.services.symbol_service import symbol_service
 from app.services.trade_mode_service import (
+    execution_mode_service,
     trade_mode_service,
 )
+from app.services.paper_trading_service import paper_trading_service
 from exchange.ticker_service import TickerService
 
 from app.models.ai_state import AIState
@@ -42,6 +44,8 @@ class TerminalStateService:
         self.symbol = symbol_service
 
         self.trade_mode = trade_mode_service
+        self.execution_mode = execution_mode_service
+        self.paper = paper_trading_service
 
         self.ticker = TickerService()
 
@@ -57,6 +61,7 @@ class TerminalStateService:
 
         if live_price is not None:
             market.price = live_price
+            self.paper.update_price(self.symbol.current(), live_price)
 
         portfolio = self.portfolio.build()
 
@@ -272,4 +277,7 @@ class TerminalStateService:
             orderbook=None,
             ai=ai,
             history=history,
+            execution_mode=self.execution_mode.current(),
+            paper_account=self.paper.snapshot(),
+            paper_report=self.paper.performance_report(),
         )

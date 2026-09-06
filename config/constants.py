@@ -16,9 +16,9 @@ LOG_FILE_NAME = "aegis.log"
 # Delta Exchange (GLOBAL ONLY)
 # ----------------------------
 
-DELTA_REST_URL = "https://api.delta.exchange"
+DELTA_REST_URL = "https://api.india.delta.exchange"
 
-DELTA_WEBSOCKET_URL = "wss://socket.delta.exchange"
+DELTA_WEBSOCKET_URL = "wss://socket.india.delta.exchange"
 
 REQUEST_TIMEOUT = 15
 MAX_RETRIES = 5

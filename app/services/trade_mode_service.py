@@ -23,5 +23,24 @@ class TradeModeService:
         ]
 
 
-trade_mode_service = TradeModeService()
+class ExecutionModeService:
+    """Select whether recommendations affect a paper account."""
 
+    def __init__(self):
+        self._mode = "ANALYSIS"
+
+    def current(self):
+        return self._mode
+
+    def set(self, mode):
+        mode = str(mode).upper()
+        if mode not in ("ANALYSIS", "PAPER"):
+            raise ValueError("execution mode must be ANALYSIS or PAPER")
+        self._mode = mode
+
+    def available(self):
+        return ["ANALYSIS", "PAPER"]
+
+
+trade_mode_service = TradeModeService()
+execution_mode_service = ExecutionModeService()

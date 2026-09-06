@@ -14,17 +14,13 @@ class AccountService:
         self.client = ExchangeClient().sdk()
 
     def balances(self):
-
-        return self.client.get_balances()
+        return self.client.get_balances().get("result", [])
 
     def positions(self):
-
-        return self.client.get_positions()
+        return self.client.get_positions().get("result", [])
 
     def orders(self):
-
-        return self.client.get_live_orders()
+        return self.client.get_live_orders().get("result", [])
 
     def fills(self):
-
-        return self.client.get_fills()
+        return self.client.get_fills().get("result", [])

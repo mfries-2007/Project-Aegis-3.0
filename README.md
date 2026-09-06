@@ -42,18 +42,41 @@ below is met.
 
 Phase 8 is the controlled testing phase. No actual money is involved.
 
-It will provide:
+The paper-trading core now provides:
 
-- Virtual trade entries and exits
+- Virtual trade entries and exits through `paper_trading.PaperTradingEngine`
 - Position and lifecycle management
 - Stop loss, take profit, partial exit, trailing stop, and break-even handling
-- Simulated leverage and position sizing
-- Trade journal and daily/session reports
-- Equity curve, win rate, profit factor, drawdown, and expectancy
-- CSV export, JSON database storage, and trade replay
+- Simulated leverage, margin checks, and fees
+- Win rate, profit factor, drawdown, expectancy, and equity metrics
+- JSONL storage, CSV export, and deterministic price replay
 
-Phase 8 is complete only when simulated trade management matches the intended
-DecisionEngine rules and all results are recorded reliably.
+The terminal now has a separate `ANALYSIS`/`PAPER` execution-mode selector.
+`ANALYSIS` is the safe default; `PAPER` enables virtual-account updates while
+live exchange data continues to drive prices. Paper entries must use the
+DecisionEngine candidate contract with `execution_ready=True`.
+
+The terminal exposes `PAPER ENTRY`, `CLOSE PAPER`, `PARTIAL 50%`, and
+`BREAK EVEN` actions when paper mode is enabled. Open positions and account
+balance recover from JSONL state after restart. Lifecycle events are stored
+separately, and the portfolio displays closed-trade count and win rate. A 65%
+win rate is a validation target, not a guaranteed return: AEGIS reports
+`meets_target` only after at least 30 closed trades.
+
+Phase 8 is complete: simulated trade management matches the intended
+DecisionEngine candidate contract, lifecycle state and results are recorded
+reliably, replay and CSV export are available, and the terminal exposes the
+paper controls and core performance metrics.
+
+## Roadmap
+
+1. Phase 9: persist full market context, indicators, order book, decisions,
+   lifecycle events, and trade-quality data for every paper trade.
+2. Phase 10: validate setups by symbol, timeframe, regime, and session with
+   minimum samples, fees, slippage, drawdown, and out-of-sample replay.
+3. Phase 11: expose only statistically validated manual-trading
+   recommendations with risk limits and an audit trail.
+4. Live order automation remains out of scope unless separately approved.
 
 ## Phase 9: AI Learning Database
 
