@@ -5,7 +5,7 @@ AEGIS HTTP Client
 from __future__ import annotations
 
 import time
-from urllib import response
+import json
 from urllib.parse import urlencode
 
 import requests
@@ -28,6 +28,13 @@ class ExchangeClient:
 
         self.api_secret = settings.delta_api_secret
 
+    def _ensure_credentials(self):
+        if not self.api_key or not self.api_secret:
+            raise RuntimeError(
+                "Delta Exchange credentials are missing. "
+                "Set DELTA_API_KEY and DELTA_API_SECRET in .env."
+            )
+
     def _headers(
 
         self,
@@ -42,6 +49,7 @@ class ExchangeClient:
 
     ):
 
+        self._ensure_credentials()
         timestamp = str(int(time.time()))
 
         query = ""
@@ -70,6 +78,36 @@ class ExchangeClient:
             "Content-Type": "application/json",
         }
 
+    def _request(self, method, path, params=None, body=None):
+        body_string = ""
+        if body is not None:
+            body_string = json.dumps(body, separators=(",", ":"))
+        headers = self._headers(method, path, params=params, body=body_string)
+        request = self.session.request(
+            method,
+            self.base_url + path,
+            headers=headers,
+            params=params,
+            data=body_string or None,
+            timeout=10,
+        )
+        try:
+            request.raise_for_status()
+        except requests.HTTPError as exc:
+            raise RuntimeError(
+                f"Delta Exchange HTTP {request.status_code}: {request.text[:500]}"
+            ) from exc
+        try:
+            payload = request.json()
+        except ValueError as exc:
+            raise RuntimeError("Delta Exchange returned invalid JSON") from exc
+        if isinstance(payload, dict) and payload.get("success") is False:
+            raise RuntimeError(
+                f"Delta Exchange rejected request: "
+                f"{payload.get('error', payload.get('message', 'unknown error'))}"
+            )
+        return payload
+
     def get(
 
         self,
@@ -80,24 +118,8 @@ class ExchangeClient:
 
     ):
 
-        headers = self._headers(
-            "GET",
-            path,
-            params=params,
-        )
-
         print("\nURL:", self.base_url + path)
-
-        response = self.session.get(
-            self.base_url + path,
-            headers=headers,
-            params=params,
-            timeout=10,
-        )
-
-        response.raise_for_status()
-
-        return response.json()
+        return self._request("GET", path, params=params)
 
     def post(
 
@@ -109,32 +131,23 @@ class ExchangeClient:
 
     ):
 
-        import json
+        return self._request("POST", path, body=body)
 
-        body_string = ""
+    def sdk(self):
+        """Compatibility adapter for the legacy account service."""
+        return self
 
-        if body is not None:
-            body_string = json.dumps(
-                body,
-                separators=(",", ":"),
-            )
+    def get_balances(self):
+        return self.get("/v2/wallet/balances")
 
-        headers = self._headers(
-            "POST",
-            path,
-            body=body_string,
-        )
+    def get_positions(self):
+        return self.get("/v2/positions")
 
-        response = self.session.post(
-            self.base_url + path,
-            headers=headers,
-            data=body_string,
-            timeout=10,
-        )
+    def get_live_orders(self):
+        return self.get("/v2/orders", params={"state": "open"})
 
-        response.raise_for_status()
-
-        return response.json()
+    def get_fills(self):
+        return self.get("/v2/fills")
 
     def public_get(
 
@@ -147,9 +160,7 @@ class ExchangeClient:
     ):
 
         response = self.session.get(
-            self.base_url + path,
-            params=params,
-            timeout=10,
+            self.base_url + path, params=params, timeout=10
         )
 
         if not response.ok:
@@ -160,4 +171,7 @@ class ExchangeClient:
 
         response.raise_for_status()
 
-        return response.json()
+        try:
+            return response.json()
+        except ValueError as exc:
+            raise RuntimeError("Delta Exchange returned invalid JSON") from exc
