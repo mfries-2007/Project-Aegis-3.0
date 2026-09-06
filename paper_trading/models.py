@@ -63,6 +63,8 @@ class PaperPosition:
                 self.side = TradeDirection(self.side.upper())
             except ValueError as exc:
                 raise ValueError("side must be BUY or SELL") from exc
+        if isinstance(self.status, str):
+            self.status = TradeStatus(self.status.upper())
         if self.remaining_quantity == 0.0:
             self.remaining_quantity = self.quantity
         if self.quantity <= 0:
@@ -72,13 +74,13 @@ class PaperPosition:
         if self.stop_loss <= 0 or self.take_profit <= 0:
             raise ValueError("stop_loss and take_profit must be positive")
         if self.side == TradeDirection.BUY and not (
-            self.stop_loss < self.entry_price < self.take_profit
+            self.stop_loss <= self.entry_price < self.take_profit
         ):
-            raise ValueError("BUY levels must satisfy stop_loss < entry < take_profit")
+            raise ValueError("BUY levels must satisfy stop_loss <= entry < take_profit")
         if self.side == TradeDirection.SELL and not (
-            self.take_profit < self.entry_price < self.stop_loss
+            self.take_profit < self.entry_price <= self.stop_loss
         ):
-            raise ValueError("SELL levels must satisfy take_profit < entry < stop_loss")
+            raise ValueError("SELL levels must satisfy take_profit < entry <= stop_loss")
 
     def unrealized_pnl(self, price: float) -> float:
         direction = 1 if self.side == TradeDirection.BUY else -1

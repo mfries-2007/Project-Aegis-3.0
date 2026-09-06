@@ -5,6 +5,7 @@ from typing import Dict, Optional
 from paper_trading.metrics import (
     calculate_metrics,
     group_by_session,
+    group_by,
     validation_status,
 )
 from paper_trading.models import (
@@ -35,6 +36,7 @@ class PaperTradingEngine:
         self.storage = storage or PaperTradeStorage()
         self.positions: Dict[str, PaperPosition] = {}
         self.prices: Dict[str, float] = {}
+        self._recover()
 
     def open_position(self, **kwargs) -> PaperPosition:
         position = PaperPosition(**kwargs)
@@ -45,6 +47,8 @@ class PaperTradingEngine:
             raise ValueError("insufficient available margin")
         self.positions[position.symbol] = position
         self.prices[position.symbol] = position.entry_price
+        self._persist(position)
+        self._event("OPENED", position)
         return position
 
     def open_candidate(self, candidate: Dict, quantity: float, **metadata) -> PaperPosition:
@@ -101,14 +105,17 @@ class PaperTradingEngine:
         position = self._require_position(symbol)
         if quantity <= 0 or quantity >= position.remaining_quantity:
             raise ValueError("partial quantity must be positive and less than remaining quantity")
-        self._record_exit(position, quantity, price, reason)
+        net = self._record_exit(position, quantity, price, reason)
+        self.balance += net
         self._persist(position)
+        self._event("PARTIAL_EXIT", position, price=price, quantity=quantity)
         return position
 
     def move_break_even(self, symbol: str) -> PaperPosition:
         position = self._require_position(symbol)
         position.stop_loss = position.entry_price
         self._persist(position)
+        self._event("BREAK_EVEN", position, price=position.entry_price)
         return position
 
     def trail_stop(self, symbol: str, new_stop: float) -> PaperPosition:
@@ -123,6 +130,7 @@ class PaperTradingEngine:
         if improves:
             position.stop_loss = new_stop
             self._persist(position)
+            self._event("TRAILING_STOP", position, price=new_stop)
         return position
 
     def close_position(
@@ -130,14 +138,15 @@ class PaperTradingEngine:
         timestamp: Optional[str] = None,
     ) -> PaperPosition:
         position = self._require_position(symbol)
-        self._record_exit(position, position.remaining_quantity, price, reason)
+        net = self._record_exit(position, position.remaining_quantity, price, reason)
         position.status = TradeStatus.CLOSED
         position.exit_price = price
         position.closed_at = timestamp or utc_now()
         position.close_reason = reason
-        self.balance += position.realized_pnl
+        self.balance += net
         del self.positions[symbol]
         self._persist(position)
+        self._event("CLOSED", position, price=price)
         return position
 
     def snapshot(self) -> AccountSnapshot:
@@ -162,16 +171,25 @@ class PaperTradingEngine:
         return self.balance - reserved
 
     def metrics(self) -> Dict[str, float]:
-        return calculate_metrics(self.storage.load(), self.initial_balance)
+        return calculate_metrics(self.storage.load_latest(), self.initial_balance)
 
     def session_report(self) -> Dict[str, Dict[str, float]]:
-        return group_by_session(self.storage.load())
+        return group_by_session(self.storage.load_latest())
+
+    def performance_report(self) -> Dict[str, Dict[str, Dict[str, float]]]:
+        trades = self.storage.load_latest()
+        return {
+            "by_symbol": group_by(trades, "symbol"),
+            "by_strategy": group_by(trades, "strategy"),
+            "by_timeframe": group_by(trades, "timeframe"),
+            "by_session": self.session_report(),
+        }
 
     def validation_status(
         self, target_win_rate: float = 65.0, minimum_trades: int = 30
     ) -> Dict[str, object]:
         return validation_status(
-            self.storage.load(), target_win_rate, minimum_trades
+            self.storage.load_latest(), target_win_rate, minimum_trades
         )
 
     def _require_position(self, symbol: str) -> PaperPosition:
@@ -179,7 +197,9 @@ class PaperTradingEngine:
             raise ValueError(f"no open position for {symbol}")
         return self.positions[symbol]
 
-    def _record_exit(self, position: PaperPosition, quantity: float, price: float, reason: str) -> None:
+    def _record_exit(
+        self, position: PaperPosition, quantity: float, price: float, reason: str
+    ) -> float:
         if price <= 0:
             raise ValueError("exit price must be positive")
         direction = 1 if position.side == TradeDirection.BUY else -1
@@ -190,6 +210,38 @@ class PaperTradingEngine:
         position.fees += fee
         position.remaining_quantity -= quantity
         position.exits.append(ExitEvent(price, quantity, reason, net))
+        return net
 
     def _persist(self, position: PaperPosition) -> None:
         self.storage.save(position.to_dict())
+
+    def _event(
+        self, event_type: str, position: PaperPosition, **details
+    ) -> None:
+        self.storage.save_event({
+            "event": event_type,
+            "trade_id": position.id,
+            "symbol": position.symbol,
+            "timestamp": utc_now(),
+            **details,
+        })
+
+    def _recover(self) -> None:
+        records = self.storage.load_latest()
+        for record in records:
+            if record.get("status") != TradeStatus.OPEN.value:
+                continue
+            exits = [
+                ExitEvent(**event) for event in record.get("exits", [])
+            ]
+            record = dict(record)
+            record["side"] = record["side"]
+            record["status"] = record["status"]
+            record["exits"] = exits
+            position = PaperPosition(**record)
+            self.positions[position.symbol] = position
+            self.prices[position.symbol] = position.entry_price
+        self.balance = self.initial_balance + sum(
+            float(record.get("realized_pnl", 0.0))
+            for record in records
+        )

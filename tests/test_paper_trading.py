@@ -62,7 +62,7 @@ def test_storage_is_jsonl_and_csv_export_is_available(tmp_path):
         stop_loss=95, take_profit=110,
     )
     engine.close_position("BTCUSD", 100, "MANUAL")
-    records = engine.storage.load()
+    records = engine.storage.load_latest()
     assert len(records) == 1
     assert json.loads(json.dumps(records[0]))["status"] == "CLOSED"
     assert engine.storage.export_csv(tmp_path / "export.csv").exists()
@@ -97,3 +97,40 @@ def test_validation_status_does_not_claim_target_without_sample_size(tmp_path):
         "meets_target": False,
         "reliable": False,
     }
+
+
+def test_open_position_and_lifecycle_recover_after_restart(tmp_path):
+    storage_path = tmp_path / "trades.jsonl"
+    engine = PaperTradingEngine(1_000, storage=PaperTradeStorage(storage_path))
+    engine.open_position(
+        symbol="BTCUSD", side="BUY", quantity=2, entry_price=100,
+        stop_loss=95, take_profit=110,
+    )
+    engine.partial_exit("BTCUSD", 1, 105)
+    engine.move_break_even("BTCUSD")
+
+    recovered = PaperTradingEngine(
+        1_000, storage=PaperTradeStorage(storage_path)
+    )
+
+    position = recovered.positions["BTCUSD"]
+    assert position.remaining_quantity == 1
+    assert position.stop_loss == 100
+    assert len(recovered.storage.load_events()) == 3
+    recovered.update_price("BTCUSD", 99)
+    assert recovered.metrics()["trades"] == 1
+    assert recovered.metrics()["net_pnl"] == 5
+
+
+def test_repeated_state_snapshots_do_not_duplicate_performance_metrics(tmp_path):
+    storage = PaperTradeStorage(tmp_path / "trades.jsonl")
+    engine = PaperTradingEngine(1_000, storage=storage)
+    engine.open_position(
+        symbol="BTCUSD", side="BUY", quantity=1, entry_price=100,
+        stop_loss=95, take_profit=110,
+    )
+    engine.trail_stop("BTCUSD", 99)
+    engine.close_position("BTCUSD", 100, "MANUAL")
+
+    assert len(storage.load()) == 3
+    assert engine.metrics()["trades"] == 1

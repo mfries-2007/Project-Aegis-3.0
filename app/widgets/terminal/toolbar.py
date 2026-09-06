@@ -24,6 +24,8 @@ class TerminalToolbar(QWidget):
 
     paper_entry_requested = Signal()
     paper_close_requested = Signal()
+    paper_partial_requested = Signal()
+    paper_breakeven_requested = Signal()
 
     def __init__(self):
         super().__init__()
@@ -86,6 +88,16 @@ class TerminalToolbar(QWidget):
         self.paper_close.clicked.connect(self.paper_close_requested.emit)
         self.paper_close.setEnabled(False)
         layout.addWidget(self.paper_close)
+
+        self.paper_partial = QPushButton("PARTIAL 50%")
+        self.paper_partial.clicked.connect(self.paper_partial_requested.emit)
+        self.paper_partial.setEnabled(False)
+        layout.addWidget(self.paper_partial)
+
+        self.paper_breakeven = QPushButton("BREAK EVEN")
+        self.paper_breakeven.clicked.connect(self.paper_breakeven_requested.emit)
+        self.paper_breakeven.setEnabled(False)
+        layout.addWidget(self.paper_breakeven)
 
         # ---------------------------------
         # TIMEFRAME
@@ -184,3 +196,5 @@ class TerminalToolbar(QWidget):
     def set_paper_controls(self, enabled, has_position=False):
         self.paper_entry.setEnabled(enabled and not has_position)
         self.paper_close.setEnabled(enabled and has_position)
+        self.paper_partial.setEnabled(enabled and has_position)
+        self.paper_breakeven.setEnabled(enabled and has_position)

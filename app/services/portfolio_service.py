@@ -16,12 +16,17 @@ class PortfolioService:
     def build(self):
         if self.paper.enabled():
             snapshot = self.paper.snapshot()
+            metrics = self.paper.metrics()
             return PortfolioState(
                 balance=snapshot.balance,
                 equity=snapshot.equity,
                 margin=snapshot.available_margin,
                 unrealized_pnl=snapshot.unrealized_pnl,
                 realized_pnl=snapshot.realized_pnl,
+                trades=int(metrics["trades"]),
+                win_rate=float(metrics["win_rate"]),
+                profit_factor=float(metrics["profit_factor"]),
+                max_drawdown=float(metrics["max_drawdown"]),
             )
 
         wallet = self.delta.get_wallet()

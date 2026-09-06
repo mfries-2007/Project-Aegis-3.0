@@ -28,6 +28,8 @@ class Terminal(QWidget):
         self._latest_state = None
         self.module.toolbar.paper_entry_requested.connect(self.open_paper_trade)
         self.module.toolbar.paper_close_requested.connect(self.close_paper_trade)
+        self.module.toolbar.paper_partial_requested.connect(self.partial_paper_trade)
+        self.module.toolbar.paper_breakeven_requested.connect(self.break_even_paper_trade)
 
         # ===========================
         # Worker
@@ -225,6 +227,34 @@ class Terminal(QWidget):
             )
         except (RuntimeError, ValueError) as error:
             print("[PAPER CLOSE]", error)
+
+    def partial_paper_trade(self):
+        if self._latest_state is None:
+            return
+        account = self._latest_state.paper_account
+        if not account or not account.open_positions:
+            return
+        symbol = self._latest_state.market.symbol
+        position = self.module.toolbar.paper_trading_service.engine.positions.get(symbol)
+        if position is None:
+            return
+        quantity = position.remaining_quantity * 0.5
+        try:
+            self.module.toolbar.paper_trading_service.partial_exit(
+                symbol, quantity, self._latest_state.market.price
+            )
+        except (RuntimeError, ValueError) as error:
+            print("[PAPER PARTIAL]", error)
+
+    def break_even_paper_trade(self):
+        if self._latest_state is None:
+            return
+        try:
+            self.module.toolbar.paper_trading_service.move_break_even(
+                self._latest_state.market.symbol
+            )
+        except (RuntimeError, ValueError) as error:
+            print("[PAPER BREAK EVEN]", error)
 
     def closeEvent(self, event):
 

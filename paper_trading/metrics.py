@@ -48,6 +48,14 @@ def group_by_session(trades: Iterable[Dict]) -> Dict[str, Dict[str, float]]:
     }
 
 
+def group_by(trades: Iterable[Dict], key: str) -> Dict[str, Dict[str, float]]:
+    groups = defaultdict(list)
+    for trade in trades:
+        if trade.get("status") == "CLOSED":
+            groups[str(trade.get(key) or "unknown")].append(trade)
+    return {name: calculate_metrics(records, 0.0) for name, records in groups.items()}
+
+
 def validation_status(
     trades: Iterable[Dict],
     target_win_rate: float = 65.0,

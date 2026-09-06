@@ -65,6 +65,9 @@ class PaperTradingService:
     def session_report(self) -> Dict:
         return self.engine.session_report()
 
+    def performance_report(self) -> Dict:
+        return self.engine.performance_report()
+
     def validation_status(self, target_win_rate: float = 65.0) -> Dict:
         return self.engine.validation_status(target_win_rate=target_win_rate)
 

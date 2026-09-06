@@ -10,6 +10,7 @@ class PaperTradeStorage:
     def __init__(self, path: Path = Path("data") / "paper_trading" / "trades.jsonl"):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.events_path = self.path.with_name("events.jsonl")
 
     def save(self, trade: Dict) -> None:
         with self.path.open("a", encoding="utf-8") as stream:
@@ -25,8 +26,27 @@ class PaperTradeStorage:
                     records.append(json.loads(line))
         return records
 
+    def load_latest(self) -> List[Dict]:
+        """Return one durable state record per trade id."""
+        latest = {}
+        for record in self.load():
+            trade_id = record.get("id")
+            if trade_id is not None:
+                latest[trade_id] = record
+        return list(latest.values())
+
+    def save_event(self, event: Dict) -> None:
+        with self.events_path.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(event, sort_keys=True) + "\n")
+
+    def load_events(self) -> List[Dict]:
+        if not self.events_path.exists():
+            return []
+        with self.events_path.open(encoding="utf-8") as stream:
+            return [json.loads(line) for line in stream if line.strip()]
+
     def export_csv(self, destination: Path, records: Iterable[Dict] = None) -> Path:
-        rows = list(self.load() if records is None else records)
+        rows = list(self.load_latest() if records is None else records)
         destination = Path(destination)
         destination.parent.mkdir(parents=True, exist_ok=True)
         fields = [
