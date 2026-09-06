@@ -16,6 +16,9 @@ data/
 backtest_output.txt
 backtest_output/
 tests/
+!tests/
+tests/*
+!tests/test_paper_trading.py
 *.db
 *.sqlite*
 

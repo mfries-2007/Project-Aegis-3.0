@@ -25,6 +25,9 @@ class Terminal(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.layout_manager)
+        self._latest_state = None
+        self.module.toolbar.paper_entry_requested.connect(self.open_paper_trade)
+        self.module.toolbar.paper_close_requested.connect(self.close_paper_trade)
 
         # ===========================
         # Worker
@@ -64,6 +67,7 @@ class Terminal(QWidget):
         )
 
     def update_terminal(self, state):
+        self._latest_state = state
 
         # =======================
         # Toolbar
@@ -71,6 +75,11 @@ class Terminal(QWidget):
 
         self.module.toolbar.update_toolbar(
             state.market
+        )
+        has_paper_position = bool(state.paper_account and state.paper_account.open_positions)
+        self.module.toolbar.set_paper_controls(
+            state.execution_mode == "PAPER",
+            has_paper_position,
         )
 
         # =======================
@@ -175,6 +184,47 @@ class Terminal(QWidget):
             self.module.orderbook.update_orderbook(
                 state.orderbook
             )
+
+    def open_paper_trade(self):
+        if self._latest_state is None:
+            return
+        ai = self._latest_state.ai
+        if self._latest_state.execution_mode != "PAPER":
+            return
+        candidate = {
+            "execution_ready": ai.verdict.get("verdict") in {
+                "EXECUTE", "HIGH CONVICTION", "GOOD"
+            },
+            "symbol": self._latest_state.market.symbol,
+            "side": ai.side,
+            "entry": ai.entry,
+            "stop_loss": ai.stop_loss,
+            "take_profit": ai.take_profit,
+            "leverage": ai.leverage,
+            "strategy": ai.strategy,
+            "confidence": ai.confidence,
+            "timeframe": "1m",
+        }
+        try:
+            self.module.toolbar.paper_trading_service.open_candidate(
+                candidate,
+                max(float(ai.position_size), 0.00000001),
+                session=self.module.toolbar.trade_mode_service.current(),
+            )
+        except (RuntimeError, ValueError) as error:
+            print("[PAPER ENTRY]", error)
+
+    def close_paper_trade(self):
+        if self._latest_state is None:
+            return
+        symbol = self._latest_state.market.symbol
+        price = self._latest_state.market.price
+        try:
+            self.module.toolbar.paper_trading_service.close_position(
+                symbol, price, "MANUAL"
+            )
+        except (RuntimeError, ValueError) as error:
+            print("[PAPER CLOSE]", error)
 
     def closeEvent(self, event):
 

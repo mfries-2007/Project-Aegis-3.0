@@ -1,0 +1,99 @@
+import json
+
+import pytest
+
+from paper_trading.engine import PaperTradingEngine
+from paper_trading.models import TradeDirection
+from paper_trading.storage import PaperTradeStorage
+
+
+def make_engine(tmp_path, fee_rate=0.0):
+    storage = PaperTradeStorage(tmp_path / "trades.jsonl")
+    return PaperTradingEngine(1_000, fee_rate=fee_rate, storage=storage)
+
+
+def test_buy_reaches_take_profit_and_records_metrics(tmp_path):
+    engine = make_engine(tmp_path)
+    engine.open_position(
+        symbol="BTCUSD", side="BUY", quantity=1, entry_price=100,
+        stop_loss=95, take_profit=110, leverage=1,
+    )
+    closed = engine.update_price("BTCUSD", 111)
+    assert closed.status.value == "CLOSED"
+    assert closed.close_reason == "TAKE_PROFIT"
+    assert closed.realized_pnl == 10
+    assert engine.snapshot().balance == 1_010
+    assert engine.metrics()["win_rate"] == 100
+
+
+def test_sell_stop_loss_and_fee_are_applied(tmp_path):
+    engine = make_engine(tmp_path, fee_rate=0.001)
+    engine.open_position(
+        symbol="ETHUSD", side=TradeDirection.SELL, quantity=2,
+        entry_price=100, stop_loss=105, take_profit=90,
+    )
+    closed = engine.update_price("ETHUSD", 106)
+    assert closed.close_reason == "STOP_LOSS"
+    assert closed.realized_pnl == pytest.approx(-10.21)
+    assert closed.fees == pytest.approx(0.21)
+
+
+def test_partial_exit_break_even_and_trailing_stop(tmp_path):
+    engine = make_engine(tmp_path)
+    engine.open_position(
+        symbol="BTCUSD", side="BUY", quantity=2, entry_price=100,
+        stop_loss=95, take_profit=120,
+    )
+    position = engine.partial_exit("BTCUSD", 1, 105)
+    assert position.remaining_quantity == 1
+    engine.move_break_even("BTCUSD")
+    engine.trail_stop("BTCUSD", 103)
+    assert engine.positions["BTCUSD"].stop_loss == 103
+    closed = engine.update_price("BTCUSD", 102)
+    assert closed.close_reason == "STOP_LOSS"
+    assert engine.snapshot().balance == 1_008
+    assert not engine.positions
+
+
+def test_storage_is_jsonl_and_csv_export_is_available(tmp_path):
+    engine = make_engine(tmp_path)
+    engine.open_position(
+        symbol="BTCUSD", side="BUY", quantity=1, entry_price=100,
+        stop_loss=95, take_profit=110,
+    )
+    engine.close_position("BTCUSD", 100, "MANUAL")
+    records = engine.storage.load()
+    assert len(records) == 1
+    assert json.loads(json.dumps(records[0]))["status"] == "CLOSED"
+    assert engine.storage.export_csv(tmp_path / "export.csv").exists()
+
+
+def test_candidate_entry_requires_execution_ready_contract(tmp_path):
+    engine = make_engine(tmp_path)
+    candidate = {
+        "execution_ready": True,
+        "symbol": "ETHUSD",
+        "side": "BUY",
+        "entry": 100,
+        "stop_loss": 95,
+        "take_profit": 110,
+        "leverage": 2,
+    }
+    position = engine.open_candidate(candidate, 1, session="morning")
+    assert position.metadata["session"] == "morning"
+    assert "morning" not in engine.session_report()
+
+    with pytest.raises(ValueError, match="execution-ready"):
+        engine.open_candidate({**candidate, "execution_ready": False}, 1)
+
+
+def test_validation_status_does_not_claim_target_without_sample_size(tmp_path):
+    engine = make_engine(tmp_path)
+    assert engine.validation_status(target_win_rate=65, minimum_trades=30) == {
+        "target_win_rate": 65,
+        "minimum_trades": 30,
+        "sample_size": 0,
+        "win_rate": 0.0,
+        "meets_target": False,
+        "reliable": False,
+    }

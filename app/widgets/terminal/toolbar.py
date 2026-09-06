@@ -2,26 +2,36 @@
 Professional Trading Toolbar
 """
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 
 from PySide6.QtWidgets import (
     QWidget,
     QLabel,
     QHBoxLayout,
     QComboBox,
+    QPushButton,
 )
 
 from app.services.symbol_service import symbol_service
-from app.services.trade_mode_service import trade_mode_service
+from app.services.trade_mode_service import (
+    execution_mode_service,
+    trade_mode_service,
+)
+from app.services.paper_trading_service import paper_trading_service
 
 
 class TerminalToolbar(QWidget):
+
+    paper_entry_requested = Signal()
+    paper_close_requested = Signal()
 
     def __init__(self):
         super().__init__()
 
         self.symbol_service = symbol_service
         self.trade_mode_service = trade_mode_service
+        self.execution_mode_service = execution_mode_service
+        self.paper_trading_service = paper_trading_service
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(10, 6, 10, 6)
@@ -57,6 +67,25 @@ class TerminalToolbar(QWidget):
             "SCALP: short-duration setups | SWING: stricter institutional setups"
         )
         layout.addWidget(self.trade_mode)
+
+        self.execution_mode = QComboBox()
+        self.execution_mode.addItems(self.execution_mode_service.available())
+        self.execution_mode.setCurrentText(self.execution_mode_service.current())
+        self.execution_mode.currentTextChanged.connect(self.change_execution_mode)
+        self.execution_mode.setToolTip(
+            "ANALYSIS: recommendations only | PAPER: manage virtual trades"
+        )
+        layout.addWidget(self.execution_mode)
+
+        self.paper_entry = QPushButton("PAPER ENTRY")
+        self.paper_entry.clicked.connect(self.paper_entry_requested.emit)
+        self.paper_entry.setEnabled(False)
+        layout.addWidget(self.paper_entry)
+
+        self.paper_close = QPushButton("CLOSE PAPER")
+        self.paper_close.clicked.connect(self.paper_close_requested.emit)
+        self.paper_close.setEnabled(False)
+        layout.addWidget(self.paper_close)
 
         # ---------------------------------
         # TIMEFRAME
@@ -127,6 +156,15 @@ class TerminalToolbar(QWidget):
         print("=" * 60)
         print()
 
+    def change_execution_mode(self, mode):
+        self.execution_mode_service.set(mode)
+        self.paper_trading_service.set_enabled(mode == "PAPER")
+        print()
+        print("=" * 60)
+        print("EXECUTION MODE:", mode)
+        print("=" * 60)
+        print()
+
     def update_toolbar(self, market):
         if self.symbol.currentText() != market.symbol:
             self.symbol.blockSignals(True)
@@ -136,6 +174,13 @@ class TerminalToolbar(QWidget):
         self.trade_mode.blockSignals(True)
         self.trade_mode.setCurrentText(self.trade_mode_service.current())
         self.trade_mode.blockSignals(False)
+        self.execution_mode.blockSignals(True)
+        self.execution_mode.setCurrentText(self.execution_mode_service.current())
+        self.execution_mode.blockSignals(False)
 
         self.price.setText(f"${market.price:,.2f}")
         self.direction.setText(market.recommendation)
+
+    def set_paper_controls(self, enabled, has_position=False):
+        self.paper_entry.setEnabled(enabled and not has_position)
+        self.paper_close.setEnabled(enabled and has_position)
