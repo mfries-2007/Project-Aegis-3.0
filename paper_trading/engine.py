@@ -9,6 +9,7 @@ from paper_trading.metrics import (
     validation_status,
 )
 from paper_trading.context import json_safe
+from paper_trading.strategy_research import evaluate_strategies
 from paper_trading.models import (
     AccountSnapshot,
     ExitEvent,
@@ -219,6 +220,16 @@ class PaperTradingEngine:
     ) -> Dict[str, object]:
         return validation_status(
             self.storage.load_latest(), target_win_rate, minimum_trades
+        )
+
+    def strategy_research(
+        self, minimum_trades: int = 30, target_win_rate: float = 65.0
+    ) -> Dict[str, Dict[str, object]]:
+        return evaluate_strategies(
+            self.storage.load_latest(),
+            self.storage.load_context(),
+            minimum_trades,
+            target_win_rate,
         )
 
     def _require_position(self, symbol: str) -> PaperPosition:

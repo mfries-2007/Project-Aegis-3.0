@@ -159,3 +159,20 @@ def test_decision_context_and_outcome_are_persisted(tmp_path):
     assert context[0]["trade_id"] == position.id
     assert context[0]["indicators"]["rsi"] == 62
     assert context[-1]["outcome"]["realized_pnl"] == 10
+
+
+def test_strategy_research_requires_sample_and_positive_expectancy(tmp_path):
+    storage = PaperTradeStorage(tmp_path / "trades.jsonl")
+    engine = PaperTradingEngine(1_000, storage=storage)
+    candidate = {
+        "execution_ready": True, "symbol": "BTCUSD", "side": "BUY",
+        "entry": 100, "stop_loss": 95, "take_profit": 110,
+        "strategy": "Trend Following", "regime": {"state": "TRENDING"},
+    }
+    engine.open_candidate(candidate, 1)
+    engine.close_position("BTCUSD", 110, "TAKE_PROFIT")
+
+    report = engine.strategy_research(minimum_trades=2, target_win_rate=65)
+    result = report["Trend Following|TRENDING"]
+    assert result["reliable"] is False
+    assert result["validated"] is False

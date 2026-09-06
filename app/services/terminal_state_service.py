@@ -280,4 +280,5 @@ class TerminalStateService:
             execution_mode=self.execution_mode.current(),
             paper_account=self.paper.snapshot(),
             paper_report=self.paper.performance_report(),
+            strategy_research=self.paper.strategy_research(),
         )

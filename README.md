@@ -84,6 +84,12 @@ Phase 9 is now active. Paper entries record a durable decision context in
 `data/paper_trading/decision_context.jsonl`, including the candidate,
 market snapshot, candles, indicators, risk, regime, and final outcome.
 
+AEGIS now provides read-only strategy research grouped by strategy and market
+regime. A setup is not marked validated until it has the minimum sample,
+reaches the target win rate, and has positive expectancy. This research does
+not automatically alter thresholds or claim that the AI has learned; changes
+must be reviewed and verified with manual backtests.
+
 Each record must include, where available:
 
 - Market snapshot, symbol, timeframe, and timestamp
