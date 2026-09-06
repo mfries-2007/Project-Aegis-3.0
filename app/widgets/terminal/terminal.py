@@ -206,6 +206,19 @@ class Terminal(QWidget):
             "strategy": ai.strategy,
             "confidence": ai.confidence,
             "timeframe": "1m",
+            "market_snapshot": {
+                "symbol": self._latest_state.market.symbol,
+                "price": self._latest_state.market.price,
+                "recommendation": self._latest_state.market.recommendation,
+            },
+            "indicators": ai.analysis.get("indicators", {}),
+            "candles": ai.analysis.get("candles", []),
+            "regime": ai.analysis.get("market_state", ai.market_state),
+            "risk": {
+                "risk": ai.risk,
+                "risk_score": ai.risk_score,
+                "confidence": ai.confidence,
+            },
         }
         try:
             self.module.toolbar.paper_trading_service.open_candidate(

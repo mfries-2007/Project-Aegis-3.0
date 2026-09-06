@@ -134,3 +134,28 @@ def test_repeated_state_snapshots_do_not_duplicate_performance_metrics(tmp_path)
 
     assert len(storage.load()) == 3
     assert engine.metrics()["trades"] == 1
+
+
+def test_decision_context_and_outcome_are_persisted(tmp_path):
+    storage = PaperTradeStorage(tmp_path / "trades.jsonl")
+    engine = PaperTradingEngine(1_000, storage=storage)
+    candidate = {
+        "execution_ready": True,
+        "symbol": "BTCUSD",
+        "side": "BUY",
+        "entry": 100,
+        "stop_loss": 95,
+        "take_profit": 110,
+        "strategy": "Trend Following",
+        "timeframe": "1m",
+        "indicators": {"rsi": 62},
+        "candles": [{"close": 100}],
+        "regime": {"state": "TRENDING"},
+    }
+    position = engine.open_candidate(candidate, 1)
+    engine.close_position("BTCUSD", 110, "TAKE_PROFIT")
+
+    context = storage.load_context()
+    assert context[0]["trade_id"] == position.id
+    assert context[0]["indicators"]["rsi"] == 62
+    assert context[-1]["outcome"]["realized_pnl"] == 10

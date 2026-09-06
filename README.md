@@ -80,7 +80,9 @@ paper controls and core performance metrics.
 
 ## Phase 9: AI Learning Database
 
-Phase 9 stores the full context of every paper trade and market decision.
+Phase 9 is now active. Paper entries record a durable decision context in
+`data/paper_trading/decision_context.jsonl`, including the candidate,
+market snapshot, candles, indicators, risk, regime, and final outcome.
 
 Each record must include, where available:
 
@@ -95,6 +97,14 @@ Each record must include, where available:
 Paper-trade records become the first training and validation dataset. Future
 manually placed live trades may be stored alongside them, with their source
 clearly identified.
+
+### Manual backtesting workflow
+
+Run backtests manually after a meaningful paper sample has accumulated and
+after any major strategy or risk-rule change. Use them to compare the paper
+results against historical data before changing thresholds or considering live
+decision support. Do not tune the strategy to force a 65% win rate; require
+the minimum sample, realistic fees and slippage, and out-of-sample results.
 
 ## Phase 10: Strategy Validation
 
