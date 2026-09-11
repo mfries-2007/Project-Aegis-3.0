@@ -24,6 +24,9 @@ class BacktestEngine:
     # the existing AEGIS fee configuration was not present in the
     # supplied backtest code.
     DEFAULT_FEE_RATE = 0.00059
+    # Do not accept setups whose target cannot cover realistic round-trip
+    # fees plus a meaningful fraction of the stop risk.
+    MIN_NET_REWARD_R = 1.0
 
     # ---------------------------------------------------------
     # Initialization
@@ -300,6 +303,35 @@ class BacktestEngine:
             * float(quantity)
             * self.fee_rate
         )
+
+    def _fee_efficient(
+        self,
+        side,
+        entry,
+        stop_loss,
+        take_profit,
+        quantity,
+    ):
+        """Reject minimum-lot trades whose expected reward is fee-negative."""
+        risk = abs(float(entry) - float(stop_loss)) * float(quantity)
+        if risk <= 0:
+            return False
+
+        round_trip_fees = (
+            self._fee(entry, quantity)
+            + self._fee(take_profit, quantity)
+        )
+        if side == "BUY":
+            gross_reward = (
+                float(take_profit) - float(entry)
+            ) * float(quantity)
+        else:
+            gross_reward = (
+                float(entry) - float(take_profit)
+            ) * float(quantity)
+
+        net_reward = gross_reward - round_trip_fees
+        return net_reward / risk >= self.MIN_NET_REWARD_R
 
     # ---------------------------------------------------------
     # Complete Trade
@@ -903,6 +935,15 @@ class BacktestEngine:
                     if quantity <= 0:
                         continue
 
+                    if not self._fee_efficient(
+                        side,
+                        entry,
+                        stop_loss,
+                        take_profit,
+                        quantity,
+                    ):
+                        continue
+
                     # ---------------------------------------------
                     # Entry fee
                     #
@@ -998,6 +1039,23 @@ class BacktestEngine:
 
                         "mode": trade_mode,
                     }
+
+        # A position still open at the end of the dataset is an explicit
+        # timeout, not an omitted trade. This keeps the report honest.
+        if position is not None and candles:
+            final_candle = candles[-1]
+            completed_trade = self._complete_trade(
+                position,
+                final_candle,
+                {
+                    "exit": final_candle["close"],
+                    "reason": "TIMEOUT",
+                },
+                current_balance,
+            )
+            completed_trades.append(completed_trade)
+            current_balance = completed_trade["balance_after"]
+            position = None
 
         # ---------------------------------------------------------
         # Final Result

@@ -102,6 +102,14 @@ with conservative stop-loss-first handling, WIN/LOSS/TIMEOUT outcomes, fees,
 R multiple, MFE, MAE, duration, and per-strategy expectancy. These observations
 are research-only and do not replace the normal conflict-resolved decision path.
 
+Backtests also apply a fee-efficiency gate at the actual minimum lot size. A
+setup is skipped when its target cannot deliver at least 1R net of the
+configured round-trip fees. This prevents tiny accounts from reporting trades
+that are mathematically negative after exchange costs; it can reduce trade
+count and should not be confused with a guaranteed improvement in win rate.
+Positions remaining at the end of the data are recorded as `TIMEOUT` at the
+last close instead of being silently omitted.
+
 The terminal also has an optional funding-goal display. Configure a target
 from the `FUNDING GOAL` toolbar control; the compact progress panel remains
 hidden until configured and reports paper/live portfolio PnL against that
