@@ -93,7 +93,8 @@ class Terminal(QWidget):
         )
 
         self.module.portfolio.update_portfolio(
-            state.portfolio
+            state.portfolio,
+            state.funding_goal,
         )
 
         self.module.risk.update_risk(

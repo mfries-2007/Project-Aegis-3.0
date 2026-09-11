@@ -96,6 +96,18 @@ strategy result. This is a conservative quality improvement intended to
 reduce counter-trend traps; it may reduce trade frequency and must be measured
 with the manual backtesting workflow.
 
+Backtest results now also include an independent walk-forward research matrix.
+Every valid strategy candidate is measured from the candle after its signal,
+with conservative stop-loss-first handling, WIN/LOSS/TIMEOUT outcomes, fees,
+R multiple, MFE, MAE, duration, and per-strategy expectancy. These observations
+are research-only and do not replace the normal conflict-resolved decision path.
+
+The terminal also has an optional funding-goal display. Configure a target
+from the `FUNDING GOAL` toolbar control; the compact progress panel remains
+hidden until configured and reports paper/live portfolio PnL against that
+target. It does not affect risk, sizing, or trade decisions. The goal is saved
+locally in `data/funding_goal.json`.
+
 Each record must include, where available:
 
 - Market snapshot, symbol, timeframe, and timestamp
