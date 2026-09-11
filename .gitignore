@@ -14,7 +14,7 @@ logs/
 cache/
 data/
 backtest_output.txt
-backtest_output/
+
 tests/
 !tests/
 tests/*
