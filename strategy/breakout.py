@@ -112,6 +112,23 @@ class BreakoutStrategy(BaseStrategy):
                 "reason": "Breakout direction unclear",
             }
 
+        # A breakout against a confirmed directional regime is more likely
+        # to be a liquidity trap than a continuation setup.
+        if (
+            regime == "TRENDING_BULL"
+            and direction == "SELL"
+        ) or (
+            regime == "TRENDING_BEAR"
+            and direction == "BUY"
+        ):
+            return {
+                "valid": False,
+                "strategy": self.name,
+                "side": direction,
+                "confidence": 0,
+                "reason": "Breakout conflicts with directional regime",
+            }
+
         # -------------------------------------------------
         # BASE CONFIDENCE
         # -------------------------------------------------

@@ -19,3 +19,5 @@ class TerminalState:
     execution_mode: str = "ANALYSIS"
     paper_account: object | None = None
     paper_report: dict | None = None
+    strategy_research: dict | None = None
+    funding_goal: dict | None = None

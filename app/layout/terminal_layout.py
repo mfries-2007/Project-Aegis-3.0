@@ -24,7 +24,7 @@ class TerminalLayout(QWidget):
             8,
         )
 
-        self.root.setSpacing(8)
+        self.root.setSpacing(6)
 
     def build(self, m):
 
@@ -33,6 +33,7 @@ class TerminalLayout(QWidget):
         )
 
         body = QHBoxLayout()
+        body.setSpacing(6)
 
         self.root.addLayout(body)
 
@@ -41,6 +42,7 @@ class TerminalLayout(QWidget):
         # ==========================
 
         left = QVBoxLayout()
+        left.setSpacing(6)
 
         left.addWidget(
             m.ai_pulse
@@ -63,6 +65,7 @@ class TerminalLayout(QWidget):
         # ==========================
 
         center = QVBoxLayout()
+        center.setSpacing(6)
 
         center.addWidget(
             m.ai_metrics
@@ -89,6 +92,7 @@ class TerminalLayout(QWidget):
         # ==========================
 
         right = QVBoxLayout()
+        right.setSpacing(6)
 
         right.addWidget(
             m.probability
@@ -116,10 +120,6 @@ class TerminalLayout(QWidget):
 
         right.addWidget(
             m.action
-        )
-
-        right.addWidget(
-            m.signal_history
         )
 
         right.addWidget(
