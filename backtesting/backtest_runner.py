@@ -6,6 +6,7 @@ from backtesting.backtest_engine import BacktestEngine
 from backtesting.backtest_report import BacktestReport
 from backtesting.backtest_validator import BacktestValidator
 from backtesting.strategy_performance import StrategyPerformance
+from backtesting.independent_strategy_research import IndependentStrategyResearch
 
 
 class BacktestRunner:
@@ -24,6 +25,9 @@ class BacktestRunner:
         self.report = BacktestReport()
 
         self.validator = BacktestValidator()
+        self.independent_research = IndependentStrategyResearch(
+            fee_rate=self.engine.fee_rate
+        )
 
     # ---------------------------------------------------------
     # Single Backtest
@@ -57,6 +61,9 @@ class BacktestRunner:
                 result
             )
         )
+        independent_research = self.independent_research.evaluate(
+            result["decisions"], candles, symbol, trade_mode
+        )
 
         return {
             "result": result,
@@ -65,6 +72,7 @@ class BacktestRunner:
             "strategy_performance": (
                 strategy_performance
             ),
+            "independent_strategy_research": independent_research,
         }
 
     # ---------------------------------------------------------

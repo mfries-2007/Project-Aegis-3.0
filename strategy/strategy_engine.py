@@ -23,6 +23,7 @@ class StrategyEngine:
 
         results = []
         candidates = []
+        regime = str(analysis.get("regime", "")).upper()
 
         for strategy in self.strategies:
 
@@ -56,6 +57,18 @@ class StrategyEngine:
                 ),
 
             }
+
+            side = normalized["side"]
+            aligned = not (
+                (regime == "TRENDING_BULL" and side == "SELL")
+                or (regime == "TRENDING_BEAR" and side == "BUY")
+            )
+            normalized["regime_aligned"] = aligned
+            if not aligned:
+                normalized["valid"] = False
+                normalized["reason"] = (
+                    "Strategy conflicts with market regime"
+                )
 
             results.append(normalized)
 

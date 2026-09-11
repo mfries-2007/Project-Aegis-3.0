@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QFrame,
 )
+from app.widgets.terminal.funding_goal import FundingGoalWidget
 
 
 class Portfolio(QFrame):
@@ -71,6 +72,8 @@ class PortfolioWidget(QWidget):
         """)
 
         root.addWidget(title)
+        self.funding_goal = FundingGoalWidget()
+        root.addWidget(self.funding_goal)
 
         grid = QGridLayout()
 
@@ -94,7 +97,7 @@ class PortfolioWidget(QWidget):
 
         root.addStretch()
 
-    def update_portfolio(self,state):
+    def update_portfolio(self, state, funding_goal=None):
 
         self.balance.set_value(
             f"${state.balance:,.2f}"
@@ -117,3 +120,4 @@ class PortfolioWidget(QWidget):
         )
         self.win_rate.set_value(f"{state.win_rate:.1f}%")
         self.trades.set_value(str(state.trades))
+        self.funding_goal.update_goal(funding_goal)

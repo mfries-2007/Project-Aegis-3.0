@@ -26,6 +26,7 @@ from exchange.ticker_service import TickerService
 
 from app.models.ai_state import AIState
 from app.models.terminal_state import TerminalState
+from app.services.funding_goal_service import funding_goal_service
 from app.services.history_service import HistoryService
 
 
@@ -280,4 +281,8 @@ class TerminalStateService:
             execution_mode=self.execution_mode.current(),
             paper_account=self.paper.snapshot(),
             paper_report=self.paper.performance_report(),
+            strategy_research=self.paper.strategy_research(),
+            funding_goal=funding_goal_service.progress(
+                portfolio.realized_pnl + portfolio.unrealized_pnl
+            ),
         )

@@ -997,6 +997,11 @@ class DecisionEngine:
                 {
                     "symbol": analysis["symbol"],
                     "strategy": strategy["strategy"],
+
+                    # Preserve every independently evaluated strategy so the
+                    # research backtest can measure candidates without changing the
+                    # conflict-resolved execution decision.
+                    "strategies": strategy.get("strategies", []),
                     "side": execution_side,
                     "entry": current_price,
                     "exit": None,

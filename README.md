@@ -80,7 +80,33 @@ paper controls and core performance metrics.
 
 ## Phase 9: AI Learning Database
 
-Phase 9 stores the full context of every paper trade and market decision.
+Phase 9 is now active. Paper entries record a durable decision context in
+`data/paper_trading/decision_context.jsonl`, including the candidate,
+market snapshot, candles, indicators, risk, regime, and final outcome.
+
+AEGIS now provides read-only strategy research grouped by strategy and market
+regime. A setup is not marked validated until it has the minimum sample,
+reaches the target win rate, and has positive expectancy. This research does
+not automatically alter thresholds or claim that the AI has learned; changes
+must be reviewed and verified with manual backtests.
+
+The strategy layer also rejects breakout and FVG candidates that directly
+oppose a confirmed trending regime, and exposes regime alignment in each
+strategy result. This is a conservative quality improvement intended to
+reduce counter-trend traps; it may reduce trade frequency and must be measured
+with the manual backtesting workflow.
+
+Backtest results now also include an independent walk-forward research matrix.
+Every valid strategy candidate is measured from the candle after its signal,
+with conservative stop-loss-first handling, WIN/LOSS/TIMEOUT outcomes, fees,
+R multiple, MFE, MAE, duration, and per-strategy expectancy. These observations
+are research-only and do not replace the normal conflict-resolved decision path.
+
+The terminal also has an optional funding-goal display. Configure a target
+from the `FUNDING GOAL` toolbar control; the compact progress panel remains
+hidden until configured and reports paper/live portfolio PnL against that
+target. It does not affect risk, sizing, or trade decisions. The goal is saved
+locally in `data/funding_goal.json`.
 
 Each record must include, where available:
 
@@ -95,6 +121,14 @@ Each record must include, where available:
 Paper-trade records become the first training and validation dataset. Future
 manually placed live trades may be stored alongside them, with their source
 clearly identified.
+
+### Manual backtesting workflow
+
+Run backtests manually after a meaningful paper sample has accumulated and
+after any major strategy or risk-rule change. Use them to compare the paper
+results against historical data before changing thresholds or considering live
+decision support. Do not tune the strategy to force a 65% win rate; require
+the minimum sample, realistic fees and slippage, and out-of-sample results.
 
 ## Phase 10: Strategy Validation
 

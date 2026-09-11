@@ -9,6 +9,7 @@ from paper_trading.models import (
     TradeStatus,
 )
 from paper_trading.metrics import validation_status
+from paper_trading.strategy_research import evaluate_strategies
 
 __all__ = [
     "AccountSnapshot",
@@ -18,4 +19,5 @@ __all__ = [
     "TradeDirection",
     "TradeStatus",
     "validation_status",
+    "evaluate_strategies",
 ]

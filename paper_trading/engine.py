@@ -8,6 +8,8 @@ from paper_trading.metrics import (
     group_by,
     validation_status,
 )
+from paper_trading.context import json_safe
+from paper_trading.strategy_research import evaluate_strategies
 from paper_trading.models import (
     AccountSnapshot,
     ExitEvent,
@@ -64,7 +66,7 @@ class PaperTradingEngine:
             raise ValueError(f"candidate is missing: {', '.join(missing)}")
         candidate_metadata = dict(candidate.get("metadata", {}))
         candidate_metadata.update(metadata)
-        return self.open_position(
+        position = self.open_position(
             symbol=candidate["symbol"],
             side=side,
             quantity=quantity,
@@ -77,6 +79,22 @@ class PaperTradingEngine:
             timeframe=candidate.get("timeframe", ""),
             metadata=candidate_metadata,
         )
+        self.storage.save_context({
+            "trade_id": position.id,
+            "source": "PAPER",
+            "recorded_at": utc_now(),
+            "symbol": position.symbol,
+            "timeframe": position.timeframe,
+            "strategy": position.strategy,
+            "decision": json_safe(candidate),
+            "market_snapshot": json_safe(candidate.get("market_snapshot", {})),
+            "candles": json_safe(candidate.get("candles", [])),
+            "indicators": json_safe(candidate.get("indicators", {})),
+            "orderbook": json_safe(candidate.get("orderbook", {})),
+            "risk": json_safe(candidate.get("risk", {})),
+            "regime": json_safe(candidate.get("regime", {})),
+        })
+        return position
 
     def update_price(
         self, symbol: str, price: float, timestamp: Optional[str] = None
@@ -147,6 +165,18 @@ class PaperTradingEngine:
         del self.positions[symbol]
         self._persist(position)
         self._event("CLOSED", position, price=price)
+        self.storage.save_context({
+            "trade_id": position.id,
+            "recorded_at": utc_now(),
+            "outcome": {
+                "status": position.status.value,
+                "exit_price": price,
+                "reason": reason,
+                "realized_pnl": position.realized_pnl,
+                "fees": position.fees,
+                "closed_at": position.closed_at,
+            },
+        })
         return position
 
     def snapshot(self) -> AccountSnapshot:
@@ -190,6 +220,16 @@ class PaperTradingEngine:
     ) -> Dict[str, object]:
         return validation_status(
             self.storage.load_latest(), target_win_rate, minimum_trades
+        )
+
+    def strategy_research(
+        self, minimum_trades: int = 30, target_win_rate: float = 65.0
+    ) -> Dict[str, Dict[str, object]]:
+        return evaluate_strategies(
+            self.storage.load_latest(),
+            self.storage.load_context(),
+            minimum_trades,
+            target_win_rate,
         )
 
     def _require_position(self, symbol: str) -> PaperPosition:

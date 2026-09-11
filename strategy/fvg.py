@@ -65,6 +65,19 @@ class FVGStrategy(BaseStrategy):
                 "reason": "FVG direction unclear",
             }
 
+        regime = analysis.get("regime")
+        if (
+            (regime == "TRENDING_BULL" and side == "SELL")
+            or (regime == "TRENDING_BEAR" and side == "BUY")
+        ):
+            return {
+                "valid": False,
+                "strategy": self.name,
+                "side": side,
+                "confidence": 0,
+                "reason": "FVG conflicts with directional regime",
+            }
+
         # -------------------------------------------------
         # MITIGATION
         # -------------------------------------------------

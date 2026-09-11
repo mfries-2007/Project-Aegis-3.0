@@ -71,6 +71,9 @@ class PaperTradingService:
     def validation_status(self, target_win_rate: float = 65.0) -> Dict:
         return self.engine.validation_status(target_win_rate=target_win_rate)
 
+    def strategy_research(self) -> Dict:
+        return self.engine.strategy_research()
+
     def partial_exit(self, symbol: str, quantity: float, price: float) -> PaperPosition:
         if not self._enabled:
             raise RuntimeError("paper trading is disabled")

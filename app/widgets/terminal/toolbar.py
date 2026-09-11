@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QComboBox,
     QPushButton,
+    QInputDialog,
 )
 
 from app.services.symbol_service import symbol_service
@@ -18,6 +19,7 @@ from app.services.trade_mode_service import (
     trade_mode_service,
 )
 from app.services.paper_trading_service import paper_trading_service
+from app.services.funding_goal_service import funding_goal_service
 
 
 class TerminalToolbar(QWidget):
@@ -34,10 +36,11 @@ class TerminalToolbar(QWidget):
         self.trade_mode_service = trade_mode_service
         self.execution_mode_service = execution_mode_service
         self.paper_trading_service = paper_trading_service
+        self.funding_goal_service = funding_goal_service
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(10, 6, 10, 6)
-        layout.setSpacing(12)
+        layout.setSpacing(6)
 
         title = QLabel("AEGIS")
         title.setStyleSheet("""
@@ -99,6 +102,10 @@ class TerminalToolbar(QWidget):
         self.paper_breakeven.setEnabled(False)
         layout.addWidget(self.paper_breakeven)
 
+        self.funding_goal = QPushButton("FUNDING GOAL")
+        self.funding_goal.clicked.connect(self.configure_funding_goal)
+        layout.addWidget(self.funding_goal)
+
         # ---------------------------------
         # TIMEFRAME
         # ---------------------------------
@@ -158,6 +165,18 @@ class TerminalToolbar(QWidget):
         print("ACTIVE SYMBOL:", symbol)
         print("=" * 60)
         print()
+
+    def configure_funding_goal(self):
+        target, accepted = QInputDialog.getDouble(
+            self, "Funding goal", "Target amount ($):", 0, 0.01, 1000000000, 2
+        )
+        if not accepted:
+            return
+        label, accepted = QInputDialog.getText(
+            self, "Funding goal", "Label:", text="Funding goal"
+        )
+        if accepted:
+            self.funding_goal_service.set_goal(target, label)
 
     def change_trade_mode(self, mode):
         self.trade_mode_service.set(mode)
