@@ -74,6 +74,9 @@ class PaperTradingService:
     def strategy_research(self) -> Dict:
         return self.engine.strategy_research()
 
+    def learning_dataset(self) -> Dict:
+        return self.engine.learning_dataset()
+
     def partial_exit(self, symbol: str, quantity: float, price: float) -> PaperPosition:
         if not self._enabled:
             raise RuntimeError("paper trading is disabled")

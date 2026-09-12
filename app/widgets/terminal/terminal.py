@@ -96,6 +96,9 @@ class Terminal(QWidget):
             state.portfolio,
             state.funding_goal,
         )
+        self.module.portfolio.set_paper_mode(
+            state.execution_mode == "PAPER"
+        )
 
         self.module.risk.update_risk(
             state.ai

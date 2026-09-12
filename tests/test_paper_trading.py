@@ -161,6 +161,28 @@ def test_decision_context_and_outcome_are_persisted(tmp_path):
     assert context[-1]["outcome"]["realized_pnl"] == 10
 
 
+def test_learning_dataset_pairs_decision_with_outcome(tmp_path):
+    storage = PaperTradeStorage(tmp_path / "trades.jsonl")
+    engine = PaperTradingEngine(1_000, storage=storage)
+    candidate = {
+        "execution_ready": True,
+        "symbol": "BTCUSD",
+        "side": "BUY",
+        "entry": 100,
+        "stop_loss": 95,
+        "take_profit": 110,
+        "strategy": "Trend Following",
+        "metadata": {"regime": "TRENDING_BULL"},
+    }
+    position = engine.open_candidate(candidate, 1)
+    assert engine.learning_dataset()["paired_count"] == 0
+    engine.close_position("BTCUSD", 110, "TAKE_PROFIT")
+    dataset = engine.learning_dataset()
+    assert dataset["paired_count"] == 1
+    assert dataset["records"][0]["trade_id"] == position.id
+    assert dataset["records"][0]["outcome"]["outcome"]["reason"] == "TAKE_PROFIT"
+
+
 def test_strategy_research_requires_sample_and_positive_expectancy(tmp_path):
     storage = PaperTradeStorage(tmp_path / "trades.jsonl")
     engine = PaperTradingEngine(1_000, storage=storage)

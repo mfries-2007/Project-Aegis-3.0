@@ -282,6 +282,11 @@ class TerminalStateService:
             paper_account=self.paper.snapshot(),
             paper_report=self.paper.performance_report(),
             strategy_research=self.paper.strategy_research(),
+            learning_summary=(
+                self.paper.learning_dataset()
+                if self.execution_mode.current() == "PAPER"
+                else None
+            ),
             funding_goal=funding_goal_service.progress(
                 portfolio.realized_pnl + portfolio.unrealized_pnl
             ),

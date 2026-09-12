@@ -97,6 +97,11 @@ class PortfolioWidget(QWidget):
 
         root.addStretch()
 
+    def set_paper_mode(self, enabled):
+        self.win_rate.setVisible(enabled)
+        self.trades.setVisible(enabled)
+        self.funding_goal.setVisible(enabled and self.funding_goal.isVisible())
+
     def update_portfolio(self, state, funding_goal=None):
 
         self.balance.set_value(

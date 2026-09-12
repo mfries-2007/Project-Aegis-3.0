@@ -94,6 +94,22 @@ class PaperTradingEngine:
             "risk": json_safe(candidate.get("risk", {})),
             "regime": json_safe(candidate.get("regime", {})),
         })
+        self.storage.save_learning_record({
+            "record_type": "DECISION",
+            "trade_id": position.id,
+            "recorded_at": utc_now(),
+            "source": "PAPER",
+            "features": json_safe({
+                "symbol": position.symbol,
+                "side": position.side,
+                "strategy": position.strategy,
+                "timeframe": position.timeframe,
+                "entry": position.entry_price,
+                "stop_loss": position.stop_loss,
+                "take_profit": position.take_profit,
+                "metadata": candidate_metadata,
+            }),
+        })
         return position
 
     def update_price(
@@ -177,6 +193,20 @@ class PaperTradingEngine:
                 "closed_at": position.closed_at,
             },
         })
+        self.storage.save_learning_record({
+            "record_type": "OUTCOME",
+            "trade_id": position.id,
+            "recorded_at": utc_now(),
+            "source": "PAPER",
+            "outcome": {
+                "status": position.status.value,
+                "exit_price": price,
+                "reason": reason,
+                "realized_pnl": position.realized_pnl,
+                "fees": position.fees,
+                "closed_at": position.closed_at,
+            },
+        })
         return position
 
     def snapshot(self) -> AccountSnapshot:
@@ -231,6 +261,29 @@ class PaperTradingEngine:
             minimum_trades,
             target_win_rate,
         )
+
+    def learning_dataset(self) -> Dict[str, object]:
+        """Return paired features/outcomes without changing trading behavior."""
+        decisions = {}
+        outcomes = {}
+        for record in self.storage.load_learning_records():
+            trade_id = record.get("trade_id")
+            if not trade_id:
+                continue
+            if record.get("record_type") == "DECISION":
+                decisions[trade_id] = record
+            elif record.get("record_type") == "OUTCOME":
+                outcomes[trade_id] = record
+        pairs = [
+            {"trade_id": trade_id, "decision": decisions[trade_id], "outcome": outcomes[trade_id]}
+            for trade_id in decisions.keys() & outcomes.keys()
+        ]
+        return {
+            "decision_count": len(decisions),
+            "outcome_count": len(outcomes),
+            "paired_count": len(pairs),
+            "records": pairs,
+        }
 
     def _require_position(self, symbol: str) -> PaperPosition:
         if symbol not in self.positions:

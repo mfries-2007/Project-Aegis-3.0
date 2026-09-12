@@ -116,6 +116,32 @@ hidden until configured and reports paper/live portfolio PnL against that
 target. It does not affect risk, sizing, or trade decisions. The goal is saved
 locally in `data/funding_goal.json`.
 
+Paper-only controls and paper performance cards are hidden while the terminal
+is in `ANALYSIS` mode. They become visible only after selecting `PAPER`, so
+analysis mode remains a recommendation and live-wallet view.
+
+Every paper entry now writes an immutable learning decision record to
+`data/paper_trading/learning_records.jsonl`; every completed or manually
+closed trade appends its outcome to the same ledger. The engine exposes paired
+decision/outcome records for side-by-side research. This is an evidence
+dataset, not automatic model training: thresholds are not changed from a
+single trade or from in-sample results.
+
+### Recommended next steps
+
+1. Accumulate at least 30-50 paper outcomes per strategy, symbol, mode, and
+   regime before drawing conclusions.
+2. Export and review the learning ledger for fees, slippage, drawdown,
+   expectancy, and timeout rates; do not optimize for win rate alone.
+3. Run walk-forward and out-of-sample backtests after each single strategy
+   change, keeping a baseline report for comparison.
+4. Add a human review label to each outcome (`valid_setup`, `bad_fill`,
+   `market_noise`, or `rule_violation`) before using it for supervised model
+   experiments.
+5. Only after stable evidence exists, build a shadow scoring model that
+   produces recommendations beside the current engine; promote it only when
+   it beats the baseline out of sample.
+
 Each record must include, where available:
 
 - Market snapshot, symbol, timeframe, and timestamp

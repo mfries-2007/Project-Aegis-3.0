@@ -21,3 +21,4 @@ class TerminalState:
     paper_report: dict | None = None
     strategy_research: dict | None = None
     funding_goal: dict | None = None
+    learning_summary: dict | None = None

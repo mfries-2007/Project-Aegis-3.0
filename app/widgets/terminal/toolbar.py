@@ -213,6 +213,13 @@ class TerminalToolbar(QWidget):
         self.direction.setText(market.recommendation)
 
     def set_paper_controls(self, enabled, has_position=False):
+        for widget in (
+            self.paper_entry,
+            self.paper_close,
+            self.paper_partial,
+            self.paper_breakeven,
+        ):
+            widget.setVisible(enabled)
         self.paper_entry.setEnabled(enabled and not has_position)
         self.paper_close.setEnabled(enabled and has_position)
         self.paper_partial.setEnabled(enabled and has_position)
