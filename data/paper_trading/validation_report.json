@@ -1,0 +1,82 @@
+{
+  "checklist": {
+    "both_symbols_represented": {
+      "detail": [],
+      "passed": true
+    },
+    "minimum_sample": {
+      "detail": "0/30 closed trades",
+      "passed": false
+    },
+    "risk_gates": {
+      "detail": {
+        "consecutive_loss_gate_passed": true,
+        "daily_loss_gate_passed": true,
+        "daily_loss_limit": null,
+        "max_consecutive_losses": 5,
+        "worst_consecutive_loss_streak": 0,
+        "worst_day_pnl": 0.0
+      },
+      "passed": true
+    },
+    "sources_separated": {
+      "detail": "every trade maps to PAPER_MANUAL or PAPER_SYSTEM",
+      "passed": true
+    },
+    "target_win_rate": {
+      "detail": "0.0% vs target 75.0% (expectancy 0.0)",
+      "passed": false
+    }
+  },
+  "exit_criteria_met": false,
+  "minimum_sample": 30,
+  "overall": {
+    "consecutive_losses": 0,
+    "expectancy": 0.0,
+    "max_drawdown": 0.0,
+    "meets_target": false,
+    "net_pnl": 0,
+    "profit_factor": 0.0,
+    "trades": 0,
+    "win_rate": 0.0
+  },
+  "phase": 8,
+  "risk_gates": {
+    "consecutive_loss_gate_passed": true,
+    "daily_loss_gate_passed": true,
+    "daily_loss_limit": null,
+    "max_consecutive_losses": 5,
+    "worst_consecutive_loss_streak": 0,
+    "worst_day_pnl": 0.0
+  },
+  "sources": {
+    "manual": {
+      "consecutive_losses": 0,
+      "expectancy": 0.0,
+      "max_drawdown": 0.0,
+      "net_pnl": 0,
+      "profit_factor": 0.0,
+      "trades": 0,
+      "win_rate": 0.0
+    },
+    "system": {
+      "consecutive_losses": 0,
+      "expectancy": 0.0,
+      "max_drawdown": 0.0,
+      "net_pnl": 0,
+      "profit_factor": 0.0,
+      "trades": 0,
+      "win_rate": 0.0
+    },
+    "unspecified": {
+      "consecutive_losses": 0,
+      "expectancy": 0.0,
+      "max_drawdown": 0.0,
+      "net_pnl": 0,
+      "profit_factor": 0.0,
+      "trades": 0,
+      "win_rate": 0.0
+    }
+  },
+  "target_win_rate": 75.0
+}

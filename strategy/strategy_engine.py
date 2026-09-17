@@ -3,20 +3,40 @@ from strategy.breakout import BreakoutStrategy
 from strategy.range import RangeStrategy
 from strategy.liquidity_sweep import LiquiditySweepStrategy
 from strategy.fvg import FVGStrategy
+from strategy.pullback import PullbackStrategy
+from strategy.order_block import OrderBlockStrategy
+from strategy.choch import CHOCHStrategy
+
+from config.strategy_config import (
+    get_min_confidence,
+    get_regime_multiplier,
+    is_strategy_enabled,
+)
 
 
 class StrategyEngine:
 
-    def __init__(self):
+    # Keys a strategy may attach that must survive normalization so the
+    # DecisionEngine can prefer structural stops/targets over ATR values.
+    STRUCTURAL_KEYS = (
+        "structural_sl",
+        "structural_tp",
+        "invalidation_level",
+    )
+
+    def __init__(self, symbol=None):
+
+        self.symbol = symbol
 
         self.strategies = [
-
             TrendFollowingStrategy(),
             BreakoutStrategy(),
             RangeStrategy(),
             LiquiditySweepStrategy(),
             FVGStrategy(),
-
+            PullbackStrategy(),
+            OrderBlockStrategy(),
+            CHOCHStrategy(),
         ]
 
     def evaluate(self, analysis):
@@ -24,39 +44,45 @@ class StrategyEngine:
         results = []
         candidates = []
         regime = str(analysis.get("regime", "")).upper()
+        symbol = self.symbol or analysis.get("symbol")
 
         for strategy in self.strategies:
+
+            name = strategy.name
+
+            # Config layer decides whether this strategy runs at all.
+            if not is_strategy_enabled(symbol, name):
+                continue
 
             result = strategy.evaluate(analysis)
 
             normalized = {
-
                 "strategy": result.get(
                     "strategy",
-                    strategy.name,
+                    name,
                 ),
-
                 "valid": result.get(
                     "valid",
                     False,
                 ),
-
                 "side": result.get(
                     "side",
                     None,
                 ),
-
                 "confidence": result.get(
                     "confidence",
                     0,
                 ),
-
                 "reason": result.get(
                     "reason",
                     "",
                 ),
-
             }
+
+            # Preserve structural stop/target information.
+            for key in self.STRUCTURAL_KEYS:
+                if key in result:
+                    normalized[key] = result[key]
 
             side = normalized["side"]
             aligned = not (
@@ -69,6 +95,43 @@ class StrategyEngine:
                 normalized["reason"] = (
                     "Strategy conflicts with market regime"
                 )
+
+            # -------------------------------------------------
+            # REGIME-ADAPTIVE WEIGHTING
+            #
+            # Trend/pullback/order-block setups are favoured in
+            # directional regimes; range/liquidity setups are
+            # favoured when the market is ranging.
+            # -------------------------------------------------
+
+            multiplier = get_regime_multiplier(regime, name)
+            normalized["regime_multiplier"] = multiplier
+
+            if normalized["valid"] and multiplier != 1.0:
+
+                adjusted = int(
+                    round(normalized["confidence"] * multiplier)
+                )
+
+                normalized["confidence"] = max(
+                    0,
+                    min(adjusted, 95),
+                )
+
+            # -------------------------------------------------
+            # PER-STRATEGY CONFIDENCE GATE
+            # -------------------------------------------------
+
+            if normalized["valid"]:
+
+                threshold = get_min_confidence(symbol, name)
+
+                if normalized["confidence"] < threshold:
+
+                    normalized["valid"] = False
+                    normalized["reason"] = (
+                        "Below configured confidence threshold"
+                    )
 
             results.append(normalized)
 

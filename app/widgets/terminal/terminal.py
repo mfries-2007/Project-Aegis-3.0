@@ -27,6 +27,7 @@ class Terminal(QWidget):
         layout.addWidget(self.layout_manager)
         self._latest_state = None
         self.module.toolbar.paper_entry_requested.connect(self.open_paper_trade)
+        self.module.toolbar.export_xlsx_requested.connect(self.export_trades_workbook)
         self.module.toolbar.paper_close_requested.connect(self.close_paper_trade)
         self.module.toolbar.paper_partial_requested.connect(self.partial_paper_trade)
         self.module.toolbar.paper_breakeven_requested.connect(self.break_even_paper_trade)
@@ -220,6 +221,7 @@ class Terminal(QWidget):
                 "risk_score": ai.risk_score,
                 "confidence": ai.confidence,
             },
+            "source": "PAPER_MANUAL",
         }
         try:
             self.module.toolbar.paper_trading_service.open_candidate(
@@ -259,6 +261,16 @@ class Terminal(QWidget):
             )
         except (RuntimeError, ValueError) as error:
             print("[PAPER PARTIAL]", error)
+
+    def export_trades_workbook(self):
+        """Export all closed trades to a timestamped Excel workbook."""
+        try:
+            from reports.excel_export import export_trades_workbook
+
+            path = export_trades_workbook()
+            print(f"[EXPORT] {path}")
+        except (OSError, ValueError) as error:
+            print("[EXPORT] failed:", error)
 
     def break_even_paper_trade(self):
         if self._latest_state is None:

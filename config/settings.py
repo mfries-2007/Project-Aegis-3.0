@@ -10,7 +10,8 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+# Freeze-aware: in a PyInstaller build this is the .exe folder.
+from core.paths import PROJECT_ROOT
 
 ENV_FILE = PROJECT_ROOT / ".env"
 

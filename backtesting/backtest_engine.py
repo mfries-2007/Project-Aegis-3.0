@@ -4,26 +4,60 @@ AEGIS Historical Backtesting Engine
 
 from copy import deepcopy
 
+from config.instruments import (
+    TAKER_FEE_WITH_GST,
+    fee_rate as instrument_fee_rate,
+    lot_size as instrument_lot_size,
+)
+
+
+def _regime_label(market_state):
+    """Normalize the decision's market_state ("EXPANSION", ...) or fall
+    back to the raw analysis regime label."""
+    state = market_state.get("state") if isinstance(market_state, dict) else market_state
+    return str(state).upper() if state else None
+
+
+def _entry_factors(indicators, decision):
+    """Per-trade market factors at entry — the compact feature row that
+    lets learning models and humans explain each backtest trade."""
+    ind = indicators if isinstance(indicators, dict) else {}
+
+    def _num(value):
+        try:
+            return round(float(value), 6)
+        except (TypeError, ValueError):
+            return None
+
+    return {
+        "rsi14": _num(ind.get("rsi14")),
+        "atr14": _num(ind.get("atr14")),
+        "ema20": _num(ind.get("ema20")),
+        "ema50": _num(ind.get("ema50")),
+        "macd": _num(
+            ind.get("macd", {}).get("macd")
+            if isinstance(ind.get("macd"), dict)
+            else ind.get("macd")
+        ),
+        "confidence": _num(decision.get("confidence")),
+        "risk_score": _num(decision.get("risk_score")),
+        "entry": _num(decision.get("entry")),
+        "stop_loss": _num(decision.get("stop_loss")),
+        "take_profit": _num(decision.get("take_profit")),
+    }
+
 
 class BacktestEngine:
 
     # ---------------------------------------------------------
     # Configuration
+    #
+    # Lot sizes and fees come from config/instruments.py — the
+    # verified single source of truth (BTCUSD 1 lot = 0.001 BTC,
+    # ETHUSD 1 lot = 0.01 ETH; taker 0.05% + 18% GST = 0.059%).
     # ---------------------------------------------------------
 
-    LOT_SIZE = {
-        "BTCUSD": 0.001,
-        "ETHUSD": 0.001,
-    }
-
-    # Fee rate is configurable.
-    # Example:
-    # 0.0005 = 0.05%
-    #
-    # This is intentionally NOT hard-coded to a Delta fee because
-    # the existing AEGIS fee configuration was not present in the
-    # supplied backtest code.
-    DEFAULT_FEE_RATE = 0.00059
+    DEFAULT_FEE_RATE = TAKER_FEE_WITH_GST
 
     # ---------------------------------------------------------
     # Initialization
@@ -42,18 +76,21 @@ class BacktestEngine:
         self.fee_rate = float(fee_rate)
 
     # ---------------------------------------------------------
-    # Lot Size
+    # Lot Size (per-symbol, from the instrument spec)
     # ---------------------------------------------------------
 
     def _lot_size(
         self,
         symbol,
     ):
+        size = instrument_lot_size(symbol)
+
+        if not size:
+
+            return 0
+
         return float(
-            self.LOT_SIZE.get(
-                symbol.upper(),
-                0.001,
-            )
+            size
         )
 
     # ---------------------------------------------------------
@@ -288,17 +325,21 @@ class BacktestEngine:
 
     # ---------------------------------------------------------
     # Calculate Trading Fee
+    #
+    # Per-symbol taker fee from the instrument spec (identical to
+    # the live paper engine's economics).
     # ---------------------------------------------------------
 
     def _fee(
         self,
+        symbol,
         price,
         quantity,
     ):
         return (
             float(price)
             * float(quantity)
-            * self.fee_rate
+            * instrument_fee_rate(symbol, "taker")
         )
 
     # ---------------------------------------------------------
@@ -342,11 +383,13 @@ class BacktestEngine:
         # -----------------------------------------------------
 
         entry_fee = self._fee(
+            position["symbol"],
             entry,
             quantity,
         )
 
         exit_fee = self._fee(
+            position["symbol"],
             exit_price,
             quantity,
         )
@@ -556,6 +599,14 @@ class BacktestEngine:
             "mode": position[
                 "mode"
             ],
+
+            "regime": position.get(
+                "regime"
+            ),
+
+            "entry_factors": position.get(
+                "entry_factors"
+            ),
 
             "backtest": True,
         }
@@ -917,6 +968,7 @@ class BacktestEngine:
                     # ---------------------------------------------
 
                     entry_fee = self._fee(
+                        symbol,
                         entry,
                         quantity,
                     )
@@ -992,6 +1044,19 @@ class BacktestEngine:
                         "confidence": decision.get(
                             "confidence",
                             0,
+                        ),
+
+                        # -----------------------------------------
+                        # Market context at entry (AI learning)
+                        # -----------------------------------------
+
+                        "regime": _regime_label(
+                            decision.get("market_state")
+                        ),
+
+                        "entry_factors": _entry_factors(
+                            result.get("indicators"),
+                            decision,
                         ),
 
                         "timeframe": "1m",

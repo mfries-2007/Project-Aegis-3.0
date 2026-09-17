@@ -7,13 +7,15 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from core.paths import DATA_DIR
+
 from storage.database.candle_database import CandleDatabase
 from exchange.market import MarketService
 
 
 class CandleService:
 
-    BASE_DIR = Path("data") / "candles"
+    BASE_DIR = DATA_DIR / "candles"
 
     def __init__(self):
 

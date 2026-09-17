@@ -41,6 +41,11 @@ class AnalysisService:
 
         self.trade_candidate = TradeCandidateEngine()
 
+        # High-conviction alert state: remember the last fired verdict per
+        # symbol so the notification fires on the transition into HIGH
+        # CONVICTION, not on every repeat tick.
+        self._last_conviction_alert = {}
+
         self.trade_logger = TradeLogger()
 
         self.indicators = IndicatorEngine()
@@ -196,6 +201,8 @@ class AnalysisService:
                         "entry": active_signal["entry"],
                         "stop_loss": active_signal["stop_loss"],
                         "take_profit": active_signal["take_profit"],
+                        "quantity": active_signal.get("quantity"),
+                        "leverage": active_signal.get("leverage", 1),
                     }
                 )
 
@@ -586,6 +593,118 @@ class AnalysisService:
         )
 
         # -----------------------------------------------------
+        # HIGH-CONVICTION ALERT (edge-triggered)
+        #
+        # Fires once per entry into HIGH CONVICTION for a symbol;
+        # repeat ticks with the same verdict are suppressed by the
+        # state check AND the notification dedup window.
+        # -----------------------------------------------------
+
+        if not backtest:
+
+            verdict_name = (
+                (decision.get("verdict") or {}).get("verdict")
+            )
+
+            if verdict_name == "HIGH CONVICTION":
+
+                symbol = analysis.get("symbol")
+
+                if (
+                    symbol
+                    and not self._last_conviction_alert.get(symbol)
+                ):
+
+                    self._last_conviction_alert[symbol] = True
+
+                    try:
+
+                        from app.services.notification_service import (
+                            notification_service,
+                        )
+
+                        notification_service.high_conviction(
+                            {
+                                "symbol": symbol,
+                                "side": decision.get("side"),
+                                "strategy": decision.get("strategy"),
+                                "confidence": decision.get("confidence"),
+                                "entry": (
+                                    decision.get("trade_candidate") or {}
+                                ).get("entry")
+                                or decision.get("entry"),
+                            }
+                        )
+
+                    except Exception as error:
+
+                        print("[NOTIFY CONVICTION]", error)
+
+            else:
+
+                # Verdict moved away from HIGH CONVICTION: re-arm so the
+                # next entry into it fires again.
+
+                symbol = analysis.get("symbol")
+
+                if symbol and self._last_conviction_alert.get(symbol):
+
+                    self._last_conviction_alert[symbol] = False
+
+        # -----------------------------------------------------
+        # AUTOMATED PAPER TRADING (PAPER_SYSTEM)
+        #
+        # One deterministic tick per analysis: manage the open paper
+        # position per the decision's trade-management plan, then
+        # auto-enter execution-ready decisions when paper automation is
+        # enabled. Backtests must NEVER reach this path.
+        # -----------------------------------------------------
+
+        if not backtest:
+
+            decision_for_automation = {
+                "symbol": analysis.get("symbol"),
+                "price": price,
+                "execution_ready": bool(
+                    trade_candidate.get("execution_ready", False)
+                ),
+                "side": trade_candidate.get("side"),
+                "entry": trade_candidate.get("entry"),
+                "stop_loss": trade_candidate.get("stop_loss"),
+                "take_profit": trade_candidate.get("take_profit"),
+                "position_size": decision.get("position_size"),
+                "recommended_leverage": decision.get("recommended_leverage"),
+                "leverage": decision.get("leverage"),
+                "strategy": decision.get("strategy"),
+                "confidence": decision.get("confidence"),
+                "timeframe": analysis.get("timeframe"),
+                "trade_mode": analysis.get("trade_mode"),
+                "market_state": decision.get("market_state"),
+                "risk": decision.get("risk"),
+                "risk_score": decision.get("risk_score"),
+                "indicators": {},
+                "candles": [],
+                "break_even": decision.get("break_even"),
+                "trailing_stop": decision.get("trailing_stop"),
+                "partial_exit": decision.get("partial_exit"),
+                "trade_management": decision.get("trade_management"),
+            }
+
+            try:
+
+                from app.services.paper_trading_service import (
+                    paper_trading_service,
+                )
+
+                paper_trading_service.automation_tick(
+                    decision_for_automation
+                )
+
+            except Exception as error:
+
+                print("[PAPER AUTOMATION]", error)
+
+        # -----------------------------------------------------
         # LIVE TRADE LOGGING
         #
         # Backtests must NEVER write to live logs.
@@ -608,7 +727,15 @@ class AnalysisService:
                 )
 
                 self.trade_logger.save(
-                    closed_trade
+                    {
+                        **closed_trade,
+                        # Carry market context at write time so learning
+                        # records never depend on legacy healing.
+                        "regime": (
+                            analysis.get("regime")
+                            or closed_trade.get("regime")
+                        ),
+                    }
                 )
 
             signal = self.logger.log(
@@ -626,6 +753,12 @@ class AnalysisService:
                         "entry": signal["entry"],
                         "stop_loss": signal["stop_loss"],
                         "take_profit": signal["take_profit"],
+                        "quantity": signal.get("quantity"),
+                        "leverage": signal.get("leverage", 1),
+                        # Market context follows the trade for its whole
+                        # lifecycle and lands in the trades table on close.
+                        "regime": analysis.get("regime"),
+                        "mode": signal.get("mode", analysis.get("trade_mode")),
                     }
                 )
 

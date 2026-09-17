@@ -20,6 +20,7 @@ from app.services.trade_mode_service import (
 )
 from app.services.paper_trading_service import paper_trading_service
 from app.services.funding_goal_service import funding_goal_service
+from config.instruments import quantity_for_lots
 
 
 class TerminalToolbar(QWidget):
@@ -28,6 +29,7 @@ class TerminalToolbar(QWidget):
     paper_close_requested = Signal()
     paper_partial_requested = Signal()
     paper_breakeven_requested = Signal()
+    export_xlsx_requested = Signal()
 
     def __init__(self):
         super().__init__()
@@ -85,26 +87,46 @@ class TerminalToolbar(QWidget):
         self.paper_entry = QPushButton("PAPER ENTRY")
         self.paper_entry.clicked.connect(self.paper_entry_requested.emit)
         self.paper_entry.setEnabled(False)
+        self.paper_entry.setVisible(False)
         layout.addWidget(self.paper_entry)
 
         self.paper_close = QPushButton("CLOSE PAPER")
         self.paper_close.clicked.connect(self.paper_close_requested.emit)
         self.paper_close.setEnabled(False)
+        self.paper_close.setVisible(False)
         layout.addWidget(self.paper_close)
 
         self.paper_partial = QPushButton("PARTIAL 50%")
         self.paper_partial.clicked.connect(self.paper_partial_requested.emit)
         self.paper_partial.setEnabled(False)
+        self.paper_partial.setVisible(False)
         layout.addWidget(self.paper_partial)
 
         self.paper_breakeven = QPushButton("BREAK EVEN")
         self.paper_breakeven.clicked.connect(self.paper_breakeven_requested.emit)
         self.paper_breakeven.setEnabled(False)
+        self.paper_breakeven.setVisible(False)
         layout.addWidget(self.paper_breakeven)
+
+        self.auto_toggle = QPushButton("AUTO: OFF")
+        self.auto_toggle.clicked.connect(self.toggle_automation)
+        self.auto_toggle.setToolTip(
+            "Automated PAPER_SYSTEM trading: auto-enter execution-ready "
+            "decisions and manage SL/TP, break-even, trailing and partial "
+            "exits. Paper account only — never a live order."
+        )
+        layout.addWidget(self.auto_toggle)
 
         self.funding_goal = QPushButton("FUNDING GOAL")
         self.funding_goal.clicked.connect(self.configure_funding_goal)
         layout.addWidget(self.funding_goal)
+
+        self.export_xlsx = QPushButton("EXPORT XLSX")
+        self.export_xlsx.clicked.connect(self.export_xlsx_requested.emit)
+        self.export_xlsx.setToolTip(
+            "Export all closed trades (signal + paper) to an Excel sheet with total PnL"
+        )
+        layout.addWidget(self.export_xlsx)
 
         # ---------------------------------
         # TIMEFRAME
@@ -178,6 +200,16 @@ class TerminalToolbar(QWidget):
         if accepted:
             self.funding_goal_service.set_goal(target, label)
 
+    def toggle_automation(self):
+        enabled = not self.paper_trading_service.automation_enabled()
+        self.paper_trading_service.set_automation(enabled)
+        self.auto_toggle.setText("AUTO: ON" if enabled else "AUTO: OFF")
+        print()
+        print("=" * 60)
+        print("PAPER AUTOMATION:", "ENABLED" if enabled else "DISABLED")
+        print("=" * 60)
+        print()
+
     def change_trade_mode(self, mode):
         self.trade_mode_service.set(mode)
 
@@ -213,6 +245,14 @@ class TerminalToolbar(QWidget):
         self.direction.setText(market.recommendation)
 
     def set_paper_controls(self, enabled, has_position=False):
+        buttons = (
+            self.paper_entry,
+            self.paper_close,
+            self.paper_partial,
+            self.paper_breakeven,
+        )
+        for button in buttons:
+            button.setVisible(enabled)
         self.paper_entry.setEnabled(enabled and not has_position)
         self.paper_close.setEnabled(enabled and has_position)
         self.paper_partial.setEnabled(enabled and has_position)

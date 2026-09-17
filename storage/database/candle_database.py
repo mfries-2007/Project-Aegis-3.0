@@ -7,11 +7,13 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
+from core.paths import DATA_DIR
+
 
 class CandleDatabase:
 
 
-    DB_PATH = Path("data") / "aegis.db"
+    DB_PATH = DATA_DIR / "aegis.db"
 
 
     def __init__(self):

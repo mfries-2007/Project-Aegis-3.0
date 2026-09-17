@@ -832,6 +832,7 @@ class DecisionEngine:
                 stop_loss=sl,
                 risk_percent=risk_percent,
                 leverage=leverage,
+                symbol=analysis.get("symbol"),
             )
 
         else:

@@ -10,7 +10,12 @@ Calculates trade quantity from:
 
 The engine does NOT decide whether a trade should happen.
 It only determines the quantity for an already-approved candidate.
+Quantities are rounded down to whole tradable lots per the symbol's
+exchange contract (config/instruments.py), so every plan is executable
+on the live exchange without dust.
 """
+
+from config.instruments import round_quantity_to_lots
 
 
 class PositionSize:
@@ -22,6 +27,7 @@ class PositionSize:
         stop_loss,
         risk_percent=0.01,
         leverage=1,
+        symbol=None,
     ):
 
         # -------------------------------------------------
@@ -121,7 +127,17 @@ class PositionSize:
 
         # -------------------------------------------------
         # Final Quantity
+        #
+        # Round down to whole tradable lots for the symbol.
+        # Below one lot, no executable position exists.
         # -------------------------------------------------
+
+        if symbol is not None:
+
+            return round_quantity_to_lots(
+                symbol,
+                quantity,
+            )
 
         return round(
             quantity,

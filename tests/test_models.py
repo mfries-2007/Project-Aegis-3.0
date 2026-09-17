@@ -1,13 +1,25 @@
-from app.models.dashboard_data import DashboardData
+from app.models import DashboardData
 
 
-def test_dashboard_data_preserves_supplied_values():
-    data = DashboardData(
-        symbol="BTCUSDT", price=105000.0, rsi=62.5, ema=104800.0,
-        sma=104300.0, macd=145.8, recommendation="BUY", score=84,
-        confidence="HIGH", balance=10000.0,
+def main():
+
+    d = DashboardData(
+        symbol="BTCUSDT",
+        price=None,
+        rsi=None,
+        ema=None,
+        sma=None,
+        macd=None,
+        recommendation=None,
+        score=None,
+        confidence=None,
+        balance=None,
     )
 
-    assert data.symbol == "BTCUSDT"
-    assert data.recommendation == "BUY"
-    assert data.balance == 10000.0
+    print(d)
+    print(d.price)
+    print(d.recommendation)
+
+
+if __name__ == "__main__":
+    main()

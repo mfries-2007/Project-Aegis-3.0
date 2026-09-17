@@ -1,0 +1,257 @@
+"""
+Phase Analytics Panel — terminal view of the phase-report registry.
+
+Shows the Phase 8 paper-validation report and the Phase 9 learning
+evidence table (plus slots for every later phase), with a refresh
+button. Reports render from the registry in
+app/services/phase_analytics_service.py; new phases plug in there and
+appear here automatically.
+"""
+
+from datetime import datetime
+
+from PySide6.QtCore import Qt
+
+from PySide6.QtWidgets import (
+    QComboBox,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QTextBrowser,
+    QVBoxLayout,
+    QWidget,
+)
+
+from app.services.phase_analytics_service import phase_analytics_service
+
+
+class AnalyticsPanel(QWidget):
+    """Phase analytics: one registry-driven report view + refresh."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Phase Analytics")
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
+
+        # -------------------------------------------------
+        # Header: phase selector + refresh
+        # -------------------------------------------------
+
+        header = QHBoxLayout()
+        header.setSpacing(6)
+
+        title = QLabel("PHASE ANALYTICS")
+        title.setStyleSheet("font-weight:bold; color:#4da3ff;")
+        header.addWidget(title)
+
+        self.phase_select = QComboBox()
+        for meta in phase_analytics_service.metadata():
+            label = (
+                f"Phase {meta['phase']} - {meta['title']} "
+                f"({meta['status']})"
+            )
+            self.phase_select.addItem(label, meta["phase"])
+        self.phase_select.currentIndexChanged.connect(self.refresh)
+        header.addWidget(self.phase_select, 1)
+
+        self.refresh_button = QPushButton("REFRESH")
+        self.refresh_button.clicked.connect(self.refresh)
+        header.addWidget(self.refresh_button)
+
+        layout.addLayout(header)
+
+        self.status = QLabel("")
+        self.status.setStyleSheet("color:#8a8a8a;")
+        layout.addWidget(self.status)
+
+        # -------------------------------------------------
+        # Report body
+        # -------------------------------------------------
+
+        self.report_view = QTextBrowser()
+        self.report_view.setOpenExternalLinks(False)
+        layout.addWidget(self.report_view, 1)
+
+        if self.phase_select.count():
+            self.refresh()
+
+    # -------------------------------------------------
+    # Rendering
+    # -------------------------------------------------
+
+    def refresh(self):
+        phase = self.phase_select.currentData()
+        if phase is None:
+            return
+        report = phase_analytics_service.report(int(phase))
+        self.report_view.setHtml(self._render(phase, report))
+
+    def _render(self, phase, report) -> str:
+        if report.get("planned"):
+            return (
+                f"<h3>Phase {phase}</h3>"
+                f"<p>{report.get('note', 'Planned.')}</p>"
+            )
+        if report.get("error"):
+            self.status.setText(f"report error: {report['error']}")
+            return (
+                f"<h3>Phase {phase}</h3>"
+                f"<p style='color:#ff5c5c;'>Report build failed: "
+                f"{report['error']}</p>"
+            )
+        self.status.setText(
+            f"updated {datetime.now().strftime('%H:%M:%S')}"
+        )
+        if phase == 8:
+            body = self._render_phase8(report)
+        elif phase == 9:
+            body = self._render_phase9(report)
+        elif phase == 10:
+            body = self._render_phase10(report)
+        else:
+            body = f"<pre>{self._escape(report)}</pre>"
+        return f"<h3>Phase {phase}</h3>{body}"
+
+    def _render_phase8(self, report) -> str:
+        rows = []
+        overall = report.get("overall") or {}
+        rows.append(
+            self._kv_row("Overall win rate", f"{overall.get('win_rate', 0)}%")
+        )
+        rows.append(self._kv_row("Expectancy", overall.get("expectancy", 0)))
+        rows.append(
+            self._kv_row(
+                "Exit criteria met",
+                "YES" if report.get("exit_criteria_met") else "NO",
+            )
+        )
+        for name, item in (report.get("checklist") or {}).items():
+            passed = bool(item.get("passed"))
+            color = "#00d26a" if passed else "#ff5c5c"
+            rows.append(
+                f"<tr><td>{self._escape(name)}</td>"
+                f"<td style='color:{color};font-weight:bold;'>"
+                f"{'PASS' if passed else 'NOT MET'}</td>"
+                f"<td>{self._escape(item.get('detail', ''))}</td></tr>"
+            )
+        for source, metrics in (
+            report.get("sources") or {}
+        ).items():
+            rows.append(
+                f"<tr><td>source {self._escape(source)}</td>"
+                f"<td colspan='2'>{metrics.get('trades', 0)} trades, "
+                f"win rate {metrics.get('win_rate', 0)}%, "
+                f"expectancy {metrics.get('expectancy', 0)}</td></tr>"
+            )
+        return (
+            "<table width='100%' cellpadding='3'>"
+            + "".join(rows) + "</table>"
+        )
+
+    def _render_phase9(self, report) -> str:
+        summary = report.get("summary", {})
+        rows = [
+            self._kv_row("Records", summary.get("records", 0)),
+            self._kv_row("Groups", summary.get("groups", 0)),
+            self._kv_row("Reliable groups", summary.get("reliable_groups", 0)),
+            self._kv_row("Validated groups", summary.get("validated_groups", 0)),
+        ]
+        oos = report.get("out_of_sample", {}).get("model_oos", {})
+        if oos.get("sufficient"):
+            rows.append(
+                self._kv_row(
+                    "Model OOS accuracy",
+                    summary.get("model_oos_accuracy", "--"),
+                )
+            )
+        else:
+            rows.append(
+                f"<tr><td colspan='2' style='color:#8a8a8a;'>"
+                f"{oos.get('note', 'model OOS: insufficient data')}"
+                f"</td></tr>"
+            )
+        for name, group in (report.get("groups") or {}).items():
+            flags = []
+            if group.get("reliable"):
+                flags.append("reliable")
+            if group.get("validated"):
+                flags.append("VALIDATED")
+            rows.append(
+                f"<tr><td>{self._escape(name)}</td>"
+                f"<td>{group.get('trades', 0)} trades, "
+                f"win rate {group.get('win_rate', 0)}%, "
+                f"expectancy {group.get('expectancy', 0)}"
+                + (f" [{', '.join(flags)}]" if flags else "")
+                + "</td></tr>"
+            )
+        return (
+            "<table width='100%' cellpadding='3'>"
+            + "".join(rows) + "</table>"
+        )
+
+    def _render_phase10(self, report) -> str:
+        gates = report.get("gates", {})
+        oos = report.get("out_of_sample", {})
+        summary = report.get("summary", {})
+
+        oos_color = "#00d26a" if oos.get("passed") else "#ff5c5c"
+        rows = [
+            f"<tr><td colspan='2' style='color:{oos_color};font-weight:bold;'>"
+            f"{'OOS GATE PASSED' if oos.get('passed') else 'OOS GATE NOT PASSED'}"
+            f"</td></tr>",
+            f"<tr><td colspan='2' style='color:#8a8a8a;'>"
+            f"{self._escape(oos.get('note', ''))}</td></tr>",
+            self._kv_row(
+                "Records",
+                summary.get("records", 0),
+            ),
+            self._kv_row(
+                "Trusted groups",
+                (
+                    f"{summary.get('trusted_groups', 0)} / "
+                    f"{summary.get('groups', 0)}"
+                ),
+            ),
+        ]
+        for name, group in (report.get("groups") or {}).items():
+            verdict_color = (
+                "#00d26a" if group.get("trusted") else "#8a8a8a"
+            )
+            sample = group.get("gates", {}).get("minimum_sample", {})
+            rows.append(
+                f"<tr><td>{self._escape(name)}</td>"
+                f"<td>{group.get('trades', 0)} trades, win rate "
+                f"{group.get('win_rate', 0)}%, 95% lower bound "
+                f"{group.get('win_rate_lower_95', 0)}% "
+                f"<span style='color:{verdict_color};'>"
+                f"{'TRUSTED' if group.get('trusted') else 'not trusted'}"
+                f"</span>"
+                + (
+                    f" <span style='color:#8a8a8a;'>"
+                    f"({sample.get('have', 0)}/{sample.get('required', 0)} "
+                    f"sample)</span>"
+                    if not sample.get("passed")
+                    else ""
+                )
+                + "</td></tr>"
+            )
+        return (
+            "<table width='100%' cellpadding='3'>"
+            + "".join(rows) + "</table>"
+        )
+
+    @staticmethod
+    def _kv_row(key, value) -> str:
+        return f"<tr><td><b>{key}</b></td><td>{value}</td></tr>"
+
+    @staticmethod
+    def _escape(value) -> str:
+        text = str(value)
+        return (
+            text.replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+        )

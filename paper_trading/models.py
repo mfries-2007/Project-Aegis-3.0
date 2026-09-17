@@ -73,6 +73,8 @@ class PaperPosition:
             raise ValueError("entry_price must be positive")
         if self.stop_loss <= 0 or self.take_profit <= 0:
             raise ValueError("stop_loss and take_profit must be positive")
+        if self.leverage < 1.0:
+            raise ValueError("leverage must be at least 1.0")
         if self.side == TradeDirection.BUY and not (
             self.stop_loss <= self.entry_price < self.take_profit
         ):

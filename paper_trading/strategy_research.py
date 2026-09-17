@@ -10,7 +10,7 @@ def evaluate_strategies(
     trades: Iterable[Dict],
     contexts: Iterable[Dict],
     minimum_trades: int = 30,
-    target_win_rate: float = 65.0,
+    target_win_rate: float = 75.0,
 ) -> Dict[str, Dict[str, object]]:
     """Evaluate closed trades by strategy and recorded market regime.
 

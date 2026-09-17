@@ -6,6 +6,7 @@ import json
 from datetime import datetime
 
 from storage.data_manager import DataManager
+from storage.size_math import compute_correction
 
 
 class TradeLogger:
@@ -29,7 +30,22 @@ class TradeLogger:
         result = trade.get("result")
 
         if result is None:
-            result = "WIN" if reason == "TAKE PROFIT" else "LOSS"
+
+            pnl = trade.get("pnl")
+
+            if pnl is not None:
+
+                result = (
+                    "WIN"
+                    if pnl > 0
+                    else "LOSS"
+                    if pnl < 0
+                    else "BREAK EVEN"
+                )
+
+            else:
+
+                result = "WIN" if reason == "TAKE PROFIT" else "LOSS"
 
         record = {
             "signal_id": signal_id,
@@ -40,13 +56,46 @@ class TradeLogger:
             "exit": trade.get("exit"),
             "result": result,
             "pnl": trade.get("pnl"),
+            "quantity": trade.get("quantity"),
+            "leverage": trade.get("leverage"),
+            "fees": trade.get("fees"),
+            "pnl_per_unit": trade.get("pnl_per_unit"),
             "duration": trade.get("duration"),
             "reason": reason,
             "strategy": trade.get("strategy"),
+            "regime": trade.get("regime"),
             "confidence": trade.get("confidence"),
             "timeframe": trade.get("timeframe", "1m"),
             "mode": trade.get("mode", "SWING"),
         }
+
+        # -------------------------------------------------
+        # Write-time size correction: a record without a quantity is
+        # stamped with the symbol's minimum lot and the shared
+        # monetary math (same as tools.backfill_trade_sizes), so new
+        # trades never need legacy healing later.
+        # -------------------------------------------------
+
+        if (
+            record.get("quantity") is None
+            and trade.get("entry") is not None
+            and trade.get("exit") is not None
+        ):
+            correction = compute_correction(
+                trade.get("side"),
+                trade["entry"],
+                trade["exit"],
+                symbol=record["symbol"],
+            )
+            record["quantity"] = correction["quantity"]
+            record["leverage"] = (
+                trade.get("leverage") or correction["leverage"]
+            )
+            record["fees"] = correction["fees"]
+            record["pnl"] = correction["pnl"]
+            record["pnl_per_unit"] = correction["pnl_per_unit"]
+            if record.get("result") is None:
+                record["result"] = correction["result"]
 
         with open(
             self.manager.trade_file,

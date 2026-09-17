@@ -1,4 +1,10 @@
 from strategy.base_strategy import BaseStrategy
+from strategy.helpers import (
+    clamp,
+    make_result,
+    safe_dict,
+    upper,
+)
 
 
 class RangeStrategy(BaseStrategy):
@@ -7,145 +13,86 @@ class RangeStrategy(BaseStrategy):
 
     def evaluate(self, analysis):
 
-        regime = analysis.get("regime")
+        regime = upper(analysis.get("regime"))
 
-        range_data = analysis.get(
-            "range",
-            {}
-        )
+        range_data = safe_dict(analysis.get("range"))
+        structure = safe_dict(analysis.get("structure"))
+        ob = safe_dict(analysis.get("order_block"))
+        fvg = safe_dict(analysis.get("fvg"))
+        sweep = safe_dict(analysis.get("liquidity_sweep"))
+        indicators = safe_dict(analysis.get("indicators"))
 
-        if not isinstance(range_data, dict):
-
-            range_data = {}
+        trend = upper(analysis.get("trend"))
+        momentum = upper(analysis.get("momentum"))
+        strength = upper(analysis.get("strength"))
 
         # -------------------------------------------------
         # RANGE DATA
         # -------------------------------------------------
 
-        detected = range_data.get(
-            "detected",
-            False
-        )
-
-        support = range_data.get(
-            "support"
-        )
-
-        resistance = range_data.get(
-            "resistance"
-        )
-
-        position = range_data.get(
-            "position"
-        )
-
-        confirmed = range_data.get(
-            "confirmed",
-            False
-        )
-
-        reaction = range_data.get(
-            "reaction",
-            False
-        )
-
-        boundary_strength = range_data.get(
-            "boundary_strength",
-            0
-        )
-
-        range_quality = range_data.get(
-            "quality",
-            "UNKNOWN"
-        )
+        detected = range_data.get("detected", False)
+        support = range_data.get("support")
+        resistance = range_data.get("resistance")
+        position = upper(range_data.get("position"))
+        confirmed = range_data.get("confirmed", False)
+        reaction = range_data.get("reaction", False)
+        boundary_strength = range_data.get("boundary_strength", 0)
+        range_quality = upper(range_data.get("quality"))
 
         # -------------------------------------------------
         # RANGE REGIME
         # -------------------------------------------------
 
-        if regime not in (
-            "RANGING",
-            "RANGE",
-        ):
-
-            return {
-                "valid": False,
-                "strategy": self.name,
-                "side": None,
-                "confidence": 0,
-                "reason": "Market not ranging",
-            }
+        if regime not in ("RANGING", "RANGE"):
+            return make_result(
+                self.name,
+                reason="Market not ranging",
+            )
 
         # -------------------------------------------------
         # RANGE DETECTION
         # -------------------------------------------------
 
         if not detected:
-
-            return {
-                "valid": False,
-                "strategy": self.name,
-                "side": None,
-                "confidence": 0,
-                "reason": "Range structure not detected",
-            }
+            return make_result(
+                self.name,
+                reason="Range structure not detected",
+            )
 
         # -------------------------------------------------
         # RANGE BOUNDARIES
         # -------------------------------------------------
 
-        if (
-            support is None
-            or resistance is None
-        ):
-
-            return {
-                "valid": False,
-                "strategy": self.name,
-                "side": None,
-                "confidence": 0,
-                "reason": "Range boundaries unavailable",
-            }
+        if support is None or resistance is None:
+            return make_result(
+                self.name,
+                reason="Range boundaries unavailable",
+            )
 
         if resistance <= support:
-
-            return {
-                "valid": False,
-                "strategy": self.name,
-                "side": None,
-                "confidence": 0,
-                "reason": "Invalid range boundaries",
-            }
+            return make_result(
+                self.name,
+                reason="Invalid range boundaries",
+            )
 
         # -------------------------------------------------
         # RANGE POSITION
-        #
         # LOW  -> BUY from support
         # HIGH -> SELL from resistance
         # MID  -> NO TRADE
         # -------------------------------------------------
 
         if position == "LOW":
-
             side = "BUY"
-
             reason = "Price near range support"
-
         elif position == "HIGH":
-
             side = "SELL"
-
             reason = "Price near range resistance"
-
         else:
-
-            return {
-                "valid": False,
-                "strategy": self.name,
-                "side": None,
-                "confidence": 0,
-                "reason": "Price inside range",
-            }
+            return make_result(
+                self.name,
+                reason="Price inside range",
+            )
 
         # -------------------------------------------------
         # BASE CONFIDENCE
@@ -154,15 +101,12 @@ class RangeStrategy(BaseStrategy):
         confidence = 55
 
         # -------------------------------------------------
-        # BOUNDARY CONFIRMATION
+        # CONFIRMATION
         # -------------------------------------------------
 
         if confirmed:
-
             confidence += 15
-
         else:
-
             confidence -= 5
 
         # -------------------------------------------------
@@ -173,32 +117,20 @@ class RangeStrategy(BaseStrategy):
         # -------------------------------------------------
 
         if reaction:
-
             confidence += 12
 
         # -------------------------------------------------
         # BOUNDARY STRENGTH
         # -------------------------------------------------
 
-        if isinstance(
-            boundary_strength,
-            (int, float),
-        ):
-
+        if isinstance(boundary_strength, (int, float)):
             if boundary_strength >= 80:
-
                 confidence += 10
-
             elif boundary_strength >= 60:
-
                 confidence += 6
-
             elif boundary_strength >= 40:
-
                 confidence += 2
-
             else:
-
                 confidence -= 5
 
         # -------------------------------------------------
@@ -206,62 +138,25 @@ class RangeStrategy(BaseStrategy):
         # -------------------------------------------------
 
         if range_quality == "HIGH":
-
             confidence += 8
-
         elif range_quality == "MEDIUM":
-
             confidence += 4
-
         elif range_quality == "LOW":
-
             confidence -= 8
 
         # -------------------------------------------------
         # MARKET CONDITIONS
         # -------------------------------------------------
 
-        trend = analysis.get(
-            "trend"
-        )
-
-        momentum = analysis.get(
-            "momentum"
-        )
-
-        strength = analysis.get(
-            "strength"
-        )
-
-        # A strong trend makes range reversals dangerous.
-
-        if strength == "STRONG":
-
-            confidence -= 8
-
-        # -------------------------------------------------
-        # BUY RANGE ENTRY
-        # -------------------------------------------------
-
         if side == "BUY":
-
             if trend == "BULLISH":
-
                 confidence += 4
-
             elif trend == "BEARISH":
-
                 confidence -= 5
 
-            if momentum in (
-                "BULLISH",
-                "STRONG_BULLISH",
-            ):
-
+            if momentum in ("BULLISH", "STRONG_BULLISH"):
                 confidence += 5
-
             elif momentum == "STRONG_BEARISH":
-
                 confidence -= 6
 
         # -------------------------------------------------
@@ -269,66 +164,107 @@ class RangeStrategy(BaseStrategy):
         # -------------------------------------------------
 
         elif side == "SELL":
-
             if trend == "BEARISH":
-
                 confidence += 4
-
             elif trend == "BULLISH":
-
                 confidence -= 5
 
-            if momentum in (
-                "BEARISH",
-                "STRONG_BEARISH",
-            ):
-
+            if momentum in ("BEARISH", "STRONG_BEARISH"):
                 confidence += 5
-
             elif momentum == "STRONG_BULLISH":
-
                 confidence -= 6
 
+        # A strong trend degrades range reliability.
+        if strength == "STRONG":
+            confidence -= 8
+
         # -------------------------------------------------
-        # CONFIDENCE LIMIT
+        # STRUCTURAL CONFLUENCE
+        #
+        # A range reversal supported by order flow
+        # (BOS, order block, FVG, sweep) is far more
+        # reliable than a naked boundary touch.
         # -------------------------------------------------
 
-        confidence = max(
-            0,
-            min(
-                int(confidence),
-                95,
-            ),
-        )
+        if structure.get("bos", False):
+            confidence += 5
+
+        if (
+            ob.get("valid", False)
+            and upper(ob.get("direction")) == side
+        ):
+            confidence += 6
+
+        if (
+            fvg.get("valid", False)
+            and not fvg.get("filled", False)
+            and upper(fvg.get("direction")) == side
+        ):
+            confidence += 5
+
+        if (
+            sweep.get("valid", False)
+            and upper(sweep.get("direction")) == side
+        ):
+            confidence += 5
+
+        # -------------------------------------------------
+        # CLAMP
+        # -------------------------------------------------
+
+        confidence = clamp(int(confidence), low=0, high=95)
 
         # -------------------------------------------------
         # HARD QUALITY GATE
         # -------------------------------------------------
 
-        if confidence < 70:
-
-            return {
-                "valid": False,
-                "strategy": self.name,
-                "side": side,
-                "confidence": confidence,
-                "reason": (
+        if confidence < self.MIN_CONFIDENCE:
+            return make_result(
+                self.name,
+                side=side,
+                confidence=confidence,
+                reason=(
                     f"{reason}, "
                     "but range entry quality is insufficient"
                 ),
-            }
+            )
 
         # -------------------------------------------------
-        # VALID RANGE TRADE
+        # STRUCTURAL STOP / TARGET
+        #
+        # Stop sits just outside the range boundary,
+        # buffered by a fraction of ATR. Target is the
+        # opposing range boundary.
         # -------------------------------------------------
 
-        return {
-            "valid": True,
-            "strategy": self.name,
-            "side": side,
-            "confidence": confidence,
-            "reason": (
-                f"{reason}, "
-                "range reaction confirmed"
-            ),
-        }
+        atr = indicators.get("atr14")
+
+        structural_sl = None
+        structural_tp = None
+
+        if isinstance(support, (int, float)) and isinstance(
+            resistance, (int, float)
+        ):
+            span = resistance - support
+
+            if isinstance(atr, (int, float)) and atr > 0:
+                buffer = atr * 0.25
+            else:
+                buffer = span * 0.05
+
+            if side == "BUY":
+                structural_sl = support - buffer
+                structural_tp = resistance
+            else:
+                structural_sl = resistance + buffer
+                structural_tp = support
+
+        return make_result(
+            self.name,
+            valid=True,
+            side=side,
+            confidence=confidence,
+            reason=f"{reason}, range reaction confirmed",
+            structural_sl=structural_sl,
+            structural_tp=structural_tp,
+        )

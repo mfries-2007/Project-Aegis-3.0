@@ -1,0 +1,152 @@
+"""Paper-trading automation tests: auto-entry, auto-management, guard."""
+
+from paper_trading.engine import PaperTradingEngine
+from paper_trading.storage import PaperTradeStorage
+from app.services.paper_trading_service import PaperTradingService
+from paper_trading.automation import PaperAutomation
+
+
+def make_service(tmp_path):
+    return PaperTradingService(
+        fee_rate=0.0,
+        storage_path=tmp_path / "trades.jsonl",
+    )
+
+
+def decision(symbol="BTCUSD", **overrides):
+    base = {
+        "symbol": symbol,
+        "price": 60000,
+        "execution_ready": True,
+        "side": "BUY",
+        "entry": 60000,
+        "stop_loss": 59000,
+        "take_profit": 62000,
+        "position_size": 1,
+        "recommended_leverage": 50,  # 1 lot margin = 60000*0.001/50 = $1.20
+        "strategy": "Pullback",
+        "confidence": 80,
+        "timeframe": "1m",
+        "trade_mode": "SCALP",
+        "market_state": "TRENDING_BULL",
+        "break_even": 61000,
+        "trailing_stop": None,
+        "partial_exit": {"enabled": True, "targets": []},
+        "trade_management": {"status": "OPEN"},
+        "indicators": {},
+        "candles": [],
+    }
+    base.update(overrides)
+    return base
+
+
+def test_auto_entry_opens_system_position_when_ready(tmp_path):
+    service = make_service(tmp_path)
+    automation = PaperAutomation(service)
+    position = automation.tick(decision(), "PAPER")
+    assert position is not None
+    stored = service.engine.positions["BTCUSD"]
+    assert (stored.metadata or {}).get("source") == "PAPER_SYSTEM"
+    assert stored.quantity == 0.001  # one lot from the instrument spec
+
+
+def test_auto_entry_requires_paper_mode_and_ready(tmp_path):
+    service = make_service(tmp_path)
+    automation = PaperAutomation(service)
+    assert automation.tick(decision(), "ANALYSIS") is None
+    assert not service.engine.positions
+    assert automation.tick(decision(execution_ready=False), "PAPER") is None
+    assert not service.engine.positions
+
+
+def test_auto_entry_skips_when_position_open(tmp_path):
+    service = make_service(tmp_path)
+    automation = PaperAutomation(service)
+    automation.tick(decision(), "PAPER")
+    action = automation.tick(
+        decision(side="SELL", entry=60000, stop_loss=61000, take_profit=59000),
+        "PAPER",
+    )
+    assert action is None
+    assert list(service.engine.positions) == ["BTCUSD"]
+
+
+def test_loss_streak_guard_pauses_and_resets(tmp_path):
+    service = make_service(tmp_path)
+    automation = PaperAutomation(service, max_consecutive_losses=2)
+
+    class FakePosition:
+        def __init__(self, pnl):
+            self.realized_pnl = pnl
+            self.metadata = {"source": "PAPER_SYSTEM"}
+
+    automation.note_closed(FakePosition(-5))
+    assert not automation.entries_paused()
+    automation.note_closed(FakePosition(-5))
+    assert automation.entries_paused()
+    assert automation.tick(decision(), "PAPER") is None
+    # A system win resets the guard.
+    automation.note_closed(FakePosition(7))
+    assert not automation.entries_paused()
+
+
+def test_manage_applies_break_even_and_partial(tmp_path):
+    service = make_service(tmp_path)
+    automation = PaperAutomation(service)
+    automation.enter(decision())
+    service.engine.prices["BTCUSD"] = 60000
+
+    # Price reaches the break-even level: stop moves to entry.
+    automation.manage(
+        "BTCUSD",
+        decision(price=61000, break_even=61000),
+    )
+    position = service.engine.positions["BTCUSD"]
+    assert position.stop_loss == 60000
+    assert position.metadata.get("break_even_applied") is True
+
+    # First partial target: half the position exits, never repeated.
+    plan = decision(
+        price=61300,
+        break_even=61000,
+        partial_exit={
+            "enabled": True,
+            "targets": [{"price": 61300, "close": 50}],
+        },
+    )
+    automation.manage("BTCUSD", plan)
+    position = service.engine.positions["BTCUSD"]
+    assert position.remaining_quantity == 0.0005
+
+    automation.manage("BTCUSD", plan)
+    assert service.engine.positions["BTCUSD"].remaining_quantity == 0.0005
+
+
+def test_trailing_only_improves_stop(tmp_path):
+    service = make_service(tmp_path)
+    automation = PaperAutomation(service)
+    automation.enter(decision())
+
+    automation.manage("BTCUSD", decision(price=60000, trailing_stop=59500))
+    position = service.engine.positions["BTCUSD"]
+    assert position.stop_loss == 59500
+
+    # A worse stop is never applied.
+    automation.manage("BTCUSD", decision(price=60000, trailing_stop=58000))
+    assert service.engine.positions["BTCUSD"].stop_loss == 59500
+
+
+def test_service_automation_flag_gates_tick(tmp_path):
+    service = make_service(tmp_path)
+    assert not service.automation_enabled()
+    assert service.automation_tick(decision()) is None
+    assert not service.engine.positions
+
+    service.set_automation(True)
+    assert service.automation_enabled()
+    try:
+        service.execution_mode_snapshot = lambda: "PAPER"
+        service.automation_tick(decision())
+        assert list(service.engine.positions) == ["BTCUSD"]
+    finally:
+        service.set_automation(False)

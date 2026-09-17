@@ -36,7 +36,27 @@ class Launcher:
 
         logging.info("AEGIS initialized successfully.")
 
+        self._ingest_learning_records()
+
         print("Initialization successful.")
+
+    def _ingest_learning_records(self):
+        """
+        Sync closed trades into the file-based learning database.
+        Deduplicated by trade id; failures must never block startup.
+        """
+        try:
+            from learning.database import LearningDatabase
+
+            summary = LearningDatabase().ingest_all()
+            if summary["added"]:
+                print(
+                    "Learning records: "
+                    f"{summary['added']} added, "
+                    f"{summary['duplicate']} already stored"
+                )
+        except Exception as error:  # noqa: BLE001 - startup must not break
+            logging.warning("Learning ingest skipped: %s", error)
 
     def run(self):
 

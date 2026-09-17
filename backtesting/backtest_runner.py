@@ -7,6 +7,20 @@ from backtesting.backtest_report import BacktestReport
 from backtesting.backtest_validator import BacktestValidator
 from backtesting.strategy_performance import StrategyPerformance
 from backtesting.independent_strategy_research import IndependentStrategyResearch
+from backtesting.fold_walk_forward import (
+    run_walk_forward,
+    print_walk_forward,
+)
+from core.quiet import quiet_backtest
+
+
+def run_walk_forward_for_run(run_result, folds=3):
+    """Chronological walk-forward over a BacktestRunner.run() result."""
+    return run_walk_forward(
+        run_result["result"]["completed_trades"],
+        folds=folds,
+        decisions=run_result["result"].get("decisions", []),
+    )
 
 
 class BacktestRunner:
@@ -25,9 +39,7 @@ class BacktestRunner:
         self.report = BacktestReport()
 
         self.validator = BacktestValidator()
-        self.independent_research = IndependentStrategyResearch(
-            fee_rate=self.engine.fee_rate
-        )
+        self.independent_research = IndependentStrategyResearch()
 
     # ---------------------------------------------------------
     # Single Backtest
@@ -41,12 +53,15 @@ class BacktestRunner:
         trade_mode="SCALP",
     ):
 
-        result = self.engine.run(
-            candles=candles,
-            balance=balance,
-            symbol=symbol,
-            trade_mode=trade_mode,
-        )
+        # Per-candle engine diagnostics are suppressed here so a saved
+        # backtest log carries the report, not tens of MB of noise.
+        with quiet_backtest():
+            result = self.engine.run(
+                candles=candles,
+                balance=balance,
+                symbol=symbol,
+                trade_mode=trade_mode,
+            )
 
         validation = self.validator.validate(
             result

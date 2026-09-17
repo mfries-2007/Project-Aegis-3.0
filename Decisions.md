@@ -1,0 +1,354 @@
+# AEGIS Decision Log
+
+## 2026-09-18 — Size math is per-symbol, and lives in storage/
+
+**Context:** The legacy-PnL backfill assumed a single 0.001 quantity for
+every symbol, understating every ETH trade by 10x (ETH's minimum lot is
+0.01). The error propagated into both trade feeds and the evidence
+table before an audit caught it.
+
+**Decision:** All size correction math now flows through
+`storage/size_math.py::compute_correction`, which takes quantity from
+`config/instruments.py` per symbol and refuses to assume a size for
+unknown symbols. `TradeLogger` stamps quantity/fees/pnl at write time
+through it, so new records are born correct;
+`tools/backfill_trade_sizes.py` re-stamps any record sized below its
+symbol's minimum lot (so earlier symbol-blind passes are healed by
+re-running the tool) and heals both upstream feeds with the same
+function. The module lives in `storage/`, not `tools/`, because the
+packaged exe excludes `tools/` and runtime code must not depend on it.
+
+**Alternatives:** Symbol-parameter added at each call site (rejected:
+the 0.001 bug is exactly what per-call-site defaults produce); keeping
+the math in tools and importing up from storage (rejected: layering
+violation breaks the PyInstaller build).
+
+**Why:** A symbol-blind default in money math silently corrupts every
+per-symbol statistic downstream; evidence tables trained on it would
+rank strategies on wrong money.
+
+## 2026-09-18 — Backtest output is curated, not captured
+
+**Context:** Backtest logs were captured stdout of runs that print
+diagnostics once per candle; 86k-candle runs produced 18-72MB files
+whose useful content was a few KB, and the per-candle noise scaled with
+dataset size.
+
+**Decision:** Per-candle diagnostics are suppressed during backtest
+runs (`core/quiet.py`, `AEGIS_BACKTEST_QUIET=0` to restore); launchers
+print a capped 40-row trade ledger where every row carries the entry
+market factors (regime, RSI/ATR/EMA/MACD, confidence, risk score) so
+the console output doubles as the AI-learning feature record; and each
+run writes a compact JSON export (`data/backtests/`) with summary,
+strategy ranking incl. long/short splits, and the full ledger — no
+per-candle decisions.
+
+**Alternatives:** Filter noise post-hoc (rejected: still writes tens of
+MB before filtering); keep decisions in the export (rejected: they are
+the size problem and carry no per-trade learning value beyond the
+factor row).
+
+**Why:** Reports must stay readable and cheap at any sample size, and
+the per-trade factor row is what the learning database will train on.
+
+## 2026-09-17 — Fees are GST-inclusive everywhere
+
+**Context:** The official Delta Exchange India fee page states that
+"18% GST is applicable on trading fees" and its own calculator converts
+a $20 fee into $23.60 total. Our per-lot and percentage fee paths
+modeled the pre-GST amounts, underestimating real cost by 18%.
+
+**Decision:** `fee_rate()` in `config/instruments.py` returns the
+GST-loaded rate (taker 0.059%, maker 0.0236%), and GST-inclusive
+constants (`TAKER_FEE_WITH_GST`, `MAKER_FEE_WITH_GST`) serve call sites
+that consume a rate directly. The per-lot backtest model becomes
+$0.0354/lot/order. Every fee/PnL path (paper, backtest, trade manager)
+now matches the exchange's "total fees (inc. 18% GST)" figure.
+
+**Alternatives:** Apply GST at each call site (rejected: every new site
+could forget it); ignore GST because it may be recoverable (rejected:
+the requirement is zero surprises when real money flows).
+
+**Why:** Underestimating fees by 18% systematically inflates every
+paper and backtest edge; the learning database would train on
+optimistic PnL.
+
+## 2026-09-17 — Exchange economics live in one verified module
+
+**Context:** Lot sizes and fees were hand-rolled in at least four places
+and disagreed: the backtest engine carried a wrong 0.001 ETH lot size and
+an invented 0.00059 fee; the paper engine charged no fees at all; the
+trade manager charged its own rate. With real money at stake these cannot
+be approximations.
+
+**Decision:** `config/instruments.py` is the single source of truth —
+per-symbol lot size, tick size, maker/taker fees, verified against the
+Delta products API (2026-09-17: BTCUSD 1 lot = 0.001 BTC / tick 0.5;
+ETHUSD 1 lot = 0.01 ETH / tick 0.05; maker 0.02% / taker 0.05%). Paper
+PnL now uses round-trip fees like the trade manager and backtests.
+Position sizing rounds down to whole tradable lots.
+
+**Alternatives:** Keep per-module constants (rejected: silent drift);
+query the API at runtime (rejected: offline paths and rate limits).
+
+**Why:** Every paper/backtest/live number must be derived from the same
+verified contract specs before any real funds move.
+
+## 2026-09-17 — Paper automation is deterministic, gated, and paper-only
+
+**Context:** Phase 8/9 evidence requires many PAPER_SYSTEM trades;
+clicking every entry by hand does not scale and adds human variance.
+
+**Decision:** `paper_trading/automation.py` auto-enters execution-ready
+decisions as PAPER_SYSTEM positions and manages break-even, trailing,
+and partial exits exactly as the decision prescribes. Gated behind an
+explicit AUTO toggle (default off) and a 5-consecutive-loss pause;
+sizing is margin-constrained through the instrument specs. There is no
+code path from automation to a live order.
+
+**Alternatives:** Heuristic/ML entry timing (rejected: nondeterminism);
+auto-entry with no risk pause (rejected: runaway loss sequences).
+
+**Why:** Scale PAPER_SYSTEM evidence collection without trading away
+determinism, reviewability, or safety.
+
+Records significant engineering decisions. Format: Context / Decision /
+Alternatives considered / Why. Add new entries at the top. Copy the template
+at the bottom of this file. If a decision changes persisted fields, update
+`Schema.md` in the same change.
+
+---
+
+## 2026-09-17 — Monetary PnL semantics across all trade records
+
+**Context:** Stored trade PnL was the raw price difference (`exit - entry`),
+so a 0.001 BTC trade from 60000 to 70000 recorded 10000 instead of 10. Every
+completed trade, win rate, and future training label inherited the error.
+
+**Decision:** `pnl` everywhere means the realized monetary result:
+`quantity x price difference - fees`. `pnl_per_unit` preserves the raw price
+difference; `r_multiple` is `pnl / planned risk`. Leverage is stored but does
+not scale PnL for a fixed quantity — it changes margin. Result labels
+(`WIN|LOSS|BREAK EVEN`) derive from net PnL, not close reason.
+
+**Alternatives considered:** Scaling PnL by leverage as well; keeping the old
+semantics and converting only at display time.
+
+**Why:** Monetary PnL is what the trader actually gains or loses and matches
+the paper engine's existing convention, so both trade paths finally agree.
+Keeping `pnl_per_unit` retains the original information, and the backfill
+tool documents its assumptions explicitly (`quantity=0.001`, `leverage=1`)
+instead of silently rewriting history.
+
+---
+
+## 2026-09-17 — Learning data lives in per-trade JSON files
+
+**Context:** Phase 9 needs a durable per-trade dataset for future study and
+training of AEGIS, alongside the existing paper decision contexts.
+
+**Decision:** Closed trades from both stores sync into one JSON file per
+trade under `data/learning/trades/<source>/`, deduplicated by trade id, with
+an append-only `index.jsonl` and models saved as readable JSON under
+`data/learning/models/`. Ingestion runs at startup and via `python -m
+learning`. The research model is a pure-Python Gaussian Naive Bayes over
+explainable features, evaluated in-sample with a predicted-probability
+bucket table, and never alters live decisions.
+
+**Alternatives considered:** A SQLite learning schema; JSON Lines only;
+scikit-learn models.
+
+**Why:** One readable file per trade keeps the dataset diffable, inspectable,
+and trivially exportable, matching the project's JSONL-first persistence and
+the no-second-persistence-writer rule (the learning store only reads trade
+stores). A dependency-free, explainable model keeps research auditable while
+sample sizes are small; sklearn remains a future option once out-of-sample
+validation justifies it.
+
+---
+
+## 2026-09-16 — Decision contract validation before UI state
+
+**Context:** Missing decision keys caused late, opaque failures while the
+terminal constructed `AIState`, because the GUI consumed the decision mapping
+without validating its required contract.
+
+**Decision:** Add `app/services/decision_contract.py` with an explicit
+`REQUIRED_DECISION_KEYS` set and validate the payload before GUI state
+construction (`terminal_state_service.py`). Errors are explicit; no defaults
+are substituted for missing required fields.
+
+**Alternatives considered:** Filling missing keys with safe defaults at the
+UI layer; restructuring the decision payload into a typed dataclass
+immediately.
+
+**Why:** Silent fallbacks hide upstream regressions and violate the rule that
+no missing-field error is hidden during normal analysis. A fail-fast contract
+makes any producer regression visible in tests instead of in the live GUI.
+A typed dataclass remains the longer-term direction but is a larger migration.
+
+---
+
+## 2026-09-16 — Distinguish PAPER_MANUAL and PAPER_SYSTEM sources
+
+**Context:** Opening decision contexts were all stored with the generic
+`PAPER` source, so manual terminal entries could not be separated from
+automated candidate-path entries during research.
+
+**Decision:** Introduce validated `PAPER_MANUAL` and `PAPER_SYSTEM` sources in
+`PaperTradingEngine.open_candidate()`; terminal entries are labelled
+`PAPER_MANUAL`. Unknown sources are rejected with `ValueError`.
+
+**Alternatives considered:** Keeping one source and inferring origin from
+metadata; adding a free-form `origin` string.
+
+**Why:** Manual and system entries follow different decision paths, so mixing
+them would contaminate strategy validation. A closed enum prevents typos from
+silently splitting the dataset.
+
+---
+
+## 2026-09-16 — Raise the default validation target to 75% with minimum-sample rules
+
+**Context:** The earlier 65% win-rate target was reachable on small, noisy
+samples and could be mistaken for validation.
+
+**Decision:** Default validation target is 75% profitable closed trades with a
+minimum sample, positive expectancy after fees, realistic fees/slippage, and
+out-of-sample confirmation. `meets_target` is reported only once the minimum
+sample is reached.
+
+**Alternatives considered:** Keeping 65%; switching to expectancy-only
+validation.
+
+**Why:** A target that small samples can hit by chance is not a validation
+gate. The higher bar plus explicit sample-size reporting makes premature
+claims structurally impossible in the reporting layer.
+
+---
+
+## 2026-09-16 — Reject counter-trend breakout and FVG candidates
+
+**Context:** Breakout and FVG candidates sometimes fired directly against a
+confirmed trending regime, producing counter-trend traps.
+
+**Decision:** The strategy layer rejects breakout and FVG candidates that
+directly oppose a confirmed trending regime, and each strategy result exposes
+its regime alignment.
+
+**Alternatives considered:** Down-weighting counter-trend candidates in
+confluence scoring; leaving filtering to manual review.
+
+**Why:** A conservative, explainable gate is cheaper to reason about than a
+soft score adjustment, and the rejected population remains observable via the
+exposed alignment field. Trade frequency may drop; the change must be measured
+with the manual backtesting workflow before being considered an improvement.
+
+---
+
+## 2026-09-16 — Conservative stop-loss-first outcome handling in backtests
+
+**Context:** When a candle contains both stop-loss and take-profit levels,
+outcome attribution is ambiguous and optimistic assumptions inflate results.
+
+**Decision:** Every valid strategy candidate in the walk-forward research
+matrix is measured from the candle after its signal, with conservative
+stop-loss-first handling: the stop loss is assumed to hit first when both
+levels fall inside one candle.
+
+**Alternatives considered:** Interpolating with low/high order; randomizing
+ambiguities; excluding ambiguous candles entirely.
+
+**Why:** Stop-loss-first biases research against the strategy rather than for
+it. Excluding ambiguous candles would bias sample selection. This keeps
+expectancy estimates honest under cost and ambiguity.
+
+---
+
+## 2026-09-16 — Backtest PnL is net of fees; R stays gross
+
+**Context:** Small targets could reach take-profit and still lose after fees,
+making gross R multiples misleading in performance summaries.
+
+**Decision:** Backtest PnL is reported net of fees, while R multiples are
+computed from gross price-risk movement and remain unchanged.
+
+**Alternatives considered:** Fee-adjusting R as well; reporting gross PnL
+with a separate fee column.
+
+**Why:** Net PnL matches what the trader actually experiences; gross R
+preserves comparability to the raw stop/target geometry. Both are documented
+in `Memory.md` so reports are interpreted correctly.
+
+---
+
+## 2026-08-16 — JSONL files plus SQLite for local persistence
+
+**Context:** Trade, event, and decision-context records are append-oriented
+research data, while candles and backtest trade summaries benefit from indexed
+lookup.
+
+**Decision:** Use JSONL files for paper trades, lifecycle events, and decision
+context under `data/paper_trading/`, and SQLite (`data/aegis.db`) for candles
+and backtest trades. No enforced foreign keys; references are application
+level (`trade_id`, `signal_id`).
+
+**Alternatives considered:** SQLite-only storage; JSON-only snapshots per
+session.
+
+**Why:** JSONL keeps append-only research records portable, greppable, and
+easy to export to CSV without a migration layer; SQLite gives indexed candle
+and trade queries. The cost is dual bookkeeping, so `Schema.md` is the
+required pre-change reference for either store.
+
+---
+
+## 2026-08-12 — No automatic threshold changes from research output
+
+**Context:** Strategy research produces per-regime statistics that could be
+fed straight back into live decision thresholds.
+
+**Decision:** Research output is read-only. Strategy validation labels and
+threshold changes require a manual, verified backtest review; automatic
+adjustment from observed paper results is banned in `Rules.md`.
+
+**Alternatives considered:** Auto-tuning thresholds per regime with safety
+clamps.
+
+**Why:** Auto-tuning on the same data used for validation is self-confirming
+and hides overfitting. Manual review keeps a human accountable for every risk
+parameter change.
+
+---
+
+## 2026-08-12 — Live execution stays out of scope without separate approval
+
+**Context:** AEGIS produces executable-looking recommendations, and placing
+orders automatically would shorten the feedback loop.
+
+**Decision:** AEGIS never places live orders. Any live trade is placed
+manually by the user. Sandbox automation (Phase 12) and any pilot (Phase 13)
+require explicit, separate approval and their own safety gates.
+
+**Alternatives considered:** Auto-execution with hard risk limits from the
+start.
+
+**Why:** Unattended real-money execution multiplies the cost of every other
+bug. The product is decision support; the safety-first scope keeps analysis,
+paper trading, and execution separated until evidence justifies otherwise.
+
+---
+
+## Template
+
+```markdown
+## [YYYY-MM-DD] — [Decision]
+
+**Context:**
+
+**Decision:**
+
+**Alternatives considered:**
+
+**Why:**
+```

@@ -5,10 +5,12 @@ JSON Candle Migration Tool
 import json
 from pathlib import Path
 
+from core.paths import DATA_DIR
+
 from storage.database.candle_database import CandleDatabase
 
 
-BASE = Path("data") / "candles"
+BASE = DATA_DIR / "candles"
 
 
 def main():

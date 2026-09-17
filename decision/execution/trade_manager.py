@@ -2,14 +2,40 @@
 Professional Trade Manager
 """
 
+from config.instruments import (
+    fee_rate as instrument_fee_rate,
+)
 from storage.database.trade_database import TradeDatabase
 
 class TradeManager:
 
-    def __init__(self):
+    def __init__(
+        self,
+        fee_rate=None,
+    ):
+
+        # fee_rate=None (the default) means "use the per-symbol exchange
+        # rate from config/instruments.py" (GST-inclusive taker). An
+        # explicit rate (e.g. 0.0 in tests) overrides it for determinism.
+        self.fee_rate = None if fee_rate is None else float(fee_rate)
+
         self.trade_db = TradeDatabase()
 
         self.active_trade = None
+
+    def _effective_rate(
+        self,
+        symbol,
+    ):
+
+        if self.fee_rate is not None:
+
+            return self.fee_rate
+
+        return instrument_fee_rate(
+            symbol,
+            "taker",
+        )
 
     # -----------------------------
     # Open Trade
@@ -71,21 +97,129 @@ class TradeManager:
 
         trade["state"] = "CLOSED"
 
-        if trade["side"] == "BUY":
+        trade["fees"] = self._trade_fees(trade)
 
-            pnl = exit_price - trade["entry"]
+        trade["pnl_per_unit"] = self._price_difference(trade)
 
-        else:
+        trade["pnl"] = self._monetary_pnl(trade)
 
-            pnl = trade["entry"] - exit_price
+        trade["r"] = self._r_multiple(trade)
 
-        trade["pnl"] = pnl
+        trade["result"] = self._result_label(trade)
 
         self.active_trade = None
 
         self.trade_db.save_trade(trade)
 
         return trade
+
+    # -----------------------------
+    # Fees and PnL
+    #
+    # `pnl` is the realized monetary result of the position:
+    # quantity x price difference, net of entry and exit fees.
+    # Leverage changes margin required, not PnL for a fixed quantity.
+    # `pnl_per_unit` keeps the raw price difference for research.
+    # -----------------------------
+
+    def _trade_fees(
+        self,
+        trade,
+    ):
+
+        quantity = float(trade.get("quantity") or 0)
+
+        if quantity <= 0:
+
+            return 0
+
+        rate = self._effective_rate(
+            trade.get("symbol")
+        )
+
+        return (
+            (float(trade["entry"]) + float(trade["exit"]))
+            * quantity
+            * rate
+        )
+
+    def _price_difference(
+        self,
+        trade,
+    ):
+
+        if trade["side"] == "SELL":
+
+            return (
+                float(trade["entry"])
+                - float(trade["exit"])
+            )
+
+        return (
+            float(trade["exit"])
+            - float(trade["entry"])
+        )
+
+    def _monetary_pnl(
+        self,
+        trade,
+    ):
+
+        quantity = float(trade.get("quantity") or 0)
+
+        if quantity <= 0:
+
+            return 0
+
+        fees = float(trade.get("fees") or 0)
+
+        return round(
+            self._price_difference(trade) * quantity
+            - fees,
+            8,
+        )
+
+    def _r_multiple(
+        self,
+        trade,
+    ):
+
+        quantity = float(trade.get("quantity") or 0)
+
+        planned_risk = (
+            abs(
+                float(trade["entry"])
+                - float(trade["stop_loss"])
+            )
+            * quantity
+        )
+
+        if planned_risk <= 0:
+
+            return None
+
+        return round(
+            float(trade.get("pnl") or 0)
+            / planned_risk,
+            4,
+        )
+
+    def _result_label(
+        self,
+        trade,
+    ):
+
+        pnl = float(trade.get("pnl") or 0)
+
+        if pnl > 0:
+
+            return "WIN"
+
+        if pnl < 0:
+
+            return "LOSS"
+
+        return "BREAK EVEN"
 
     # -----------------------------
     # Break Even

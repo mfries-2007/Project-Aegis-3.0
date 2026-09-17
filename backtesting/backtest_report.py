@@ -186,6 +186,18 @@ class BacktestReport:
             ),
 
             # -------------------------------------------------
+            # Market context (AI learning factors)
+            # -------------------------------------------------
+
+            "regime": trade.get(
+                "regime"
+            ),
+
+            "entry_factors": trade.get(
+                "entry_factors"
+            ),
+
+            # -------------------------------------------------
             # Position
             # -------------------------------------------------
 
@@ -563,6 +575,12 @@ class BacktestReport:
                     "gross_pnl": 0.0,
                     "fees": 0.0,
                     "r": 0.0,
+                    "long_trades": 0,
+                    "long_wins": 0,
+                    "long_pnl": 0.0,
+                    "short_trades": 0,
+                    "short_wins": 0,
+                    "short_pnl": 0.0,
                 }
 
             stats = strategy_stats[
@@ -592,6 +610,26 @@ class BacktestReport:
             stats["fees"] += fees
 
             stats["r"] += r_multiple
+
+            # -------------------------------------------------
+            # Per-strategy long / short split
+            # -------------------------------------------------
+
+            if side == "BUY":
+
+                stats["long_trades"] += 1
+                stats["long_pnl"] += pnl
+
+                if pnl > 0:
+                    stats["long_wins"] += 1
+
+            elif side == "SELL":
+
+                stats["short_trades"] += 1
+                stats["short_pnl"] += pnl
+
+                if pnl > 0:
+                    stats["short_wins"] += 1
 
         # -----------------------------------------------------
         # Skipped decisions
@@ -850,7 +888,7 @@ class BacktestReport:
         # Strategy statistics
         # -----------------------------------------------------
 
-        for stats in strategy_stats.values():
+        for strategy, stats in strategy_stats.items():
 
             trade_count = stats[
                 "trades"
@@ -873,11 +911,50 @@ class BacktestReport:
                     / trade_count
                 )
 
+                if stats["long_trades"] > 0:
+                    stats["long_win_rate"] = round(
+                        (stats["long_wins"] / stats["long_trades"]) * 100,
+                        2,
+                    )
+                else:
+                    stats["long_win_rate"] = 0.0
+
+                if stats["short_trades"] > 0:
+                    stats["short_win_rate"] = round(
+                        (stats["short_wins"] / stats["short_trades"]) * 100,
+                        2,
+                    )
+                else:
+                    stats["short_win_rate"] = 0.0
+
+                gross_profit = sum(
+                    trade["pnl"]
+                    for trade in trade_summaries
+                    if trade.get("strategy") == strategy
+                    and self._float(trade.get("pnl", 0)) > 0
+                )
+                gross_loss = abs(
+                    sum(
+                        trade["pnl"]
+                        for trade in trade_summaries
+                        if trade.get("strategy") == strategy
+                        and self._float(trade.get("pnl", 0)) < 0
+                    )
+                )
+                stats["profit_factor"] = (
+                    round(gross_profit / gross_loss, 4)
+                    if gross_loss > 0
+                    else float("inf") if gross_profit > 0 else 0.0
+                )
+
             else:
 
                 stats["win_rate"] = 0.0
                 stats["average_pnl"] = 0.0
                 stats["average_r"] = 0.0
+                stats["profit_factor"] = 0.0
+                stats["long_win_rate"] = 0.0
+                stats["short_win_rate"] = 0.0
 
         # -----------------------------------------------------
         # Final report

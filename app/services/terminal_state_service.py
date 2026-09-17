@@ -28,6 +28,7 @@ from app.models.ai_state import AIState
 from app.models.terminal_state import TerminalState
 from app.services.funding_goal_service import funding_goal_service
 from app.services.history_service import HistoryService
+from app.services.decision_contract import validate_decision_payload
 
 
 class TerminalStateService:
@@ -140,6 +141,7 @@ class TerminalStateService:
                 )
 
                 decision = result["decision"]
+                validate_decision_payload(decision)
 
                 print(
                     "\n================ DECISION KEYS ================"

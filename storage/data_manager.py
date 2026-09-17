@@ -4,8 +4,10 @@ AEGIS Data Manager
 
 from pathlib import Path
 
+from core.paths import DATA_DIR
 
-BASE_DIR = Path("data")
+
+BASE_DIR = DATA_DIR
 
 
 class DataManager:

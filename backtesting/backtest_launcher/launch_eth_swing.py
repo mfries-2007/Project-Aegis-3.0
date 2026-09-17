@@ -1,8 +1,18 @@
-"""AEGIS ETH SWING Backtest"""
+"""AEGIS ETH SWING Backtest - with walk-forward OOS evaluation."""
 
 from app.services.analysis_service import AnalysisService
-from backtesting.backtest_runner import BacktestRunner
+from backtesting.backtest_runner import BacktestRunner, run_walk_forward_for_run
+from backtesting.launcher_report import print_strategy_report
+from backtesting.fold_walk_forward import print_walk_forward
+from backtesting.evidence_comparison import (
+    compare_evidence,
+    print_comparison,
+    save_comparison,
+)
+from learning.evidence import build_evidence
+from backtesting.launcher_report import print_strategy_report
 from market_data.candle_service import CandleService
+from backtesting.run_export import save_run_export
 
 
 def main():
@@ -61,6 +71,38 @@ def main():
     print("Profit Factor :", report["profit_factor"])
     print("Expectancy    :", report["expectancy"])
     print("Max Drawdown  :", report["max_drawdown"])
+
+    print_strategy_report(result)
+
+    # -----------------------------------------------------
+    # Phase 9: chronological walk-forward (OOS by fold)
+    # -----------------------------------------------------
+
+    print()
+    print("========== WALK-FORWARD (OOS) ==========")
+    walk_forward_report = run_walk_forward_for_run(result)
+    print_walk_forward(walk_forward_report)
+
+    # -----------------------------------------------------
+    # Phase 9: backtest vs paper evidence comparison
+    # -----------------------------------------------------
+
+    print()
+    print("===== BACKTEST vs PAPER EVIDENCE ======")
+    comparison = compare_evidence(
+        walk_forward_report,
+        build_evidence([]),
+    )
+    print_comparison(comparison)
+    path = save_comparison(comparison)
+    print(f"Comparison saved: {path}")
+
+    # -----------------------------------------------------
+    # Compact run export (summary + factors, no candle noise)
+    # -----------------------------------------------------
+
+    export_path = save_run_export(result)
+    print(f"Run export saved: {export_path}")
 
     print()
     print("========================================")

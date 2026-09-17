@@ -27,6 +27,8 @@ def test_buy_reaches_take_profit_and_records_metrics(tmp_path):
 
 
 def test_sell_stop_loss_and_fee_are_applied(tmp_path):
+    # fee_rate=0.0 keeps toy prices deterministic; per-symbol exchange
+    # fees are covered in test_instruments.py.
     engine = make_engine(tmp_path, fee_rate=0.001)
     engine.open_position(
         symbol="ETHUSD", side=TradeDirection.SELL, quantity=2,
@@ -34,8 +36,10 @@ def test_sell_stop_loss_and_fee_are_applied(tmp_path):
     )
     closed = engine.update_price("ETHUSD", 106)
     assert closed.close_reason == "STOP_LOSS"
-    assert closed.realized_pnl == pytest.approx(-10.21)
-    assert closed.fees == pytest.approx(0.21)
+    # Exit fills at the stop level (105): gross = (100-105)*2 = -10;
+    # round-trip fee = (100+105)*2*0.001 = 0.41.
+    assert closed.realized_pnl == pytest.approx(-10.41)
+    assert closed.fees == pytest.approx(0.41)
 
 
 def test_partial_exit_break_even_and_trailing_stop(tmp_path):
@@ -87,6 +91,42 @@ def test_candidate_entry_requires_execution_ready_contract(tmp_path):
         engine.open_candidate({**candidate, "execution_ready": False}, 1)
 
 
+def test_manual_and_system_sources_are_persisted_separately(tmp_path):
+    storage = PaperTradeStorage(tmp_path / "trades.jsonl")
+    engine = PaperTradingEngine(1_000, storage=storage)
+    candidate = {
+        "execution_ready": True, "symbol": "BTCUSD", "side": "BUY",
+        "entry": 100, "stop_loss": 95, "take_profit": 110,
+    }
+
+    engine.open_candidate({**candidate, "source": "PAPER_MANUAL"}, 1)
+    engine.close_position("BTCUSD", 110, "TAKE_PROFIT")
+    engine.open_candidate(
+        {**candidate, "symbol": "ETHUSD", "source": "PAPER_SYSTEM"}, 1
+    )
+
+    opening_contexts = [
+        item for item in storage.load_context() if "decision" in item
+    ]
+    assert [item["source"] for item in opening_contexts] == [
+        "PAPER_MANUAL", "PAPER_SYSTEM"
+    ]
+
+
+def test_unknown_trade_source_is_rejected(tmp_path):
+    engine = PaperTradingEngine(
+        1_000, storage=PaperTradeStorage(tmp_path / "trades.jsonl")
+    )
+    candidate = {
+        "execution_ready": True, "symbol": "BTCUSD", "side": "BUY",
+        "entry": 100, "stop_loss": 95, "take_profit": 110,
+        "source": "LIVE_AUTOMATED",
+    }
+
+    with pytest.raises(ValueError, match="candidate source"):
+        engine.open_candidate(candidate, 1)
+
+
 def test_validation_status_does_not_claim_target_without_sample_size(tmp_path):
     engine = make_engine(tmp_path)
     assert engine.validation_status(target_win_rate=65, minimum_trades=30) == {
@@ -101,7 +141,9 @@ def test_validation_status_does_not_claim_target_without_sample_size(tmp_path):
 
 def test_open_position_and_lifecycle_recover_after_restart(tmp_path):
     storage_path = tmp_path / "trades.jsonl"
-    engine = PaperTradingEngine(1_000, storage=PaperTradeStorage(storage_path))
+    engine = PaperTradingEngine(
+        1_000, fee_rate=0.0, storage=PaperTradeStorage(storage_path)
+    )
     engine.open_position(
         symbol="BTCUSD", side="BUY", quantity=2, entry_price=100,
         stop_loss=95, take_profit=110,
@@ -110,7 +152,7 @@ def test_open_position_and_lifecycle_recover_after_restart(tmp_path):
     engine.move_break_even("BTCUSD")
 
     recovered = PaperTradingEngine(
-        1_000, storage=PaperTradeStorage(storage_path)
+        1_000, fee_rate=0.0, storage=PaperTradeStorage(storage_path)
     )
 
     position = recovered.positions["BTCUSD"]
@@ -138,7 +180,7 @@ def test_repeated_state_snapshots_do_not_duplicate_performance_metrics(tmp_path)
 
 def test_decision_context_and_outcome_are_persisted(tmp_path):
     storage = PaperTradeStorage(tmp_path / "trades.jsonl")
-    engine = PaperTradingEngine(1_000, storage=storage)
+    engine = PaperTradingEngine(1_000, fee_rate=0.0, storage=storage)
     candidate = {
         "execution_ready": True,
         "symbol": "BTCUSD",

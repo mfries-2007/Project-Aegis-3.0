@@ -27,7 +27,7 @@ def snapshot():
 
 
 def test_independent_research_walks_forward_and_records_win():
-    result = IndependentStrategyResearch(fee_rate=0).evaluate(
+    result = IndependentStrategyResearch(fee_per_lot=0).evaluate(
         [snapshot()], candles(), "BTCUSD", "SCALP"
     )
     observation = result["observations"][0]
@@ -39,7 +39,7 @@ def test_independent_research_walks_forward_and_records_win():
 def test_same_candle_sl_is_conservative():
     data = candles()
     data[1]["low"] = 94
-    result = IndependentStrategyResearch(fee_rate=0).evaluate(
+    result = IndependentStrategyResearch(fee_per_lot=0).evaluate(
         [snapshot()], data, "BTCUSD", "SCALP"
     )
     assert result["observations"][0]["outcome"] == "LOSS"

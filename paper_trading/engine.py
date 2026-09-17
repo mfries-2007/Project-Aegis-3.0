@@ -2,6 +2,7 @@
 
 from typing import Dict, Optional
 
+from config.instruments import fee_rate as instrument_fee_rate
 from paper_trading.metrics import (
     calculate_metrics,
     group_by_session,
@@ -25,16 +26,19 @@ class PaperTradingEngine:
     def __init__(
         self,
         initial_balance: float = 10_000.0,
-        fee_rate: float = 0.0,
+        fee_rate: Optional[float] = None,
         storage: Optional[PaperTradeStorage] = None,
     ):
         if initial_balance <= 0:
             raise ValueError("initial_balance must be positive")
-        if fee_rate < 0:
+        if fee_rate is not None and fee_rate < 0:
             raise ValueError("fee_rate cannot be negative")
         self.initial_balance = float(initial_balance)
         self.balance = float(initial_balance)
-        self.fee_rate = float(fee_rate)
+        # fee_rate=None means "use the per-symbol exchange rate from
+        # config/instruments.py" (verified Delta taker fees). A fixed
+        # rate (e.g. 0.0 in tests) overrides it for determinism.
+        self.fee_rate = None if fee_rate is None else float(fee_rate)
         self.storage = storage or PaperTradeStorage()
         self.positions: Dict[str, PaperPosition] = {}
         self.prices: Dict[str, float] = {}
@@ -44,7 +48,7 @@ class PaperTradingEngine:
         position = PaperPosition(**kwargs)
         if position.symbol in self.positions:
             raise ValueError(f"an open position already exists for {position.symbol}")
-        margin = position.entry_price * position.quantity / max(position.leverage, 1.0)
+        margin = position.entry_price * position.quantity / position.leverage
         if margin > self.available_margin():
             raise ValueError("insufficient available margin")
         self.positions[position.symbol] = position
@@ -66,6 +70,16 @@ class PaperTradingEngine:
             raise ValueError(f"candidate is missing: {', '.join(missing)}")
         candidate_metadata = dict(candidate.get("metadata", {}))
         candidate_metadata.update(metadata)
+        source = str(
+            candidate_metadata.pop(
+                "source", candidate.get("source", "PAPER_MANUAL")
+            )
+        ).upper()
+        if source not in {"PAPER_MANUAL", "PAPER_SYSTEM"}:
+            raise ValueError(
+                "candidate source must be PAPER_MANUAL or PAPER_SYSTEM"
+            )
+        candidate_metadata["source"] = source
         position = self.open_position(
             symbol=candidate["symbol"],
             side=side,
@@ -81,7 +95,7 @@ class PaperTradingEngine:
         )
         self.storage.save_context({
             "trade_id": position.id,
-            "source": "PAPER",
+            "source": source,
             "recorded_at": utc_now(),
             "symbol": position.symbol,
             "timeframe": position.timeframe,
@@ -131,9 +145,15 @@ class PaperTradingEngine:
 
     def move_break_even(self, symbol: str) -> PaperPosition:
         position = self._require_position(symbol)
-        position.stop_loss = position.entry_price
-        self._persist(position)
-        self._event("BREAK_EVEN", position, price=position.entry_price)
+        improves = (
+            position.entry_price > position.stop_loss
+            if position.side == TradeDirection.BUY
+            else position.entry_price < position.stop_loss
+        )
+        if improves:
+            position.stop_loss = position.entry_price
+            self._persist(position)
+            self._event("BREAK_EVEN", position, price=position.entry_price)
         return position
 
     def trail_stop(self, symbol: str, new_stop: float) -> PaperPosition:
@@ -195,7 +215,7 @@ class PaperTradingEngine:
 
     def available_margin(self) -> float:
         reserved = sum(
-            position.entry_price * position.remaining_quantity / max(position.leverage, 1.0)
+            position.entry_price * position.remaining_quantity / position.leverage
             for position in self.positions.values()
         )
         return self.balance - reserved
@@ -216,16 +236,29 @@ class PaperTradingEngine:
         }
 
     def validation_status(
-        self, target_win_rate: float = 65.0, minimum_trades: int = 30
+        self, target_win_rate: float = 75.0, minimum_trades: int = 30
     ) -> Dict[str, object]:
         return validation_status(
             self.storage.load_latest(), target_win_rate, minimum_trades
         )
 
     def strategy_research(
-        self, minimum_trades: int = 30, target_win_rate: float = 65.0
+        self, minimum_trades: int = 30, target_win_rate: float = 75.0
     ) -> Dict[str, Dict[str, object]]:
         return evaluate_strategies(
+            self.storage.load_latest(),
+            self.storage.load_context(),
+            minimum_trades,
+            target_win_rate,
+        )
+
+    def validation_report(
+        self, minimum_trades: int = 30, target_win_rate: float = 75.0
+    ) -> Dict[str, object]:
+        """Consolidated Phase 8 validation report (see paper_trading.validation)."""
+        from paper_trading.validation import build_validation_report
+
+        return build_validation_report(
             self.storage.load_latest(),
             self.storage.load_context(),
             minimum_trades,
@@ -244,7 +277,14 @@ class PaperTradingEngine:
             raise ValueError("exit price must be positive")
         direction = 1 if position.side == TradeDirection.BUY else -1
         gross = (price - position.entry_price) * quantity * direction
-        fee = price * quantity * self.fee_rate
+        rate = (
+            self.fee_rate
+            if self.fee_rate is not None
+            else instrument_fee_rate(position.symbol, "taker")
+        )
+        # Round-trip economics identical to TradeManager/backtests:
+        # entry leg at the entry price, exit leg at the exit price.
+        fee = (position.entry_price + price) * quantity * rate
         net = gross - fee
         position.realized_pnl += net
         position.fees += fee

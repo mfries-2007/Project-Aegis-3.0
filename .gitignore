@@ -12,13 +12,21 @@ __pycache__/
 *.log
 logs/
 cache/
-data/
+
 backtest_output.txt
 
-tests/
-!tests/
-tests/*
-!tests/test_paper_trading.py
+# Generated backtest/report/output artifacts (never commit)
+backtest_output/
+/output.txt
+/tree.txt
+/historical_files.txt
+/BTCUSD_Report.txt
+
+# Local exports and learning data
+/data/exports/
+/data/learning/
+
+# tests/ contains source-controlled test code; do not ignore test files.
 *.db
 *.sqlite*
 

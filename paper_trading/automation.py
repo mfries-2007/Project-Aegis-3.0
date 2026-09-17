@@ -1,0 +1,362 @@
+"""
+Automated paper trading (PAPER_SYSTEM).
+
+Closes the loop between the decision pipeline and the paper account:
+valid, execution-ready decisions become PAPER_SYSTEM paper positions
+without a human click, and every open paper position is managed on each
+price update exactly as the decision engine prescribes:
+
+- stop loss / take profit exits (engine update_price),
+- break-even stop once the decision's break-even level is reached,
+- trailing stop once the decision's trailing level improves the stop,
+- partial exit (50%) at the decision's first partial target.
+
+Safety model (see Rules.md and Decisions.md):
+
+- Fully deterministic: identical decisions produce identical actions.
+- Gated: automation runs ONLY when the execution mode is PAPER and the
+  automation flag is explicitly enabled. Default is OFF.
+- Never an order gateway: even fully automated, the only output is a
+  paper position in data/paper_trading/. There is no code path from here
+  to a live order.
+- Loss-streak guard: after MAX_CONSECUTIVE_SYSTEM_LOSSES consecutive
+  PAPER_SYSTEM stop-outs, auto-entries pause until a system trade closes
+  positive (self-service reset) — mirroring the Phase 8 risk gate.
+"""
+
+from config.instruments import (
+    lot_size,
+    lots_for_quantity,
+    quantity_for_lots,
+)
+
+
+MAX_CONSECUTIVE_SYSTEM_LOSSES = 5
+
+
+def _level_reached(side, level, price):
+    """True when price has crossed the level in the favorable direction."""
+    if level is None:
+        return False
+    try:
+        level = float(level)
+    except (TypeError, ValueError):
+        return False
+    if side == "BUY":
+        return price >= level
+    if side == "SELL":
+        return price <= level
+    return False
+
+
+def _improves_stop(side, new_stop, current_stop):
+    try:
+        new_stop = float(new_stop)
+        current_stop = float(current_stop)
+    except (TypeError, ValueError):
+        return False
+    if new_stop <= 0:
+        return False
+    return new_stop > current_stop if side == "BUY" else new_stop < current_stop
+
+
+class PaperAutomation:
+    """Deterministic auto-entry and auto-management for PAPER mode."""
+
+    def __init__(
+        self,
+        paper_service,
+        max_consecutive_losses=MAX_CONSECUTIVE_SYSTEM_LOSSES,
+        minimum_lots=1,
+    ):
+        self.paper = paper_service
+        self.max_consecutive_losses = int(max_consecutive_losses)
+        self.minimum_lots = int(minimum_lots)
+        self._loss_streak = 0
+        self.last_action = None
+
+    # -------------------------------------------------
+    # Risk guard state
+    # -------------------------------------------------
+
+    def _is_system_source(self, position):
+        source = (position.metadata or {}).get("source", "")
+        return str(source).upper() == "PAPER_SYSTEM"
+
+    def note_closed(self, position):
+        """
+        Update the loss-streak guard from a closed position.
+        Called after any close of a PAPER_SYSTEM trade.
+        """
+        if not self._is_system_source(position):
+            return
+        if position.realized_pnl is None:
+            return
+        if position.realized_pnl < 0:
+            self._loss_streak += 1
+        elif position.realized_pnl > 0:
+            self._loss_streak = 0
+
+    def entries_paused(self):
+        """True when the consecutive-loss guard pauses auto-entries."""
+        return self._loss_streak >= self.max_consecutive_losses
+
+    # -------------------------------------------------
+    # Auto entry
+    # -------------------------------------------------
+
+    def should_enter(self, decision, execution_mode):
+        """
+        Decide whether the decision should become a PAPER_SYSTEM position.
+
+        Requirements: automation on, PAPER execution mode, no open paper
+        position for the symbol, execution-ready decision with tradable
+        side and levels, sized quantity of at least one lot, and the
+        loss-streak guard not tripped.
+        """
+        self.last_action = None
+        if execution_mode != "PAPER":
+            return False
+        if self.entries_paused():
+            self.last_action = "paused: loss-streak guard"
+            return False
+
+        symbol = decision.get("symbol")
+        if not symbol or symbol in self.paper.engine.positions:
+            return False
+
+        if not decision.get("execution_ready", False):
+            return False
+
+        side = decision.get("side")
+        entry = decision.get("entry")
+        stop_loss = decision.get("stop_loss")
+        take_profit = decision.get("take_profit")
+        if (
+            side not in ("BUY", "SELL")
+            or entry is None
+            or stop_loss is None
+            or take_profit is None
+        ):
+            return False
+
+        quantity = self.quantity_for_decision(decision, symbol)
+        if quantity <= 0:
+            self.last_action = (
+                "skipped: below one tradable lot (lot minimum or "
+                "margin limit at current balance/leverage)"
+            )
+            return False
+        return True
+
+    def quantity_for_decision(self, decision, symbol):
+        """
+        Executable quantity for the decision: the decision's position_size
+        is taken as lots (the decision system's convention) and converted
+        through the symbol's contract size, floored to whole lots.
+        """
+        size = decision.get("position_size")
+        try:
+            size = float(size)
+        except (TypeError, ValueError):
+            size = None
+        if size is None:
+            lots = self.minimum_lots
+        elif size >= 1.0:
+            # The decision system expresses size in whole lots.
+            lots = int(size)
+        else:
+            # A fractional position_size is a base-currency quantity;
+            # convert it through the symbol's contract size.
+            lots = lots_for_quantity(symbol, size) or self.minimum_lots
+        if lots < self.minimum_lots:
+            lots = self.minimum_lots
+
+        # Margin constraint: never request more lots than the paper
+        # account can actually fund (margin per lot = entry x lot_size /
+        # leverage), so automation entries are always affordable.
+        entry = decision.get("entry")
+        leverage = float(
+            decision.get("recommended_leverage")
+            or decision.get("leverage")
+            or 1.0
+        )
+        margin_per_lot = (
+            float(entry) * lot_size(symbol) / max(leverage, 1.0)
+            if entry else None
+        )
+        if margin_per_lot and margin_per_lot > 0:
+            try:
+                affordable = int(
+                    self.paper.engine.available_margin() / margin_per_lot
+                )
+            except (TypeError, ValueError):
+                affordable = None
+            if affordable is not None:
+                lots = min(lots, max(affordable, 0))
+
+        return quantity_for_lots(symbol, float(lots))
+
+    def enter(self, decision):
+        """Open the PAPER_SYSTEM position for an approved decision."""
+        symbol = decision["symbol"]
+        quantity = self.quantity_for_decision(decision, symbol)
+        position = self.paper.engine.open_candidate(
+            {
+                "execution_ready": True,
+                "symbol": symbol,
+                "side": decision["side"],
+                "entry": float(decision["entry"]),
+                "stop_loss": float(decision["stop_loss"]),
+                "take_profit": float(decision["take_profit"]),
+                "leverage": decision.get("recommended_leverage")
+                or decision.get("leverage")
+                or 1.0,
+                "strategy": decision.get("strategy", ""),
+                "confidence": decision.get("confidence"),
+                "timeframe": decision.get("timeframe", "1m"),
+                "indicators": decision.get("indicators", {}),
+                "candles": decision.get("candles", []),
+                "regime": decision.get("market_state"),
+                "risk": {
+                    "risk": decision.get("risk"),
+                    "risk_score": decision.get("risk_score"),
+                },
+                "source": "PAPER_SYSTEM",
+            },
+            quantity,
+            session=decision.get("trade_mode"),
+        )
+        self.last_action = f"auto-entered {position.side} {symbol}"
+        try:
+            from app.services.notification_service import (
+                notification_service,
+            )
+
+            notification_service.automation_event(
+                f"auto-entered {position.side} {symbol} "
+                f"@ {position.entry_price} ({position.remaining_quantity})"
+            )
+        except Exception:  # noqa: BLE001 - alerts must never break trading
+            pass
+        return position
+
+    # -------------------------------------------------
+    # Auto management of open positions
+    # -------------------------------------------------
+
+    def manage(self, symbol, decision):
+        """
+        Manage the open paper position for symbol per the decision's
+        trade-management plan. Returns the closed position on an exit,
+        else the still-open position (or None when nothing is open).
+
+        Exits themselves are handled by the engine's update_price
+        (SL/TP); this applies break-even, trailing, and partial exits,
+        then closes the position if a full exit completed.
+        """
+        position = self.paper.engine.positions.get(symbol)
+        if position is None:
+            self.last_action = None
+            return None
+
+        side = position.side.value
+        price = decision.get("price")
+        try:
+            price = float(price)
+        except (TypeError, ValueError):
+            self.last_action = None
+            return position
+
+        break_even = decision.get("break_even")
+        trailing = decision.get("trailing_stop")
+        partial = decision.get("partial_exit") or {}
+
+        # 1. Partial exit at the first enabled target.
+        targets = partial.get("targets") or [] if isinstance(partial, dict) else []
+        for target in targets:
+            trigger = target.get("price") if isinstance(target, dict) else None
+            close_pct = target.get("close") if isinstance(target, dict) else None
+            if (
+                close_pct
+                and position.remaining_quantity < position.quantity
+            ):
+                continue  # partial already taken; do not repeat
+            if close_pct and _level_reached(side, trigger, price):
+                fraction = min(float(close_pct) / 100.0, 0.99)
+                qty = position.remaining_quantity * fraction
+                try:
+                    self.paper.engine.partial_exit(
+                        symbol, qty, price, "PARTIAL_EXIT"
+                    )
+                    self.last_action = f"partial exit {close_pct}% at {price}"
+                except (RuntimeError, ValueError) as error:
+                    self.last_action = f"partial exit rejected: {error}"
+                break
+
+        # 2. Break-even stop.
+        if (
+            break_even is not None
+            and not position.metadata.get("break_even_applied")
+            and _level_reached(side, break_even, price)
+        ):
+            try:
+                self.paper.engine.move_break_even(symbol)
+                position.metadata["break_even_applied"] = True
+                self.last_action = f"stop moved to break-even ({break_even})"
+            except (RuntimeError, ValueError) as error:
+                self.last_action = f"break-even rejected: {error}"
+
+        # 3. Trailing stop (only ever improves the stop).
+        if trailing is not None:
+            current = self.paper.engine.positions.get(symbol)
+            if current is not None and _improves_stop(
+                side, trailing, current.stop_loss
+            ):
+                try:
+                    self.paper.engine.trail_stop(symbol, float(trailing))
+                    self.last_action = f"stop trailed to {trailing}"
+                except (RuntimeError, ValueError) as error:
+                    self.last_action = f"trail rejected: {error}"
+
+        return self.paper.engine.positions.get(symbol)
+
+    # -------------------------------------------------
+    # Main tick — call once per terminal refresh
+    # -------------------------------------------------
+
+    def tick(self, decision, execution_mode):
+        """
+        One automation pass for the current symbol: manage the open
+        position, then (when flat) evaluate auto-entry.
+        """
+        symbol = decision.get("symbol")
+        if not symbol:
+            return None
+
+        self.manage(symbol, decision)
+
+        # Surface the risk guard when it trips (edge-triggered by the
+        # dedup window in the notification service).
+        if self.entries_paused():
+            try:
+                from app.services.notification_service import (
+                    notification_service,
+                )
+
+                notification_service.automation_event(
+                    f"auto-entries PAUSED: "
+                    f"{self.max_consecutive_losses} consecutive "
+                    f"PAPER_SYSTEM losses",
+                    "warning",
+                )
+            except Exception:  # noqa: BLE001
+                pass
+
+        if self.should_enter(decision, execution_mode):
+            try:
+                return self.enter(decision)
+            except (RuntimeError, ValueError) as error:
+                self.last_action = f"auto-entry rejected: {error}"
+                return None
+        return None

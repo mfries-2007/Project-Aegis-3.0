@@ -3,11 +3,13 @@
 import csv
 import json
 from pathlib import Path
+
+from core.paths import DATA_DIR
 from typing import Dict, Iterable, List
 
 
 class PaperTradeStorage:
-    def __init__(self, path: Path = Path("data") / "paper_trading" / "trades.jsonl"):
+    def __init__(self, path: Path = DATA_DIR / "paper_trading" / "trades.jsonl"):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.events_path = self.path.with_name("events.jsonl")

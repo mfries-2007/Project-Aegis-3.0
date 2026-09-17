@@ -126,6 +126,11 @@ class TerminalLayout(QWidget):
             m.indicators
         )
 
+        right.addWidget(
+            m.analytics,
+            2,
+        )
+
         body.addLayout(
             left,
             2,

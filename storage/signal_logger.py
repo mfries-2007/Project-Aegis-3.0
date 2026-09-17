@@ -149,6 +149,17 @@ class SignalLogger:
                     "SWING",
                 ),
 
+            "quantity":
+                decision.get(
+                    "position_size",
+                ),
+
+            "leverage":
+                decision.get(
+                    "recommended_leverage",
+                    1,
+                ),
+
             "status":
                 "OPEN",
 

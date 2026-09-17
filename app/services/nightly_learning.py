@@ -1,0 +1,108 @@
+"""
+Nightly learning maintenance.
+
+Runs the learning pipeline in-process (ingest, stats, train, evidence
+save) so the evidence table is current after every app session. Called
+automatically on application shutdown (app.application) and runnable by
+hand with `python -m app.services.nightly_learning`.
+
+In-process, not subprocess: the packaged exe has no python.exe, so this
+is the only approach that works identically in dev and in the build.
+"""
+
+import json
+import sys
+from datetime import datetime, timezone
+
+from core.paths import LOG_DIR
+
+LOG_FILE = LOG_DIR / "learning_nightly.log"
+
+
+def run_nightly_learning(database=None, log_path=LOG_FILE, train=True):
+    """
+    Run ingest + stats + (optional) train + evidence save.
+
+    Returns a summary dict; never raises — callers (the shutdown hook)
+    must not break app exit, and a failed run is logged instead.
+    """
+    result = {"ok": False, "added": 0, "duplicate": 0, "skipped": 0}
+    try:
+        from learning.database import LearningDatabase
+
+        db = database or LearningDatabase()
+        summary = db.ingest_all()
+        result.update(
+            {
+                "added": summary.get("added", 0),
+                "duplicate": summary.get("duplicate", 0),
+                "skipped": summary.get("skipped", 0),
+            }
+        )
+
+        stats = db.stats()
+        result["trades"] = stats.get("trades")
+        result["win_rate"] = stats.get("win_rate")
+
+        if train:
+            from learning.training import train_and_save
+
+            report = train_and_save()
+            result["trained_rows"] = report.get("rows", 0)
+
+        try:
+            from learning.evidence import build_evidence, save_evidence
+
+            evidence = build_evidence(db.load_all())
+            result["evidence_path"] = str(save_evidence(evidence))
+        except Exception as error:  # noqa: BLE001 - evidence is best-effort
+            result["evidence_error"] = str(error)
+
+        result["ok"] = True
+    except Exception as error:  # noqa: BLE001 - see above
+        result["error"] = str(error)
+
+    try:
+        _append_log(result, log_path)
+    except Exception:  # noqa: BLE001 - logging must never break shutdown
+        pass
+
+    try:
+        from app.services.notification_service import notification_service
+
+        if result["ok"]:
+            notification_service.notify(
+                "NIGHTLY LEARNING",
+                f"{result['added']} new records, "
+                f"{result.get('trades', 0)} trades total",
+                "info",
+            )
+        else:
+            notification_service.notify(
+                "NIGHTLY LEARNING FAILED",
+                result.get("error", "unknown error"),
+                "error",
+            )
+    except Exception:  # noqa: BLE001 - alerts must never break trading
+        pass
+
+    return result
+
+
+def _append_log(result, log_path):
+    from core.paths import DATA_DIR
+
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    entry = {
+        "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        **result,
+    }
+    with open(log_path, "a", encoding="utf-8") as stream:
+        stream.write(json.dumps(entry, sort_keys=True) + "\n")
+    return log_path
+
+
+if __name__ == "__main__":
+    summary = run_nightly_learning()
+    print(json.dumps(summary, indent=2, sort_keys=True))
+    sys.exit(0 if summary["ok"] else 1)

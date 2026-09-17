@@ -1,0 +1,217 @@
+"""
+Phase 9 strategy evidence from the learning database.
+
+Groups closed-trade learning records by strategy, market regime, and
+source, then applies the explicit validation gates:
+
+- minimum sample size,
+- target win rate,
+- positive expectancy (PnL is net of fees by Schema.md semantics),
+- separate visibility for PAPER_MANUAL vs PAPER_SYSTEM evidence.
+
+Read-only research: nothing here labels a strategy "validated" in the
+live path or changes any threshold. Results persist to
+`data/learning/evidence.json` for human review.
+"""
+
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+from core.paths import DATA_DIR
+
+EVIDENCE_PATH = DATA_DIR / "learning" / "evidence.json"
+
+MINIMUM_TRADES = 50
+TARGET_WIN_RATE = 80.0
+
+
+def _metrics(records):
+    pnls = [float(r.get("pnl") or 0.0) for r in records]
+    wins = [p for p in pnls if p > 0]
+    losses = [p for p in pnls if p < 0]
+    gross_loss = abs(sum(losses))
+    count = len(pnls)
+    return {
+        "trades": count,
+        "wins": len(wins),
+        "losses": len(losses),
+        "win_rate": round(len(wins) / count * 100, 2) if count else 0.0,
+        "net_pnl": round(sum(pnls), 8),
+        "expectancy": round(sum(pnls) / count, 8) if count else 0.0,
+        "profit_factor": (
+            round(sum(wins) / gross_loss, 4) if gross_loss else 0.0
+        ),
+    }
+
+
+def build_evidence(
+    records,
+    minimum_trades=MINIMUM_TRADES,
+    target_win_rate=TARGET_WIN_RATE,
+):
+    """
+    Build the per strategy|regime evidence table from learning records.
+
+    Records missing strategy or regime are grouped under "unknown" so no
+    observation is silently dropped.
+    """
+    groups = {}
+    for record in records:
+        strategy = str(record.get("strategy") or "unknown")
+        regime = str(record.get("regime") or "unknown")
+        source = str(record.get("source") or "unknown")
+        groups.setdefault((strategy, regime), []).append((record, source))
+
+    report_groups = {}
+    for (strategy, regime), entries in sorted(groups.items()):
+        records_in_group = [record for record, _ in entries]
+        metrics = _metrics(records_in_group)
+        reliable = metrics["trades"] >= minimum_trades
+        validated = (
+            reliable
+            and metrics["win_rate"] >= target_win_rate
+            and metrics["expectancy"] > 0
+        )
+        source_counts = {}
+        for _, source in entries:
+            source_counts[source] = source_counts.get(source, 0) + 1
+        report_groups[f"{strategy}|{regime}"] = {
+            "strategy": strategy,
+            "regime": regime,
+            **metrics,
+            "sources": source_counts,
+            "minimum_trades": minimum_trades,
+            "target_win_rate": target_win_rate,
+            "reliable": reliable,
+            "validated": validated,
+        }
+
+    source_comparison = {
+        source: _metrics(
+            [r for r in records if str(r.get("source") or "unknown") == source]
+        )
+        for source in sorted({str(r.get("source") or "unknown") for r in records})
+    }
+
+    validated_count = sum(
+        1 for group in report_groups.values() if group["validated"]
+    )
+    reliable_count = sum(
+        1 for group in report_groups.values() if group["reliable"]
+    )
+
+    # Out-of-sample section: chronological walk-forward of the research
+    # model over the same records. Realized paper evidence above is one
+    # population; the model's OOS accuracy is a different question and is
+    # kept clearly separated (and honestly empty while data is scarce).
+    from learning.training import build_training_table
+    from learning.walk_forward import run_model_walk_forward
+
+    rows, _skipped = build_training_table(records)
+    model_oos = run_model_walk_forward(rows)
+
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(
+            timespec="seconds"
+        ),
+        "minimum_trades": minimum_trades,
+        "target_win_rate": target_win_rate,
+        "groups": report_groups,
+        "source_comparison": source_comparison,
+        "out_of_sample": {
+            "model_oos": model_oos,
+            "note": (
+                "realized paper evidence is in-live-sample by definition; "
+                "model OOS accuracy is the chronological check"
+            ),
+        },
+        "summary": {
+            "records": len(records),
+            "groups": len(report_groups),
+            "reliable_groups": reliable_count,
+            "validated_groups": validated_count,
+            "any_group_validated": validated_count > 0,
+            "model_oos_accuracy": model_oos["oos_summary"].get(
+                "mean_oos_accuracy"
+            ),
+        },
+    }
+
+
+def save_evidence(evidence, destination=None):
+    destination = Path(destination) if destination else EVIDENCE_PATH
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(
+        json.dumps(evidence, indent=2, sort_keys=True), encoding="utf-8"
+    )
+    return destination
+
+
+def print_evidence(evidence, _print=None):
+    emit = _print or print
+    summary = evidence["summary"]
+    emit(
+        f"Strategy evidence: {summary['records']} records in "
+        f"{summary['groups']} strategy|regime groups"
+    )
+    emit(
+        f"  reliable groups : {summary['reliable_groups']} "
+        f"(minimum {evidence['minimum_trades']} trades)"
+    )
+    emit(
+        f"  validated groups: {summary['validated_groups']} "
+        f"(target win rate {evidence['target_win_rate']}%, "
+        f"positive expectancy after fees)"
+    )
+    out_of_sample = evidence.get("out_of_sample", {}).get("model_oos", {})
+    if out_of_sample.get("sufficient"):
+        emit(
+            f"  model OOS accuracy: "
+            f"{summary.get('model_oos_accuracy')} "
+            f"(chronological walk-forward)"
+        )
+    else:
+        emit(f"  model OOS: {out_of_sample.get('note', 'insufficient data')}")
+    emit("  source comparison:")
+    for source, metrics in evidence["source_comparison"].items():
+        emit(
+            f"    {source:<13}: {metrics['trades']} trades, "
+            f"win rate {metrics['win_rate']}%, "
+            f"expectancy {metrics['expectancy']}"
+        )
+    emit("  groups:")
+    for name, group in evidence["groups"].items():
+        flags = []
+        if group["reliable"]:
+            flags.append("reliable")
+        if group["validated"]:
+            flags.append("VALIDATED")
+        flag_text = f" [{', '.join(flags)}]" if flags else ""
+        emit(
+            f"    {name}: {group['trades']} trades, "
+            f"win rate {group['win_rate']}%, "
+            f"expectancy {group['expectancy']}{flag_text}"
+        )
+
+
+def main():
+    from learning.database import LearningDatabase
+
+    database = LearningDatabase()
+    summary = database.ingest_all()
+    print(
+        f"Ingest: {summary['added']} added, "
+        f"{summary['duplicate']} duplicate, {summary['skipped']} skipped"
+    )
+    evidence = build_evidence(database.load_all())
+    print_evidence(evidence)
+    path = save_evidence(evidence)
+    print(f"Evidence saved: {path}")
+    return 0
+
+
+if __name__ == "__main__":
+    import sys
+
+    sys.exit(main())

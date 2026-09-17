@@ -24,7 +24,7 @@ class DashboardGrid(QWidget):
         # --------------------------------------------------
 
         self.price = MetricCard(
-            "Market Price",
+            "BTC Price",
             "--",
         )
 
@@ -110,7 +110,7 @@ class DashboardGrid(QWidget):
         )
 
         self.balance.setValue(
-            "$10,000"
+            "None"
         )
 
         indicators = result["indicators"]

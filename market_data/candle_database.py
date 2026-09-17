@@ -7,12 +7,14 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from core.paths import DATA_DIR
+
 
 class CandleDatabase:
 
     def __init__(self):
 
-        self.base_dir = Path("data") / "candles"
+        self.base_dir = DATA_DIR / "candles"
 
         self.base_dir.mkdir(
             parents=True,

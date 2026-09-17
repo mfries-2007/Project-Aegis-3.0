@@ -3,9 +3,29 @@
 from pathlib import Path
 from typing import Dict, Optional
 
+from config.instruments import TAKER_FEE_WITH_GST
 from paper_trading.engine import PaperTradingEngine
 from paper_trading.models import AccountSnapshot, PaperPosition
 from paper_trading.storage import PaperTradeStorage
+
+
+def _notify_open(position) -> None:
+    """Toast the opening; alert failures never break trading."""
+    try:
+        from app.services.notification_service import notify_trade_opened
+
+        notify_trade_opened(position)
+    except Exception as error:  # noqa: BLE001
+        print("[NOTIFY OPEN]", error)
+
+
+def _notify_closed(position) -> None:
+    try:
+        from app.services.notification_service import notify_trade_closed
+
+        notify_trade_closed(position)
+    except Exception as error:  # noqa: BLE001
+        print("[NOTIFY CLOSE]", error)
 
 
 class PaperTradingService:
@@ -14,7 +34,7 @@ class PaperTradingService:
     def __init__(
         self,
         initial_balance: float = 10_000.0,
-        fee_rate: float = 0.0,
+        fee_rate: float = TAKER_FEE_WITH_GST,
         storage_path: Optional[Path] = None,
     ):
         storage = (
@@ -28,6 +48,9 @@ class PaperTradingService:
             storage=storage,
         )
         self._enabled = False
+        self._close_listeners = []
+        self._automation = None
+        self._automation_enabled = False
 
     def enabled(self) -> bool:
         return self._enabled
@@ -40,21 +63,35 @@ class PaperTradingService:
     ) -> PaperPosition:
         if not self._enabled:
             raise RuntimeError("paper trading is disabled")
-        return self.engine.open_candidate(candidate, quantity, **metadata)
+        position = self.engine.open_candidate(
+            candidate, quantity, **metadata
+        )
+        _notify_open(position)
+        return position
 
     def update_price(
         self, symbol: str, price: float, timestamp: Optional[str] = None
     ) -> Optional[PaperPosition]:
         if not self._enabled:
             return None
-        return self.engine.update_price(symbol, price, timestamp)
+        before = self.engine.positions.get(symbol)
+        result = self.engine.update_price(symbol, price, timestamp)
+        # Engine-managed SL/TP closes bypass close_position(); notify
+        # listeners (e.g. the automation loss-streak guard) for them too.
+        if before is not None and symbol not in self.engine.positions:
+            self._notify_close(before)
+            _notify_closed(before)
+        return result
 
     def close_position(
         self, symbol: str, price: float, reason: str = "MANUAL"
     ) -> PaperPosition:
         if not self._enabled:
             raise RuntimeError("paper trading is disabled")
-        return self.engine.close_position(symbol, price, reason)
+        position = self.engine.close_position(symbol, price, reason)
+        self._notify_close(position)
+        _notify_closed(position)
+        return position
 
     def snapshot(self) -> AccountSnapshot:
         return self.engine.snapshot()
@@ -74,6 +111,9 @@ class PaperTradingService:
     def strategy_research(self) -> Dict:
         return self.engine.strategy_research()
 
+    def validation_report(self) -> Dict:
+        return self.engine.validation_report()
+
     def partial_exit(self, symbol: str, quantity: float, price: float) -> PaperPosition:
         if not self._enabled:
             raise RuntimeError("paper trading is disabled")
@@ -88,6 +128,51 @@ class PaperTradingService:
         if not self._enabled:
             raise RuntimeError("paper trading is disabled")
         return self.engine.trail_stop(symbol, new_stop)
+
+    # -------------------------------------------------
+    # Automation hook (see paper_trading.automation)
+    # -------------------------------------------------
+
+    def add_close_listener(self, listener) -> None:
+        """Register a callable(position) notified when a position closes."""
+        self._close_listeners.append(listener)
+
+    def _notify_close(self, position) -> None:
+        for listener in list(self._close_listeners):
+            try:
+                listener(position)
+            except Exception as error:  # never break trading on a listener
+                print("[PAPER CLOSE LISTENER]", error)
+
+    def set_automation(self, enabled: bool) -> None:
+        """Enable/disable deterministic paper automation (default off)."""
+        from paper_trading.automation import PaperAutomation
+
+        if enabled and self._automation is None:
+            self._automation = PaperAutomation(self)
+            self.add_close_listener(self._automation.note_closed)
+        self._automation_enabled = bool(enabled)
+
+    def automation_enabled(self) -> bool:
+        return self._automation_enabled
+
+    def automation_tick(self, decision) -> object:
+        """
+        One automation pass (manage open position, maybe auto-enter).
+        No-op unless automation is explicitly enabled.
+        """
+        if not (self._automation_enabled and self._automation is not None):
+            return None
+        try:
+            mode = self.execution_mode_snapshot()
+        except Exception:
+            mode = "ANALYSIS"
+        return self._automation.tick(decision, mode)
+
+    def execution_mode_snapshot(self) -> str:
+        from app.services.trade_mode_service import execution_mode_service
+
+        return execution_mode_service.current()
 
 
 paper_trading_service = PaperTradingService()

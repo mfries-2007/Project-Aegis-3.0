@@ -1,0 +1,158 @@
+# AEGIS Progress
+
+This file is the **phase-keyed changelog** of delivered work. Phase
+definitions and current status live in `Phases.md`; significant decisions go
+to `Decisions.md`.
+
+## Current state
+
+- Active phases: **Phase 9** (AI learning database and strategy evidence,
+  accumulating samples) and **Phase 10** (statistical validation, first
+  report delivered) — see `Phases.md`.
+- Test suite: 41 test files, 330 tests collected in the project folder
+  (two files — `test_position.py`, `test_wallet.py` — call the live
+  exchange API at import and need credentials; skip them with
+  `--ignore` when running without). Worktree: 29 files, 197 tests.
+- Desktop build: `dist/AEGIS/AEGIS.exe` (see `Testing.md`).
+
+## 2026-09-18 — Trade-path context, per-symbol money math, compact backtest output
+
+- **Write-time trade context**: `regime` and `trade_mode` columns on the
+  SQLite `trades` table (runtime migration), written by the live trade
+  path (analysis service) and the backtest engine, so learning records
+  no longer depend on legacy healing.
+- **Per-symbol size math** (`storage/size_math.py`): one shared
+  correction function — quantity defaults to the symbol's minimum lot
+  from `config/instruments.py` (BTCUSD 0.001, ETHUSD 0.01), unknown
+  symbols are never assumed. `TradeLogger` stamps quantity/fees/pnl at
+  write time through it; new trades are born correct.
+- **Feed healing extended** (`tools/backfill_trade_sizes.py`): heals
+  BOTH upstream feeds — the SQLite table and
+  `data/trades/completed_trades.jsonl` — with the same math, re-stamps
+  rows sized below the symbol minimum, preserves untouched lines
+  byte-for-byte, and no longer silently no-ops (fixed a reversed
+  argument order that reported success while writing nothing).
+- **Backtest output redesign**: per-candle diagnostics suppressed during
+  runs (`core/quiet.py`, `AEGIS_BACKTEST_QUIET=0` to restore) — saved
+  logs shrink from tens of MB to KB; compact JSON run exports
+  (`backtesting/run_export.py` -> `data/backtests/`); launcher ledger
+  capped at 40 rows with per-trade entry factors (regime, RSI, ATR,
+  EMA20/50, MACD, confidence, risk score) and per-strategy long/short
+  splits.
+- **Evidence baseline after healing**: 35 records in 4 strategy|regime
+  groups (Trend Following|TRENDING_BULL 26/30 trades), model OOS
+  accuracy 41.7% — the dataset now needs real paper-trade accumulation,
+  not correction.
+- **Desktop build**: `python tools/build_exe.py` produced
+  `dist/AEGIS/AEGIS.exe` in the project folder (freeze-aware paths,
+  smoke-tested headless).
+
+## 2026-09-17 — Finance correctness, paper automation, OOS evidence, analytics panel
+
+- **Exchange economics** (`config/instruments.py`): verified lot sizes,
+  ticks, and maker/taker fees for BTCUSD/ETHUSD wired into position
+  sizing (whole-lot rounding), `TradeManager`, the paper engine (now
+  round-trip fees, previously exit-only), and backtests (removed the
+  wrong 0.001 ETH lot size and the invented 0.00059 fee).
+- **Automated paper trading** (`paper_trading/automation.py`, AUTO
+  toolbar toggle): deterministic auto-entry of PAPER_SYSTEM positions on
+  execution-ready decisions plus auto break-even / trailing / partial
+  management, margin-constrained lot sizing, and a 5-loss-streak pause.
+  Off by default; paper-only, no live path.
+- **Context-enriched learning** (`learning/context_join.py`): records
+  now join the full entry decision context (indicators, orderbook,
+  regime) and models train on market state (`ema_gap_pct`, `atr_pct`,
+  `spread` features added).
+- **Out-of-sample evaluation**: chronological walk-forward for the
+  learning model (`learning/walk_forward.py`) and backtest trades
+  (`backtesting/fold_walk_forward.py`, regime-aware), plus a backtest-vs-paper
+  agreement table (`backtesting/evidence_comparison.py`) wired into all
+  four backtest launchers.
+- **Terminal analytics panel** (`app/widgets/terminal/analytics_panel.py`
+  + `app/services/phase_analytics_service.py`): registry-driven Phase 8
+  validation and Phase 9 evidence reports with a refresh button and
+  pre-wired slots for phases 10-12.
+
+## 2026-09-16 — Terminal stabilization and research hardening
+
+- Created the project source-of-truth documents: PRD, architecture, schema,
+  design, rules, environment, API contracts, testing, phases, and decisions.
+- Added explicit validation for the terminal decision payload contract
+  (`app/services/decision_contract.py`).
+- Improved strategy signal quality with regime/confirmation gates; rejected
+  counter-trend breakout and FVG candidates.
+- Distinguished `PAPER_MANUAL` and `PAPER_SYSTEM` decision-context records.
+- Changed the default strategy validation target to 75% with minimum-sample
+  rules.
+- Added detailed backtest launcher output: strategy ranking, per-strategy
+  metrics, fee-aware diagnostics, and individual trade ledger.
+
+## 2026-09-17 — Real PnL, Excel export, and the learning database
+
+- Fixed trade PnL to be monetary: `quantity x price difference - fees`, with
+  `pnl_per_unit` preserving the raw price difference and R based on planned
+  risk. Quantity and leverage now flow from the decision into signal records,
+  trade recovery, completed-trade records, and SQLite (runtime migration +
+  backfill tool for legacy rows).
+- Added `reports/excel_export.py` and the terminal `EXPORT XLSX` button: one
+  Excel workbook of all closed trades (signal + paper) with a summed PnL
+  `TOTAL` row and a `Summary` sheet (win rate, fees, per-strategy/symbol/
+  source breakdowns).
+- Added the `learning/` package: a file-based learning database
+  (`data/learning/`, one deduplicated JSON record per closed trade),
+  deterministic features, realized-outcome labels, a pure-Python Naive Bayes
+  research model with an honest in-sample evaluation and predicted-
+  probability bucket table, and a `python -m learning` CLI. Ingestion runs at
+  startup; models are saved as readable JSON for review only — they do not
+  change live decisions.
+- Test suite grew from 51 to 75 passing tests.
+
+## 2026-09-17 (later) — Phase 8 closed out, Phase 9 evidence engine
+
+- Added `paper_trading/validation.py`: consolidated Phase 8 report with
+  PAPER_MANUAL/PAPER_SYSTEM separation, risk gates (max consecutive losses,
+  worst-day PnL), and the explicit exit-criteria checklist. Available via
+  `python -m paper_trading.validation` and
+  `PaperTradingService.validation_report()`; persisted to
+  `data/paper_trading/validation_report.json`. The report honestly fails
+  gates on empty datasets (no free passes for missing symbols or sources).
+- Learning ingestion now joins each paper trade to its opening decision
+  context: regime, session, and decision confidence are stored per learning
+  record, with the context authoritative over trade metadata for source.
+- Added `learning/evidence.py`: per strategy|regime evidence table with
+  minimum-sample / target-win-rate / positive-expectancy gates and a manual
+  vs system source comparison. Persisted to `data/learning/evidence.json`
+  via `python -m learning evidence`.
+- Features extended with `regime_matches_side` (side-vs-regime alignment) and
+  `rsi`.
+- Test suite grew from 75 to 91 passing tests.
+
+## 2026-09-06 — Walk-forward research matrix
+
+- Added the independent walk-forward research matrix to backtest results:
+  candidates measured from the candle after their signal, conservative
+  stop-loss-first outcomes, fees, R multiple, MFE/MAE, duration, and
+  per-strategy expectancy.
+
+## In progress
+
+- Collecting enough paper and historical evidence to evaluate each strategy
+  independently (Phase 8/9 exit criteria).
+- Separating strategy quality from fee, sizing, data-gap, and execution-model
+  effects.
+
+## Blocked or pending
+
+- No strategy can be labelled profitable until it has sufficient completed
+  trades, positive net expectancy, realistic costs, controlled drawdown, and
+  out-of-sample confirmation.
+- Live automation remains pending explicit approval and must not be enabled
+  before sandbox and safety gates pass (Phases 12–13).
+- The current candle datasets contain continuity gaps and may need more
+  history for reliable per-strategy samples.
+
+## Next immediate step
+
+Run regenerated BTCUSD and ETHUSD scalp/swing backtests, review each
+strategy's sample size and fee-aware metrics, then fix the highest-impact
+validated issue.

@@ -28,6 +28,7 @@ from app.widgets.terminal.entry_quality_panel import EntryQualityPanel
 from app.widgets.terminal.exit_signal_panel import ExitSignalPanel
 
 from app.widgets.terminal.signal_history_panel import SignalHistoryPanel
+from app.widgets.terminal.analytics_panel import AnalyticsPanel
 
 
 class ModuleManager:
@@ -61,3 +62,5 @@ class ModuleManager:
         self.exit_signal = ExitSignalPanel()
 
         self.signal_history = SignalHistoryPanel()
+
+        self.analytics = AnalyticsPanel()

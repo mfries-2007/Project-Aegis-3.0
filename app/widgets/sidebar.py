@@ -35,12 +35,39 @@ class Sidebar(QListWidget):
 
         ]
 
+        self._items = {}
+
         for page in pages:
 
-            QListWidgetItem(page, self)
+            item = QListWidgetItem(page, self)
+
+            self._items[page] = item
 
         self.currentRowChanged.connect(
             self.changed.emit
         )
 
         self.setCurrentRow(0)
+
+    def set_paper_page_enabled(self, enabled):
+
+        item = self._items.get("🧪 Paper Trading")
+
+        if item is None:
+            return
+
+        if enabled:
+
+            item.setHidden(False)
+
+            item.setFlags(
+                item.flags() | Qt.ItemIsEnabled
+            )
+
+        else:
+
+            item.setHidden(True)
+
+            item.setFlags(
+                item.flags() & ~Qt.ItemIsEnabled
+            )

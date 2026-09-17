@@ -7,153 +7,130 @@ monitoring.
 AEGIS does not place orders automatically. Any live trade is placed manually by
 the user after reviewing the recommendation and risk information.
 
-## Project Status
+## Project status
 
-Completed:
+| Phase | Name | Status |
+| --- | --- | --- |
+| 0–4 | Foundation, exchange, market/indicator engine, decision engine, desktop terminal | Complete |
+| 5 | Paper trading engine (virtual account, lifecycle, replay, exports) | Complete |
+| 6 | Research and strategy-validation tooling (backtests, walk-forward matrix) | Complete (tooling) |
+| 7 | Terminal stabilization and manual decision support | Complete |
+| 8 | Paper trading validation dataset (`ANALYSIS`/`PAPER` modes) | Complete (exit criteria report NOT MET until sample accumulates) |
+| 9 | AI learning database and strategy evidence | Substantial progress (evidence engine delivered; awaiting samples) |
+| 10 | Statistical strategy validation | In progress (Wilson + min-sample + OOS gates delivered) |
+| 11 | Live decision support | Not started |
+| 12 | Optional sandbox automation (explicit approval required) | Not started |
+| 13 | Controlled pilot or manual-only completion | Not started |
 
-- Phase 0: Project foundation
-- Phase 1: Exchange integration (REST, WebSocket, authentication, wallet,
-  products, and positions)
-- Phase 2: Market data engine
-- Phase 3: Indicator engine (RSI, EMA, SMA, MACD, ATR, ADX, VWAP, momentum,
-  and Bollinger Bands)
-- Phase 4: GUI foundation
-- Phase 5: Desktop terminal (portfolio, history, positions, panels, and
-  toolbar)
+`Phases.md` is the **canonical phase definition and status source**; this
+table only summarizes it.
 
-## Phase 7: Terminal Stabilization and ETH Integration
+## What the terminal provides today
 
-Phase 7 is active. Phase 8 must not begin until every completion criterion
-below is met.
+- BTCUSD and ETHUSD market data, indicators, charts, order book, positions,
+  and portfolio panels, symbol-aware end to end.
+- Explainable recommendations (trend following, pullback, breakout, range,
+  liquidity sweep, FVG) with risk, entry, stop-loss, targets, confidence,
+  regime, and execution-readiness — clearly separated from market bias.
+- A separate `ANALYSIS`/`PAPER` execution-mode selector. `ANALYSIS` is the
+  safe default; `PAPER` enables virtual-account updates while live exchange
+  data drives prices. Paper entries must use the DecisionEngine candidate
+  contract with `execution_ready=True`, exposed through `PAPER ENTRY`,
+  `CLOSE PAPER`, `PARTIAL 50%`, and `BREAK EVEN` actions. Open positions and
+  balance recover from JSONL state after restart.
+- Optional **paper automation** (`AUTO` toggle, off by default):
+  deterministic auto-entry of `PAPER_SYSTEM` positions on execution-ready
+  decisions and automatic break-even / trailing / partial management,
+  with a consecutive-loss pause. Paper account only — AEGIS still never
+  places live orders.
+- A **phase analytics panel** in the terminal: registry-driven Phase 8
+  validation and Phase 9 evidence reports (with slots reserved for later
+  phases) and a refresh button.
+- Exchange economics (`config/instruments.py`) verified against the
+  exchange API: per-symbol lot size, tick size, and maker/taker fees feed
+  position sizing, paper PnL, backtests, and automation from one source.
+- Paper-trade context records distinguished as `PAPER_MANUAL` (terminal) or
+  `PAPER_SYSTEM` (automated candidate path), retained separately for research
+  and compared separately before any validation.
+- Read-only strategy research grouped by strategy and market regime, plus an
+  independent walk-forward research matrix with conservative stop-loss-first
+  outcomes, fees, R multiple, MFE/MAE, and per-strategy expectancy.
+- An optional funding-goal display (`FUNDING GOAL` toolbar control) reporting
+  paper/live portfolio PnL against a locally saved target
+  (`data/funding_goal.json`). It never affects risk, sizing, or decisions.
+- `EXPORT XLSX` toolbar action writing every closed trade (signal-tracked and
+  paper) to an Excel workbook with a summed PnL total row and a summary sheet.
+- Trade PnL is monetary and net of fees: quantity x price difference. Stored
+  records keep `quantity`, `leverage`, `fees`, and `pnl_per_unit`; leverage
+  changes margin, not PnL for a fixed quantity.
+- A file-based learning database (`data/learning/`): one deduplicated JSON
+  record per closed trade (joined with regime/session context), deterministic
+  features, realized-outcome labels, a research-only Naive Bayes model with
+  threshold buckets, and a per strategy|regime evidence table with validation
+  gates (`python -m learning evidence`). Ingestion runs at startup or via
+  `python -m learning`; models never alter live decisions (see
+  `Decisions.md`).
+- `python -m paper_trading.validation` renders the Phase 8 exit-criteria
+  report: per-source metrics, risk gates (consecutive losses, worst-day PnL),
+  and the checklist that Phase 9/10 evidence can rely on.
 
-1. BTCUSD and ETHUSD are fully symbol aware across market data, positions,
-   charting, orderbook, analysis, decisions, and GUI panels.
-2. The DecisionEngine, TerminalStateService, AIState, and GUI use one explicit
-   and complete data contract.
-3. No KeyError, NoneType error, missing decision key, or incorrect fallback is
-   hidden during normal analysis.
-4. The GUI clearly distinguishes market bias from an executable trade signal.
-   For example, a bullish market bias with a WAIT signal is valid when the trade
-   filters reject an entry.
-5. BTCUSD and ETHUSD run through repeated live-data refreshes with correct
-   prices, recommendations, confidence, risk, lifecycle, and position data.
+## Validation rules
 
-## Phase 8: Paper Trading Engine
+- The current validation target is 75% profitable closed trades with a
+  minimum sample, positive expectancy, realistic fees/slippage, and
+  out-of-sample confirmation. Reaching the target is never assumed or
+  guaranteed; a 65% figure is a reporting milestone, not a promise.
+- Paper-trade contexts persist to `data/paper_trading/decision_context.jsonl`
+  (candidate, market snapshot, candles, indicators, orderbook, risk, regime,
+  outcome) and form the first training/validation dataset. Future manually
+  placed live trades may be stored alongside them with their source clearly
+  identified.
+- Run backtests manually after a meaningful paper sample has accumulated and
+  after any major strategy or risk-rule change. Do not tune strategy to force
+  a win rate; require minimum sample, realistic costs, and out-of-sample
+  results. See `PRD.md` for success criteria and explicit non-goals.
 
-Phase 8 is the controlled testing phase. No actual money is involved.
+## Running and building the app
 
-The paper-trading core now provides:
-
-- Virtual trade entries and exits through `paper_trading.PaperTradingEngine`
-- Position and lifecycle management
-- Stop loss, take profit, partial exit, trailing stop, and break-even handling
-- Simulated leverage, margin checks, and fees
-- Win rate, profit factor, drawdown, expectancy, and equity metrics
-- JSONL storage, CSV export, and deterministic price replay
-
-The terminal now has a separate `ANALYSIS`/`PAPER` execution-mode selector.
-`ANALYSIS` is the safe default; `PAPER` enables virtual-account updates while
-live exchange data continues to drive prices. Paper entries must use the
-DecisionEngine candidate contract with `execution_ready=True`.
-
-The terminal exposes `PAPER ENTRY`, `CLOSE PAPER`, `PARTIAL 50%`, and
-`BREAK EVEN` actions when paper mode is enabled. Open positions and account
-balance recover from JSONL state after restart. Lifecycle events are stored
-separately, and the portfolio displays closed-trade count and win rate. A 65%
-win rate is a validation target, not a guaranteed return: AEGIS reports
-`meets_target` only after at least 30 closed trades.
-
-Phase 8 is complete: simulated trade management matches the intended
-DecisionEngine candidate contract, lifecycle state and results are recorded
-reliably, replay and CSV export are available, and the terminal exposes the
-paper controls and core performance metrics.
+- Dev run: `python main.py` (console app; logs + notifications also land in
+  `data/logs/` and `data/notifications.log`).
+- Desktop notifications: paper trade open/close, auto-entries and pauses,
+  and HIGH CONVICTION verdicts surface as native OS toasts (tray) and are
+  always appended to `data/notifications.log`.
+- Windows .exe build: `pip install pyinstaller` once, then
+  `python tools/build_exe.py` -> `dist/AEGIS/AEGIS.exe`. Keep the whole
+  `dist/AEGIS` folder together; copy your `.env` next to the exe; data,
+  logs, and the candle archive are created beside it (see `core/paths.py`,
+  overridable with `AEGIS_BASE_DIR`).
+- Candle coverage check: `python -m tools.candle_report` shows candles per
+  day per symbol and progress toward the 30,000-candle backtest threshold.
 
 ## Roadmap
 
-1. Phase 9: persist full market context, indicators, order book, decisions,
-   lifecycle events, and trade-quality data for every paper trade.
+1. Phase 9 (continuing): persist full market context, indicators, order book,
+   decisions, lifecycle events, and trade-quality data for every paper trade.
 2. Phase 10: validate setups by symbol, timeframe, regime, and session with
    minimum samples, fees, slippage, drawdown, and out-of-sample replay.
 3. Phase 11: expose only statistically validated manual-trading
    recommendations with risk limits and an audit trail.
-4. Live order automation remains out of scope unless separately approved.
+4. Live order automation remains out of scope unless separately approved
+   (Phase 12).
 
-## Phase 9: AI Learning Database
+## Documentation index
 
-Phase 9 is now active. Paper entries record a durable decision context in
-`data/paper_trading/decision_context.jsonl`, including the candidate,
-market snapshot, candles, indicators, risk, regime, and final outcome.
-
-AEGIS now provides read-only strategy research grouped by strategy and market
-regime. A setup is not marked validated until it has the minimum sample,
-reaches the target win rate, and has positive expectancy. This research does
-not automatically alter thresholds or claim that the AI has learned; changes
-must be reviewed and verified with manual backtests.
-
-The strategy layer also rejects breakout and FVG candidates that directly
-oppose a confirmed trending regime, and exposes regime alignment in each
-strategy result. This is a conservative quality improvement intended to
-reduce counter-trend traps; it may reduce trade frequency and must be measured
-with the manual backtesting workflow.
-
-Backtest results now also include an independent walk-forward research matrix.
-Every valid strategy candidate is measured from the candle after its signal,
-with conservative stop-loss-first handling, WIN/LOSS/TIMEOUT outcomes, fees,
-R multiple, MFE, MAE, duration, and per-strategy expectancy. These observations
-are research-only and do not replace the normal conflict-resolved decision path.
-
-The terminal also has an optional funding-goal display. Configure a target
-from the `FUNDING GOAL` toolbar control; the compact progress panel remains
-hidden until configured and reports paper/live portfolio PnL against that
-target. It does not affect risk, sizing, or trade decisions. The goal is saved
-locally in `data/funding_goal.json`.
-
-Each record must include, where available:
-
-- Market snapshot, symbol, timeframe, and timestamp
-- Candles, indicators, orderbook, volatility, market regime, and market
-  structure
-- Recommendation, trade signal, confidence, reasons, risk, leverage, entry,
-  stop loss, and targets
-- Lifecycle events, exit, PnL, duration, and final outcome
-- Trade quality, session, drawdown context, and decision score breakdown
-
-Paper-trade records become the first training and validation dataset. Future
-manually placed live trades may be stored alongside them, with their source
-clearly identified.
-
-### Manual backtesting workflow
-
-Run backtests manually after a meaningful paper sample has accumulated and
-after any major strategy or risk-rule change. Use them to compare the paper
-results against historical data before changing thresholds or considering live
-decision support. Do not tune the strategy to force a 65% win rate; require
-the minimum sample, realistic fees and slippage, and out-of-sample results.
-
-## Phase 10: Strategy Validation
-
-Before AEGIS recommendations are relied on for real-money decisions, recorded
-paper-trade data must be evaluated by setup, symbol, timeframe, and market
-regime.
-
-Required evaluation measures:
-
-- Minimum sample size for each setup
-- Win rate and expectancy
-- Profit factor and maximum drawdown
-- Planned versus achieved risk/reward
-- Fees and realistic slippage assumptions
-- Separate BTCUSD and ETHUSD performance
-- Out-of-sample and replay validation
-- Consecutive-loss and daily-risk limits
-
-Only setups that meet predefined statistical and risk thresholds progress to
-live decision support.
-
-## Phase 11: Live Decision Support
-
-AEGIS will present only validated real-time recommendations, risk limits, and
-an audit trail to support a manual user decision.
-
-Live execution automation is outside the current project scope and requires a
-separate, explicitly approved safety and risk-control phase.
+| Document | Contents | Update when… |
+| --- | --- | --- |
+| `PRD.md` | Product requirements, users, success criteria, non-goals | scope, users, or success criteria change |
+| `Architecture.md` | Stack, repository structure, data flow | modules, dependencies, or entry points change |
+| `API-Contracts.md` | Service boundaries and the decision contract | a service request/response contract changes |
+| `Schema.md` | All persisted record shapes and store ownership | any persisted field, file, or table changes (**always check before DB changes**) |
+| `Phases.md` | Canonical phase definitions and status | phase status changes |
+| `Progress.md` | Phase-keyed changelog of delivered work | a phase or milestone is delivered |
+| `Decisions.md` | Decision log (context/decision/alternatives/why) | a significant engineering decision is made |
+| `Bugs.md` | Bug register with regression-test links | a bug is found or fixed |
+| `Testing.md` | Suite facts, gaps, definition of done | tooling or test policy changes |
+| `Design.md` | UI design system (colors, type, spacing) | theme tokens or component conventions change |
+| `Environment.md` | Environment variables, setup, logging, troubleshooting | setup or configuration changes |
+| `Rules.md` | Engineering rules (patterns, errors, security, schema rule) | a standing engineering rule changes |
+| `Memory.md` | Curated cross-cutting facts and gotchas | a non-obvious, durable fact is learned |
+| `README.md` | This overview and doc index | project state changes materially |

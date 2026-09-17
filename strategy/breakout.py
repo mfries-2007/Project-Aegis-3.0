@@ -1,4 +1,12 @@
 from strategy.base_strategy import BaseStrategy
+from strategy.helpers import (
+    clamp,
+    make_result,
+    regime_conflicts,
+    resolve_price,
+    safe_dict,
+    upper,
+)
 
 
 class BreakoutStrategy(BaseStrategy):
@@ -7,144 +15,76 @@ class BreakoutStrategy(BaseStrategy):
 
     def evaluate(self, analysis):
 
-        trend = analysis.get(
-            "trend"
-        )
+        trend = upper(analysis.get("trend"))
+        momentum = upper(analysis.get("momentum"))
+        strength = upper(analysis.get("strength"))
+        regime = upper(analysis.get("regime"))
 
-        momentum = analysis.get(
-            "momentum"
-        )
-
-        strength = analysis.get(
-            "strength"
-        )
-
-        regime = analysis.get(
-            "regime"
-        )
-
-        breakout = analysis.get(
-            "breakout",
-            {}
-        )
-
-        volume = analysis.get(
-            "volume",
-            {}
-        )
-
-        if not isinstance(breakout, dict):
-
-            breakout = {}
-
-        if not isinstance(volume, dict):
-
-            volume = {}
+        breakout = safe_dict(analysis.get("breakout"))
+        volume = safe_dict(analysis.get("volume"))
+        pd = safe_dict(analysis.get("premium_discount"))
+        structure = safe_dict(analysis.get("structure"))
+        sweep = safe_dict(analysis.get("liquidity_sweep"))
+        indicators = safe_dict(analysis.get("indicators"))
 
         # -------------------------------------------------
         # BREAKOUT DATA
         # -------------------------------------------------
 
-        detected = breakout.get(
-            "detected",
-            False
+        detected = breakout.get("detected", False)
+
+        direction = upper(
+            breakout.get("side", breakout.get("direction"))
         )
 
-        direction = breakout.get(
-            "side",
-            breakout.get(
-                "direction"
-            )
-        )
+        confirmed = breakout.get("confirmed", False)
+        retest = breakout.get("retest", False)
+        rejection = breakout.get("rejection", False)
 
-        confirmed = breakout.get(
-            "confirmed",
-            False
-        )
-
-        strength_score = breakout.get(
-            "strength",
-            0
-        )
-
-        retest = breakout.get(
-            "retest",
-            False
-        )
-
-        rejection = breakout.get(
-            "rejection",
-            False
-        )
-
-        level = breakout.get(
-            "level"
-        )
-
-        breakout_price = breakout.get(
-            "price"
-        )
+        level = breakout.get("level")
+        breakout_price = breakout.get("price")
+        strength_score = breakout.get("strength")
 
         # -------------------------------------------------
         # BASIC VALIDATION
         # -------------------------------------------------
 
         if not detected:
+            return make_result(
+                self.name,
+                reason="No breakout detected",
+            )
 
-            return {
-                "valid": False,
-                "strategy": self.name,
-                "side": None,
-                "confidence": 0,
-                "reason": "No breakout detected",
-            }
-
-        if direction not in (
-            "BUY",
-            "SELL",
-        ):
-
-            return {
-                "valid": False,
-                "strategy": self.name,
-                "side": None,
-                "confidence": 0,
-                "reason": "Breakout direction unclear",
-            }
+        if direction not in ("BUY", "SELL"):
+            return make_result(
+                self.name,
+                reason="Breakout direction unclear",
+            )
 
         # A breakout against a confirmed directional regime is more likely
         # to be a liquidity trap than a continuation setup.
-        if (
-            regime == "TRENDING_BULL"
-            and direction == "SELL"
-        ) or (
-            regime == "TRENDING_BEAR"
-            and direction == "BUY"
-        ):
-            return {
-                "valid": False,
-                "strategy": self.name,
-                "side": direction,
-                "confidence": 0,
-                "reason": "Breakout conflicts with directional regime",
-            }
+        if regime_conflicts(regime, direction):
+            return make_result(
+                self.name,
+                side=direction,
+                reason="Breakout conflicts with directional regime",
+            )
 
         # -------------------------------------------------
         # BASE CONFIDENCE
         # -------------------------------------------------
 
         confidence = 55
+        reasons = []
 
         # -------------------------------------------------
         # BREAKOUT CONFIRMATION
         # -------------------------------------------------
 
         if confirmed:
-
             confidence += 15
-
+            reasons.append("Breakout confirmed")
         else:
-
             confidence -= 5
 
         # -------------------------------------------------
@@ -153,82 +93,47 @@ class BreakoutStrategy(BaseStrategy):
         # Supports either numeric strength or labels.
         # -------------------------------------------------
 
-        if isinstance(
-            strength_score,
-            (int, float),
-        ):
-
+        if isinstance(strength_score, (int, float)):
             if strength_score >= 80:
-
                 confidence += 12
-
             elif strength_score >= 60:
-
                 confidence += 8
-
             elif strength_score >= 40:
-
                 confidence += 4
-
             elif strength_score > 0:
-
                 confidence -= 3
-
-        elif isinstance(
-            strength_score,
-            str,
-        ):
-
+        elif isinstance(strength_score, str):
             strength_name = strength_score.upper()
-
             if strength_name == "STRONG":
-
                 confidence += 12
-
             elif strength_name == "MODERATE":
-
                 confidence += 7
-
             elif strength_name == "WEAK":
-
                 confidence -= 5
 
         # -------------------------------------------------
         # VOLUME
         # -------------------------------------------------
 
-        volume_confirmed = volume.get(
-            "confirmed",
-            False
-        )
+        volume_confirmed = volume.get("confirmed", False)
 
         if volume_confirmed:
-
             confidence += 10
-
-        # Volume is confirmation, not an absolute requirement.
-        # This prevents legitimate breakouts from being
-        # permanently rejected just because volume data is weak.
+            reasons.append("Volume confirmed")
 
         # -------------------------------------------------
         # RETEST
-        #
-        # A successful retest is stronger than a raw breakout.
         # -------------------------------------------------
 
         if retest:
-
             confidence += 8
+            reasons.append("Retest held")
 
         # -------------------------------------------------
         # REJECTION
-        #
-        # Rejection can confirm that the broken level is
-        # holding as new support/resistance.
         # -------------------------------------------------
 
         if rejection:
-
             confidence += 5
 
         # -------------------------------------------------
@@ -236,23 +141,16 @@ class BreakoutStrategy(BaseStrategy):
         # -------------------------------------------------
 
         if direction == "BUY":
-
             if trend == "BULLISH":
-
                 confidence += 8
-
+                reasons.append("Bull trend aligned")
             elif trend == "BEARISH":
-
                 confidence -= 5
-
         elif direction == "SELL":
-
             if trend == "BEARISH":
-
                 confidence += 8
-
+                reasons.append("Bear trend aligned")
             elif trend == "BULLISH":
-
                 confidence -= 5
 
         # -------------------------------------------------
@@ -260,29 +158,16 @@ class BreakoutStrategy(BaseStrategy):
         # -------------------------------------------------
 
         if direction == "BUY":
-
-            if momentum in (
-                "BULLISH",
-                "STRONG_BULLISH",
-            ):
-
+            if momentum in ("BULLISH", "STRONG_BULLISH"):
                 confidence += 7
-
+                reasons.append("Bull momentum aligned")
             elif momentum == "STRONG_BEARISH":
-
                 confidence -= 7
-
         elif direction == "SELL":
-
-            if momentum in (
-                "BEARISH",
-                "STRONG_BEARISH",
-            ):
-
+            if momentum in ("BEARISH", "STRONG_BEARISH"):
                 confidence += 7
-
+                reasons.append("Bear momentum aligned")
             elif momentum == "STRONG_BULLISH":
-
                 confidence -= 7
 
         # -------------------------------------------------
@@ -290,11 +175,8 @@ class BreakoutStrategy(BaseStrategy):
         # -------------------------------------------------
 
         if strength == "STRONG":
-
             confidence += 5
-
         elif strength == "MODERATE":
-
             confidence += 3
 
         # -------------------------------------------------
@@ -304,13 +186,8 @@ class BreakoutStrategy(BaseStrategy):
         # stronger confirmation before accepting them.
         # -------------------------------------------------
 
-        if regime in (
-            "RANGING",
-            "RANGE",
-        ):
-
+        if regime in ("RANGING", "RANGE"):
             if not volume_confirmed and not retest:
-
                 confidence -= 8
 
         # -------------------------------------------------
@@ -323,135 +200,119 @@ class BreakoutStrategy(BaseStrategy):
 
         if (
             isinstance(level, (int, float))
-            and isinstance(
-                breakout_price,
-                (int, float),
-            )
+            and isinstance(breakout_price, (int, float))
         ):
-
             if direction == "BUY":
-
                 if breakout_price <= level:
-
-                    return {
-                        "valid": False,
-                        "strategy": self.name,
-                        "side": direction,
-                        "confidence": 0,
-                        "reason": (
+                    return make_result(
+                        self.name,
+                        side=direction,
+                        reason=(
                             "BUY breakout did not "
                             "close above breakout level"
                         ),
-                    }
-
+                    )
             elif direction == "SELL":
-
                 if breakout_price >= level:
-
-                    return {
-                        "valid": False,
-                        "strategy": self.name,
-                        "side": direction,
-                        "confidence": 0,
-                        "reason": (
+                    return make_result(
+                        self.name,
+                        side=direction,
+                        reason=(
                             "SELL breakout did not "
                             "close below breakout level"
                         ),
-                    }
+                    )
 
         # -------------------------------------------------
-        # FINAL CONFIDENCE
+        # PREMIUM / DISCOUNT LOCATION
         # -------------------------------------------------
 
-        confidence = max(
-            0,
-            min(
-                int(confidence),
-                95,
-            ),
-        )
-
-        # -------------------------------------------------
-        # MINIMUM QUALITY
-        # -------------------------------------------------
-
-        if confidence < 70:
-
-            return {
-                "valid": False,
-                "strategy": self.name,
-                "side": direction,
-                "confidence": confidence,
-                "reason": (
-                    "Breakout confirmation "
-                    "too weak"
-                ),
-            }
-
-        # -------------------------------------------------
-        # FINAL BREAKOUT
-        # -------------------------------------------------
-
-        reasons = [
-            "Breakout confirmed"
-        ]
-
-        if volume_confirmed:
-
-            reasons.append(
-                "Volume confirmed"
-            )
-
-        if retest:
-
-            reasons.append(
-                "Successful retest"
-            )
-
-        if rejection:
-
-            reasons.append(
-                "Level rejection confirmed"
-            )
+        zone = upper(pd.get("zone"))
 
         if direction == "BUY":
-
-            if trend == "BULLISH":
-
-                reasons.append(
-                    "Bull trend aligned"
-                )
-
-            if momentum in (
-                "BULLISH",
-                "STRONG_BULLISH",
-            ):
-
-                reasons.append(
-                    "Bull momentum aligned"
-                )
-
+            if zone == "DISCOUNT":
+                confidence += 6
+            elif zone == "PREMIUM":
+                confidence -= 8
         elif direction == "SELL":
+            if zone == "PREMIUM":
+                confidence += 6
+            elif zone == "DISCOUNT":
+                confidence -= 8
 
-            if trend == "BEARISH":
+        # -------------------------------------------------
+        # STRUCTURAL CONFLUENCE
+        # -------------------------------------------------
 
-                reasons.append(
-                    "Bear trend aligned"
-                )
+        if structure.get("bos", False):
+            confidence += 5
+            reasons.append("BOS confirmed")
 
-            if momentum in (
-                "BEARISH",
-                "STRONG_BEARISH",
-            ):
+        if (
+            sweep.get("valid", False)
+            and upper(sweep.get("direction")) == direction
+        ):
+            confidence += 5
 
-                reasons.append(
-                    "Bear momentum aligned"
-                )
+        # -------------------------------------------------
+        # CLAMP
+        # -------------------------------------------------
 
-        return {
-            "valid": True,
-            "strategy": self.name,
-            "side": direction,
-            "confidence": confidence,
-            "reason": ", ".join(reasons),
-        }
+        confidence = clamp(int(confidence), low=0, high=95)
+
+        # -------------------------------------------------
+        # HARD QUALITY GATE
+        # -------------------------------------------------
+
+        if confidence < self.MIN_CONFIDENCE:
+            return make_result(
+                self.name,
+                side=direction,
+                confidence=confidence,
+                reason="Breakout confirmation too weak",
+            )
+
+        # -------------------------------------------------
+        # STRUCTURAL STOP / TARGET
+        #
+        # Stop sits just beyond the broken level, buffered by
+        # a fraction of ATR. Target projects 2R from entry.
+        # -------------------------------------------------
+
+        current_price = resolve_price(analysis)
+        atr = indicators.get("atr14")
+
+        structural_sl = None
+        structural_tp = None
+
+        if isinstance(level, (int, float)):
+            if isinstance(atr, (int, float)) and atr > 0:
+                buffer = atr * 0.25
+            else:
+                buffer = abs(level) * 0.001
+
+            if direction == "BUY":
+                structural_sl = level - buffer
+            elif direction == "SELL":
+                structural_sl = level + buffer
+
+        if (
+            structural_sl is not None
+            and isinstance(current_price, (int, float))
+        ):
+            risk = abs(current_price - structural_sl)
+            if risk > 0:
+                if direction == "BUY":
+                    structural_tp = current_price + (risk * 2)
+                else:
+                    structural_tp = current_price - (risk * 2)
+
+        return make_result(
+            self.name,
+            valid=True,
+            side=direction,
+            confidence=confidence,
+            reason=", ".join(reasons) if reasons else "Breakout confirmed",
+            structural_sl=structural_sl,
+            structural_tp=structural_tp,
+        )
