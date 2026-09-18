@@ -84,7 +84,8 @@ class TerminalToolbar(QWidget):
         self.execution_mode.setCurrentText(self.execution_mode_service.current())
         self.execution_mode.currentTextChanged.connect(self.change_execution_mode)
         self.execution_mode.setToolTip(
-            "ANALYSIS: recommendations only | PAPER: manage virtual trades"
+            "ANALYSIS: recommendations only | PAPER: manage virtual trades "
+            "| DEMO: real Delta demo-account trading (requires ARM)"
         )
         layout.addWidget(self.execution_mode)
 
@@ -317,6 +318,10 @@ class TerminalToolbar(QWidget):
     def change_execution_mode(self, mode):
         self.execution_mode_service.set(mode)
         self.paper_trading_service.set_enabled(mode == "PAPER")
+        # DEMO mode drives real demo-account orders; still gated on the
+        # ARM button + AEGIS_EXEC_ARMED by the demo service itself.
+        if mode != "DEMO" and demo_trading_service.is_enabled():
+            demo_trading_service.set_enabled(False)
         print()
         print("=" * 60)
         print("EXECUTION MODE:", mode)

@@ -84,7 +84,9 @@ def normalize_signal_trade(record):
         "r_multiple": _number(record.get("r_multiple")),
         "confidence": record.get("confidence"),
         "result": record.get("result") or _result_from_pnl(pnl),
-        "source": "SIGNAL",
+        # DEMO rows (demo-account closes) vs SIGNAL (app signal path)
+        # keep separate evidence populations.
+        "source": record.get("source") or "SIGNAL",
         "regime": record.get("regime"),
         "mode": record.get("trade_mode") or record.get("mode"),
     }

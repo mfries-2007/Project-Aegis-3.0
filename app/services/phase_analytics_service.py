@@ -95,6 +95,107 @@ def _phase_memory_report():
     return snapshot
 
 
+def _demo_report():
+    """Live demo-account status: switches, tracked positions, fills
+    trail, and completed trades recorded into the learning feed.
+
+    Read-only. A failed exchange read (keys/IP/keys-off) degrades the
+    exchange rows to an error note instead of failing the panel.
+    """
+    # Demo state flows through the sanctioned demo service (the one
+    # execution-layer bridge in app/), never a direct execution import.
+    from app.services.demo_trading_service import (
+        demo_trading_service,
+    )
+    from app.services.execution_safety_service import (
+        execution_safety_service,
+    )
+    from core.paths import DATA_DIR
+
+    import json as _json
+
+    # Testnet product->symbol map, mirrored locally so this read-only
+    # panel never imports the execution package directly.
+    _SYMBOL_BY_PRODUCT = {84: "BTCUSD", 1699: "ETHUSD"}
+
+    lines = [
+        "Safety layer armed: %s"
+        % execution_safety_service.is_armed(),
+        "Kill switch engaged: %s"
+        % execution_safety_service.is_engaged(),
+    ]
+
+    try:
+        from app.services.demo_trading_service import (
+            demo_trading_service,
+        )
+
+        enabled = demo_trading_service.is_enabled()
+    except Exception:  # noqa: BLE001
+        enabled = False
+    lines.append(f"DEMO automation: {'ON' if enabled else 'OFF'}")
+
+    tracked = demo_trading_service.recorder_state()
+    if tracked:
+        lines.append("Tracked demo positions:")
+        for product_id, state in sorted(tracked.items()):
+            symbol = _SYMBOL_BY_PRODUCT.get(int(product_id), "?")
+            lines.append(
+                "  {sym}: {lots} lots ({who}) entry={entry}".format(
+                    sym=symbol,
+                    lots=state.get("lots"),
+                    who=state.get("strategy") or "manual",
+                    entry=state.get("entry_price") or "--",
+                )
+            )
+    else:
+        lines.append("Tracked demo positions: none")
+
+    path = DATA_DIR / "execution" / "demo_trades.jsonl"
+    if path.exists():
+        try:
+            rows = path.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            rows = []
+        lines.append(f"Automation trail (last 5 of {len(rows)}):")
+        for row in rows[-5:]:
+            lines.append(f"  {row[:160]}")
+    else:
+        lines.append("Automation trail: no demo_trades.jsonl yet")
+
+    demo_rows = []
+    trades_path = DATA_DIR / "trades" / "completed_trades.jsonl"
+    if trades_path.exists():
+        try:
+            for line in trades_path.read_text(
+                encoding="utf-8", errors="replace"
+            ).splitlines():
+                try:
+                    row = _json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if str(row.get("source", "")).upper() == "DEMO":
+                    demo_rows.append(row)
+        except OSError:
+            pass
+    lines.append(
+        "Completed demo trades in learning feed: %d" % len(demo_rows)
+    )
+    for row in demo_rows[-5:]:
+        lines.append(
+            "  {t} {s} {side} entry={e} exit={x} {r} pnl={p}".format(
+                t=row.get("time"),
+                s=row.get("symbol"),
+                side=row.get("side"),
+                e=row.get("entry"),
+                x=row.get("exit"),
+                r=row.get("result"),
+                p=row.get("pnl"),
+            )
+        )
+    return {"text": "\n".join(lines), "demo_trades": len(demo_rows)}
+
+
 def _round_status_report():
     """Live status of the scheduled 4-launcher backtest round.
 
@@ -172,6 +273,15 @@ PHASE_REPORTS: Dict[int, PhaseReport] = {
                 "progress log, task status, export ages"
             ),
             builder=_round_status_report,
+        ),
+        PhaseReport(
+            phase=71,
+            title="Demo Account Status",
+            description=(
+                "Live testnet demo view: automation state, tracked "
+                "positions, fills trail, recorded demo trades"
+            ),
+            builder=_demo_report,
         ),
         PhaseReport(
             phase=8,

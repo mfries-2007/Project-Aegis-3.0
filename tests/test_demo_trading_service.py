@@ -32,7 +32,7 @@ class FakeManager:
         return {"order_id": 222, "state": "open"}
 
 
-def make_service(monkeypatch, manager=None, armed=True, engaged=False):
+def make_service(monkeypatch, manager=None, armed=True, engaged=False, tmp_path=None):
     from app.services import execution_safety_service as safety_module
 
     monkeypatch.setattr(
@@ -43,6 +43,13 @@ def make_service(monkeypatch, manager=None, armed=True, engaged=False):
         "is_engaged",
         lambda: engaged,
     )
+    if tmp_path is not None:
+        # Keep test trade records out of the real automation trail.
+        monkeypatch.setattr(
+            module,
+            "DEMO_TRADES_PATH",
+            tmp_path / "demo_trades.jsonl",
+        )
     service = DemoTradingService()
     if manager:
         service.set_manager(manager)
@@ -77,8 +84,10 @@ def test_tick_disabled_when_layer_disarms_mid_session(monkeypatch):
     assert service.is_enabled() is False
 
 
-def test_session_cap_blocks_trades(monkeypatch):
-    service = make_service(monkeypatch, manager=FakeManager())
+def test_session_cap_blocks_trades(monkeypatch, tmp_path):
+    service = make_service(
+        monkeypatch, manager=FakeManager(), tmp_path=tmp_path
+    )
     service._enabled = True
     service._trades_today = module.MAX_TRADES_PER_SESSION
     result = service.tick({"symbol": "BTCUSD", "execution_ready": True})
@@ -86,8 +95,12 @@ def test_session_cap_blocks_trades(monkeypatch):
     assert "cap" in result["reason"]
 
 
-def test_untracked_position_blocks_entry(monkeypatch):
-    service = make_service(monkeypatch, manager=FakeManager(position_size=100))
+def test_untracked_position_blocks_entry(monkeypatch, tmp_path):
+    service = make_service(
+        monkeypatch,
+        manager=FakeManager(position_size=100),
+        tmp_path=tmp_path,
+    )
     service._enabled = True
     result = service.tick(
         {"symbol": "BTCUSD", "execution_ready": True}
@@ -96,9 +109,13 @@ def test_untracked_position_blocks_entry(monkeypatch):
     assert "untracked" in result["reason"]
 
 
-def test_execution_ready_decision_enters_and_brackets(monkeypatch):
+def test_execution_ready_decision_enters_and_brackets(
+    monkeypatch, tmp_path
+):
     manager = FakeManager(position_size=0)
-    service = make_service(monkeypatch, manager=manager)
+    service = make_service(
+        monkeypatch, manager=manager, tmp_path=tmp_path
+    )
     service._enabled = True
     decision = {
         "symbol": "BTCUSD",
@@ -119,14 +136,14 @@ def test_execution_ready_decision_enters_and_brackets(monkeypatch):
     assert manager.brackets[0][3]["confirm_bracket"] is True
 
 
-def test_non_actionable_decision_is_silent(monkeypatch):
-    service = make_service(monkeypatch, manager=FakeManager())
+def test_non_actionable_decision_is_silent(monkeypatch, tmp_path):
+    service = make_service(monkeypatch, manager=FakeManager(), tmp_path=tmp_path)
     service._enabled = True
     assert service.tick({"symbol": "BTCUSD"}) is None
 
 
-def test_decision_without_levels_is_skipped(monkeypatch):
-    service = make_service(monkeypatch, manager=FakeManager())
+def test_decision_without_levels_is_skipped(monkeypatch, tmp_path):
+    service = make_service(monkeypatch, manager=FakeManager(), tmp_path=tmp_path)
     service._enabled = True
     result = service.tick(
         {"symbol": "BTCUSD", "execution_ready": True}

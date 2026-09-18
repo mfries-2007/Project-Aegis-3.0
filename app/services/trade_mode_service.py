@@ -34,12 +34,14 @@ class ExecutionModeService:
 
     def set(self, mode):
         mode = str(mode).upper()
-        if mode not in ("ANALYSIS", "PAPER"):
-            raise ValueError("execution mode must be ANALYSIS or PAPER")
+        if mode not in ("ANALYSIS", "PAPER", "DEMO"):
+            raise ValueError(
+                "execution mode must be ANALYSIS, PAPER or DEMO"
+            )
         self._mode = mode
 
     def available(self):
-        return ["ANALYSIS", "PAPER"]
+        return ["ANALYSIS", "PAPER", "DEMO"]
 
 
 trade_mode_service = TradeModeService()

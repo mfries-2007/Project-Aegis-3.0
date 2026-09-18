@@ -125,7 +125,10 @@ class DemoTradingService:
         """
         One automation pass. Returns a note dict or None. Every path
         is exception-safe: a demo problem must never break analysis.
+        Also drives the close recorder (execution.demo_recorder) so
+        fills — manual and automated alike — land in the learning feed.
         """
+        self._poll_recorder()
         if not self._enabled:
             return None
         if not execution_safety_service.is_armed():
@@ -215,6 +218,23 @@ class DemoTradingService:
         )
         self._trades_today += 1
         self._tracked_symbol = symbol
+        # The recorder tracks this position so its close (fill or
+        # manual) lands in the learning feed with corrected money math.
+        try:
+            from execution.demo_recorder import (
+                demo_trade_recorder,
+            )
+
+            demo_trade_recorder.register_entry(
+                manager._product_id(symbol),
+                symbol,
+                side,
+                1,
+                entry_price=entry,
+                strategy=decision.get("strategy"),
+            )
+        except Exception as error:  # noqa: BLE001
+            print("[DEMO AUTOMATION] recorder register failed:", error)
         self._record(
             {
                 "event": "ENTRY",
@@ -266,6 +286,25 @@ class DemoTradingService:
                 )
 
         return {"status": "entered", "symbol": symbol, "side": side}
+
+    def _poll_recorder(self):
+        """One close-detection pass. Failure never breaks the tick."""
+        try:
+            from execution.demo_recorder import demo_recorder
+
+            demo_recorder.poll()
+        except Exception as error:  # noqa: BLE001
+            print("[DEMO RECORDER]", error)
+
+    def recorder_state(self):
+        """Tracked demo positions for UI panels (read-only facade over
+        the execution-layer recorder)."""
+        try:
+            from execution.demo_recorder import demo_recorder
+
+            return demo_recorder.tracked_products()
+        except Exception:  # noqa: BLE001
+            return {}
 
     # -------------------------------------------------
     # Helpers

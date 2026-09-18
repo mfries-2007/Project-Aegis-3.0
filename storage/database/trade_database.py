@@ -20,7 +20,11 @@ class TradeDatabase:
 
     DB_PATH = DATA_DIR / "aegis.db"
 
-    def __init__(self):
+    def __init__(self, db_path=None):
+
+        # Optional path override (tests redirect to a temp database;
+        # production always uses the default).
+        self.DB_PATH = db_path or self.DB_PATH
 
         self.DB_PATH.parent.mkdir(
             parents=True,
@@ -99,6 +103,7 @@ class TradeDatabase:
             "pnl_per_unit": "REAL",
             "regime": "TEXT",
             "trade_mode": "TEXT",
+            "source": "TEXT",
         }
 
         for column, column_type in additions.items():
@@ -141,13 +146,14 @@ class TradeDatabase:
             fees,
             pnl_per_unit,
             regime,
-            trade_mode
+            trade_mode,
+            source
 
             )
 
             VALUES
 
-            (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 
             """,
 
@@ -184,7 +190,9 @@ class TradeDatabase:
 
             trade.get("regime"),
 
-            trade.get("mode") or trade.get("trade_mode")
+            trade.get("mode") or trade.get("trade_mode"),
+
+            trade.get("source"),
 
             )
 
@@ -232,7 +240,8 @@ class TradeDatabase:
             fees,
             pnl_per_unit,
             regime,
-            trade_mode
+            trade_mode,
+            source
 
             FROM trades
 
