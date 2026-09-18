@@ -76,25 +76,26 @@ must be parsed into structured trade records and fed through
 
 ### Step 2: Connect Paper Trading to Journal Engine
 
-**Status:** Needs implementation.
+**Status:** ✅ Complete (2026-09-18).
 
-Every paper trade executed through `PaperTradingEngine` must be recorded via
-`JournalEngine.append()` with full decision context. Currently, paper trades
-are stored in `data/paper_trading/trades.jsonl` but not routed through the
-journal engine's hash-chained, schema-validated storage.
+Every paper trade executed through `PaperTradingEngine` is now recorded via
+`JournalEngine.append()` with full decision context.
 
-**What needs to be built:**
-- Integration hook in `PaperTradingEngine.close_position()` that calls
-  `JournalEngine.append()` with the complete trade lifecycle
-- Map `PaperPosition` fields to `JournalRecord` fields
-- Include market snapshot, signal votes, confidence scores at entry time
+**Built:**
+- `paper_trading/journal_bridge.py` — maps `PaperPosition` + open-time
+  context (from `decision_context.jsonl`: market snapshot, indicators,
+  orderbook, regime, decision confidence/reasons/risk) to a schema-valid
+  v1.0.0 `JournalRecord`; deterministic `record_id = paper-<position.id>`
+  so re-closes are caught by duplicate detection
+- Hook in `PaperTradingEngine.close_position()` — failure-hardened: a
+  journal problem prints `[JOURNAL BRIDGE]` but can never break trading
+- Context recovery never invents data: a trade with no stored context
+  journals with empty context maps, never skipped
 
-**Files to modify:**
-- `paper_trading/engine.py` — add journal recording on open/close
-- New: `paper_trading/journal_bridge.py` — adapter between paper models and
-  journal record format
+**Verified:** `tests/test_journal_bridge.py` — chaining, duplicate
+detection, corrupt-context resilience, hook integration, planned-R math.
 
-**Success criteria:**
+**Success criteria (met):**
 - Every closed paper trade appears in `data/journal/trades.jsonl`
 - Records pass schema validation v1.0.0
 - Hash chain integrity maintained
@@ -151,27 +152,31 @@ threshold.
 
 ### Step 5: Build Risk Management Module
 
-**Status:** Not started. File `risk/risk_engine.py` exists but is empty.
+**Status:** ✅ Complete (2026-09-18).
 
-**What needs to be built:**
+**Built (`risk/risk_engine.py`, pure math — owns no state, no I/O except
+an audit line on enforcement):**
+- `calculate_position_size(...)` — risk-based sizing in **whole lots**
+  from `config/instruments.py` (same size-math rule as the trade feeds);
+  rejects when the risk budget cannot fund one lot
+- `check_daily_drawdown_limit(...)` — measured from the day's peak
+  equity; new equity highs reset the reference
+- `check_consecutive_loss_limit(...)`
+- `check_correlation_exposure(...)` — conservative majors cluster:
+  BTCUSD+ETHUSD are one cluster; any open cluster position (including
+  same-symbol) blocks a new cluster position
+- `RiskLimits` (2% per trade / 5% daily drawdown / 5-loss halt / 1
+  position / 1x leverage / $250 notional — micro-live scale) +
+  `AccountState` + `RiskViolation`
+- `enforce_risk_limits(...)` — raises with the first failed gate named
+  (`risk gate failed: <gate>`), audited to `data/execution/audit.jsonl`
 
-```
-risk/risk_engine.py must contain:
-- calculate_position_size(account_balance, risk_per_trade_pct, entry, stop_loss)
-- check_daily_drawdown_limit(current_equity, peak_equity, max_drawdown_pct)
-- check_consecutive_loss_limit(consecutive_losses, max_consecutive)
-- check_correlation_exposure(open_positions, new_symbol, correlation_matrix)
-- RiskLimits dataclass (max_risk_per_trade, max_daily_drawdown, etc.)
-- enforce_risk_limits(candidate, account_state, risk_limits) -> bool
-```
+**Tests:** `tests/test_risk_engine.py` — sizing, lot flooring, all
+gates by name, boundary conditions.
 
-**Constraints:**
-- Max risk per trade: 1-2% of account balance
-- Max daily drawdown: 5% of starting daily equity
-- Max consecutive losses before halt: 5 (matches ValidationThresholds)
-- No simultaneous correlated positions beyond configured limit
-
-**Tests required:** `tests/test_risk_engine.py` with full coverage.
+**Remaining (Phase 12):** wiring `enforce_risk_limits` into the
+execution layer's order path — deliberately deferred with the rest of
+the connection work.
 
 ### Step 6: Build Live Execution Module
 
@@ -182,8 +187,13 @@ log), and `execution/order_manager.py` (`place_order`,
 `place_bracket_order`, `cancel_order` with client-order-IDs and error
 mapping) exist behind `AEGIS_ARM_EXECUTION=1`. **Deliberately
 disconnected:** no strategy/decision/paper/app path imports the
-package (regression-tested). Remaining: journal bridge, risk-engine
-gate hook, testnet rehearsal against `cdn-ind.testnet.deltaex.org`.
+package (regression-tested). **Since then:** the risk engine (Step 5)
+and the journal bridge (Step 2) are built; `tools/rehearse_testnet.py`
+walks place/lookup/cancel (optionally bracket and deadman heartbeat)
+against the demo endpoint and reports PASS/FAIL per wrapper — awaiting
+demo API keys. Remaining for Step 6 closure: run the Step A rehearsal,
+risk-engine gate hook into the order path (Phase 12), journal logging
+of every attempt/fill/rejection.
 
 **What needs to be built:**
 - `execution/order_manager.py` — places orders via `exchange/client.py`

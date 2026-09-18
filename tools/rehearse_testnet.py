@@ -1,0 +1,235 @@
+"""
+Step A testnet rehearsal - walks place_order, bracket, and cancel
+through Delta's demo endpoint and reports PASS/FAIL per wrapper.
+
+This is the Phase 11 exit gate from Phases.md. Nothing here can touch
+live: the environment is pinned to testnet and re-verified before any
+call. Orders used are deliberately unfillable (limit buys far below
+market), so the rehearsal risks no money even on the demo account.
+
+Usage (demo API keys required):
+
+    set DELTA_TESTNET_API_KEY=...        (demo-account key)
+    set DELTA_TESTNET_API_SECRET=...
+    set AEGIS_EXEC_ARMED=1               (your explicit arming - the
+                                          script never sets this itself)
+    python -m tools.rehearse_testnet --symbol BTCUSD
+
+Optional:
+    --with-bracket    also rehearse the bracket wrapper and record the
+                      raw exchange response either way (this is how the
+                      underdocumented nested schema gets confirmed)
+    --with-deadman    also create + acknowledge + stop a heartbeat
+
+Exit code 0 only when every executed step passes. Every step is
+appended to the execution audit log.
+"""
+
+import argparse
+import sys
+from datetime import datetime, timezone
+
+from execution.config import (
+    TESTNET_BASE_URL,
+    ExecutionConfigError,
+    resolve_environment,
+)
+from execution.order_manager import (
+    ExecutionError,
+    OrderManager,
+    OrderRejected,
+    new_client_order_id,
+)
+from execution.safety import ExecutionBlocked, ExecutionSafety, audit_path
+
+SYMBOL = "BTCUSD"
+PRODUCT_IDS = {"BTCUSD": 27, "ETHUSD": 3136}
+
+
+def _reference_price(symbol):
+    """Public, unauthenticated last-traded price for sizing the test."""
+    import json
+    from urllib.request import urlopen
+
+    url = f"{TESTNET_BASE_URL}/v2/tickers/{symbol}"
+    with urlopen(url, timeout=10) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    result = payload.get("result") or {}
+    for key in ("close", "mark_price", "spot_price", "last_price"):
+        value = result.get(key)
+        if value:
+            return float(value)
+    raise ExecutionError(f"no reference price field in ticker: {list(result)}")
+
+
+def _unfillable_buy_price(symbol, reference, tick):
+    """A buy at ~50% of market can rest but never fill."""
+    from config.instruments import get_spec
+
+    price = reference * 0.5
+    steps = round(price / tick)
+    return steps * tick
+
+
+def _record(results, name, function):
+    try:
+        detail = function()
+        results.append((name, "PASS", detail))
+        print(f"[PASS] {name}: {detail}")
+    except (ExecutionBlocked, ExecutionError, OrderRejected) as error:
+        results.append((name, "FAIL", str(error)))
+        print(f"[FAIL] {name}: {error}")
+    except Exception as error:  # noqa: BLE001 - a rehearsal records, never dies
+        results.append((name, "FAIL", f"unexpected: {error!r}"))
+        print(f"[FAIL] {name}: unexpected {error!r}")
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Phase 11 Step A: Delta testnet rehearsal"
+    )
+    parser.add_argument("--symbol", default=SYMBOL)
+    parser.add_argument("--with-bracket", action="store_true")
+    parser.add_argument("--with-deadman", action="store_true")
+    args = parser.parse_args()
+
+    print(f"=== AEGIS testnet rehearsal - {datetime.now(timezone.utc):%Y-%m-%d %H:%M UTC} ===")
+    results = []
+
+    def step_env():
+        try:
+            environment = resolve_environment("testnet")
+        except ExecutionConfigError as error:
+            raise ExecutionError(str(error)) from error
+        if environment.is_live:
+            raise ExecutionError("live environment resolved - refusing")
+        return f"env={environment.env} base={environment.base_url}"
+
+    _record(results, "resolve_testnet_environment", step_env)
+    if any(name == "resolve_testnet_environment" and status == "FAIL"
+           for name, status, _ in results):
+        print("Environment resolution failed - nothing else can run.")
+        return 2
+
+    environment = resolve_environment("testnet")
+    safety = ExecutionSafety("rehearsal")
+
+    def step_arm():
+        # Requires AEGIS_EXEC_ARMED=1 set BY THE USER. The rehearsal
+        # script never arms itself.
+        safety.arm(reason="Step A testnet rehearsal")
+        return "armed in-process"
+
+    _record(results, "arm_execution_safety", step_arm)
+    if safety.armed is False:
+        print(
+            "\nArming refused. Set AEGIS_EXEC_ARMED=1 yourself and rerun - "
+            "this script will never grant that permission for you."
+        )
+        return 2
+
+    manager = OrderManager(safety, env="testnet")
+
+    def step_reference():
+        from config.instruments import get_spec
+
+        reference = _reference_price(args.symbol)
+        tick = get_spec(args.symbol).tick_size
+        price = _unfillable_buy_price(args.symbol, reference, tick)
+        return f"reference={reference} test_price={price} tick={tick}"
+
+    _record(results, "fetch_reference_price", step_reference)
+
+    reference = None
+    tick = None
+    try:
+        from config.instruments import get_spec
+
+        reference = _reference_price(args.symbol)
+        tick = get_spec(args.symbol).tick_size
+    except Exception:  # noqa: BLE001
+        pass
+    if reference is None:
+        print("No reference price - order steps skipped.")
+        return 2
+    price = _unfillable_buy_price(args.symbol, reference, tick)
+
+    order_id = {"value": None}
+    client_order_id = new_client_order_id(prefix="AEGIS-REHEARSE")
+
+    def step_place():
+        result = manager.place_limit_order(
+            args.symbol, "BUY", lots=1, limit_price=price,
+            client_order_id=client_order_id,
+            context={"rehearsal": "step_a", "unfillable": True},
+        )
+        order_id["value"] = result.get("order_id")
+        return f"order_id={result.get('order_id')} state={result.get('state')} oid={client_order_id}"
+
+    _record(results, "place_limit_order", step_place)
+
+    def step_lookup():
+        found = manager.lookup_client_order_id(client_order_id)
+        return f"lookup returned {len(str(found))} chars of state"
+
+    _record(results, "lookup_by_client_order_id", step_lookup)
+
+    def step_cancel():
+        if not order_id["value"]:
+            raise ExecutionError("no order_id from placement - cancel unverifiable")
+        result = manager.cancel_order(order_id["value"])
+        return f"cancel acknowledged: {str(result.get('raw'))[:80]}"
+
+    _record(results, "cancel_order", step_cancel)
+
+    if args.with_bracket:
+        def step_bracket():
+            result = manager.place_bracket_order(
+                args.symbol, "BUY", lots=1,
+                limit_price=price,
+                take_profit_price=price * 1.01,
+                stop_loss_price=price * 0.99,
+                client_order_id=new_client_order_id(prefix="AEGIS-REHEARSE-BR"),
+                confirm_bracket=True,
+                context={"rehearsal": "step_a_bracket"},
+            )
+            detail = f"order_id={result.get('order_id')} state={result.get('state')}"
+            try:
+                if result.get("order_id"):
+                    manager.cancel_order(result["order_id"])
+                    detail += " (cancelled)"
+            except Exception:  # noqa: BLE001
+                detail += " (cleanup cancel failed - cancel manually on the demo account)"
+            return detail
+
+        _record(results, "place_bracket_order (schema confirmation)", step_bracket)
+
+    if args.with_deadman:
+        def step_deadman():
+            from execution.deadman import DeadmanSwitch
+
+            switch = DeadmanSwitch(safety, manager.client, interval_seconds=30)
+            switch.create()
+            switch.acknowledge()
+            switch.stop(notify_exchange=True)
+            return "heartbeat created, acknowledged, stopped"
+
+        _record(results, "heartbeat_deadman_round", step_deadman)
+
+    print("\n=== Summary ===")
+    passed = sum(1 for _, status, _ in results if status == "PASS")
+    failed = sum(1 for _, status, _ in results if status == "FAIL")
+    for name, status, detail in results:
+        print(f"{status:4} {name}")
+    print(f"\n{passed} passed, {failed} failed. Audit: {audit_path()}")
+    print(
+        "\nKill-the-process test (manual, Phase 12 gate): place an order "
+        "with this script WITHOUT the cancel step (comment it out), then "
+        "kill this process - the resting order must be cancelled by the "
+        "exchange deadman within the heartbeat interval."
+    )
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

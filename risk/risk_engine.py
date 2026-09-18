@@ -1,0 +1,284 @@
+"""
+Risk engine — Step 5 of docs/REAL_MONEY_READINESS.md.
+
+Pure gate + sizing math. Owns nothing (no account state, no trades,
+no persistence): every input comes from the caller, so the same engine
+serves backtest rehearsal, paper trading, and the (still-disconnected)
+execution layer. No I/O except the audit line when enforcement logs.
+
+Correlation check: BTC and ETH move together far more than either moves
+against the other, so AEGIS treats the crypto majors as one correlated
+cluster — a new position in a symbol already exposed in the cluster is
+rejected. The `correlation_matrix` parameter exists because the doc's
+signature includes it, but default behavior (None → full cluster
+overlap) is deliberately the conservative one.
+
+Lot math: sizing output is whole lots from config/instruments.py —
+never fractional — mirroring the size-math rule already fixed in the
+trade feeds. Rejected candidates return a machine-readable reason and
+are audited.
+"""
+
+import json
+import os
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+
+from config.instruments import get_spec
+
+EXECUTION_DIR_DEFAULT = "data/execution"
+AUDIT_FILE = "audit.jsonl"
+
+
+@dataclass(frozen=True)
+class RiskLimits:
+    """Hard caps the pilot must respect (readiness-doc constraints)."""
+
+    max_risk_per_trade: float = 0.02  # 2% of account balance
+    max_daily_drawdown: float = 0.05  # 5% of daily starting equity
+    max_consecutive_losses: int = 5  # matches ValidationThresholds
+    max_open_positions: int = 1
+    max_leverage: float = 1.0
+    max_notional: float = 250.0  # $ cap per position (micro-live scale)
+    max_correlated_positions: int = 1
+    correlation_cluster: frozenset = frozenset({"BTCUSD", "ETHUSD"})
+
+
+@dataclass
+class AccountState:
+    """Everything the engine needs to know about the account, now."""
+
+    balance: float
+    peak_equity: float
+    daily_start_equity: float
+    current_equity: float
+    consecutive_losses: int
+    open_positions: list = field(default_factory=list)
+    # open_positions items: {"symbol": "BTCUSD", "side": "BUY",
+    # "quantity": 0.001, "notional": 77.9, "leverage": 1.0}
+
+
+class RiskViolation(RuntimeError):
+    """A candidate trade failed a hard risk gate."""
+
+
+def calculate_position_size(
+    account_balance: float,
+    risk_per_trade_pct: float,
+    entry: float,
+    stop_loss: float,
+    symbol: str = "BTCUSD",
+) -> dict:
+    """
+    Risk-based position size in whole lots.
+
+    Balance × risk% is the max loss tolerated; the per-stop distance
+    (entry − stop) converts that into quantity; quantity ÷ lot size
+    floors to whole lots (0 → reject). Returns dict with quantity,
+    lots, risk_amount, and the notional at entry.
+    """
+    if account_balance <= 0:
+        raise RiskViolation("account_balance must be positive")
+    if risk_per_trade_pct <= 0 or risk_per_trade_pct > 0.05:
+        raise RiskViolation(
+            "risk_per_trade_pct must be in (0, 0.05]; above 5% is not "
+            "a defensible per-trade risk for this system"
+        )
+    entry = float(entry)
+    stop = float(stop_loss)
+    if entry <= 0 or stop <= 0:
+        raise RiskViolation("entry and stop_loss must be positive")
+    stop_distance = abs(entry - stop)
+    if stop_distance <= 0:
+        raise RiskViolation("entry and stop_loss must differ")
+
+    spec = get_spec(symbol)
+    lot = float(spec.lot_size)
+    risk_amount = account_balance * risk_per_trade_pct
+    quantity = risk_amount / stop_distance
+    lots = int(quantity // lot)
+    if lots < 1:
+        raise RiskViolation(
+            f"risk budget {risk_amount:.2f} cannot fund one lot "
+            f"({lot} {symbol}) at stop distance {stop_distance:.2f}"
+        )
+    sized_quantity = lots * lot
+    return {
+        "symbol": symbol,
+        "lots": lots,
+        "quantity": sized_quantity,
+        "risk_amount": risk_amount,
+        "stop_distance": stop_distance,
+        "notional": sized_quantity * entry,
+        "lot_size": lot,
+    }
+
+
+def check_daily_drawdown_limit(
+    current_equity: float,
+    peak_equity: float,
+    max_drawdown_pct: float,
+) -> bool:
+    """
+    True while equity is within the drawdown limit of the day's peak.
+
+    peak_equity <= 0 means "no peak yet" → allowed (nothing drawn down
+    from).
+    """
+    if peak_equity <= 0:
+        return True
+    if current_equity > peak_equity:
+        return True
+    drawdown = (peak_equity - current_equity) / peak_equity
+    return drawdown <= max_drawdown_pct
+
+
+def check_consecutive_loss_limit(
+    consecutive_losses: int,
+    max_consecutive: int,
+) -> bool:
+    """True while the streak is under the halt threshold."""
+    return consecutive_losses < max_consecutive
+
+
+def check_correlation_exposure(
+    open_positions: list,
+    new_symbol: str,
+    correlation_matrix=None,
+    cluster=None,
+) -> bool:
+    """
+    True if adding new_symbol keeps correlated exposure within limits.
+
+    The crypto majors form one cluster: any existing position in the
+    cluster blocks a new cluster position. `correlation_matrix` is
+    accepted for the doc's signature but unused — default behavior is
+    the conservative cluster rule, which needs no matrix.
+    """
+    del correlation_matrix  # see docstring
+    cluster = cluster or {"BTCUSD", "ETHUSD"}
+    new_symbol = str(new_symbol).upper()
+    if new_symbol not in cluster:
+        return True  # outside the majors: no correlated exposure created
+    # Inside the cluster: any existing cluster position (including the
+    # same symbol — no scaling into an exposed cluster) blocks the add.
+    exposed = any(
+        str(pos.get("symbol", "")).upper() in cluster
+        for pos in open_positions
+    )
+    return not exposed
+
+
+def check_max_notional(
+    open_positions: list,
+    new_notional: float,
+    limits: RiskLimits,
+) -> bool:
+    """True while the total notional across positions stays under cap."""
+    total = sum(float(pos.get("notional", 0.0)) for pos in open_positions)
+    return (total + float(new_notional)) <= limits.max_notional
+
+
+def _audit(event: dict) -> None:
+    """Append one audit line; audit failure never blocks the gate."""
+    try:
+        from core.paths import DATA_DIR
+
+        base = os.environ.get("AEGIS_BASE_DIR")
+        directory = (
+            (base and os.path.join(base, "data", "execution"))
+            or (DATA_DIR / "execution")
+        )
+        directory = directory if isinstance(directory, str) else str(directory)
+        os.makedirs(directory, exist_ok=True)
+        entry = {
+            "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            **event,
+        }
+        with open(
+            os.path.join(directory, AUDIT_FILE), "a", encoding="utf-8"
+        ) as handle:
+            handle.write(json.dumps(entry, sort_keys=True) + "\n")
+    except (OSError, ImportError, TypeError, ValueError):
+        pass
+
+
+def enforce_risk_limits(
+    candidate: dict,
+    account_state: AccountState,
+    risk_limits: RiskLimits | None = None,
+) -> bool:
+    """
+    Full gate for one candidate trade. Returns True only if every
+    check passes; otherwise raises RiskViolation with the first failed
+    gate named (machine-readable via str(exc)).
+    """
+    limits = risk_limits or RiskLimits()
+    symbol = str(candidate.get("symbol", "")).upper()
+    checks = [
+        (
+            "max_risk_per_trade",
+            float(candidate.get("risk_per_trade_pct", 0.0))
+            <= limits.max_risk_per_trade,
+        ),
+        (
+            "daily_drawdown",
+            check_daily_drawdown_limit(
+                account_state.current_equity,
+                account_state.peak_equity,
+                limits.max_daily_drawdown,
+            ),
+        ),
+        (
+            "consecutive_losses",
+            check_consecutive_loss_limit(
+                account_state.consecutive_losses,
+                limits.max_consecutive_losses,
+            ),
+        ),
+        (
+            "correlation_exposure",
+            check_correlation_exposure(
+                account_state.open_positions, symbol
+            ),
+        ),
+        (
+            "max_open_positions",
+            len(account_state.open_positions) < limits.max_open_positions,
+        ),
+        (
+            "max_leverage",
+            float(candidate.get("leverage", 1.0)) <= limits.max_leverage,
+        ),
+        (
+            "max_notional",
+            check_max_notional(
+                account_state.open_positions,
+                float(candidate.get("notional", 0.0)),
+                limits,
+            ),
+        ),
+    ]
+    for name, allowed in checks:
+        if not allowed:
+            _audit(
+                {
+                    "event": "RISK_REJECTED",
+                    "gate": name,
+                    "symbol": symbol,
+                    "candidate_notional": candidate.get("notional"),
+                    "balance": account_state.balance,
+                    "equity": account_state.current_equity,
+                    "consecutive_losses": account_state.consecutive_losses,
+                }
+            )
+            raise RiskViolation(f"risk gate failed: {name}")
+    _audit(
+        {
+            "event": "RISK_APPROVED",
+            "gate": "all",
+            "symbol": symbol,
+            "candidate_notional": candidate.get("notional"),
+        }
+    )
+    return True
