@@ -22,6 +22,33 @@ def run():
         "Desktop notifications active",
         "info",
     )
+
+    # Startup safety check: warn loudly if the execution kill switch is
+    # already engaged (the file survives restarts by design). Routed
+    # through the sanctioned safety service to keep the disconnection
+    # guard's allowlist single-holed.
+    from app.services.execution_safety_service import execution_safety_service
+
+    if execution_safety_service.is_engaged():
+        notification_service.notify(
+            "KILL SWITCH ENGAGED",
+            "Execution layer is hard-stopped "
+            "(data/execution/KILL_SWITCH). Orders refuse until the "
+            "file is deleted.",
+            "warning",
+        )
+        print(
+            "=" * 60
+        )
+        print(
+            "WARNING: execution kill switch is ENGAGED "
+            "(data/execution/KILL_SWITCH exists)."
+        )
+        print(
+            "All order attempts will be refused until the file is "
+            "deleted."
+        )
+        print("=" * 60)
     style_path = Path(__file__).parent / "themes" / "dark.qss"
 
     app.setStyleSheet(style_path.read_text(encoding="utf-8"))

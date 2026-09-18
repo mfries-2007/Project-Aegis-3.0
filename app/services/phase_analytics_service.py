@@ -95,9 +95,84 @@ def _phase_memory_report():
     return snapshot
 
 
+def _round_status_report():
+    """Live status of the scheduled 4-launcher backtest round.
+
+    Read-only: parses the round log, checks the task + python process,
+    and stamps export ages. Never raises into the panel.
+    """
+    import subprocess
+    from pathlib import Path
+
+    from core.paths import PROJECT_ROOT
+
+    lines = []
+    log = PROJECT_ROOT / "backtest_output" / "round_log.txt"
+    if log.exists():
+        try:
+            log_lines = log.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            log_lines = []
+        lines.append("Round log (tail):")
+        lines.extend(f"  {entry}" for entry in log_lines[-10:])
+    else:
+        lines.append("No round log yet (backtest_output/round_log.txt).")
+
+    task_status = "unknown"
+    try:
+        out = subprocess.run(
+            ["schtasks", "/Query", "/TN", "AEGIS_BacktestRound",
+             "/FO", "LIST"],
+            capture_output=True, text=True, timeout=8,
+        )
+        for entry in (out.stdout or "").splitlines():
+            if "Status" in entry and ":" in entry:
+                task_status = entry.split(":", 1)[1].strip()
+                break
+    except Exception:  # noqa: BLE001 - status is best-effort
+        pass
+    lines.append(f"Scheduled task AEGIS_BacktestRound: {task_status}")
+
+    try:
+        out = subprocess.run(
+            ["tasklist", "/FI", "IMAGENAME eq python.exe"],
+            capture_output=True, text=True, timeout=8,
+        )
+        python_rows = [
+            entry for entry in (out.stdout or "").splitlines()
+            if "python.exe" in entry
+        ]
+        lines.append(f"python processes: {len(python_rows)}")
+    except Exception:  # noqa: BLE001
+        lines.append("python processes: unknown")
+
+    backtest_dir = PROJECT_ROOT / "data" / "backtests"
+    if backtest_dir.exists():
+        import time as _time
+
+        for path in sorted(backtest_dir.glob("*_latest.json")):
+            age_h = (_time.time() - path.stat().st_mtime) / 3600
+            lines.append(
+                f"  export {path.name}: {age_h:.1f} h old"
+            )
+    return {
+        "text": "\n".join(lines),
+        "task_status": task_status,
+    }
+
+
 PHASE_REPORTS: Dict[int, PhaseReport] = {
     report.phase: report
     for report in [
+        PhaseReport(
+            phase=7,
+            title="Backtest Round Status",
+            description=(
+                "Live view of the scheduled 4-launcher backtest round: "
+                "progress log, task status, export ages"
+            ),
+            builder=_round_status_report,
+        ),
         PhaseReport(
             phase=8,
             title="Paper Trading Validation",

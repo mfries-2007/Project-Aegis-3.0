@@ -147,6 +147,16 @@ class TerminalToolbar(QWidget):
         shortcut = QShortcut(QKeySequence("Ctrl+Alt+K"), self)
         shortcut.activated.connect(self.engage_kill_switch)
 
+        self.arm_button = QPushButton("ARM: OFF")
+        self.arm_button.setToolTip(
+            "Arm the execution layer in-process. Requires you to set "
+            "AEGIS_EXEC_ARMED=1 in the environment first — the app never "
+            "arms itself, and the kill switch overrides this button."
+        )
+        self.arm_button.clicked.connect(self.toggle_arm)
+        layout.addWidget(self.arm_button)
+        self.refresh_safety_indicators()
+
         # ---------------------------------
         # TIMEFRAME
         # ---------------------------------
@@ -219,18 +229,48 @@ class TerminalToolbar(QWidget):
         if accepted:
             self.funding_goal_service.set_goal(target, label)
 
+    def refresh_safety_indicators(self):
+        """Reflect kill-switch / arm state on the toolbar labels."""
+        engaged = execution_safety_service.is_engaged()
+        self.kill_switch.setText("KILLED" if engaged else "KILL SWITCH")
+        self.kill_switch.setStyleSheet(
+            "color:#ff4d4d;font-weight:bold;" if engaged else ""
+        )
+        armed = execution_safety_service.is_armed()
+        self.arm_button.setText("ARM: ON" if armed else "ARM: OFF")
+        self.arm_button.setStyleSheet(
+            "color:#ffb84d;font-weight:bold;" if armed else ""
+        )
+        self.status.setText(
+            "● KILL SWITCH" if engaged else "● Connected"
+        )
+        self.status.setStyleSheet(
+            "color:#ff4d4d;font-weight:bold;"
+            if engaged
+            else "color:#00d26a;font-weight:bold;"
+        )
+
+    def toggle_arm(self):
+        if execution_safety_service.is_armed():
+            note = execution_safety_service.disarm("toolbar toggle")
+            print(note)
+        else:
+            ok, note = execution_safety_service.try_arm("toolbar toggle")
+            print(note)
+            if not ok:
+                print(
+                    "To allow arming: set AEGIS_EXEC_ARMED=1 in the "
+                    "environment, then press ARM again."
+                )
+        self.refresh_safety_indicators()
+
     def engage_kill_switch(self):
         from datetime import datetime
 
         note = execution_safety_service.engage_kill_switch(
             reason=f"toolbar {datetime.now():%H:%M}"
         )
-        self.kill_switch.setEnabled(False)
-        self.kill_switch.setText("KILLED")
-        self.status.setText("● KILL SWITCH")
-        self.status.setStyleSheet(
-            "color:#ff4d4d;font-weight:bold;"
-        )
+        self.refresh_safety_indicators()
         self.kill_switch_engaged.emit(note)
 
     def toggle_automation(self):

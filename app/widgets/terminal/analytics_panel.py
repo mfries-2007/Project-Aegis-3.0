@@ -113,6 +113,8 @@ class AnalyticsPanel(QWidget):
             body = self._render_phase10(report)
         elif phase == 13:
             body = self._render_phase13(report)
+        elif report.get("text") is not None:
+            body = f"<pre>{self._escape(report['text'])}</pre>"
         else:
             body = f"<pre>{self._escape(report)}</pre>"
         return f"<h3>Phase {phase}</h3>{body}"

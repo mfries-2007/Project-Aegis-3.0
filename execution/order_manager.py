@@ -27,6 +27,7 @@ import uuid
 from datetime import datetime, timezone
 
 from execution.config import resolve_environment
+from execution.event_journal import append_event
 
 ORDER_ENDPOINT = "/v2/orders"
 BRACKET_ENDPOINT = "/v2/orders/bracket"
@@ -150,13 +151,41 @@ class OrderManager:
             if method == "GET":
                 return self.client.get(path, params=None)
             if method == "POST":
-                return self.client.post(path, body=body)
+                response = self.client.post(path, body=body)
+                append_event(
+                    "SEND",
+                    {
+                        "method": method,
+                        "path": path,
+                        "env": self.environment.env,
+                    },
+                )
+                return response
             if method == "DELETE":
-                return self.client._request(method, path, body=body)
+                response = self.client._request(method, path, body=body)
+                append_event(
+                    "SEND",
+                    {
+                        "method": method,
+                        "path": path,
+                        "env": self.environment.env,
+                    },
+                )
+                return response
             raise ExecutionError(f"unsupported method {method}")
         except RuntimeError as exc:
             message = str(exc)
             code, hint = map_exchange_error(message)
+            append_event(
+                "REJECTED",
+                {
+                    "method": method,
+                    "path": path,
+                    "env": self.environment.env,
+                    "error_code": code,
+                    "hint": hint,
+                },
+            )
             raise OrderRejected(
                 f"{code}: {hint} (detail: {message[:300]})"
             ) from exc
@@ -191,6 +220,8 @@ class OrderManager:
             )
         if risk_per_trade_pct is None:
             risk_per_trade_pct = 0.01
+        action = "place_limit_order"
+        oid = client_order_id or new_client_order_id()
         from execution.risk_gate import OrderRiskRequest, RiskGateBlocked
 
         try:
@@ -205,9 +236,30 @@ class OrderManager:
                 )
             )
         except RiskGateBlocked as error:
+            append_event(
+                "RISK_REFUSED",
+                {
+                    "action": action,
+                    "symbol": symbol,
+                    "side": side,
+                    "lots": lots,
+                    "reason": str(error),
+                    "env": self.environment.env,
+                },
+            )
             raise OrderRejected(f"risk gate refused: {error}") from error
-        action = "place_limit_order"
-        oid = client_order_id or new_client_order_id()
+        append_event(
+            "ATTEMPT",
+            {
+                "action": action,
+                "symbol": symbol,
+                "side": side,
+                "lots": lots,
+                "limit_price": str(limit_price),
+                "client_order_id": oid,
+                "env": self.environment.env,
+            },
+        )
         context = self.safety.check_order_allowed(
             action,
             context={
@@ -278,7 +330,32 @@ class OrderManager:
                 )
             )
         except RiskGateBlocked as error:
+            append_event(
+                "RISK_REFUSED",
+                {
+                    "action": action,
+                    "symbol": symbol,
+                    "side": side,
+                    "lots": lots,
+                    "reason": str(error),
+                    "env": self.environment.env,
+                },
+            )
             raise OrderRejected(f"risk gate refused: {error}") from error
+        append_event(
+            "ATTEMPT",
+            {
+                "action": action,
+                "symbol": symbol,
+                "side": side,
+                "lots": lots,
+                "limit_price": str(limit_price),
+                "take_profit_price": str(take_profit_price),
+                "stop_loss_price": str(stop_loss_price),
+                "client_order_id": oid,
+                "env": self.environment.env,
+            },
+        )
         context = self.safety.check_order_allowed(
             action,
             context={
