@@ -195,7 +195,7 @@ def main():
     def step_cancel():
         if not order_id["value"]:
             raise ExecutionError("no order_id from placement - cancel unverifiable")
-        result = manager.cancel_order(order_id["value"])
+        result = manager.cancel_order(args.symbol, order_id["value"])
         return f"cancel acknowledged: {str(result.get('raw'))[:80]}"
 
     _record(results, "cancel_order", step_cancel)
@@ -214,7 +214,7 @@ def main():
             detail = f"order_id={result.get('order_id')} state={result.get('state')}"
             try:
                 if result.get("order_id"):
-                    manager.cancel_order(result["order_id"])
+                    manager.cancel_order(args.symbol, result["order_id"])
                     detail += " (cancelled)"
             except Exception:  # noqa: BLE001
                 detail += " (cleanup cancel failed - cancel manually on the demo account)"

@@ -198,9 +198,19 @@ without an attached gate, and gate refusals become `OrderRejected`.
 The terminal UI has a **KILL SWITCH button (Ctrl+Alt+K)**
 (`app/services/execution_safety_service.py`): touches the kill-switch
 file unconditionally, then cancels all resting orders when armed.
-Remaining for Step 6 closure: paste testnet keys into `.env`
-(`DELTA_TESTNET_API_KEY`/`DELTA_TESTNET_API_SECRET`), run the Step A
-rehearsal, journal logging of every attempt/fill/rejection.
+Remaining for Step 6 closure: journal logging is done (hash-chained
+`data/execution/events.jsonl`). **Step A rehearsal run 2026-09-18**
+with real demo keys — PASS: environment, arming, reference price,
+place_limit_order (real resting order, state=open),
+lookup_by_client_order_id, cancel_order (acknowledged). Bugs found and
+fixed by the rehearsal: testnet product IDs differ from prod (BTCUSD
+84, ETHUSD 1699 — now resolved from the testnet /v2/products),
+client_order_id ≤ 32 chars, cancel requires product_id + id. Two
+deliberately unconfirmed, exchange-side findings: bracket orders on
+Delta attach to an **existing open position** (`no_open_position`)
+rather than creating one, and `/v2/heartbeats` is 404 on testnet —
+both stay gated off until Phase 12 rehearsal with an open position /
+prod confirmation.
 
 **What needs to be built:**
 - `execution/order_manager.py` — places orders via `exchange/client.py`

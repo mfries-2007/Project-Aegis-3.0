@@ -66,6 +66,13 @@ def armed_manager(tmp_path, monkeypatch, transport=None, env="testnet"):
     if env == "testnet":
         monkeypatch.setenv("DELTA_TESTNET_API_KEY", "k")
         monkeypatch.setenv("DELTA_TESTNET_API_SECRET", "s")
+    # Seed the product-id cache so tests never touch the network: the
+    # testnet universe differs from production (84/1699 vs 27/3136).
+    import execution.order_manager as order_manager_module
+
+    order_manager_module._product_ids_cache["testnet"] = dict(
+        order_manager_module.TESTNET_PRODUCT_IDS
+    )
     safety = ExecutionSafety(component="tests")
     safety.arm("test")
     manager = OrderManager(
@@ -215,7 +222,7 @@ def test_limit_order_payload(audit_dir, monkeypatch):
     )
     method, path, body = transport.calls[0]
     assert (method, path) == ("POST", "/v2/orders")
-    assert body["product_id"] == 27
+    assert body["product_id"] == 84  # testnet BTCUSD perpetual
     assert body["size"] == 1
     assert body["side"] == "buy"
     assert body["order_type"] == "limit_order"
@@ -232,7 +239,7 @@ def test_limit_order_generates_client_order_id(audit_dir, monkeypatch):
         entry=3000.05, stop_loss=2990.05,
     )
     body = transport.calls[0][2]
-    assert body["product_id"] == 3136
+    assert body["product_id"] == 1699  # testnet ETHUSD perpetual
     assert result["client_order_id"].startswith("AEGIS-")
     assert len(result["client_order_id"]) > len("AEGIS-")
 
@@ -299,7 +306,7 @@ def test_cancel_all_payload(audit_dir, monkeypatch):
     manager.cancel_all("ETHUSD")
     method, path, body = transport.calls[0]
     assert (method, path) == ("DELETE", "/v2/orders/all")
-    assert body == {"product_id": 3136}
+    assert body == {"product_id": 1699}
 
 
 # -------------------------------------------------

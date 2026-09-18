@@ -35,7 +35,48 @@ CANCEL_ENDPOINT = "/v2/orders"
 CANCEL_ALL_ENDPOINT = "/v2/orders/all"
 CLIENT_OID_ENDPOINT = "/v2/orders/client_order_id"
 
+# Production product IDs (verified against prod /v2/products, matches
+# config/instruments.py). The testnet has its OWN product universe:
+# BTCUSD=84, ETHUSD=1699 (tick 0.1/0.05; lot sizes identical to prod,
+# verified 2026-09-18) — resolved from the testnet's public products
+# endpoint rather than hardcoded, so drift stays impossible.
 PRODUCT_IDS = {"BTCUSD": 27, "ETHUSD": 3136}
+TESTNET_PRODUCT_IDS = {"BTCUSD": 84, "ETHUSD": 1699}
+
+_product_ids_cache = {"testnet": None}
+
+
+def resolve_product_ids(env):
+    """Symbol->product_id map for the target environment.
+
+    Testnet IDs are fetched from the environment's public /v2/products
+    (unauthenticated) and cached per process; the static verified map
+    is the fallback if the fetch fails. Live returns the production map.
+    """
+    if env != "testnet":
+        return PRODUCT_IDS
+    if _product_ids_cache["testnet"] is not None:
+        return _product_ids_cache["testnet"]
+    import json
+    from urllib.request import urlopen
+
+    from execution.config import TESTNET_BASE_URL
+
+    try:
+        with urlopen(f"{TESTNET_BASE_URL}/v2/products", timeout=10) as resp:
+            rows = json.loads(resp.read().decode("utf-8")).get("result", [])
+        resolved = {
+            row["symbol"]: row["id"]
+            for row in rows
+            if row.get("symbol") in ("BTCUSD", "ETHUSD")
+            and row.get("contract_type") == "perpetual_futures"
+        }
+        if resolved:
+            _product_ids_cache["testnet"] = resolved
+            return resolved
+    except Exception:  # noqa: BLE001 - fall back to verified static map
+        pass
+    return TESTNET_PRODUCT_IDS
 
 
 class ExecutionError(RuntimeError):
@@ -94,10 +135,16 @@ def map_exchange_error(detail):
 
 
 def new_client_order_id(prefix="AEGIS"):
-    """Deterministic-prefix, collision-resistant client order ID."""
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    token = uuid.uuid4().hex[:8]
-    return f"{prefix}-{stamp}-{token}"
+    """
+    Deterministic-prefix, collision-resistant client order ID.
+
+    Delta caps client_order_id at 32 chars (verified on testnet:
+    bad_schema "String length must be at most 32"). Scheme:
+    prefix[:12]-<epoch-seconds hex>-<6 hex random> = max 28 chars.
+    """
+    stamp = f"{int(datetime.now(timezone.utc).timestamp()):08x}"
+    token = uuid.uuid4().hex[:6]
+    return f"{prefix[:12]}-{stamp}-{token}"
 
 
 class OrderManager:
@@ -396,14 +443,29 @@ class OrderManager:
         response = self._send("POST", BRACKET_ENDPOINT, body)
         return self._result(response, action, oid)
 
-    def cancel_order(self, order_id, context=None):
-        """Cancel one order by exchange id."""
+    def cancel_order(self, symbol, order_id, context=None):
+        """
+        Cancel one order by exchange id.
+
+        Delta's cancel schema requires exactly one of product_id /
+        product_symbol alongside the id (verified on testnet:
+        bad_schema "only one of either product_id or product_symbol
+        must be sent"), so the symbol is part of the signature.
+        """
         action = "cancel_order"
         context = self.safety.check_order_allowed(
             action,
-            context={**(context or {}), "order_id": order_id},
+            context={
+                **(context or {}),
+                "symbol": symbol,
+                "order_id": order_id,
+            },
         )
-        response = self._send("DELETE", CANCEL_ENDPOINT, {"id": order_id})
+        response = self._send(
+            "DELETE",
+            CANCEL_ENDPOINT,
+            {"id": order_id, "product_id": self._product_id(symbol)},
+        )
         return self._result(response, action, None)
 
     def cancel_all(self, symbol, context=None):
@@ -435,11 +497,13 @@ class OrderManager:
 
     def _product_id(self, symbol):
         normalized = str(symbol or "").strip().upper()
-        if normalized not in PRODUCT_IDS:
+        ids = resolve_product_ids(self.environment.env)
+        if normalized not in ids:
             raise ExecutionError(
-                f"No product_id mapped for {symbol!r}; order not sent."
+                f"No product_id mapped for {symbol!r} in "
+                f"{self.environment.env}; order not sent."
             )
-        return PRODUCT_IDS[normalized]
+        return ids[normalized]
 
     def _size_int(self, lots):
         try:
