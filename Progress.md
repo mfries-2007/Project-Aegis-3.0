@@ -15,6 +15,31 @@ to `Decisions.md`.
   `--ignore` when running without). Worktree: 29 files, 197 tests.
 - Desktop build: `dist/AEGIS/AEGIS.exe` (see `Testing.md`).
 
+## 2026-09-18 (later) — Nightly memory and the evidence-based pause gate
+
+- **Nightly memory** (`learning/memory.py`): every nightly run appends
+  one snapshot to `data/learning/memory.json` — total trades, net PnL,
+  expectancy, per-strategy win rate / expectancy / regime coverage,
+  and since-last-night deltas. 90-night retention gives the model
+  (and you) a month-scale view of whether each strategy is improving
+  or decaying.
+- **Verdicts**: each strategy is classified nightly as `keep`
+  (≥ 50 trades, positive expectancy), `pause` (≥ 30 trades, negative
+  expectancy in ≥ 2 regimes), or `accumulate` (not enough evidence to
+  judge). A strategy is never paused on a single-regime losing
+  streak, and never paused while below the sample bar — so no
+  strategy is pushed into trading just to collect validation data,
+  and none is dropped on a fluke.
+- **Pause gate** (`config/strategy_config.is_strategy_enabled`): the
+  live/paper path now consults the latest snapshot's paused list.
+  Backtests are unaffected (they don't route through this gate), so
+  research keeps evaluating every strategy. `AEGIS_FORCE_ALL_STRATEGIES=1`
+  bypasses the pause gate for research without touching static
+  config.
+- **Nightly chain**: app shutdown now runs ingest → stats → train →
+  evidence → memory, and the tray notification names any strategy
+  that got paused. CLI: `python -m learning memory` (or `all`).
+
 ## 2026-09-18 — Trade-path context, per-symbol money math, compact backtest output
 
 - **Write-time trade context**: `regime` and `trade_mode` columns on the

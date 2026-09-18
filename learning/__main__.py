@@ -5,7 +5,8 @@ CLI for the learning database.
     python -m learning stats      # print aggregate outcome statistics
     python -m learning train      # train, evaluate, walk-forward, save
     python -m learning evidence   # per strategy|regime evidence + OOS + gates
-    python -m learning all        # ingest, stats, train, evidence
+    python -m learning memory     # nightly snapshot: trends + keep/pause/accumulate
+    python -m learning all        # ingest, stats, train, evidence, memory
 """
 
 import sys
@@ -89,6 +90,24 @@ def _evidence():
     return evidence
 
 
+def _memory():
+    from learning.database import LearningDatabase as DB
+    from learning.memory import (
+        build_memory,
+        load_memory,
+        print_memory,
+        save_memory,
+    )
+
+    snapshot = build_memory(DB().load_all())
+    save_memory(snapshot)
+    print_memory(snapshot)
+    print()
+    print(f"Snapshots stored: {len(load_memory())} (90-night retention)")
+    print("Paused strategies are enforced by config.strategy_config.")
+    return snapshot
+
+
 def main():
     command = sys.argv[1].lower() if len(sys.argv) > 1 else "all"
     if command == "ingest":
@@ -99,6 +118,8 @@ def main():
         _train()
     elif command == "evidence":
         _evidence()
+    elif command == "memory":
+        _memory()
     elif command == "all":
         _ingest()
         print()
@@ -107,9 +128,10 @@ def main():
         _train()
         print()
         _evidence()
+        print()
+        _memory()
     else:
-        print(f"Unknown command: {command}")
-        print("Usage: python -m learning [ingest|stats|train|evidence|all]")
+        print("Usage: python -m learning [ingest|stats|train|evidence|memory|all]")
         return 1
     return 0
 

@@ -58,6 +58,15 @@ def run_nightly_learning(database=None, log_path=LOG_FILE, train=True):
         except Exception as error:  # noqa: BLE001 - evidence is best-effort
             result["evidence_error"] = str(error)
 
+        try:
+            from learning.memory import build_memory, save_memory
+
+            snapshot = build_memory(db.load_all())
+            result["memory_path"] = str(save_memory(snapshot))
+            result["paused_strategies"] = snapshot.get("paused", [])
+        except Exception as error:  # noqa: BLE001 - memory is best-effort
+            result["memory_error"] = str(error)
+
         result["ok"] = True
     except Exception as error:  # noqa: BLE001 - see above
         result["error"] = str(error)
@@ -71,10 +80,16 @@ def run_nightly_learning(database=None, log_path=LOG_FILE, train=True):
         from app.services.notification_service import notification_service
 
         if result["ok"]:
+            message = (
+                f"{result['added']} new records, "
+                f"{result.get('trades', 0)} trades total"
+            )
+            paused = result.get("paused_strategies") or []
+            if paused:
+                message += f" | PAUSED: {', '.join(paused)}"
             notification_service.notify(
                 "NIGHTLY LEARNING",
-                f"{result['added']} new records, "
-                f"{result.get('trades', 0)} trades total",
+                message,
                 "info",
             )
         else:

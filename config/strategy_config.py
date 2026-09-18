@@ -4,7 +4,20 @@ Strategy configuration layer.
 Centralises which strategies are enabled per symbol, the minimum
 confidence each strategy must clear, and the regime multipliers
 applied by ``StrategyEngine``.
+
+On top of the static config, the nightly learning memory can pause a
+strategy: when its latest snapshot (data/learning/memory.json) lists a
+strategy under "paused", that strategy stops generating live/paper
+candidates until the evidence recovers. Backtests do not route through
+``is_strategy_enabled`` and keep evaluating every strategy. Set
+AEGIS_FORCE_ALL_STRATEGIES=1 to bypass the pause gate for research.
 """
+
+import json
+import os
+from pathlib import Path
+
+from learning.memory import load_memory
 
 
 DEFAULT_ENABLED_STRATEGIES = [
@@ -105,16 +118,37 @@ def get_symbol_config(symbol):
     }
 
 
+FORCE_ALL_STRATEGIES_ENV = "AEGIS_FORCE_ALL_STRATEGIES"
+
+
+def _paused_strategies():
+    """Strategies paused by the latest nightly memory snapshot."""
+
+    snapshots = load_memory()
+    if not snapshots:
+        return set()
+    return set(snapshots[-1].get("paused") or [])
+
+
 def is_strategy_enabled(symbol, strategy_name):
-    """Return True when ``strategy_name`` is enabled for ``symbol``."""
+    """Return True when ``strategy_name`` may trade ``symbol``.
+
+    A strategy must pass both the static per-symbol config and the
+    nightly memory's evidence-based pause gate. The force environment
+    variable bypasses only the pause gate (never the static config).
+    """
 
     config = get_symbol_config(symbol)
     enabled = config.get("enabled", [])
 
-    if not enabled:
+    if enabled and strategy_name not in enabled:
+        return False
+
+    force = os.environ.get(FORCE_ALL_STRATEGIES_ENV, "").strip().lower()
+    if force not in ("", "0", "false"):
         return True
 
-    return strategy_name in enabled
+    return strategy_name not in _paused_strategies()
 
 
 def get_min_confidence(symbol, strategy_name, default=70):

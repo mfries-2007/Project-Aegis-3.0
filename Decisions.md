@@ -1,5 +1,30 @@
 # AEGIS Decision Log
 
+## 2026-09-18 — Evidence pauses strategies; backtests stay immune
+
+**Context:** Strategies with negative expectancy would keep generating
+trades "for the sake of validation", wasting paper capital and
+polluting the dataset with known-bad behavior. Pausing them from the
+same gate that backtests use would also bias research.
+
+**Decision:** The nightly memory classifies each strategy
+(keep/pause/accumulate) from realized evidence, and the live/paper
+gate (`config.strategy_config.is_strategy_enabled`) refuses paused
+strategies. Pause requires ≥ 30 trades, negative expectancy, across
+≥ 2 distinct regimes; resume requires the full validation bar
+(≥ 50 trades, positive expectancy). Backtests never consult the gate,
+so research populations stay unbiased. `AEGIS_FORCE_ALL_STRATEGIES=1`
+overrides for research.
+
+**Alternatives:** Pause on any negative day (rejected: one bad regime
+or one bad night would flip strategies on noise); pause inside the
+backtest engine (rejected: it would hide exactly the failures research
+needs to see); manual config edit per pause (rejected: it would go
+stale the night after the evidence changes).
+
+**Why:** The live path should spend paper capital only on strategies
+worth validating, while the evidence base keeps observing everything.
+
 ## 2026-09-18 — Size math is per-symbol, and lives in storage/
 
 **Context:** The legacy-PnL backfill assumed a single 0.001 quantity for
