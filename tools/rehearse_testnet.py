@@ -29,6 +29,14 @@ import argparse
 import sys
 from datetime import datetime, timezone
 
+# Demo keys may live in the project .env (DELTA_TESTNET_API_KEY /
+# DELTA_TESTNET_API_SECRET); load it if present, without printing values.
+from dotenv import load_dotenv
+
+from core.paths import PROJECT_ROOT
+
+load_dotenv(PROJECT_ROOT / ".env", override=False)
+
 from execution.config import (
     TESTNET_BASE_URL,
     ExecutionConfigError,
@@ -129,6 +137,14 @@ def main():
         return 2
 
     manager = OrderManager(safety, env="testnet")
+    from execution.risk_gate import RiskGate
+
+    # Risk gate with exchange-truth state; rehearsal orders are 1 lot
+    # at 50% of market with a wide stop, sized $10 risk to keep the
+    # risk-based lots cap from refusing the unfillable probe orders.
+    gate = RiskGate()
+    gate.load_state_from_balance(lambda: 1_000.0)
+    manager.attach_risk_gate(gate)
 
     def step_reference():
         from config.instruments import get_spec
@@ -160,6 +176,8 @@ def main():
     def step_place():
         result = manager.place_limit_order(
             args.symbol, "BUY", lots=1, limit_price=price,
+            entry=price, stop_loss=price * 0.9,
+            risk_per_trade_pct=0.01,
             client_order_id=client_order_id,
             context={"rehearsal": "step_a", "unfillable": True},
         )
@@ -188,7 +206,7 @@ def main():
                 args.symbol, "BUY", lots=1,
                 limit_price=price,
                 take_profit_price=price * 1.01,
-                stop_loss_price=price * 0.99,
+                stop_loss_price=price * 0.9,
                 client_order_id=new_client_order_id(prefix="AEGIS-REHEARSE-BR"),
                 confirm_bracket=True,
                 context={"rehearsal": "step_a_bracket"},

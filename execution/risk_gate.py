@@ -1,0 +1,178 @@
+"""
+Risk gate for the execution layer (Step 6 of the readiness doc).
+
+Bridges the risk engine (Step 5) into the order path: every order is
+gated before send, fail-closed — any input problem (bad symbol, bad
+levels, missing balance, missing state) blocks the order rather than
+defaulting to allow. Still disconnected from strategies until the user
+arms the layer; the import-hygiene test keeps that true.
+
+State ownership: this module owns NOTHING persistent. The caller (app
+session, future execution service) supplies the account state and
+records realized outcomes through the provider's updater methods.
+"""
+
+from dataclasses import dataclass, field
+from typing import Callable, Optional
+
+from risk.risk_engine import (
+    AccountState,
+    RiskLimits,
+    RiskViolation,
+    calculate_position_size,
+    enforce_risk_limits,
+)
+
+
+class RiskGateBlocked(RuntimeError):
+    """Raised when an order fails the risk gate (fail-closed)."""
+
+
+@dataclass(frozen=True)
+class OrderRiskRequest:
+    """What the risk gate needs to know about one proposed order."""
+
+    symbol: str
+    side: str  # "BUY"/"SELL" (informational; sizing is side-agnostic)
+    entry: float
+    stop_loss: float
+    lots: Optional[int] = None  # requested size, validated against risk max
+    leverage: float = 1.0
+    risk_per_trade_pct: float = 0.01  # default 1%, inside the 2% cap
+
+
+@dataclass
+class AccountStateProvider:
+    """
+    Mutable account state the caller keeps current between orders.
+
+    Single exchange-truth fallback: build from a balance callable.
+    Finer control: update via record_win/record_loss/record_equity and
+    replace open_positions as positions open and close.
+    """
+
+    balance: float
+    peak_equity: float
+    daily_start_equity: float
+    current_equity: float
+    consecutive_losses: int = 0
+    open_positions: list = field(default_factory=list)
+
+    def to_account_state(self) -> AccountState:
+        return AccountState(
+            balance=self.balance,
+            peak_equity=self.peak_equity,
+            daily_start_equity=self.daily_start_equity,
+            current_equity=self.current_equity,
+            consecutive_losses=self.consecutive_losses,
+            open_positions=list(self.open_positions),
+        )
+
+    def record_win(self):
+        self.consecutive_losses = 0
+
+    def record_loss(self):
+        self.consecutive_losses += 1
+
+    def record_equity(self, equity: float):
+        self.current_equity = float(equity)
+        self.peak_equity = max(self.peak_equity, self.current_equity)
+
+    def set_open_positions(self, positions: list):
+        self.open_positions = list(positions)
+
+
+def build_state_from_balance(balance_fn: Callable[[], float]) -> AccountState:
+    """
+    Exchange-truth state: wallet balance is the anchor; peak and daily
+    anchors start at the current balance (fresh session), streak at 0.
+    """
+    try:
+        balance = float(balance_fn())
+    except Exception as error:  # noqa: BLE001 - fail-closed
+        raise RiskGateBlocked(f"could not read account balance: {error}") from error
+    if balance <= 0:
+        raise RiskGateBlocked(
+            f"wallet balance must be positive to arm the risk gate, got {balance}"
+        )
+    return AccountState(
+        balance=balance,
+        peak_equity=balance,
+        daily_start_equity=balance,
+        current_equity=balance,
+        consecutive_losses=0,
+        open_positions=[],
+    )
+
+
+class RiskGate:
+    """Per-session gate: limits + current account state, fail-closed."""
+
+    def __init__(self, limits=None, state=None):
+        self.limits = limits or RiskLimits()
+        self.state = state
+
+    def load_state_from_balance(self, balance_fn: Callable[[], float]):
+        self.state = build_state_from_balance(balance_fn)
+        return self.state
+
+    def require_state(self) -> AccountState:
+        if self.state is None:
+            raise RiskGateBlocked(
+                "risk gate has no account state; call load_state_from_"
+                "balance() before attempting orders"
+            )
+        return self.state
+
+    def check_order(self, request: OrderRiskRequest) -> dict:
+        """
+        Gate one order. Returns the risk-based sizing dict (lots,
+        quantity, notional, risk_amount). Raises RiskGateBlocked on
+        any violation — the order must not be sent.
+        """
+        symbol = str(request.symbol or "").strip().upper()
+        if not symbol:
+            raise RiskGateBlocked("order symbol missing")
+        entry = float(request.entry or 0)
+        stop = float(request.stop_loss or 0)
+        if entry <= 0 or stop <= 0 or entry == stop:
+            raise RiskGateBlocked(
+                f"invalid entry/stop for risk sizing: entry={entry} stop={stop}"
+            )
+
+        state = self.require_state()
+        try:
+            size = calculate_position_size(
+                state.balance,
+                float(request.risk_per_trade_pct or 0.01),
+                entry,
+                stop,
+                symbol,
+            )
+        except RiskViolation as error:
+            raise RiskGateBlocked(f"sizing refused: {error}") from error
+
+        requested_lots = request.lots
+        if requested_lots is not None:
+            if int(requested_lots) > size["lots"]:
+                raise RiskGateBlocked(
+                    f"requested {requested_lots} lots exceeds risk-based "
+                    f"maximum {size['lots']} lots"
+                )
+            # Gate the order we are actually sending, not the risk max.
+            order_notional = int(requested_lots) * size["lot_size"] * entry
+        else:
+            order_notional = size["notional"]
+
+        candidate = {
+            "symbol": symbol,
+            "risk_per_trade_pct": float(request.risk_per_trade_pct or 0.01),
+            "leverage": float(request.leverage or 1.0),
+            "notional": order_notional,
+        }
+        try:
+            enforce_risk_limits(candidate, state, self.limits)
+        except RiskViolation as error:
+            raise RiskGateBlocked(str(error)) from error
+
+        return size

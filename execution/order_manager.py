@@ -106,10 +106,28 @@ class OrderManager:
     this module never touches the network.
     """
 
-    def __init__(self, safety, env=None, client=None):
+    def __init__(self, safety, env=None, client=None, risk_gate=None):
         self.safety = safety
         self.environment = resolve_environment(env)
         self._client = client
+        self._risk_gate = risk_gate
+
+    @property
+    def risk_gate(self):
+        """
+        The risk gate is mandatory at send time (readiness Step 6:
+        every order risk-gated before submission). Attach one via
+        attach_risk_gate(); without it, order methods refuse.
+        """
+        if self._risk_gate is None:
+            raise ExecutionError(
+                "no risk gate attached (readiness Step 6): attach a "
+                "RiskGate via attach_risk_gate() before placing orders"
+            )
+        return self._risk_gate
+
+    def attach_risk_gate(self, gate):
+        self._risk_gate = gate
 
     # -------------------------------------------------
     # Transport (lazy, injectable for tests)
@@ -155,11 +173,39 @@ class OrderManager:
         limit_price,
         client_order_id=None,
         context=None,
+        entry=None,
+        stop_loss=None,
+        risk_per_trade_pct=None,
     ):
         """
         Place a limit order. `lots` is an integer number of lots;
         `side` is "BUY"/"SELL" (normalized to "buy"/"sell").
+
+        Risk gate (readiness Step 6): entry/stop_loss are required and
+        run through the risk engine's sizing + hard gates before any
+        send; fail-closed on every violation.
         """
+        if entry is None or stop_loss is None:
+            raise ExecutionError(
+                "entry and stop_loss are required for risk-gated ordering"
+            )
+        if risk_per_trade_pct is None:
+            risk_per_trade_pct = 0.01
+        from execution.risk_gate import OrderRiskRequest, RiskGateBlocked
+
+        try:
+            sizing = self.risk_gate.check_order(
+                OrderRiskRequest(
+                    symbol=symbol,
+                    side=side,
+                    entry=float(entry),
+                    stop_loss=float(stop_loss),
+                    lots=int(lots) if lots is not None else None,
+                    risk_per_trade_pct=float(risk_per_trade_pct),
+                )
+            )
+        except RiskGateBlocked as error:
+            raise OrderRejected(f"risk gate refused: {error}") from error
         action = "place_limit_order"
         oid = client_order_id or new_client_order_id()
         context = self.safety.check_order_allowed(
@@ -172,6 +218,10 @@ class OrderManager:
                 "limit_price": limit_price,
                 "client_order_id": oid,
                 "env": self.environment.env,
+                "risk_gate": {
+                    "risk_lots_max": sizing["lots"],
+                    "notional": sizing["notional"],
+                },
             },
         )
         product_id = self._product_id(symbol)
@@ -215,6 +265,20 @@ class OrderManager:
                 "parity gate."
             )
         oid = client_order_id or new_client_order_id()
+        from execution.risk_gate import OrderRiskRequest, RiskGateBlocked
+
+        try:
+            sizing = self.risk_gate.check_order(
+                OrderRiskRequest(
+                    symbol=symbol,
+                    side=side,
+                    entry=float(limit_price),
+                    stop_loss=float(stop_loss_price),
+                    lots=int(lots) if lots is not None else None,
+                )
+            )
+        except RiskGateBlocked as error:
+            raise OrderRejected(f"risk gate refused: {error}") from error
         context = self.safety.check_order_allowed(
             action,
             context={
@@ -227,6 +291,10 @@ class OrderManager:
                 "stop_loss_price": stop_loss_price,
                 "client_order_id": oid,
                 "env": self.environment.env,
+                "risk_gate": {
+                    "risk_lots_max": sizing["lots"],
+                    "notional": sizing["notional"],
+                },
             },
         )
         product_id = self._product_id(symbol)

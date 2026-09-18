@@ -96,7 +96,9 @@ def calculate_position_size(
     lot = float(spec.lot_size)
     risk_amount = account_balance * risk_per_trade_pct
     quantity = risk_amount / stop_distance
-    lots = int(quantity // lot)
+    # Epsilon-tolerant floor: 1.0 // 0.001 must be 1000 lots, not 999
+    # (binary float makes the ratio land just under the boundary).
+    lots = int((quantity / lot) + 1e-9)
     if lots < 1:
         raise RiskViolation(
             f"risk budget {risk_amount:.2f} cannot fund one lot "

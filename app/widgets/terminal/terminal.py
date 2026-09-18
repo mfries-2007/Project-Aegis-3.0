@@ -31,6 +31,7 @@ class Terminal(QWidget):
         self.module.toolbar.paper_close_requested.connect(self.close_paper_trade)
         self.module.toolbar.paper_partial_requested.connect(self.partial_paper_trade)
         self.module.toolbar.paper_breakeven_requested.connect(self.break_even_paper_trade)
+        self.module.toolbar.kill_switch_engaged.connect(self.on_kill_switch_engaged)
 
         # ===========================
         # Worker
@@ -188,6 +189,21 @@ class Terminal(QWidget):
             self.module.orderbook.update_orderbook(
                 state.orderbook
             )
+
+    def on_kill_switch_engaged(self, note):
+        """Operator-facing confirmation of the hard stop."""
+        print()
+        print("=" * 60)
+        print("KILL SWITCH ENGAGED — EXECUTION HARD STOP")
+        print(note)
+        print("=" * 60)
+        print()
+        try:
+            from PySide6.QtWidgets import QMessageBox
+
+            QMessageBox.warning(self, "AEGIS Kill Switch", note)
+        except Exception:  # noqa: BLE001 - headless contexts still get the print
+            pass
 
     def open_paper_trade(self):
         if self._latest_state is None:

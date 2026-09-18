@@ -190,10 +190,17 @@ disconnected:** no strategy/decision/paper/app path imports the
 package (regression-tested). **Since then:** the risk engine (Step 5)
 and the journal bridge (Step 2) are built; `tools/rehearse_testnet.py`
 walks place/lookup/cancel (optionally bracket and deadman heartbeat)
-against the demo endpoint and reports PASS/FAIL per wrapper — awaiting
-demo API keys. Remaining for Step 6 closure: run the Step A rehearsal,
-risk-engine gate hook into the order path (Phase 12), journal logging
-of every attempt/fill/rejection.
+against the demo endpoint and reports PASS/FAIL per wrapper. The
+**risk gate is now wired into the order path** (`execution/risk_gate.py`):
+every `place_limit_order`/`place_bracket_order` requires entry/stop,
+runs risk-based sizing, and is fail-closed — orders refuse to send
+without an attached gate, and gate refusals become `OrderRejected`.
+The terminal UI has a **KILL SWITCH button (Ctrl+Alt+K)**
+(`app/services/execution_safety_service.py`): touches the kill-switch
+file unconditionally, then cancels all resting orders when armed.
+Remaining for Step 6 closure: paste testnet keys into `.env`
+(`DELTA_TESTNET_API_KEY`/`DELTA_TESTNET_API_SECRET`), run the Step A
+rehearsal, journal logging of every attempt/fill/rejection.
 
 **What needs to be built:**
 - `execution/order_manager.py` — places orders via `exchange/client.py`

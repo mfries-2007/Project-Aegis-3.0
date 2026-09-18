@@ -3,6 +3,7 @@ Professional Trading Toolbar
 """
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QKeySequence, QShortcut
 
 from PySide6.QtWidgets import (
     QWidget,
@@ -13,6 +14,7 @@ from PySide6.QtWidgets import (
     QInputDialog,
 )
 
+from app.services.execution_safety_service import execution_safety_service
 from app.services.symbol_service import symbol_service
 from app.services.trade_mode_service import (
     execution_mode_service,
@@ -30,6 +32,7 @@ class TerminalToolbar(QWidget):
     paper_partial_requested = Signal()
     paper_breakeven_requested = Signal()
     export_xlsx_requested = Signal()
+    kill_switch_engaged = Signal(str)
 
     def __init__(self):
         super().__init__()
@@ -129,6 +132,22 @@ class TerminalToolbar(QWidget):
         layout.addWidget(self.export_xlsx)
 
         # ---------------------------------
+        # KILL SWITCH (execution layer hard stop)
+        # ---------------------------------
+
+        self.kill_switch = QPushButton("KILL SWITCH")
+        self.kill_switch.setToolTip(
+            "Hard stop (Ctrl+Alt+K): writes data/execution/KILL_SWITCH so "
+            "every order attempt is refused, and cancels all resting "
+            "orders if the execution layer is armed. Affects only the "
+            "execution layer — paper trading keeps running."
+        )
+        self.kill_switch.clicked.connect(self.engage_kill_switch)
+        layout.addWidget(self.kill_switch)
+        shortcut = QShortcut(QKeySequence("Ctrl+Alt+K"), self)
+        shortcut.activated.connect(self.engage_kill_switch)
+
+        # ---------------------------------
         # TIMEFRAME
         # ---------------------------------
 
@@ -199,6 +218,20 @@ class TerminalToolbar(QWidget):
         )
         if accepted:
             self.funding_goal_service.set_goal(target, label)
+
+    def engage_kill_switch(self):
+        from datetime import datetime
+
+        note = execution_safety_service.engage_kill_switch(
+            reason=f"toolbar {datetime.now():%H:%M}"
+        )
+        self.kill_switch.setEnabled(False)
+        self.kill_switch.setText("KILLED")
+        self.status.setText("● KILL SWITCH")
+        self.status.setStyleSheet(
+            "color:#ff4d4d;font-weight:bold;"
+        )
+        self.kill_switch_engaged.emit(note)
 
     def toggle_automation(self):
         enabled = not self.paper_trading_service.automation_enabled()

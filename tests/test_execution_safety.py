@@ -71,6 +71,11 @@ def armed_manager(tmp_path, monkeypatch, transport=None, env="testnet"):
     manager = OrderManager(
         safety, env=env, client=transport or FakeTransport()
     )
+    from execution.risk_gate import RiskGate
+
+    gate = RiskGate()
+    gate.load_state_from_balance(lambda: 10_000.0)
+    manager.attach_risk_gate(gate)
     return manager
 
 
@@ -87,6 +92,9 @@ def test_execution_layer_is_disconnected_from_trade_paths():
         "strategy", "decision", "paper_trading",
         "app", "learning", "backtesting",
     ]
+    # The kill-switch service is the sanctioned exception: operator
+    # control (touch file + cancel-all), never a trade path.
+    allowed = {"app/services/execution_safety_service.py"}
     # Match the execution PACKAGE precisely (word boundaries), so
     # unrelated identifiers like `execution_mode_service` never trip it.
     patterns = [
@@ -99,6 +107,9 @@ def test_execution_layer_is_disconnected_from_trade_paths():
         for path in (root / folder).rglob("*.py"):
             if not path.is_file():
                 continue  # e.g. decision/signal_scoring.py is a directory
+            rel = path.relative_to(root).as_posix()
+            if rel in allowed:
+                continue
             text = path.read_text(encoding="utf-8", errors="ignore")
             if any(p.search(text) for p in patterns):
                 offenders.append(str(path))
@@ -176,11 +187,31 @@ def test_live_blocked_pending_rollout_gates(audit_dir, monkeypatch):
 # Order payloads (fake transport)
 # -------------------------------------------------
 
+def test_order_without_risk_gate_refused(audit_dir, monkeypatch):
+    """Step 6: orders refuse to send unless a risk gate is attached."""
+    transport = FakeTransport()
+    monkeypatch.setenv("AEGIS_EXEC_ENV", "testnet")
+    monkeypatch.setenv("AEGIS_EXEC_ARMED", "1")
+    monkeypatch.setenv("DELTA_TESTNET_API_KEY", "k")
+    monkeypatch.setenv("DELTA_TESTNET_API_SECRET", "s")
+    safety = ExecutionSafety(component="tests")
+    safety.arm("test")
+    manager = OrderManager(safety, env="testnet", client=transport)
+    with pytest.raises(ExecutionError, match="risk gate"):
+        manager.place_limit_order(
+            "BTCUSD", "BUY", 1, 76000.5,
+            entry=76000.5, stop_loss=75000.5,
+        )
+    assert transport.calls == []  # nothing was sent
+
+
 def test_limit_order_payload(audit_dir, monkeypatch):
     transport = FakeTransport()
     manager = armed_manager(audit_dir, monkeypatch, transport)
     result = manager.place_limit_order(
-        "BTCUSD", "BUY", 1, 76000.5, client_order_id="AEGIS-TEST-1"
+        "BTCUSD", "BUY", 1, 76000.5,
+        entry=76000.5, stop_loss=75000.5,
+        client_order_id="AEGIS-TEST-1",
     )
     method, path, body = transport.calls[0]
     assert (method, path) == ("POST", "/v2/orders")
@@ -196,7 +227,10 @@ def test_limit_order_payload(audit_dir, monkeypatch):
 def test_limit_order_generates_client_order_id(audit_dir, monkeypatch):
     transport = FakeTransport()
     manager = armed_manager(audit_dir, monkeypatch, transport)
-    result = manager.place_limit_order("ETHUSD", "SELL", 2, 3000.05)
+    result = manager.place_limit_order(
+        "ETHUSD", "SELL", 2, 3000.05,
+        entry=3000.05, stop_loss=2990.05,
+    )
     body = transport.calls[0][2]
     assert body["product_id"] == 3136
     assert result["client_order_id"].startswith("AEGIS-")
@@ -230,14 +264,33 @@ def test_bad_tick_size_rejected_before_send(audit_dir, monkeypatch):
     transport = FakeTransport()
     manager = armed_manager(audit_dir, monkeypatch, transport)
     with pytest.raises(ExecutionError, match="tick size"):
-        manager.place_limit_order("BTCUSD", "BUY", 1, 76000.33)
+        manager.place_limit_order(
+            "BTCUSD", "BUY", 1, 76000.33,
+            entry=76000.33, stop_loss=75000.33,
+        )
     assert transport.calls == []
 
 
 def test_zero_lots_rejected(audit_dir, monkeypatch):
     manager = armed_manager(audit_dir, monkeypatch)
     with pytest.raises(ExecutionError, match="lots"):
-        manager.place_limit_order("BTCUSD", "BUY", 0, 76000.5)
+        manager.place_limit_order(
+            "BTCUSD", "BUY", 0, 76000.5,
+            entry=76000.5, stop_loss=75000.5,
+        )
+
+
+def test_oversized_lots_refused_by_risk_gate(audit_dir, monkeypatch):
+    """Step 6: requested size above the risk-based max is refused."""
+    transport = FakeTransport()
+    manager = armed_manager(audit_dir, monkeypatch, transport)
+    # $100 risk / 100-point stop -> 0.001 BTC/lot -> 1 lot is 10x the max
+    with pytest.raises(ExecutionError, match="exceeds risk-based"):
+        manager.place_limit_order(
+            "BTCUSD", "BUY", 1000, 76000.5,
+            entry=76000.5, stop_loss=75000.5,
+        )
+    assert transport.calls == []
 
 
 def test_cancel_all_payload(audit_dir, monkeypatch):
@@ -268,7 +321,10 @@ def test_exchange_rejection_becomes_order_rejected(audit_dir, monkeypatch):
     )
     manager = armed_manager(audit_dir, monkeypatch, transport)
     with pytest.raises(OrderRejected, match="margin"):
-        manager.place_limit_order("BTCUSD", "BUY", 1, 76000.5)
+        manager.place_limit_order(
+            "BTCUSD", "BUY", 1, 76000.5,
+            entry=76000.5, stop_loss=75000.5,
+        )
 
 
 # -------------------------------------------------
