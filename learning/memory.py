@@ -69,6 +69,7 @@ def build_memory(records, memory_path=None):
         "expectancy": round(total_pnl / count, 8) if count else 0.0,
         "strategies": verdicts,
         "changes": _trend(previous, verdicts),
+        "verdict_changes": _verdict_changes(previous, verdicts),
         "paused": sorted(
             name
             for name, verdict in verdicts.items()
@@ -116,6 +117,21 @@ def _verdict(metrics, regime_count):
     ):
         return "pause"
     return "accumulate"
+
+
+def _verdict_changes(previous, current_verdicts):
+    """Strategies whose verdict changed since the previous snapshot."""
+
+    changes = []
+    for name, current in current_verdicts.items():
+        before = (previous or {}).get("strategies", {}).get(name)
+        if not before:
+            continue
+        old = before.get("verdict")
+        new = current["verdict"]
+        if old != new:
+            changes.append(f"{name}: {old} -> {new}")
+    return changes
 
 
 def _trend(previous, current_verdicts):
@@ -207,3 +223,8 @@ def print_memory(snapshot):
                 f"win rate {change['win_rate_delta']:+.1f}, "
                 f"expectancy {change['expectancy_delta']:+.4f}"
             )
+    if snapshot.get("verdict_changes"):
+        print()
+        print("Verdict changes:")
+        for change in snapshot["verdict_changes"]:
+            print(f"  {change}")

@@ -25,6 +25,36 @@ stale the night after the evidence changes).
 **Why:** The live path should spend paper capital only on strategies
 worth validating, while the evidence base keeps observing everything.
 
+## 2026-09-18 — Regime multiplier keys must cover the detector vocabulary
+
+**Context:** Two regime vocabularies exist: live evidence groups record
+`TRENDING_BULL/BEAR` (where `REGIME_MULTIPLIERS` fires), while the
+backtest engine tags trades `TRANSITION/CONSOLIDATION` (via
+`decision/market_state.py`) — keys absent from the table, so every
+backtest trade got the neutral 1.0 multiplier and the regime layer was
+silently untested in backtests. The BTC scalp backtest also showed 7
+of 8 losses in TRANSITION across strategies.
+
+**Decision:** `get_regime_multiplier` now aliases `CONSOLIDATION` (and
+legacy `RANGE`) to `RANGING`, and a provisional uniform 0.90 dampener
+was added for `TRANSITION`, documented inline with its evidence and a
+revisit date after a full 4-launcher backtest set. `min_confidence`
+was deliberately left unchanged: 8 backtest trades is too thin to tune
+per-strategy thresholds, and Trend Following lost at confidence 77–85,
+so "higher confidence wins" is not yet supported. The bigger lever is
+economics — fees were 45–55% of every backtest loss (~$0.09 fees on
+~$0.19 gross moves); widening scalp targets or trading less deserves a
+design decision before real money.
+
+**Alternatives:** Rename backtest regimes to match the table
+(rejected: the alias fixes the mismatch in one place instead of
+relabeling history); raise FVG's floor to 75 on its 1-win-at-76
+pattern (rejected: n=5, and it would be tuning on noise).
+
+**Why:** A multiplier table that never matches the labels it receives
+is dead config; evidence gates (Phase 10) exist precisely to stop
+threshold changes made on thin samples.
+
 ## 2026-09-18 — Size math is per-symbol, and lives in storage/
 
 **Context:** The legacy-PnL backfill assumed a single 0.001 quantity for

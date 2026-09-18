@@ -15,6 +15,25 @@ to `Decisions.md`.
   `--ignore` when running without). Worktree: 29 files, 197 tests.
 - Desktop build: `dist/AEGIS/AEGIS.exe` (see `Testing.md`).
 
+## 2026-09-18 (evening) — Memory in the panel, verdict-change alerts, regime-key fix
+
+- **Phase 13 analytics report** (analytics panel): the nightly strategy
+  memory now renders in-app — per-strategy trades/win rate/expectancy/
+  regime coverage with color-coded keep/pause/accumulate verdicts,
+  since-last-night deltas, the live PAUSED list, and verdict changes.
+  Read-only: it builds a live snapshot against the last stored one;
+  only the nightly chain appends to `memory.json`.
+- **Nightly notification enriched**: now names verdict changes
+  (`Breakout: accumulate -> keep`) and per-strategy expectancy deltas,
+  not just paused names.
+- **Regime multiplier vocabulary fix** (`config/strategy_config.py`):
+  `CONSOLIDATION`/`RANGE` now alias to `RANGING`, and a provisional
+  evidence-based 0.90 TRANSITION dampener was added (7 of 8 BTC scalp
+  backtest losses were TRANSITION entries). `min_confidence` values
+  deliberately unchanged — 8 trades is too thin to tune on; the
+  dominant backtest lever is fee share (45–55% of every loss),
+  proposed for a scalp-target design decision before real money.
+
 ## 2026-09-18 (later) — Nightly memory and the evidence-based pause gate
 
 - **Nightly memory** (`learning/memory.py`): every nightly run appends

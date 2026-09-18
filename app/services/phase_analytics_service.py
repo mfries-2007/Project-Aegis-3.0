@@ -73,6 +73,28 @@ def _phase10_report():
     return build_statistical_validation(database.load_all())
 
 
+def _phase_memory_report():
+    """Nightly strategy memory: verdicts, trends, paused list.
+
+    Read-only: builds the current snapshot in memory (comparing against
+    the last STORED nightly snapshot for trends) without appending to
+    the memory file — only the nightly chain appends, one per night.
+    """
+
+    from learning.database import LearningDatabase
+    from learning.memory import build_memory, load_memory
+
+    database = LearningDatabase()
+    snapshot = build_memory(database.load_all())
+    snapshots = load_memory()
+    snapshot["snapshot_count"] = len(snapshots)
+    if snapshots:
+        snapshot["first_snapshot_at"] = snapshots[0].get(
+            "generated_at"
+        )
+    return snapshot
+
+
 PHASE_REPORTS: Dict[int, PhaseReport] = {
     report.phase: report
     for report in [
@@ -116,6 +138,15 @@ PHASE_REPORTS: Dict[int, PhaseReport] = {
             description="Planned: small-size live telemetry",
             builder=None,
             status="PLANNED",
+        ),
+        PhaseReport(
+            phase=13,
+            title="Nightly Strategy Memory",
+            description=(
+                "Per-strategy trends, nightly verdicts "
+                "(keep/pause/accumulate), and the live pause list"
+            ),
+            builder=_phase_memory_report,
         ),
     ]
 }

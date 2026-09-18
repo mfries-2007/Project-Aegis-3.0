@@ -111,6 +111,8 @@ class AnalyticsPanel(QWidget):
             body = self._render_phase9(report)
         elif phase == 10:
             body = self._render_phase10(report)
+        elif phase == 13:
+            body = self._render_phase13(report)
         else:
             body = f"<pre>{self._escape(report)}</pre>"
         return f"<h3>Phase {phase}</h3>{body}"
@@ -242,6 +244,80 @@ class AnalyticsPanel(QWidget):
             "<table width='100%' cellpadding='3'>"
             + "".join(rows) + "</table>"
         )
+
+    def _render_phase13(self, report) -> str:
+        """Nightly strategy memory: verdicts, trends, paused list."""
+
+        verdict_colors = {
+            "keep": "#00d26a",
+            "pause": "#ff5c5c",
+            "accumulate": "#e6b800",
+        }
+        rows = [
+            self._kv_row(
+                "Trades",
+                (
+                    f"{report.get('trades', 0)} total, "
+                    f"expectancy {report.get('expectancy', 0)}"
+                ),
+            ),
+            self._kv_row(
+                "Snapshots stored",
+                f"{report.get('snapshot_count', 0)}"
+                + (
+                    f" (since {report.get('first_snapshot_at', '?')})"
+                    if report.get("first_snapshot_at")
+                    else ""
+                ),
+            ),
+        ]
+
+        paused = report.get("paused") or []
+        if paused:
+            rows.append(
+                "<tr><td><b>PAUSED (live gate)</b></td>"
+                "<td style='color:#ff5c5c;font-weight:bold;'>"
+                f"{self._escape(', '.join(paused))}</td></tr>"
+            )
+        else:
+            rows.append(
+                "<tr><td><b>PAUSED (live gate)</b></td>"
+                "<td style='color:#8a8a8a;'>none</td></tr>"
+            )
+
+        changes = report.get("changes") or {}
+        for name, verdict in (report.get("strategies") or {}).items():
+            color = verdict_colors.get(verdict["verdict"], "#8a8a8a")
+            delta = ""
+            change = changes.get(name)
+            if change:
+                delta = (
+                    f" <span style='color:#8a8a8a;'>"
+                    f"(+{change['new_trades']} trades, "
+                    f"expect {change['expectancy_delta']:+.4f})"
+                    f"</span>"
+                )
+            rows.append(
+                f"<tr><td>{self._escape(name)}</td>"
+                f"<td>{verdict.get('trades', 0)} trades, "
+                f"win rate {verdict.get('win_rate', 0)}%, "
+                f"expectancy {verdict.get('expectancy', 0)}, "
+                f"{verdict.get('regimes', 0)} regime(s) "
+                f"<span style='color:{color};font-weight:bold;'>"
+                f"{self._escape(verdict['verdict'].upper())}</span>"
+                f"{delta}</td></tr>"
+            )
+
+        body = (
+            "<table width='100%' cellpadding='3'>"
+            + "".join(rows) + "</table>"
+        )
+
+        verdict_changes = report.get("verdict_changes") or []
+        if verdict_changes:
+            body += "<p><b>Verdict changes since last night:</b><br>"
+            body += self._escape("; ".join(verdict_changes)) + "</p>"
+        return body
 
     @staticmethod
     def _kv_row(key, value) -> str:

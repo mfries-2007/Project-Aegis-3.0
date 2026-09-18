@@ -83,6 +83,18 @@ def test_snapshot_trends_against_previous_night(memory_path):
     assert snapshot["strategies"]["Pullback"]["trades"] == 15
 
 
+def test_verdict_changes_are_reported(memory_path):
+    records = [record("Breakout", "RANGING", -1.0) for _ in range(20)]
+    first = build_memory(records, memory_path)
+    assert first["verdict_changes"] == []  # no previous night
+    save_memory(first, memory_path)
+
+    # Breakout recovers: now positive with enough trades to keep.
+    records += [record("Breakout", "RANGING", 1.0) for _ in range(35)]
+    second = build_memory(records, memory_path)
+    assert second["verdict_changes"] == ["Breakout: accumulate -> keep"]
+
+
 def test_first_snapshot_reports_no_changes(memory_path):
     snapshot = build_memory([record("Pullback", "RANGING", 1.0)], memory_path)
     assert snapshot["changes"] == {}

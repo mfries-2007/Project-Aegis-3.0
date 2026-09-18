@@ -64,6 +64,16 @@ def run_nightly_learning(database=None, log_path=LOG_FILE, train=True):
             snapshot = build_memory(db.load_all())
             result["memory_path"] = str(save_memory(snapshot))
             result["paused_strategies"] = snapshot.get("paused", [])
+            result["verdict_changes"] = snapshot.get(
+                "verdict_changes", []
+            )
+            result["trend_summary"] = [
+                f"{name} {'+' if change['expectancy_delta'] >= 0 else ''}"
+                f"{change['expectancy_delta']:.4f}"
+                for name, change in (
+                    snapshot.get("changes") or {}
+                ).items()
+            ]
         except Exception as error:  # noqa: BLE001 - memory is best-effort
             result["memory_error"] = str(error)
 
@@ -87,6 +97,12 @@ def run_nightly_learning(database=None, log_path=LOG_FILE, train=True):
             paused = result.get("paused_strategies") or []
             if paused:
                 message += f" | PAUSED: {', '.join(paused)}"
+            changes = result.get("verdict_changes") or []
+            if changes:
+                message += " | " + "; ".join(changes)
+            trends = result.get("trend_summary") or []
+            if trends:
+                message += " | " + "; ".join(trends)
             notification_service.notify(
                 "NIGHTLY LEARNING",
                 message,

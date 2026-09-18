@@ -63,6 +63,22 @@ STRATEGY_CONFIG = {
 
 
 REGIME_MULTIPLIERS = {
+    # TRANSITION: provisional 2026-09-18. The BTC scalp backtest lost
+    # 7 of 8 trades across strategies in TRANSITION (12.5% win, PF
+    # 0.07, fees ~55% of losses) while live TRENDING evidence is
+    # positive — trending setups entered mid-transition are the worst
+    # observed state. Uniform mild dampener; revisit after a full
+    # 4-launcher backtest set.
+    "TRANSITION": {
+        "Trend Following": 0.90,
+        "Pullback": 0.90,
+        "Order Block": 0.90,
+        "CHOCH": 0.90,
+        "Breakout": 0.90,
+        "Range": 0.90,
+        "Liquidity Sweep": 0.90,
+        "FVG": 0.90,
+    },
     "TRENDING_BULL": {
         "Trend Following": 1.10,
         "Pullback": 1.08,
@@ -165,7 +181,10 @@ def get_regime_multiplier(regime, strategy_name):
 
     regime = str(regime or "").strip().upper()
 
-    if regime == "RANGE":
+    # Vocabulary aliases: "RANGE" (legacy) and "CONSOLIDATION"
+    # (decision/market_state.py's label for the ranging state) both
+    # mean the same market state as "RANGING".
+    if regime in ("RANGE", "CONSOLIDATION"):
         regime = "RANGING"
 
     table = REGIME_MULTIPLIERS.get(regime, {})
