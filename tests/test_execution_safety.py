@@ -1,0 +1,281 @@
+"""
+Tests for the Phase 11 execution layer.
+
+Covers: the import-hygiene guard (execution stays disconnected from
+trade paths), dual-gate arming, the kill switch, order payload
+correctness through a fake transport, error mapping, testnet
+resolution, and validation failures.
+"""
+
+import json
+
+import pytest
+
+import execution.safety as safety_module
+from execution import config as exec_config
+from execution.config import ExecutionConfigError, resolve_environment
+from execution.order_manager import (
+    ExecutionError,
+    OrderManager,
+    OrderRejected,
+    map_exchange_error,
+    new_client_order_id,
+)
+from execution.safety import (
+    ExecutionBlocked,
+    ExecutionSafety,
+    KILL_SWITCH_PATH,
+)
+
+
+@pytest.fixture()
+def audit_dir(tmp_path, monkeypatch):
+    monkeypatch.setattr(safety_module, "EXECUTION_DIR", tmp_path)
+    monkeypatch.setattr(safety_module, "AUDIT_PATH", tmp_path / "audit.jsonl")
+    monkeypatch.setattr(safety_module, "KILL_SWITCH_PATH", tmp_path / "KILL_SWITCH")
+    yield tmp_path
+
+
+class FakeTransport:
+    """Stands in for ExchangeClient; records every request."""
+
+    def __init__(self, response=None, error=None):
+        self.calls = []
+        self.response = response or {"success": True, "result": {"id": 999, "state": "open"}}
+        self.error = error
+
+    def _respond(self, method, path, body=None):
+        self.calls.append((method, path, body))
+        if self.error is not None:
+            raise RuntimeError(self.error)
+        return self.response
+
+    def get(self, path, params=None):
+        return self._respond("GET", path)
+
+    def post(self, path, body=None):
+        return self._respond("POST", path, body)
+
+    def _request(self, method, path, body=None):
+        return self._respond(method, path, body)
+
+
+def armed_manager(tmp_path, monkeypatch, transport=None, env="testnet"):
+    monkeypatch.setenv("AEGIS_EXEC_ENV", env)
+    monkeypatch.setenv("AEGIS_EXEC_ARMED", "1")
+    if env == "testnet":
+        monkeypatch.setenv("DELTA_TESTNET_API_KEY", "k")
+        monkeypatch.setenv("DELTA_TESTNET_API_SECRET", "s")
+    safety = ExecutionSafety(component="tests")
+    safety.arm("test")
+    manager = OrderManager(
+        safety, env=env, client=transport or FakeTransport()
+    )
+    return manager
+
+
+# -------------------------------------------------
+# Disconnection guard
+# -------------------------------------------------
+
+def test_execution_layer_is_disconnected_from_trade_paths():
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    forbidden = [
+        "strategy", "decision", "paper_trading",
+        "app", "learning", "backtesting",
+    ]
+    # Match the execution PACKAGE precisely (word boundaries), so
+    # unrelated identifiers like `execution_mode_service` never trip it.
+    patterns = [
+        re.compile(r"^\s*from\s+execution[\.\s]", re.MULTILINE),
+        re.compile(r"^\s*import\s+execution\b", re.MULTILINE),
+        re.compile(r"execution\.(order_manager|safety|config)"),
+    ]
+    offenders = []
+    for folder in forbidden:
+        for path in (root / folder).rglob("*.py"):
+            if not path.is_file():
+                continue  # e.g. decision/signal_scoring.py is a directory
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            if any(p.search(text) for p in patterns):
+                offenders.append(str(path))
+    assert offenders == [], (
+        "execution layer must not be imported from trade paths "
+        f"(Phase 12 decision): {offenders}"
+    )
+
+
+# -------------------------------------------------
+# Arming + kill switch
+# -------------------------------------------------
+
+def test_order_blocked_when_not_armed(audit_dir, monkeypatch):
+    monkeypatch.delenv("AEGIS_EXEC_ARMED", raising=False)
+    safety = ExecutionSafety()
+    with pytest.raises(ExecutionBlocked):
+        safety.check_order_allowed("place_limit_order")
+
+
+def test_arm_requires_env_flag(audit_dir, monkeypatch):
+    monkeypatch.delenv("AEGIS_EXEC_ARMED", raising=False)
+    with pytest.raises(ExecutionBlocked):
+        ExecutionSafety().arm("no env flag")
+
+
+def test_armed_allows_and_audits(audit_dir, monkeypatch):
+    manager = armed_manager(audit_dir, monkeypatch)
+    manager.safety.check_order_allowed("place_limit_order")
+    audit = (audit_dir / "audit.jsonl").read_text(encoding="utf-8")
+    assert '"event": "ALLOWED"' in audit
+
+
+def test_kill_switch_blocks_everything(audit_dir, monkeypatch):
+    kill_path = audit_dir / "KILL_SWITCH"
+    kill_path.parent.mkdir(parents=True, exist_ok=True)
+    kill_path.write_text("", encoding="utf-8")
+    manager = armed_manager(audit_dir, monkeypatch)
+    with pytest.raises(ExecutionBlocked, match="Kill switch"):
+        manager.safety.check_order_allowed("place_limit_order")
+
+
+# -------------------------------------------------
+# Environment resolution
+# -------------------------------------------------
+
+def test_env_required(audit_dir, monkeypatch):
+    monkeypatch.delenv("AEGIS_EXEC_ENV", raising=False)
+    with pytest.raises(ExecutionConfigError):
+        resolve_environment()
+
+
+def test_testnet_base_url_and_credentials(audit_dir, monkeypatch):
+    monkeypatch.setenv("AEGIS_EXEC_ENV", "testnet")
+    monkeypatch.setenv("DELTA_TESTNET_API_KEY", "k")
+    monkeypatch.setenv("DELTA_TESTNET_API_SECRET", "s")
+    environment = resolve_environment()
+    assert environment.base_url == "https://cdn-ind.testnet.deltaex.org"
+    assert environment.is_live is False
+
+
+def test_live_blocked_pending_rollout_gates(audit_dir, monkeypatch):
+    monkeypatch.setenv("AEGIS_EXEC_ENV", "live")
+    monkeypatch.setenv("DELTA_API_KEY", "k")
+    monkeypatch.setenv("DELTA_API_SECRET", "s")
+    with pytest.raises(ExecutionConfigError, match="not permitted"):
+        resolve_environment()
+    # Even with LIVE_ALLOWED flipped, confirmation is still required.
+    monkeypatch.setattr(exec_config, "LIVE_ALLOWED", True)
+    with pytest.raises(ExecutionConfigError, match="I_UNDERSTAND"):
+        resolve_environment()
+
+
+# -------------------------------------------------
+# Order payloads (fake transport)
+# -------------------------------------------------
+
+def test_limit_order_payload(audit_dir, monkeypatch):
+    transport = FakeTransport()
+    manager = armed_manager(audit_dir, monkeypatch, transport)
+    result = manager.place_limit_order(
+        "BTCUSD", "BUY", 1, 76000.5, client_order_id="AEGIS-TEST-1"
+    )
+    method, path, body = transport.calls[0]
+    assert (method, path) == ("POST", "/v2/orders")
+    assert body["product_id"] == 27
+    assert body["size"] == 1
+    assert body["side"] == "buy"
+    assert body["order_type"] == "limit_order"
+    assert body["limit_price"] == "76000.5"
+    assert body["client_order_id"] == "AEGIS-TEST-1"
+    assert result["order_id"] == 999
+
+
+def test_limit_order_generates_client_order_id(audit_dir, monkeypatch):
+    transport = FakeTransport()
+    manager = armed_manager(audit_dir, monkeypatch, transport)
+    result = manager.place_limit_order("ETHUSD", "SELL", 2, 3000.05)
+    body = transport.calls[0][2]
+    assert body["product_id"] == 3136
+    assert result["client_order_id"].startswith("AEGIS-")
+    assert len(result["client_order_id"]) > len("AEGIS-")
+
+
+def test_bracket_requires_explicit_confirmation(audit_dir, monkeypatch):
+    transport = FakeTransport()
+    manager = armed_manager(audit_dir, monkeypatch, transport)
+    with pytest.raises(ExecutionError, match="testnet-confirmed"):
+        manager.place_bracket_order(
+            "BTCUSD", "BUY", 1, 76000.5, 77000.0, 75000.0
+        )
+    assert transport.calls == []  # nothing was sent
+
+
+def test_bracket_payload_when_confirmed(audit_dir, monkeypatch):
+    transport = FakeTransport()
+    manager = armed_manager(audit_dir, monkeypatch, transport)
+    manager.place_bracket_order(
+        "BTCUSD", "BUY", 1, 76000.5, 77000.0, 75000.0,
+        confirm_bracket=True,
+    )
+    method, path, body = transport.calls[0]
+    assert (method, path) == ("POST", "/v2/orders/bracket")
+    assert body["take_profit"]["limit_price"] == "77000.0"
+    assert body["stop_loss"]["stop_price"] == "75000.0"
+
+
+def test_bad_tick_size_rejected_before_send(audit_dir, monkeypatch):
+    transport = FakeTransport()
+    manager = armed_manager(audit_dir, monkeypatch, transport)
+    with pytest.raises(ExecutionError, match="tick size"):
+        manager.place_limit_order("BTCUSD", "BUY", 1, 76000.33)
+    assert transport.calls == []
+
+
+def test_zero_lots_rejected(audit_dir, monkeypatch):
+    manager = armed_manager(audit_dir, monkeypatch)
+    with pytest.raises(ExecutionError, match="lots"):
+        manager.place_limit_order("BTCUSD", "BUY", 0, 76000.5)
+
+
+def test_cancel_all_payload(audit_dir, monkeypatch):
+    transport = FakeTransport()
+    manager = armed_manager(audit_dir, monkeypatch, transport)
+    manager.cancel_all("ETHUSD")
+    method, path, body = transport.calls[0]
+    assert (method, path) == ("DELETE", "/v2/orders/all")
+    assert body == {"product_id": 3136}
+
+
+# -------------------------------------------------
+# Error mapping
+# -------------------------------------------------
+
+def test_error_mapping_hints():
+    code, hint = map_exchange_error("SignatureExpired: your signature has expired")
+    assert "clock" in hint.lower()
+    code, hint = map_exchange_error(
+        json.dumps({"error": {"code": "unauthorized_api_access"}})
+    )
+    assert "trading" in hint.lower()  # points at key permissions
+
+
+def test_exchange_rejection_becomes_order_rejected(audit_dir, monkeypatch):
+    transport = FakeTransport(
+        error='Delta Exchange HTTP 400: {"error": {"code": "insufficient_margin"}}'
+    )
+    manager = armed_manager(audit_dir, monkeypatch, transport)
+    with pytest.raises(OrderRejected, match="margin"):
+        manager.place_limit_order("BTCUSD", "BUY", 1, 76000.5)
+
+
+# -------------------------------------------------
+# Client order IDs
+# -------------------------------------------------
+
+def test_client_order_ids_are_unique():
+    ids = {new_client_order_id() for _ in range(50)}
+    assert len(ids) == 50
+    assert all(oid.startswith("AEGIS-") for oid in ids)

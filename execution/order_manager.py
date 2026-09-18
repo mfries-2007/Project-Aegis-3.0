@@ -1,0 +1,333 @@
+"""
+Order manager: place, bracket, and cancel wrappers over the signed
+Delta Exchange client.
+
+Wire format (verified against Delta's official python-rest-client and
+docs.delta.exchange, 2026-09-18):
+
+- POST /v2/orders        {product_id, size (int lots), side ("buy"/
+  "sell"), order_type ("limit_order"), limit_price (str),
+  client_order_id}
+- POST /v2/orders/bracket  entry + nested take_profit / stop_loss
+  objects (exact nested field names are the one underdocumented area;
+  bracket sends are additionally gated behind an explicit
+  confirm_bracket=True until testnet parity confirms the schema)
+- DELETE /v2/orders      {id}
+- DELETE /v2/orders/all  {product_id}
+- GET  /v2/orders/client_order_id/{oid}   idempotency lookups
+
+Every call: safety gate first, client-order-ID generated from a UUID
+prefix + timestamp when not supplied, response and error mapped and
+audited. No retries on order submission (retrying an uncertain state
+is how double positions happen; recovery is done by client_order_id
+lookup instead).
+"""
+
+import uuid
+from datetime import datetime, timezone
+
+from execution.config import resolve_environment
+
+ORDER_ENDPOINT = "/v2/orders"
+BRACKET_ENDPOINT = "/v2/orders/bracket"
+CANCEL_ENDPOINT = "/v2/orders"
+CANCEL_ALL_ENDPOINT = "/v2/orders/all"
+CLIENT_OID_ENDPOINT = "/v2/orders/client_order_id"
+
+PRODUCT_IDS = {"BTCUSD": 27, "ETHUSD": 3136}
+
+
+class ExecutionError(RuntimeError):
+    """Base class for order-flow failures."""
+
+
+class OrderRejected(ExecutionError):
+    """Exchange refused the order (documented error families)."""
+
+
+def _error_hint(error_code, message):
+    code = str(error_code or "").lower()
+    if "signatureexpired" in code or "signature" in code:
+        return (
+            "signature/time error: sync the machine clock (NTP); the "
+            "signed timestamp window is 5 seconds"
+        )
+    if "unauthorized" in code or "not_authorised" in code:
+        return (
+            "API key lacks permission: enable 'Trading' on the key "
+            "(Read Data alone cannot place orders)"
+        )
+    if "ip_not_whitelisted" in code:
+        return (
+            "IP whitelisting: add the IP from the error body in "
+            "Delta's API Management"
+        )
+    if "insufficient" in code or "margin" in code:
+        return "margin/balance insufficiency for the requested size"
+    if "rate" in code and "limit" in code:
+        return "rate limited: back off, check quota before resending"
+    if "price_band" in code or "band" in code:
+        return "limit price outside the exchange price band"
+    if "product" in code:
+        return "unknown product_id for this environment"
+    return message[:200] if message else "unmapped error"
+
+
+def map_exchange_error(detail):
+    """
+    Normalize an exchange rejection into (error_code, hint).
+    Accepts a dict payload or a string.
+    """
+    if isinstance(detail, dict):
+        error = detail.get("error", detail)
+        code = error.get("code") if isinstance(error, dict) else error
+        message = (
+            error.get("detail") or error.get("message", "")
+            if isinstance(error, dict)
+            else str(error)
+        )
+        return str(code or "unknown"), _error_hint(code, message)
+    # String detail: scan the text itself (the code is embedded in it).
+    text = str(detail)
+    return text, _error_hint(text, text)
+
+
+def new_client_order_id(prefix="AEGIS"):
+    """Deterministic-prefix, collision-resistant client order ID."""
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    token = uuid.uuid4().hex[:8]
+    return f"{prefix}-{stamp}-{token}"
+
+
+class OrderManager:
+    """
+    Order-flow facade. Construct with an ExecutionSafety and an
+    environment name; the signed client is created lazily so importing
+    this module never touches the network.
+    """
+
+    def __init__(self, safety, env=None, client=None):
+        self.safety = safety
+        self.environment = resolve_environment(env)
+        self._client = client
+
+    # -------------------------------------------------
+    # Transport (lazy, injectable for tests)
+    # -------------------------------------------------
+
+    @property
+    def client(self):
+        if self._client is None:
+            from exchange.client import ExchangeClient
+
+            client = ExchangeClient()
+            client.base_url = self.environment.base_url
+            client.api_key = self.environment.api_key
+            client.api_secret = self.environment.api_secret
+            self._client = client
+        return self._client
+
+    def _send(self, method, path, body=None):
+        try:
+            if method == "GET":
+                return self.client.get(path, params=None)
+            if method == "POST":
+                return self.client.post(path, body=body)
+            if method == "DELETE":
+                return self.client._request(method, path, body=body)
+            raise ExecutionError(f"unsupported method {method}")
+        except RuntimeError as exc:
+            message = str(exc)
+            code, hint = map_exchange_error(message)
+            raise OrderRejected(
+                f"{code}: {hint} (detail: {message[:300]})"
+            ) from exc
+
+    # -------------------------------------------------
+    # Order primitives
+    # -------------------------------------------------
+
+    def place_limit_order(
+        self,
+        symbol,
+        side,
+        lots,
+        limit_price,
+        client_order_id=None,
+        context=None,
+    ):
+        """
+        Place a limit order. `lots` is an integer number of lots;
+        `side` is "BUY"/"SELL" (normalized to "buy"/"sell").
+        """
+        action = "place_limit_order"
+        oid = client_order_id or new_client_order_id()
+        context = self.safety.check_order_allowed(
+            action,
+            context={
+                **(context or {}),
+                "symbol": symbol,
+                "side": side,
+                "lots": lots,
+                "limit_price": limit_price,
+                "client_order_id": oid,
+                "env": self.environment.env,
+            },
+        )
+        product_id = self._product_id(symbol)
+        size = self._size_int(lots)
+        self._validate_price(symbol, limit_price)
+        body = {
+            "product_id": product_id,
+            "size": size,
+            "side": str(side).lower(),
+            "order_type": "limit_order",
+            "limit_price": str(limit_price),
+            "client_order_id": oid,
+        }
+        response = self._send("POST", ORDER_ENDPOINT, body)
+        return self._result(response, action, oid)
+
+    def place_bracket_order(
+        self,
+        symbol,
+        side,
+        lots,
+        limit_price,
+        take_profit_price,
+        stop_loss_price,
+        client_order_id=None,
+        confirm_bracket=False,
+        context=None,
+    ):
+        """
+        Place a bracket order (entry + TP + SL in one atomic call).
+
+        confirm_bracket=True is required: the nested bracket schema is
+        the underdocumented part of Delta's API and must be confirmed
+        on testnet (Phase 12 gate) before real use.
+        """
+        action = "place_bracket_order"
+        if not confirm_bracket:
+            raise ExecutionError(
+                "Bracket schema is not testnet-confirmed; call with "
+                "confirm_bracket=True only after the Phase 12 testnet "
+                "parity gate."
+            )
+        oid = client_order_id or new_client_order_id()
+        context = self.safety.check_order_allowed(
+            action,
+            context={
+                **(context or {}),
+                "symbol": symbol,
+                "side": side,
+                "lots": lots,
+                "limit_price": limit_price,
+                "take_profit_price": take_profit_price,
+                "stop_loss_price": stop_loss_price,
+                "client_order_id": oid,
+                "env": self.environment.env,
+            },
+        )
+        product_id = self._product_id(symbol)
+        size = self._size_int(lots)
+        self._validate_price(symbol, limit_price)
+        body = {
+            "product_id": product_id,
+            "size": size,
+            "side": str(side).lower(),
+            "order_type": "limit_order",
+            "limit_price": str(limit_price),
+            "client_order_id": oid,
+            "take_profit": {
+                "order_type": "limit_order",
+                "limit_price": str(take_profit_price),
+            },
+            "stop_loss": {
+                "order_type": "stop_market_order",
+                "stop_price": str(stop_loss_price),
+            },
+        }
+        response = self._send("POST", BRACKET_ENDPOINT, body)
+        return self._result(response, action, oid)
+
+    def cancel_order(self, order_id, context=None):
+        """Cancel one order by exchange id."""
+        action = "cancel_order"
+        context = self.safety.check_order_allowed(
+            action,
+            context={**(context or {}), "order_id": order_id},
+        )
+        response = self._send("DELETE", CANCEL_ENDPOINT, {"id": order_id})
+        return self._result(response, action, None)
+
+    def cancel_all(self, symbol, context=None):
+        """Cancel every open order for a product (panic control)."""
+        action = "cancel_all"
+        context = self.safety.check_order_allowed(
+            action,
+            context={**(context or {}), "symbol": symbol},
+        )
+        response = self._send(
+            "DELETE",
+            CANCEL_ALL_ENDPOINT,
+            {"product_id": self._product_id(symbol)},
+        )
+        return self._result(response, action, None)
+
+    def lookup_client_order_id(self, client_order_id):
+        """
+        Idempotency recovery: resolve what happened to an order we
+        submitted with this client_order_id (used instead of blind
+        retries after a timeout).
+        """
+        path = f"{CLIENT_OID_ENDPOINT}/{client_order_id}"
+        return self._send("GET", path)
+
+    # -------------------------------------------------
+    # Validation + response mapping
+    # -------------------------------------------------
+
+    def _product_id(self, symbol):
+        normalized = str(symbol or "").strip().upper()
+        if normalized not in PRODUCT_IDS:
+            raise ExecutionError(
+                f"No product_id mapped for {symbol!r}; order not sent."
+            )
+        return PRODUCT_IDS[normalized]
+
+    def _size_int(self, lots):
+        try:
+            lots_int = int(lots)
+        except (TypeError, ValueError) as exc:
+            raise ExecutionError(f"lots must be an integer: {lots!r}") from exc
+        if lots_int < 1:
+            raise ExecutionError("lots must be >= 1")
+        return lots_int
+
+    def _validate_price(self, symbol, price):
+        from config.instruments import get_spec
+
+        spec = get_spec(symbol)
+        tick = spec.tick_size
+        price_float = float(price)
+        remainder = price_float % tick
+        if abs(remainder) > 1e-9 and abs(remainder - tick) > 1e-9:
+            raise ExecutionError(
+                f"{symbol} limit price {price} is not a multiple of "
+                f"tick size {tick}"
+            )
+
+    def _result(self, response, action, client_order_id):
+        result = {}
+        if isinstance(response, dict):
+            result = response.get("result") or {}
+        order_id = result.get("id") if isinstance(result, dict) else None
+        state = result.get("state") if isinstance(result, dict) else None
+        return {
+            "action": action,
+            "client_order_id": client_order_id,
+            "order_id": order_id,
+            "state": state,
+            "raw": response,
+        }

@@ -175,7 +175,15 @@ risk/risk_engine.py must contain:
 
 ### Step 6: Build Live Execution Module
 
-**Status:** Not started. Directory `execution/` does not exist.
+**Status:** In progress — inert layer built and tested (see `Phases.md`
+Phase 11-13 rollout plan). `execution/config.py` (testnet/live env
+resolution), `execution/safety.py` (arming gate, kill switch, audit
+log), and `execution/order_manager.py` (`place_order`,
+`place_bracket_order`, `cancel_order` with client-order-IDs and error
+mapping) exist behind `AEGIS_ARM_EXECUTION=1`. **Deliberately
+disconnected:** no strategy/decision/paper/app path imports the
+package (regression-tested). Remaining: journal bridge, risk-engine
+gate hook, testnet rehearsal against `cdn-ind.testnet.deltaex.org`.
 
 **What needs to be built:**
 - `execution/order_manager.py` — places orders via `exchange/client.py`

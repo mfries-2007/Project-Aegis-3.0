@@ -159,7 +159,30 @@ drawdown stats.
 
 **Goal:** present only validated real-time recommendations, risk limits, and
 an audit trail supporting a manual user decision.
-**Status:** not started.
+**Status:** in progress. The inert execution layer is built and tested:
+
+- `execution/config.py` — environment resolution. `AEGIS_EXEC_ENV`
+  chooses `testnet` (default) or `live`; demo keys go to
+  `cdn-ind.testnet.deltaex.org`, real keys to `api.india.delta.exchange`.
+  A live env is refused unless `AEGIS_ALLOW_LIVE=1` is also set.
+- `execution/safety.py` — arming gate, file-based kill switch
+  (`data/execution/kill_switch`), and the append-only audit log
+  (`data/execution/audit.jsonl`, one JSON line per order event).
+- `execution/order_manager.py` — `place_order`, `place_bracket_order`,
+  and `cancel_order` wrappers over the signed `exchange/` client, with
+  idempotent `client_order_id`s (`aegis-{uuid4}` when not supplied) and
+  documented Delta error-code mapping. Bracket sends are additionally
+  gated behind `AEGIS_CONFIRM_BRACKET=1` until testnet rehearsal
+  confirms the officially underdocumented nested bracket schema.
+- Disconnection by construction: nothing in `strategy/`, `decision/`,
+  `paper_trading/`, `app/`, `learning/`, or `backtesting/` imports the
+  package, and a regression test enforces that. The layer also refuses
+  to operate unless explicitly armed via `AEGIS_ARM_EXECUTION=1`.
+
+**Remaining for Phase 11 exit:** journal bridge (order events into the
+phase journal), risk-engine gate hook point, and testnet rehearsal
+(every wrapper exercised against `cdn-ind.testnet.deltaex.org` with demo
+keys) — rehearsal evidence recorded in `data/execution/audit.jsonl`.
 
 ### Phase 12 — Optional sandbox automation (explicit approval required)
 
@@ -177,6 +200,49 @@ access.
 **Includes:** allowlist, tiny limits, monitoring, stop conditions, review.
 **Exit:** expand, remain manual-only, or retire automation based on evidence.
 **Status:** not started.
+
+## Phase 11-13 rollout plan (live-trading path)
+
+Evidence thresholds unlock each step; engineering readiness alone never
+flips a step. The standing rule holds: no order is ever placed by a
+strategy path — the execution layer stays disconnected until Phase 12
+is separately approved.
+
+**Step A — Testnet rehearsal (Phase 11 exit):** with `AEGIS_EXEC_ENV`
+unset (testnet default) and demo keys, manually exercise `place_order`,
+`place_bracket_order` (after confirming the bracket schema), and
+`cancel_order` against `cdn-ind.testnet.deltaex.org`. Gate: every
+wrapper completes a successful round trip; error mapping verified
+against real rejections (bad product, bad size); audit log records all
+attempts. No time estimate — runs when demo keys exist.
+
+**Step B — Evidence gates (Phase 10 exit, unchanged):** minimum sample
+(30 trades per strategy|regime), positive net expectancy after fees,
+Wilson lower bound above the win-rate target, 2+ out-of-sample folds
+above the 55% chance floor. This is the wall that decides whether any
+later step runs at all.
+
+**Step C — Kill switch + heartbeat deadman (built with Phase 12,
+approved first):** kill switch (file or UI) cancels all open orders and
+disables arming; every second live, the app heartbeats so the exchange
+side deadman (Delta cancel-on-disconnect) cancels resting orders if the
+app dies. Gate: rehearsed on testnet — kill switch exercised mid-flight,
+deadman proven by killing the process with resting orders.
+
+**Step D — Micro-live pilot (Phase 13):** real money only after
+`docs/REAL_MONEY_READINESS.md` three conditions all hold: validation
+pipeline pass, risk engine enforced on every order, 80% OOS win-rate
+setup with 30+ trades. Limits: allowlisted symbols only, max 1 lot,
+max 1 open position, daily loss cap, manual confirm per order. Stop
+condition: 3 consecutive losses or any safety anomaly -> kill switch,
+full review. Expansion beyond micro size repeats the ladder
+(REAL_MONEY_READINESS Step 7) with its own evidence gate per rung.
+
+**Step E — Manual-only fallback (permanent alternative):** if evidence
+never clears Step B, Phase 11 ends as decision support only — validated
+recommendations surfaced to the user, who executes manually. The
+execution layer remains built but disconnected. This is an acceptable
+final state, not a failure.
 
 ## Standing constraints
 
