@@ -29,6 +29,8 @@ DEFAULT_ENABLED_STRATEGIES = [
     "Pullback",
     "Order Block",
     "CHOCH",
+    "VWAP Reversion",
+    "ATR Squeeze",
 ]
 
 
@@ -44,6 +46,8 @@ STRATEGY_CONFIG = {
             "Pullback": 70,
             "Order Block": 70,
             "CHOCH": 70,
+            "VWAP Reversion": 70,
+            "ATR Squeeze": 70,
         },
     },
     "ETHUSD": {
@@ -57,27 +61,32 @@ STRATEGY_CONFIG = {
             "Pullback": 70,
             "Order Block": 70,
             "CHOCH": 70,
+            "VWAP Reversion": 70,
+            "ATR Squeeze": 70,
         },
     },
 }
 
 
 REGIME_MULTIPLIERS = {
-    # TRANSITION: provisional 2026-09-18. The BTC scalp backtest lost
-    # 7 of 8 trades across strategies in TRANSITION (12.5% win, PF
-    # 0.07, fees ~55% of losses) while live TRENDING evidence is
-    # positive — trending setups entered mid-transition are the worst
-    # observed state. Uniform mild dampener; revisit after a full
-    # 4-launcher backtest set.
     "TRANSITION": {
+        # 2026-09-18 (evening), evidence-based refinement of the uniform
+        # 0.90 dampener: the BTC scalp backtest's 8 losses split
+        # TREND-type strategies (7 losses, worst avg R) from mean-
+        # reversion/structure types that hunt exactly the fading and
+        # compression states TRANSITION contains. VWAP Reversion and
+        # ATR Squeeze are new with no evidence either way — neutral 1.0
+        # until their own trades exist.
         "Trend Following": 0.90,
         "Pullback": 0.90,
         "Order Block": 0.90,
         "CHOCH": 0.90,
-        "Breakout": 0.90,
-        "Range": 0.90,
-        "Liquidity Sweep": 0.90,
-        "FVG": 0.90,
+        "Breakout": 0.85,
+        "Range": 0.95,
+        "Liquidity Sweep": 0.95,
+        "FVG": 1.00,
+        "VWAP Reversion": 1.00,
+        "ATR Squeeze": 1.00,
     },
     "TRENDING_BULL": {
         "Trend Following": 1.10,
@@ -88,6 +97,8 @@ REGIME_MULTIPLIERS = {
         "Range": 0.85,
         "Liquidity Sweep": 0.92,
         "FVG": 1.00,
+        "VWAP Reversion": 0.85,
+        "ATR Squeeze": 1.00,
     },
     "TRENDING_BEAR": {
         "Trend Following": 1.10,
@@ -108,6 +119,8 @@ REGIME_MULTIPLIERS = {
         "Pullback": 0.90,
         "Order Block": 1.00,
         "CHOCH": 1.00,
+        "VWAP Reversion": 1.08,
+        "ATR Squeeze": 1.00,
     },
 }
 

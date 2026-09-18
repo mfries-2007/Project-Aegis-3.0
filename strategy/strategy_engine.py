@@ -6,6 +6,8 @@ from strategy.fvg import FVGStrategy
 from strategy.pullback import PullbackStrategy
 from strategy.order_block import OrderBlockStrategy
 from strategy.choch import CHOCHStrategy
+from strategy.vwap_reversion import VWAPReversionStrategy
+from strategy.atrsqueeze import ATRSqueezeStrategy
 
 from config.strategy_config import (
     get_min_confidence,
@@ -37,6 +39,8 @@ class StrategyEngine:
             PullbackStrategy(),
             OrderBlockStrategy(),
             CHOCHStrategy(),
+            VWAPReversionStrategy(),
+            ATRSqueezeStrategy(),
         ]
 
     def evaluate(self, analysis):
