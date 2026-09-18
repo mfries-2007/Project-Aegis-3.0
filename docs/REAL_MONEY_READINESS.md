@@ -19,6 +19,36 @@ skipped or reordered.
 | 12 | Risk management enforcement | ❌ Not Started |
 | 13 | Live execution module | ❌ Not Started |
 
+## Evidence Snapshot — 2026-09-18
+
+Fresh numbers from `python -m learning evidence` and `learning train`
+(38 learning records; both trade feeds size-corrected):
+
+- **Closest setup to the 30-trade bar:** Trend Following | TRENDING_BULL
+  at **29/30** (55.17% WR, +$0.097/trade expectancy after fees).
+  Breakout|BULL 4, TF|BEAR 3, Pullback|BULL 2 — far away.
+- **Gap to the 80% WR gate:** the best group runs ~55% WR — 25 points
+  below the approval bar. Either strategy development closes this
+  (fee-geometry work points at wider targets, 2.5–4R) or the review
+  question returns (see note at bottom).
+- **Model (Gaussian NB) threshold table, in-sample** — shape worth
+  watching, not proof: P≥0.85 bucket → 9 trades, **77.8% realized WR**,
+  +$1.05 net; low buckets lose money. Out-of-sample walk-forward:
+  **41.7%** (below the 55% chance floor) → **no bucket is predictive
+  yet**; flips only when OOS folds clear the floor repeatedly.
+- **Backtest evidence:** only BTCUSD scalp export exists and predates
+  the regime/fee-geometry fixes; full 4-launcher round with current
+  code is the top data priority.
+
+### Step 1 note (2026-09-18)
+
+Backtest launchers now also emit **structured JSON exports**
+(`data/backtests/{SYMBOL}_{MODE}_latest.json`) with per-trade records
+(entry factors, regime, fees, PnL). The Step 1 parser should consume
+these directly; the legacy `backtest_output/*.txt` parsing becomes the
+fallback, not the primary path.
+
+
 ---
 
 ## Step-by-Step Process to Real-Money Readiness
@@ -205,3 +235,22 @@ simultaneously:
 - Do NOT execute live orders without risk engine enforcement
 - Do NOT modify the GUI to bypass safety checks
 - Do NOT trust backtest-only results without paper trade confirmation
+
+---
+
+## Honest Answer: When Real Money, When Profitable? (2026-09-18)
+
+- **Real money (micro-live, manual executions of approved
+  recommendations):** earliest **~1.5–2 months**, and only if Steps
+  2–4 clear — sample accumulation is the bottleneck (TF|BULL needs
+  1 more trade for minimum sample, then must hold ≥80% OOS WR).
+- **Profits:** see the graduated table in Step 7 — micro-live at
+  0.001 BTC lots with the current +$0.097/trade expectancy is cents
+  per trade; meaningful profit requires more lots (gated by the risk
+  engine), higher expectancy (wider targets per the fee study), or
+  both. Weeks of validation first; profitability is then an evidence
+  question, not a date.
+- **Realistic overall:** 4–8 weeks of disciplined collection + the
+  Step 2/5/6 engineering gets the system *ready*; whether it is
+  *profitable enough* is exactly what Steps 4 and 7 are designed to
+  prove or disprove. Do not shortcut.
