@@ -100,8 +100,14 @@ def test_execution_layer_is_disconnected_from_trade_paths():
         "app", "learning", "backtesting",
     ]
     # The kill-switch service is the sanctioned exception: operator
-    # control (touch file + cancel-all), never a trade path.
-    allowed = {"app/services/execution_safety_service.py"}
+    # control (touch file + cancel-all), never a trade path. The demo
+    # automation service is the second sanctioned exception: the
+    # user-gated bridge (ARM + DEMO toggle) from decisions to testnet
+    # demo orders (Phase 12 rehearsal scope).
+    allowed = {
+        "app/services/execution_safety_service.py",
+        "app/services/demo_trading_service.py",
+    }
     # Match the execution PACKAGE precisely (word boundaries), so
     # unrelated identifiers like `execution_mode_service` never trip it.
     patterns = [

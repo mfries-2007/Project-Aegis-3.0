@@ -59,13 +59,14 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="AEGIS",
+    name="Project AEGIS",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
     upx=False,
     console=False,
     disable_windowed_traceback=False,
+    icon="icon1.ico"
 )
 
 coll = COLLECT(
@@ -76,5 +77,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="AEGIS",
+    name="Project Aegis",
 )

@@ -1,0 +1,135 @@
+"""Tests for the demo-account automation service (offline paths)."""
+
+from app.services import demo_trading_service as module
+from app.services.demo_trading_service import DemoTradingService
+
+
+class FakeManager:
+    def __init__(self, position_size=0):
+        self.position_size = position_size
+        self.market_orders = []
+        self.brackets = []
+        self._product = 84
+
+    @property
+    def client(self):
+        return self
+
+    def _product_id(self, symbol):
+        return self._product
+
+    def get(self, path, params=None):
+        if "positions" in path:
+            return {"result": {"size": self.position_size}}
+        return {"result": []}
+
+    def place_market_order(self, symbol, side, lots, **kwargs):
+        self.market_orders.append((symbol, side, lots, kwargs))
+        return {"order_id": 111, "state": "filled"}
+
+    def place_bracket_order(self, symbol, side, lots, **kwargs):
+        self.brackets.append((symbol, side, lots, kwargs))
+        return {"order_id": 222, "state": "open"}
+
+
+def make_service(monkeypatch, manager=None, armed=True, engaged=False):
+    from app.services import execution_safety_service as safety_module
+
+    monkeypatch.setattr(
+        safety_module.execution_safety_service, "is_armed", lambda: armed
+    )
+    monkeypatch.setattr(
+        safety_module.execution_safety_service,
+        "is_engaged",
+        lambda: engaged,
+    )
+    service = DemoTradingService()
+    if manager:
+        service.set_manager(manager)
+        monkeypatch.setattr(service, "_get_manager", lambda: manager)
+    return service
+
+
+def test_disabled_by_default_and_silent_tick(monkeypatch):
+    service = DemoTradingService()
+    assert service.tick({"symbol": "BTCUSD"}) is None
+
+
+def test_enable_refused_without_arm(monkeypatch):
+    service = make_service(monkeypatch, armed=False)
+    note = service.set_enabled(True)
+    assert "not armed" in note
+    assert service.is_enabled() is False
+
+
+def test_enable_refused_under_kill_switch(monkeypatch):
+    service = make_service(monkeypatch, engaged=True)
+    note = service.set_enabled(True)
+    assert "kill switch" in note
+    assert service.is_enabled() is False
+
+
+def test_tick_disabled_when_layer_disarms_mid_session(monkeypatch):
+    service = make_service(monkeypatch, armed=False)
+    service._enabled = True  # simulate the toggle before disarm
+    result = service.tick({"symbol": "BTCUSD"})
+    assert result["status"] == "disabled"
+    assert service.is_enabled() is False
+
+
+def test_session_cap_blocks_trades(monkeypatch):
+    service = make_service(monkeypatch, manager=FakeManager())
+    service._enabled = True
+    service._trades_today = module.MAX_TRADES_PER_SESSION
+    result = service.tick({"symbol": "BTCUSD", "execution_ready": True})
+    assert result["status"] == "skipped"
+    assert "cap" in result["reason"]
+
+
+def test_untracked_position_blocks_entry(monkeypatch):
+    service = make_service(monkeypatch, manager=FakeManager(position_size=100))
+    service._enabled = True
+    result = service.tick(
+        {"symbol": "BTCUSD", "execution_ready": True}
+    )
+    assert result["status"] == "skipped"
+    assert "untracked" in result["reason"]
+
+
+def test_execution_ready_decision_enters_and_brackets(monkeypatch):
+    manager = FakeManager(position_size=0)
+    service = make_service(monkeypatch, manager=manager)
+    service._enabled = True
+    decision = {
+        "symbol": "BTCUSD",
+        "execution_ready": True,
+        "strategy": "Breakout",
+        "side": "BUY",
+        "entry": 80_000.0,
+        "stop_loss": 79_500.0,
+        "take_profit": 81_000.0,
+    }
+    result = service.tick(decision)
+    assert result["status"] == "entered"
+    assert len(manager.market_orders) == 1
+    assert manager.market_orders[0][1] == "BUY"
+    # bracket attach follows the entry
+    assert len(manager.brackets) == 1
+    assert manager.brackets[0][3]["take_profit_price"] == 81_000.0
+    assert manager.brackets[0][3]["confirm_bracket"] is True
+
+
+def test_non_actionable_decision_is_silent(monkeypatch):
+    service = make_service(monkeypatch, manager=FakeManager())
+    service._enabled = True
+    assert service.tick({"symbol": "BTCUSD"}) is None
+
+
+def test_decision_without_levels_is_skipped(monkeypatch):
+    service = make_service(monkeypatch, manager=FakeManager())
+    service._enabled = True
+    result = service.tick(
+        {"symbol": "BTCUSD", "execution_ready": True}
+    )
+    assert result["status"] == "skipped"
+    assert "levels" in result["reason"]

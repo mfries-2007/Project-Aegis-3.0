@@ -197,7 +197,21 @@ class PaperTradingEngine:
                 "closed_at": position.closed_at,
             },
         })
+        self._journal_close(position)
         return position
+
+    def _journal_close(self, position) -> None:
+        """
+        Step 2 (readiness doc): mirror the close into the hash-chained
+        journal. Hardened: a journal failure never breaks trading, but
+        prints so silence cannot hide data loss.
+        """
+        try:
+            from paper_trading.journal_bridge import record_closed_position
+
+            record_closed_position(position, storage=self.storage)
+        except Exception as error:  # noqa: BLE001
+            print("[JOURNAL BRIDGE]", error)
 
     def snapshot(self) -> AccountSnapshot:
         unrealized = sum(

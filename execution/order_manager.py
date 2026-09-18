@@ -337,6 +337,82 @@ class OrderManager:
         response = self._send("POST", ORDER_ENDPOINT, body)
         return self._result(response, action, oid)
 
+    def place_market_order(
+        self,
+        symbol,
+        side,
+        lots,
+        client_order_id=None,
+        context=None,
+        entry=None,
+        stop_loss=None,
+        risk_per_trade_pct=None,
+        reduce_only=False,
+    ):
+        """
+        Place a market order (immediate-or-cancel execution).
+
+        Risk gate runs exactly as for limit orders. reduce_only=True
+        is for closing flows (Phase 12); the gate still runs but the
+        sizing cap is checked against 1 lot minimum semantics.
+        """
+        if risk_per_trade_pct is None:
+            risk_per_trade_pct = 0.01
+        action = "place_market_order"
+        oid = client_order_id or new_client_order_id()
+        from execution.risk_gate import OrderRiskRequest, RiskGateBlocked
+
+        try:
+            sizing = self.risk_gate.check_order(
+                OrderRiskRequest(
+                    symbol=symbol,
+                    side=side,
+                    entry=float(entry) if entry else 1.0,
+                    stop_loss=float(stop_loss) if stop_loss else 0.5,
+                    lots=int(lots) if lots is not None else None,
+                    risk_per_trade_pct=float(risk_per_trade_pct),
+                )
+            )
+        except RiskGateBlocked as error:
+            append_event(
+                "RISK_REFUSED",
+                {
+                    "action": action,
+                    "symbol": symbol,
+                    "side": side,
+                    "lots": lots,
+                    "reason": str(error),
+                    "env": self.environment.env,
+                },
+            )
+            raise OrderRejected(f"risk gate refused: {error}") from error
+        append_event(
+            "ATTEMPT",
+            {
+                "action": action,
+                "symbol": symbol,
+                "side": side,
+                "lots": lots,
+                "order_type": "market_order",
+                "reduce_only": reduce_only,
+                "client_order_id": oid,
+                "env": self.environment.env,
+            },
+        )
+        product_id = self._product_id(symbol)
+        size = self._size_int(lots)
+        body = {
+            "product_id": product_id,
+            "size": size,
+            "side": str(side).lower(),
+            "order_type": "market_order",
+            "client_order_id": oid,
+        }
+        if reduce_only:
+            body["reduce_only"] = True
+        response = self._send("POST", ORDER_ENDPOINT, body)
+        return self._result(response, action, oid)
+
     def place_bracket_order(
         self,
         symbol,
@@ -350,11 +426,17 @@ class OrderManager:
         context=None,
     ):
         """
-        Place a bracket order (entry + TP + SL in one atomic call).
+        Place a bracket order — ATTACH mode (schema confirmed on
+        testnet 2026-09-18 with flat take_profit/stop_loss dicts,
+        success: true).
 
-        confirm_bracket=True is required: the nested bracket schema is
-        the underdocumented part of Delta's API and must be confirmed
-        on testnet (Phase 12 gate) before real use.
+        Verified semantics: the bracket attaches TP/SL to an EXISTING
+        open position (exchange returns no_open_position without one);
+        it does not reliably create the entry leg. Callers must open
+        the position first (place_market_order) and then bracket it.
+        confirm_bracket=True stays required as the deliberate human
+        gate; TP/SL leg lifecycle on testnet still needs a dedicated
+        Phase 12 observation session.
         """
         action = "place_bracket_order"
         if not confirm_bracket:
@@ -442,6 +524,51 @@ class OrderManager:
         }
         response = self._send("POST", BRACKET_ENDPOINT, body)
         return self._result(response, action, oid)
+
+    def close_position_market(self, symbol, context=None):
+        """
+        Flatten an open position with a reduce-only market order.
+
+        Reads the position from the exchange (side and size), then sends
+        the opposite-side market order with reduce_only=True so a fat-
+        finger can never double the exposure.
+        """
+        action = "close_position_market"
+        context = self.safety.check_order_allowed(
+            action,
+            context={**(context or {}), "symbol": symbol},
+        )
+        # Testnet quirk (verified): /v2/positions requires product_id;
+        # the product-scoped response's result may be a single dict.
+        positions = self.client.get(
+            "/v2/positions", params={"product_id": self._product_id(symbol)}
+        ) or {}
+        raw = positions.get("result") or []
+        rows = raw if isinstance(raw, list) else [raw]
+        target = None
+        for row in rows:
+            row_symbol = str(
+                row.get("product_symbol") or row.get("symbol") or ""
+            ).upper()
+            if row_symbol and row_symbol != str(symbol).upper():
+                continue
+            size = abs(float(row.get("size") or 0))
+            if size > 0:
+                target = (str(row.get("side") or "").upper(), int(size))
+                break
+        if target is None:
+            raise ExecutionError(f"no open position on {symbol} to close")
+        side, size_lots = target
+        close_side = "sell" if side == "BUY" or side == "buy" else "buy"
+        lots = max(1, int(round(size_lots)))
+        return self.place_market_order(
+            symbol,
+            close_side,
+            lots,
+            client_order_id=new_client_order_id(prefix="AEGIS-CLOSE"),
+            reduce_only=True,
+            context={"closing": True, "position_size": size_lots},
+        )
 
     def cancel_order(self, symbol, order_id, context=None):
         """

@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QInputDialog,
 )
 
+from app.services.demo_trading_service import demo_trading_service
 from app.services.execution_safety_service import execution_safety_service
 from app.services.symbol_service import symbol_service
 from app.services.trade_mode_service import (
@@ -155,6 +156,15 @@ class TerminalToolbar(QWidget):
         )
         self.arm_button.clicked.connect(self.toggle_arm)
         layout.addWidget(self.arm_button)
+
+        self.demo_toggle = QPushButton("DEMO: OFF")
+        self.demo_toggle.setToolTip(
+            "Demo-account automation (testnet, virtual funds): routes "
+            "execution-ready decisions into real demo orders via the "
+            "risk gate. Requires ARM first; kill switch overrides."
+        )
+        self.demo_toggle.clicked.connect(self.toggle_demo)
+        layout.addWidget(self.demo_toggle)
         self.refresh_safety_indicators()
 
         # ---------------------------------
@@ -241,6 +251,11 @@ class TerminalToolbar(QWidget):
         self.arm_button.setStyleSheet(
             "color:#ffb84d;font-weight:bold;" if armed else ""
         )
+        demo_on = demo_trading_service.is_enabled()
+        self.demo_toggle.setText("DEMO: ON" if demo_on else "DEMO: OFF")
+        self.demo_toggle.setStyleSheet(
+            "color:#4da3ff;font-weight:bold;" if demo_on else ""
+        )
         self.status.setText(
             "● KILL SWITCH" if engaged else "● Connected"
         )
@@ -249,6 +264,13 @@ class TerminalToolbar(QWidget):
             if engaged
             else "color:#00d26a;font-weight:bold;"
         )
+
+    def toggle_demo(self):
+        if demo_trading_service.is_enabled():
+            note = demo_trading_service.set_enabled(False)
+        else:
+            note = demo_trading_service.set_enabled(True)
+        self.refresh_safety_indicators()
 
     def toggle_arm(self):
         if execution_safety_service.is_armed():

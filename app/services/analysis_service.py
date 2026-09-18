@@ -704,6 +704,20 @@ class AnalysisService:
 
                 print("[PAPER AUTOMATION]", error)
 
+            # Demo-account automation (Phase 12 rehearsal): real testnet
+            # orders behind ARM + DEMO toggle; no-op when disabled.
+            try:
+
+                from app.services.demo_trading_service import (
+                    demo_trading_service,
+                )
+
+                demo_trading_service.tick(decision_for_automation)
+
+            except Exception as error:
+
+                print("[DEMO AUTOMATION]", error)
+
         # -----------------------------------------------------
         # LIVE TRADE LOGGING
         #
