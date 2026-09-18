@@ -34,6 +34,31 @@ to `Decisions.md`.
   dominant backtest lever is fee share (45–55% of every loss),
   proposed for a scalp-target design decision before real money.
 
+## 2026-09-18 (night) — New strategies, fee-geometry model, root exe
+
+- **Fee-geometry model** (`tools/fee_geometry_model.py`): first-touch
+  SL/TP sweep over the candle archive quantifying the fee wall.
+  Headline (BTCUSD, taker 0.059% incl. GST): round-trip fee ≈ 84
+  price points — below ~1R targets (≈ 0.75 ATR ≈ 45–60 points) fees
+  exceed the entire gross move; fees stop dominating (>50% of a
+  winning move) only from ≈ 170+ points ≈ 2.5–4R targets. ETH is the
+  same picture (~2.55 points fee on ~1,870 price).
+- **New strategies** (evidence-driven additions, not validation
+  filler): `VWAP Reversion` fades ≥ 1 ATR stretches back to VWAP in
+  RANGING (RSI-confirmed, 1.5R minimum target so fees are payable);
+  `ATR Squeeze` trades Bollinger-width compression releases (bottom-
+  third width rank) with trend confirmation and band-middle stop.
+  Both use the structural SL/TP contract and are registered in the
+  engine, config, and regime tables (fade types neutral in
+  TRANSITION, Breakout dampened to 0.85).
+- **Exe now lives in the PROJECT ROOT** (`AEGIS.exe` + `_internal\`):
+  frozen `BASE_DIR` = exe folder = root, so the exe reads/writes the
+  same `data\` and `.env` as `python main.py` with no launcher or
+  env wiring. Verified live: root exe wrote aegis.db, signals,
+  trades, logs, notifications into root `data\`; nightly chain is
+  wired on quit (train+evidence+memory; hardening note: taskkill
+  WM_CLOSE does not quit the tray app — use the app's Quit).
+
 ## 2026-09-18 (later) — Nightly memory and the evidence-based pause gate
 
 - **Nightly memory** (`learning/memory.py`): every nightly run appends

@@ -6,7 +6,11 @@ Usage:
     python tools/build_exe.py --no-clean # skip cleaning build/ dist/
 
 Prerequisites: pip install pyinstaller (see requirements-dev note in the
-spec header). Output: dist/AEGIS/AEGIS.exe plus its runtime folder.
+spec header). Output: dist/AEGIS/AEGIS.exe plus its runtime folder,
+then deployed to the PROJECT ROOT (AEGIS.exe + _internal), where
+core/paths.py resolves BASE_DIR = the exe folder = the project root -
+so the exe shares the root's data folder and .env with dev runs with no
+launcher or AEGIS_BASE_DIR wiring needed.
 """
 
 import argparse
@@ -50,6 +54,34 @@ def build() -> int:
     return subprocess.call(command, cwd=str(ROOT))
 
 
+def deploy_to_root() -> int:
+    """Copy AEGIS.exe and the _internal folder into the project root."""
+
+    import os
+
+    internal_src = APP_DIR / "_internal"
+    exe_target = ROOT / "AEGIS.exe"
+    internal_target = ROOT / "_internal"
+    if not internal_src.exists():
+        print(f"FAILED: {internal_src} missing — unexpected build layout")
+        return 1
+    if internal_target.exists():
+        shutil.rmtree(internal_target)
+    shutil.copytree(internal_src, internal_target)
+    shutil.copy2(EXE, exe_target)
+
+    # Ensure .env is present in the root (the exe reads the root's copy;
+    # never print or commit it).
+    env_src = ROOT / ".env"
+    env_dist = APP_DIR / ".env"
+    if not env_src.exists() and env_dist.exists():
+        shutil.copy2(env_dist, env_src)
+    size_mb = exe_target.stat().st_size / 1_000_000
+    print(f"Deployed: {exe_target} ({size_mb:.1f} MB) + _internal\\")
+    print("  -> frozen BASE_DIR = project root: shares root data\\ and .env")
+    return 0
+
+
 def verify() -> int:
     if not EXE.exists():
         print(f"FAILED: {EXE} was not produced")
@@ -57,24 +89,16 @@ def verify() -> int:
     size_mb = EXE.stat().st_size / 1_000_000
     print(f"OK: {EXE} ({size_mb:.1f} MB)")
 
-    # Shared-data launcher: start the exe via run_aegis.bat and it uses
-    # the PROJECT FOLDER's data directory (AEGIS_BASE_DIR).
-    try:
-        from tools.make_shared_data_launcher import generate
-
-        launcher = generate()
-        print(f"Shared-data launcher: {launcher}")
-        print("  -> double-click run_aegis.bat so the exe shares the")
-        print("     project folder's data (candles, trades, learning DB)")
-    except Exception as error:  # noqa: BLE001 - build must not fail here
-        print(f"Launcher generation skipped: {error}")
+    code = deploy_to_root()
+    if code != 0:
+        return code
 
     print("\nDeployment checklist:")
-    print("  1. Keep the WHOLE dist/AEGIS folder together")
-    print("  2. Copy your .env next to AEGIS.exe (never committed)")
-    print("  3. Start via run_aegis.bat to share the project data dir")
+    print("  1. AEGIS.exe now lives in the PROJECT ROOT — double-click it")
+    print("  2. It reads/writes the SAME data\\ and .env as python main.py")
+    print("  3. Keep AEGIS.exe next to _internal\\ (do not move one alone)")
     for hint in DATA_HINTS:
-        target = APP_DIR / hint
+        target = ROOT / hint
         print(
             f"     - {target} "
             f"{'present' if target.exists() else '(will be created on first run)'}"

@@ -6,8 +6,10 @@ Build (from the project root):
 
     python -m PyInstaller AEGIS.spec --noconfirm
 
-Output: dist/AEGIS/AEGIS.exe (one-dir build — keep the whole dist/AEGIS
-folder; data, logs, and .env live NEXT TO AEGIS.exe, see core/paths.py).
+Output: dist/AEGIS/AEGIS.exe (one-dir build); tools/build_exe.py then
+DEPLOYS AEGIS.exe + _internal\ into the project ROOT, where frozen
+core/paths.py resolves BASE_DIR = the exe's folder = the project root,
+so the exe shares the root's data\ and .env with dev runs natively.
 
 Notes:
 - windowed build: no console window; notifications go to the tray and
@@ -29,7 +31,12 @@ a = Analysis(
         # scan does catch, but cheap to pin explicitly.
         "paper_trading.automation",
         "app.services.notification_service",
+        "app.services.nightly_learning",
         "learning.statistical_validation",
+        "learning.memory",
+        "strategy.vwap_reversion",
+        "strategy.atrsqueeze",
+        "indicators.bollinger",
         "backtesting.evidence_comparison",
     ],
     hookspath=[],
