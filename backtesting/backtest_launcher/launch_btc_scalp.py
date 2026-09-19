@@ -18,7 +18,7 @@ def main():
 
     symbol = "BTCUSD"
     mode = "SCALP"
-    balance = 2
+    balance = 50
 
     print()
     print("========================================")

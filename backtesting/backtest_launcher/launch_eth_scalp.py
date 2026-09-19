@@ -19,7 +19,7 @@ def main():
 
     symbol = "ETHUSD"
     mode = "SCALP"
-    balance = 100
+    balance = 25
 
     print()
     print("========================================")

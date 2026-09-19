@@ -2,13 +2,45 @@
 AEGIS Historical Backtesting Engine
 """
 
-from copy import deepcopy
-
 from config.instruments import (
     TAKER_FEE_WITH_GST,
     fee_rate as instrument_fee_rate,
     lot_size as instrument_lot_size,
 )
+
+# ---------------------------------------------------------------
+# Lookback window per candle.
+#
+# The live app analyzes a bounded recent buffer, not the whole
+# history; the backtest now does the same. The structural detectors
+# and 50-period indicators look back at most a few hundred candles,
+# so a 1500-candle window preserves decisions while making per-
+# candle work constant instead of growing with the archive — the
+# change that lets 86k-candle runs fit in 8GB of RAM.
+# ---------------------------------------------------------------
+
+LOOKBACK_CANDLES = 1500
+
+
+def _slim_decision(decision):
+    """Per-candle decision snapshot without the heavyweight payload.
+
+    The full decision embeds ``analysis``, which carries the whole
+    candle list and every detector output. Keeping references to that
+    (and deep-copying it) per candle is what grew memory to a
+    MemoryError on long archives. Every consumer of the stored
+    snapshots reads scalars or small lists (side, market_state,
+    entry/stop_loss, strategies[]), so copying the mapping minus
+    ``analysis`` preserves all of them at a fraction of the size.
+    """
+    if not isinstance(decision, dict):
+        return decision
+    return {
+        key: value
+        for key, value in decision.items()
+        if key != "analysis"
+    }
+
 
 
 def _regime_label(market_state):
@@ -668,6 +700,7 @@ class BacktestEngine:
         balance,
         symbol,
         trade_mode="SCALP",
+        progress=None,
     ):
         candles = sorted(
             candles,
@@ -711,9 +744,30 @@ class BacktestEngine:
             100,
             len(candles),
         ):
+            if progress is not None:
+                progress.update(
+                    analyzed=index - 99,
+                    total=max(0, len(candles) - 100),
+                    trades=len(completed_trades),
+                    balance=current_balance,
+                )
+
+            # -------------------------------------------------
+            # Bounded lookback window
+            #
+            # Detectors and indicators see the recent window
+            # only — same as live. Without this the per-candle
+            # cost grows with the archive (O(n²) total), which
+            # is what exhausted RAM at 86k candles.
+            # -------------------------------------------------
+
+            window_start = max(
+                0,
+                index + 1 - LOOKBACK_CANDLES,
+            )
 
             visible = candles[
-                : index + 1
+                window_start : index + 1
             ]
 
             current_candle = visible[
@@ -854,6 +908,13 @@ class BacktestEngine:
             # Store decision
             # -------------------------------------------------
 
+            # -------------------------------------------------
+            # Store decision
+            #
+            # Slim snapshot: no embedded analysis payload, no
+            # deepcopy — the scalars consumers read survive.
+            # -------------------------------------------------
+
             decisions.append(
                 {
                     "time": current_candle[
@@ -872,7 +933,7 @@ class BacktestEngine:
                         current_balance
                     ),
 
-                    "decision": deepcopy(
+                    "decision": _slim_decision(
                         decision
                     ),
                 }
@@ -1063,6 +1124,12 @@ class BacktestEngine:
 
                         "mode": trade_mode,
                     }
+
+        if progress is not None:
+            progress.finish(
+                trades=len(completed_trades),
+                balance=current_balance,
+            )
 
         # ---------------------------------------------------------
         # Final Result

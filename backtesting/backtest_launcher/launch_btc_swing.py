@@ -19,7 +19,7 @@ def main():
 
     symbol = "BTCUSD"
     mode = "SWING"
-    balance = 100
+    balance = 50
 
     print()
     print("========================================")
