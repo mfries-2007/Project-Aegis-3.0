@@ -19,7 +19,7 @@ wasted nights.
 
 | Task name | What it runs | Duration | How to check / stop |
 |---|---|---|---|
-| `AEGIS_BacktestRound` | 4-launcher backtest round, sequential (ETH swing → BTC scalp → BTC swing → ETH scalp) | ~7 h total (~100 min each) | `tools\check_round.bat` · stop: `schtasks /End /TN AEGIS_BacktestRound` |
+| `AEGIS_BacktestRound` | 4-launcher backtest round, sequential (ETH swing → BTC scalp → BTC swing → ETH scalp) | ~1.5 h total (~20 min each; vectorized engine, 2026-09-20) | `tools\check_round.bat` · stop: `schtasks /End /TN AEGIS_BacktestRound` |
 | `AEGIS_RoundSummary` | dumps round evidence to `backtest_output\round_summary.txt` | seconds | runs 01:45 after a round; one-shot |
 
 Both are ONCE-tasks created on demand — they don't recur and can be

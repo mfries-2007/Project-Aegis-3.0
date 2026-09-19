@@ -1,5 +1,33 @@
 # AEGIS Decision Log
 
+## 2026-09-20 — Vectorize the backtest hot path in numpy, not another language
+
+**Context:** Profiling showed 77% of backtest time inside
+`indicator_engine.calculate` — pandas DataFrame/Series objects rebuilt per
+candle (20k+ constructions per short run), not slow math. The 2026-09-19
+language decision said the first move for any hot loop is vectorization.
+
+**Decision:** Stay in Python; replace the per-candle pandas calls with
+(1) `indicators/numpy_engine.py` — per-window numpy kernels, proven
+1e-9-equivalent to the pandas formulas by
+`tests/test_indicator_numpy_equiv.py` — and (2) `indicators/series_engine.py`
+— per-run full-archive indicator series so each candle reads O(1) values
+instead of recomputing a 1500-candle window. EMA/MACD/Wilder smoothing ride
+pandas' Cython `ewm` kernel (no new dependency).
+
+**Alternatives:** Rust/Polars rewrite (rejected per the 2026-09-19
+decision: binding constraint is RAM and hours, not language); caching
+aggregates per window (rejected: a memo keyed on window start served stale
+data during warm-up — the A/B harness caught it; stateless precompute is
+both faster and safer).
+
+**Why:** Measured 8.5x on the real 86k ETHUSD archive (~175 → ~20 min per
+launcher; round ~12 h → ~1.5 h) with a full-pipeline A/B proving every
+decision row and trade identical. The A/B also caught an HTF indexing bug
+(5m/15m summaries fed the 1m series) — equivalence at the kernel level alone
+would have shipped it. Rule for the future: any engine change ships only
+with kernel-equivalence tests AND a decision-level A/B.
+
 ## 2026-09-19 — Stay with Python across the stack
 
 **Context:** The user granted full language freedom — for strategies,

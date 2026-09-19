@@ -9,6 +9,12 @@
 - Desktop build: `python tools/build_exe.py` produces `dist/AEGIS/AEGIS.exe`
   (smoke-tested: boots windowed, creates data/ + notifications.log next to
   the exe; see `core/paths.py` freeze-aware paths).
+- Vectorization equivalence (2026-09-20):
+  `test_indicator_numpy_equiv.py` (numpy kernels match pandas
+  formulas to 1e-9) and `test_series_equivalence.py` (series
+  engine matches per-window path, incl. post-saturation).
+  Full-pipeline decision A/B is run manually before/after engine
+  changes (see Progress.md 2026-09-20).
 - Covered areas: paper trading engine, decision engine, indicators, indicator
   engine, exchange client, Delta service, market feed, UI models, strategy
   quality, intelligence, independent strategy research, trade PnL math

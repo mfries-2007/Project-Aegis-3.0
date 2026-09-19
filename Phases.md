@@ -133,7 +133,13 @@ source comparison, and the research Naive Bayes model with threshold
 buckets are delivered and tested. Both upstream trade feeds (SQLite
 `trades` table and `completed_trades.jsonl`) are healed to per-symbol
 lot math and write-time stamping makes new records correct at birth.
-Remaining for Phase 9 exit: accumulate real trade samples until
+The backtest engine is vectorized (2026-09-20): 86k-candle runs
+take ~20 min per launcher (~1.5 h for the 4-launcher round),
+decision-equivalent to the old engine. The Phase 9 ML training
+pipeline (features, calibrated GBM, walk-forward gates, nightly
+retrain) is designed in `docs/ML_PIPELINE.md` — implementation is
+the next build item. Remaining for Phase 9 exit: accumulate real
+trade samples until
 per-strategy groups reach minimum sample (Trend Following|TRENDING_BULL
 is closest at 26/30), then confirm evidence out-of-sample (Phase 10
 entrance).
