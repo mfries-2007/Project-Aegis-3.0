@@ -35,6 +35,25 @@ to `Decisions.md`.
   sanctioned testnet-access owner), falling back to mainnet keys
   otherwise.
 
+## 2026-09-19 (late) — Demo smoke tool ready (blocked on IP whitelist); fee-wall proposal
+
+- **Demo smoke test** (`python -m tools.demo_smoke_test`, and
+  `--preflight-only`): one 1-lot automated demo trade end to end —
+  preflight signed read → in-process arm (env-gated) → risk-gated
+  market entry → reduce-only close → recorder poll → verifies the
+  row lands in the learning feeds with quantity/fees/source checks.
+  **Blocked by the demo key's IP whitelist** (`ip_not_whitelisted`,
+  client_ip 154.84.214.4 — the IP rotates, so whitelisting must be
+  turned OFF, not re-pointed). Tool is verified up to the preflight
+  failure and ready the moment the key is fixed.
+- **Fee-geometry refresh + stop-width sweep** fed
+  `docs/SCALP_FEE_REDESIGN.md`: with 0.75×ATR14 stops, fees are
+  140–260% of the average move and no TP in 0.25–4R wins after fees;
+  the rule (fees ≤ 25% of a win) requires TP ≥ 0.45% of notional ⇒
+  SL ≈ 2.0–2.5 × ATR(5m), TP ≥ 3R — 5m mini-swings, not 1m scalps.
+  Implementation deferred until the fixed-engine round re-baselines;
+  1m-only scalps stay paused for real money regardless of results.
+
 ## 2026-09-19 (night) — Language decision: Python stays, stack-wide
 
 - Full language freedom was granted (strategies, ML, GUI). Decision
