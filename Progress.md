@@ -35,6 +35,17 @@ to `Decisions.md`.
   sanctioned testnet-access owner), falling back to mainnet keys
   otherwise.
 
+## 2026-09-19 (night) — Language decision: Python stays, stack-wide
+
+- Full language freedom was granted (strategies, ML, GUI). Decision
+  recorded in `Decisions.md` (2026-09-19): **Python across the
+  stack** — the OOM was an algorithm bug, now fixed and measured;
+  AEGIS's ML roadmap (NB → logistic/GBM) is Python-first (sklearn,
+  LightGBM); the PySide6 GUI is an asset, not legacy. Future GUI
+  modernization continues inside PySide6 (theme tokens, QSS, new
+  panels); a web/Electron layer is explicitly rejected for RAM and
+  maintenance reasons on this 8GB machine.
+
 ## 2026-09-19 (later) — Backtest OOM fixed, live progress tracker, positions panel
 
 - **Backtest engine**: `LOOKBACK_CANDLES = 1500` bounded window —

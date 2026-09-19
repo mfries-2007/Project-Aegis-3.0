@@ -5,6 +5,13 @@ This file is the **single source of truth for phase definitions and status**.
 If a phase number or status is mentioned anywhere else, it must match this
 file.
 
+**Language policy (2026-09-19, see `Decisions.md`):** Python stays the
+language of the whole stack — strategies, backtesting, ML, and the GUI.
+ML work continues on the existing Python scientific stack (pandas,
+numpy, scikit-learn; LightGBM when gradient boosting is needed). GUI
+modernization continues inside PySide6 under the theme-token system;
+no web/Electron layer.
+
 ## Completed phases
 
 ### Phase 0 — Foundation

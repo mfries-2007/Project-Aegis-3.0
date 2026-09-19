@@ -1,5 +1,42 @@
 # AEGIS Decision Log
 
+## 2026-09-19 — Stay with Python across the stack
+
+**Context:** The user granted full language freedom — for strategies,
+for the AI/ML work "around the corner", and for future GUI
+modernization — after noticing a note that Python was slow for
+backtest analysis. Three candidate axes: (a) strategy/research
+numerics (Rust, C++), (b) ML (C++/CUDA ecosystems behind most
+frameworks), (c) GUI (Electron/web, Qt C++, Tauri).
+
+**Decision:** Python stays the language of the entire AEGIS stack,
+including the ML phase. (a) The backtest slowness was an algorithm
+bug (O(n²) full-history rescans + per-candle deepcopy), fixed by the
+bounded 1500-candle window and slim decision snapshots — measured
+peak 3.2 MB / 2000 synthetic candles; AEGIS's workload is a few
+thousand candles × ~10 strategies, which pandas/numpy/Polars vectorize
+in well under a minute. (b) Every realistic AEGIS model — logistic
+regression, gradient boosting (LightGBM/XGBoost), Gaussian NB
+(already in use), small sequence nets — is Python-first; the C++
+exists only *inside* those libraries and is exactly what we would be
+rewriting. (c) The GUI is already PySide6; its strengths (theme
+tokens, panels, shortcuts) are growing, not legacy. A language
+rewrite would spend weeks re-buying solved problems (signed exchange
+client, journal chains, recorder, execution gates) for speed the
+profiled workload does not need.
+
+**Alternatives:** Rust/C++ core with Python bindings (rejected: a
+second toolchain, build matrix, and FFI boundary for a workload that
+vectorizes fine); Electron/Tauri GUI (rejected: heavier RAM on an
+8GB machine and a second UI codebase to keep in sync with the
+terminal's semantic colors).
+
+**Why:** The binding constraint is machine RAM and developer hours,
+not language speed; both points at fewer languages, not more. The
+door stays open: if profiling ever shows a real hot loop (>30 s per
+round, sustained), the first move is vectorizing that loop in
+numpy/Polars — not changing languages.
+
 ## 2026-09-18 — Evidence pauses strategies; backtests stay immune
 
 **Context:** Strategies with negative expectancy would keep generating
