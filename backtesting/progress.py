@@ -25,6 +25,10 @@ from core.paths import DATA_DIR
 
 PROGRESS_DIR = DATA_DIR / "backtests" / "progress"
 
+# Write the status file at most once per N analyzed candles (in
+# addition to the one-second wall-clock throttle in _write).
+PROGRESS_UPDATE_EVERY = 200
+
 # A launcher heartbeat older than this means the process died hard
 # (OOM, power loss) without writing a final status.
 STALE_AFTER_SECONDS = 90
@@ -42,17 +46,23 @@ class ProgressTracker:
         self._started = time.time()
         self._analyzed = 0
         self._total = total
+        self._seq = 0
         PROGRESS_DIR.mkdir(parents=True, exist_ok=True)
 
     def update(self, analyzed, total=None, trades=0, balance=None):
         """Called every candle; writes to disk at most once per
-        PROGRESS_UPDATE_EVERY candles so the run stays fast."""
+        PROGRESS_UPDATE_EVERY candles (or the 1s wall-clock throttle)
+        so the run stays fast."""
         self._analyzed = analyzed
         if total is not None:
             self._total = total
-        if analyzed % PROGRESS_UPDATE_EVERY and analyzed != 1:
+        since_write = analyzed - getattr(self, "_last_analyzed", 0)
+        if analyzed != 1 and since_write < PROGRESS_UPDATE_EVERY:
             return
-        self._write(trades=trades, balance=balance)
+        self._last_analyzed = analyzed
+        # Force: the candle interval IS the rate limiter; the 1s
+        # wall-clock throttle must not drop a due heartbeat.
+        self._write(trades=trades, balance=balance, force=True)
 
     def finish(self, trades=0, balance=None):
         """Final heartbeat: run completed normally."""
@@ -85,6 +95,7 @@ class ProgressTracker:
             if self._analyzed and total and self._analyzed < total
             else None
         )
+        self._seq += 1
         payload = {
             "status": status,
             "symbol": self.symbol,
@@ -98,6 +109,7 @@ class ProgressTracker:
             "eta_seconds": eta_seconds,
             "elapsed_seconds": round(elapsed, 1),
             "updated_at": datetime.now().isoformat(timespec="seconds"),
+            "seq": self._seq,
         }
         if error:
             payload["error"] = error
@@ -130,5 +142,10 @@ def load_progress_files():
         data["stale"] = data.get("status") == "running" and age > STALE_AFTER_SECONDS
         data["path"] = str(path)
         entries.append(data)
-    entries.sort(key=lambda entry: entry.get("updated_at", ""))
+    entries.sort(
+        key=lambda entry: (
+            entry.get("updated_at", ""),
+            entry.get("seq", 0),
+        )
+    )
     return entries

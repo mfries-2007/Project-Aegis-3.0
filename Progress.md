@@ -14,12 +14,52 @@ to `Decisions.md`.
   exchange API at import and need credentials; skip them with
   `--ignore` when running without). Worktree: 29 files, 197 tests.
 - Desktop build: `dist/AEGIS/AEGIS.exe` (see `Testing.md`).
-- **Known blocker (2026-09-19): backtests OOM at 86k candles.** The
-  engine slices the full growing history per candle (O(n²) work) and
-  deep-copies each decision (which embeds the full candle list), so
-  the 4-launcher round on the 30-day archive dies with `MemoryError`.
-  Fix queued: bounded lookback window + slim per-candle decision
-  records; then re-run the round.
+- **Known blocker (2026-09-19): backtests OOM at 86k candles.**
+  RESOLVED same day: bounded 1500-candle lookback window (matches
+  live behavior) + slim decision snapshots (no embedded analysis
+  payload, no deepcopy). Smoke test: 2000 candles peak 3.2 MB; the
+  old path died at ~1000. Progress tracker shipped (see below); the
+  full round needs to be re-run to produce complete evidence.
+- **Backtest progress tracking**: the engine heartbeats
+  `data/backtests/progress/<pid>.json` every 200 candles — percent,
+  ETA, candles analyzed, trades, balance. View it with
+  `python -m tools.backtest_status`, the `backtest_status.bat`
+  double-click file, or the Backtest Round Status panel report.
+  Stale heartbeats are reported as DEAD, not running.
+- **Positions panel fixed**: the service sends dict rows but the
+  panel read object attributes, so every cell rendered `--`/0.00.
+  Panel now reads the real shape (symbol/side/qty/entry/pnl) with
+  semantic colors; the phantom Mark column (never available from the
+  API) was removed. In DEMO mode the GUI now reads positions from
+  the Delta testnet demo account via the demo service (the
+  sanctioned testnet-access owner), falling back to mainnet keys
+  otherwise.
+
+## 2026-09-19 (later) — Backtest OOM fixed, live progress tracker, positions panel
+
+- **Backtest engine**: `LOOKBACK_CANDLES = 1500` bounded window —
+  per-candle cost is now constant instead of growing with the
+  archive (the O(n²) that killed the 86k-candle round with
+  MemoryError). Decision snapshots are slim (`_slim_decision` drops
+  the embedded analysis payload; consumers only read scalars —
+  verified across report/export/walk-forward/research).
+- **Progress tracker** (`backtesting/progress.py`): per-run JSON
+  heartbeats in `data/backtests/progress/`, throttled to once per
+  200 candles, with percent/ETA/trades/balance and a stale-run
+  verdict (90s without heartbeat = DEAD). Wired through the runner
+  (fail writes the error into the status file).
+- **Status surfaces**: `python -m tools.backtest_status` (CLI),
+  `backtest_status.bat` (double-click), and the Backtest Round
+  Status panel report now lead with live progress before the log
+  tail. The old round_check scripts are superseded.
+- **Positions panel**: service/panel shape mismatch fixed (dict
+  rows were rendered as `--`); side/PnL colored semantically; Mark
+  column removed (the API never provided it). DEMO mode reads testnet
+  positions through `demo_trading_service.testnet_client()`.
+- **Hardware reality** (HP Pavilion 15, i5-4200U, 8GB single DDR3L,
+  one free slot): backtests run sequential-only, one launcher at a
+  time; the RAM upgrade target (+8GB) is the single highest-value
+  hardware change for the ML phase.
 
 ## 2026-09-19 — Three-source learning split; theme system; taskbar consolidation
 

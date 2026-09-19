@@ -20,6 +20,22 @@ class DeltaService:
 
         self.products = None
 
+    def _client_for_current_mode(self):
+        """Signed client for the execution mode's environment.
+
+        DEMO mode reads the Delta TESTNET demo account (same place the
+        demo orders go), so the positions panel shows demo positions;
+        every other mode reads the live credentials. The demo service
+        owns testnet access; without testnet credentials its client
+        still works for public endpoints, so we return it and let the
+        signed call fail soft upstream if keys are truly absent.
+        """
+        from app.services.demo_trading_service import demo_trading_service
+
+        if demo_trading_service.is_enabled():
+            return demo_trading_service.testnet_client()
+        return self.client
+
     def get_wallet(self):
 
         response = self.client.get(
@@ -44,6 +60,8 @@ class DeltaService:
 
     def get_positions(self, symbol=None):
 
+        from app.services.demo_trading_service import demo_trading_service
+
         symbol = symbol or symbol_service.current()
 
         if self.products is None:
@@ -54,7 +72,15 @@ class DeltaService:
         if product_id is None:
             raise ValueError(f"No exchange product ID found for {symbol}.")
 
-        response = self.client.get(
+        client = self._client_for_current_mode()
+
+        # Demo mode: product IDs differ on testnet — resolve them from
+        # the demo service's dynamic map (same source the orders use).
+        if client is not self.client:
+            ids = demo_trading_service.testnet_product_ids()
+            product_id = ids.get(symbol, product_id)
+
+        response = client.get(
             POSITIONS,
             params={
                 "product_id": product_id,

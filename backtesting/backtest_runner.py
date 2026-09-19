@@ -5,6 +5,7 @@ AEGIS Backtest Runner
 from backtesting.backtest_engine import BacktestEngine
 from backtesting.backtest_report import BacktestReport
 from backtesting.backtest_validator import BacktestValidator
+from backtesting.progress import ProgressTracker
 from backtesting.strategy_performance import StrategyPerformance
 from backtesting.independent_strategy_research import IndependentStrategyResearch
 from backtesting.fold_walk_forward import (
@@ -55,13 +56,21 @@ class BacktestRunner:
 
         # Per-candle engine diagnostics are suppressed here so a saved
         # backtest log carries the report, not tens of MB of noise.
-        with quiet_backtest():
-            result = self.engine.run(
-                candles=candles,
-                balance=balance,
-                symbol=symbol,
-                trade_mode=trade_mode,
-            )
+        # The progress tracker heartbeats a status file so external
+        # tools can show percent/ETA while this runs.
+        tracker = ProgressTracker(symbol, trade_mode)
+        try:
+            with quiet_backtest():
+                result = self.engine.run(
+                    candles=candles,
+                    balance=balance,
+                    symbol=symbol,
+                    trade_mode=trade_mode,
+                    progress=tracker,
+                )
+        except Exception as error:
+            tracker.fail(error)
+            raise
 
         validation = self.validator.validate(
             result

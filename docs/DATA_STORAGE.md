@@ -12,6 +12,7 @@ moves the whole tree.
 |---|---|---|---|
 | `data/candles/*.parquet` (1m/5m/15m) | candle collector (exchange WebSocket/REST) | app runs in any mode; backfill tools (`tools/backfill_candles.py`) | dedup + gap reporting |
 | `data/backtests/{SYMBOL}_{MODE}_latest.json` | `save_run_export()` in each launcher | a backtest launcher completes | compact run export; per-strategy stats + trade summaries |
+| `data/backtests/progress/<pid>.json` | `ProgressTracker` (engine heartbeat) | while a backtest runs, every 200 candles | live percent/ETA/candles; read by `tools.backtest_status`, `backtest_status.bat`, and the panel; safe to delete when no run is active |
 
 ## Trading records
 

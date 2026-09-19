@@ -5,18 +5,19 @@ Layout contract (2026-09 consolidation, approved):
 
 - The bar carries only per-second controls: SYMBOL, the analysis mode
   (ANALYSIS | PAPER | DEMO), the SCALP/SWING mode, price, direction,
-  the execution-state buttons (ARM / DEMO / KILL SWITCH) and the
-  connection label. This keeps the bar on one line at any sane window
-  width so the app never needs to scroll side to side.
-- Everything else — paper-trade actions, paper automation, chart
-  timeframe, funding goal, Excel export, color theme — lives under the
-  "..." overflow menu (same pattern as a browser's three-dot menu).
+  and the execution-state buttons (ARM / DEMO / KILL SWITCH). This
+  keeps the bar on one line at any sane window width so the app never
+  needs to scroll side to side.
+- Everything else — connection status, paper-trade actions, paper
+  automation, chart timeframe, funding goal, Excel export, color
+  theme — lives under the "..." overflow menu (same pattern as a
+  browser's three-dot menu).
 - Every color comes from ui.theme tokens; no hex literals here. The
   theme submenu re-applies the stylesheet live and the semantic hues
   (win/loss/armed/kill) keep their meaning in every theme.
 """
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Signal
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence, QShortcut
 
 from PySide6.QtWidgets import (
@@ -172,20 +173,8 @@ class TerminalToolbar(QWidget):
         layout.addStretch()
 
         # ---------------------------------
-        # STATUS  (connection / kill state)
-        # ---------------------------------
-
-        self.status = QLabel("● Connected")
-        self.status.setAlignment(Qt.AlignRight)
-        self.status.setStyleSheet(
-            "color:%s;font-weight:bold;"
-            % ui_theme.theme().color("connected")
-        )
-        layout.addWidget(self.status)
-
-        # ---------------------------------
-        # "..." OVERFLOW MENU — everything
-        # that is not a per-second control
+        # STATUS  — moved under the ⋮ menu (2026-09 spec):
+        # the bar carries only per-second controls.
         # ---------------------------------
 
         self._build_overflow_menu()
@@ -219,6 +208,16 @@ class TerminalToolbar(QWidget):
 
         menu = QMenu(self.menu_button)
         menu.aboutToShow.connect(self._sync_menu)
+
+        # -- Connection status (read-only first item) ----
+
+        self.action_connection = QAction(
+            "Connection: ● Connected", menu
+        )
+        self.action_connection.setEnabled(False)
+        menu.addAction(self.action_connection)
+
+        menu.addSeparator()
 
         # -- Paper trade actions -------------------------
 
@@ -460,14 +459,10 @@ class TerminalToolbar(QWidget):
             if demo_on
             else ""
         )
-        self.status.setText(
-            "● KILL SWITCH" if engaged else "● Connected"
-        )
-        self.status.setStyleSheet(
-            "color:%s;font-weight:bold;"
-            % ui_theme.theme().color(
-                "kill" if engaged else "connected"
-            )
+        self.action_connection.setText(
+            "Connection: ● KILL SWITCH"
+            if engaged
+            else "Connection: ● Connected"
         )
         for key, action in self._theme_actions.items():
             action.setChecked(key == ui_theme.theme().name)

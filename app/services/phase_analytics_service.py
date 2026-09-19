@@ -233,6 +233,57 @@ def _round_status_report():
     from core.paths import PROJECT_ROOT
 
     lines = []
+
+    # -------------------------------------------------
+    # Live progress from the engine's heartbeats (the
+    # percent/ETA/candles view), then the round log tail.
+    # -------------------------------------------------
+
+    try:
+        from backtesting.progress import load_progress_files
+
+        entries = load_progress_files()
+    except Exception:
+        entries = []
+    if entries:
+        lines.append("Live progress:")
+        for entry in entries:
+            label = str(entry.get("status", "?")).upper()
+            if entry.get("stale"):
+                label = "DEAD (stale heartbeat)"
+            percent = entry.get("percent")
+            percent_text = (
+                f"{percent:.1f}%" if percent is not None else "--"
+            )
+            eta = entry.get("eta_seconds")
+            if eta is None:
+                eta_text = "--"
+            elif eta >= 3600:
+                eta_text = f"{int(eta // 3600)}h {int(eta % 3600 // 60):02d}m"
+            else:
+                eta_text = f"{int(eta // 60)}m {int(eta % 60):02d}s"
+            lines.append(
+                "  {} {} {}: {} / {} candles ({}), trades={}, "
+                "ETA={}, updated {}s ago".format(
+                    label,
+                    entry.get("symbol", "?"),
+                    entry.get("mode", "?"),
+                    f"{entry.get('analyzed', 0):,}",
+                    f"{entry.get('total', 0):,}",
+                    percent_text,
+                    entry.get("trades", 0),
+                    eta_text,
+                    int(entry.get("age_seconds", 0)),
+                )
+            )
+        lines.append("")
+    else:
+        lines.append(
+            "No live run heartbeat found "
+            "(data/backtests/progress has no recent files)."
+        )
+        lines.append("")
+
     log = PROJECT_ROOT / "backtest_output" / "round_log.txt"
     if log.exists():
         try:

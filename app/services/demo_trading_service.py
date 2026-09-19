@@ -117,6 +117,28 @@ class DemoTradingService:
 
         return TESTNET_BASE_URL
 
+    def testnet_client(self):
+        """Signed testnet client (demo credentials) for read paths.
+
+        The sanctioned testnet-access owner: other services ask this
+        service instead of importing the execution layer directly
+        (architecture guard, Phase 12).
+        """
+        from exchange.client import ExchangeClient
+
+        client = ExchangeClient()
+        client.base_url = self._testnet_base()
+        client.api_key = os.environ.get("DELTA_TESTNET_API_KEY", "")
+        client.api_secret = os.environ.get("DELTA_TESTNET_API_SECRET", "")
+        return client
+
+    def testnet_product_ids(self):
+        """Symbol -> product_id map for the testnet environment
+        (dynamic, process-cached via the order manager resolver)."""
+        from execution.order_manager import resolve_product_ids
+
+        return resolve_product_ids("testnet") or {}
+
     # -------------------------------------------------
     # The tick (called beside paper automation)
     # -------------------------------------------------

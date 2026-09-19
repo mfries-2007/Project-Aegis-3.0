@@ -28,15 +28,14 @@ class PositionsPanel(QWidget):
 
         self.table = QTableWidget()
 
-        self.table.setColumnCount(6)
+        self.table.setColumnCount(5)
 
         self.table.setHorizontalHeaderLabels([
             "Symbol",
             "Side",
-            "Size",
+            "Qty",
             "Entry",
-            "Mark",
-            "PnL %",
+            "PnL",
         ])
 
         self.table.horizontalHeader().setSectionResizeMode(
@@ -69,12 +68,24 @@ class PositionsPanel(QWidget):
 
         for row, pos in enumerate(positions):
 
-            symbol = getattr(pos, "symbol", "--")
-            side = getattr(pos, "side", "--")
-            size = getattr(pos, "size", 0)
-            entry = getattr(pos, "entry_price", 0)
-            mark = getattr(pos, "mark_price", 0)
-            pnl = getattr(pos, "pnl_percent", 0)
+            def _get(key, default="--"):
+                # The service feeds dict rows (symbol/side/qty/entry/
+                # pnl); getattr keeps legacy object rows rendering.
+                if isinstance(pos, dict):
+                    return pos.get(key, default)
+                return getattr(pos, key, default)
+
+            def _num(value):
+                try:
+                    return float(value)
+                except (TypeError, ValueError):
+                    return 0.0
+
+            symbol = _get("symbol")
+            side = _get("side")
+            qty = _num(_get("qty", 0))
+            entry = _num(_get("entry", 0))
+            pnl = _num(_get("pnl", 0))
 
             self.table.setItem(
                 row,
@@ -82,32 +93,37 @@ class PositionsPanel(QWidget):
                 QTableWidgetItem(str(symbol))
             )
 
-            self.table.setItem(
-                row,
-                1,
-                QTableWidgetItem(str(side))
+            side_text = str(side).upper()
+            side_item = QTableWidgetItem(str(side))
+            side_item.setForeground(
+                ui_theme.theme().color(
+                    "win" if side_text in ("BUY", "LONG")
+                    else "loss" if side_text in ("SELL", "SHORT")
+                    else "neutral"
+                )
             )
+            self.table.setItem(row, 1, side_item)
 
             self.table.setItem(
                 row,
                 2,
-                QTableWidgetItem(f"{size}")
+                QTableWidgetItem(f"{qty:g}")
             )
 
             self.table.setItem(
                 row,
                 3,
-                QTableWidgetItem(f"{entry:.2f}")
+                QTableWidgetItem(f"{entry:,.2f}")
             )
 
-            self.table.setItem(
-                row,
-                4,
-                QTableWidgetItem(f"{mark:.2f}")
+            pnl_item = QTableWidgetItem(
+                f"{'+' if pnl >= 0 else ''}{pnl:,.2f}"
             )
-
-            self.table.setItem(
-                row,
-                5,
-                QTableWidgetItem(f"{pnl:.2f}")
+            pnl_item.setForeground(
+                ui_theme.theme().color(
+                    "win" if pnl > 0
+                    else "loss" if pnl < 0
+                    else "neutral"
+                )
             )
+            self.table.setItem(row, 4, pnl_item)
