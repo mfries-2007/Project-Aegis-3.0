@@ -13,8 +13,10 @@
   `test_indicator_numpy_equiv.py` (numpy kernels match pandas
   formulas to 1e-9) and `test_series_equivalence.py` (series
   engine matches per-window path, incl. post-saturation).
-  Full-pipeline decision A/B is run manually before/after engine
-  changes (see Progress.md 2026-09-20).
+  Full-pipeline decision A/B: `python -m tools.ab_compare
+  [--candles N --symbol S --mode M]` - exit 0 = every decision
+  row and trade identical to the legacy per-window path. Run
+  after ANY engine/indicator change (see Decisions.md 2026-09-20).
 - Covered areas: paper trading engine, decision engine, indicators, indicator
   engine, exchange client, Delta service, market feed, UI models, strategy
   quality, intelligence, independent strategy research, trade PnL math

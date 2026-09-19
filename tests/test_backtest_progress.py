@@ -124,7 +124,11 @@ class _FakeAnalysis:
             "Decision", (), {"trade_manager": type("TM", (), {"active_trade": None})()}
         )()
 
-    def timeframe_summary(self, candles, timeframe, symbol=None):
+    def timeframe_summary(self, candles, timeframe, symbol=None, indicator_data=None):
+        # 2026-09-20: the engine passes indicator_data= (the numpy
+        # HTF kernel result); the fake must accept it to stay in
+        # sync with the real service signature.
+
         return {"trend": "FLAT"}
 
     def analyze(self, candles, **kwargs):
