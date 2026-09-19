@@ -23,7 +23,8 @@ class CandlestickChart(QWidget):
 
         self.plot = pg.PlotWidget()
 
-        self.plot.setBackground("#0f1116")
+        from ui import theme as ui_theme
+        self.plot.setBackground(ui_theme.theme().color("panel"))
 
         self.plot.showGrid(x=True, y=True, alpha=0.25)
 

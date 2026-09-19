@@ -31,6 +31,14 @@ moves the whole tree.
 | `data/learning/evidence.json` | evidence builder | nightly, phase-9 panel refresh | strategy×regime evidence table |
 | `data/learning/memory.json` | `learning.memory` | nightly chain **only** (one snapshot per night) | verdicts KEEP/PAUSE/ACCUMULATE + trends |
 
+## Demo-account recording (testnet)
+
+| File / table | Written by | Starts when | Notes |
+|---|---|---|---|
+| `data/trades/completed_trades.jsonl` (rows with `source=DEMO`) | `execution/demo_recorder.py` | a tracked **AUTOMATED** demo position closes (real testnet fills) | joins paper/signal trades as a learning source |
+| `data/aegis.db` — `trades` table (`source=DEMO`) | same recorder | same close event | SQLite mirror so learning/Excel see demo trades |
+| `data/execution/demo_manual_trades.jsonl` | same recorder | a **MANUAL** (hand-placed) demo position closes | review-only trail — **never ingested for learning**; manual additions to a tracked automated position demote it to MANUAL |
+
 ## Journal (hash-chained)
 
 | File / table | Written by | Starts when | Notes |
@@ -55,6 +63,7 @@ moves the whole tree.
 | `data/logs/aegis.log` | logging config | app start | runtime log |
 | `data/notifications.log` | notification service | app + app events | also tray toasts |
 | `data/funding_goal.json` | funding goal service | goal set in UI | — |
+| `data/ui_theme.json` | `ui/theme.py` | theme picked in the ⋮ menu | persisted color-theme choice |
 | `data/performance/**` | analytics services | periodic app cycles | snapshots |
 | `data/cache/**` | HTTP/cache helpers | app sessions | ephemeral |
 

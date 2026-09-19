@@ -2,6 +2,7 @@
 Professional Order Book
 """
 
+from ui import theme as ui_theme
 from PySide6.QtCore import Qt
 from PySide6.QtCore import QTimer
 
@@ -148,7 +149,7 @@ class OrderBookWidget(QWidget):
 
         btc.setAlignment(Qt.AlignRight)
 
-        style = "color:gray;font-weight:bold;"
+        style = "color:%s;font-weight:bold;" % ui_theme.theme().color("text_dim")
 
         price.setStyleSheet(style)
 
@@ -173,7 +174,7 @@ class OrderBookWidget(QWidget):
         sell_title.setAlignment(Qt.AlignCenter)
 
         sell_title.setStyleSheet(
-            "color:#ff5555;font-weight:bold;"
+            "color:%s;font-weight:bold;" % ui_theme.theme().color("sell")
         )
 
         root.addWidget(sell_title)
@@ -231,7 +232,7 @@ class OrderBookWidget(QWidget):
         buy_title.setAlignment(Qt.AlignCenter)
 
         buy_title.setStyleSheet(
-            "color:#00d26a;font-weight:bold;"
+            "color:%s;font-weight:bold;" % ui_theme.theme().color("buy")
         )
 
         root.addWidget(buy_title)
@@ -274,16 +275,22 @@ class OrderBookWidget(QWidget):
         # -----------------------
         self.last_mid = None
 
-        self.setStyleSheet("""
+        self.setStyleSheet(
+            """
 QWidget {
-    background-color: #0f1116;
-    color: #d6d6d6;
+    background-color: %s;
+    color: %s;
     font-size: 11px;
 }
 QScrollArea {
     border: none;
 }
-""")
+"""
+            % (
+                ui_theme.theme().color("base"),
+                ui_theme.theme().color("text"),
+            )
+        )
 
     def update_orderbook(self, book):
         try:

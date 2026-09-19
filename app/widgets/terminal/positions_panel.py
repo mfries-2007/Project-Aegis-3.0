@@ -1,3 +1,4 @@
+from ui import theme as ui_theme
 from PySide6.QtWidgets import (
     QWidget,
     QVBoxLayout,
@@ -18,11 +19,10 @@ class PositionsPanel(QWidget):
 
         title = QLabel("OPEN POSITIONS")
 
-        title.setStyleSheet("""
-        font-size:15px;
-        font-weight:bold;
-        color:white;
-        """)
+        title.setStyleSheet(
+            "font-size:15px;font-weight:bold;color:%s;"
+            % ui_theme.theme().color("text")
+        )
 
         layout.addWidget(title)
 

@@ -3,7 +3,6 @@ import sys
 from PySide6.QtWidgets import QApplication
 
 from app.windows.main_window import MainWindow
-from pathlib import Path
 
 def run():
     """Create and run the desktop application."""
@@ -49,9 +48,13 @@ def run():
             "deleted."
         )
         print("=" * 60)
-    style_path = Path(__file__).parent / "themes" / "dark.qss"
+    # Theme system: one owner for every GUI color. Applies the
+    # persisted choice (AEGIS Dusk default); the toolbar picker can
+    # switch it live.
+    from ui.theme import apply_theme
 
-    app.setStyleSheet(style_path.read_text(encoding="utf-8"))
+    applied = apply_theme(app)
+    print("[THEME]", applied)
     window = MainWindow()
 
     window.showMaximized()

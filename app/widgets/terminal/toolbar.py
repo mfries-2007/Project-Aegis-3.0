@@ -1,9 +1,23 @@
 """
-Professional Trading Toolbar
+Professional Trading Toolbar.
+
+Layout contract (2026-09 consolidation, approved):
+
+- The bar carries only per-second controls: SYMBOL, the analysis mode
+  (ANALYSIS | PAPER | DEMO), the SCALP/SWING mode, price, direction,
+  the execution-state buttons (ARM / DEMO / KILL SWITCH) and the
+  connection label. This keeps the bar on one line at any sane window
+  width so the app never needs to scroll side to side.
+- Everything else — paper-trade actions, paper automation, chart
+  timeframe, funding goal, Excel export, color theme — lives under the
+  "..." overflow menu (same pattern as a browser's three-dot menu).
+- Every color comes from ui.theme tokens; no hex literals here. The
+  theme submenu re-applies the stylesheet live and the semantic hues
+  (win/loss/armed/kill) keep their meaning in every theme.
 """
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtGui import QAction, QActionGroup, QKeySequence, QShortcut
 
 from PySide6.QtWidgets import (
     QWidget,
@@ -12,6 +26,8 @@ from PySide6.QtWidgets import (
     QComboBox,
     QPushButton,
     QInputDialog,
+    QMenu,
+    QToolButton,
 )
 
 from app.services.demo_trading_service import demo_trading_service
@@ -23,6 +39,7 @@ from app.services.trade_mode_service import (
 )
 from app.services.paper_trading_service import paper_trading_service
 from app.services.funding_goal_service import funding_goal_service
+from ui import theme as ui_theme
 from config.instruments import quantity_for_lots
 
 
@@ -44,20 +61,23 @@ class TerminalToolbar(QWidget):
         self.paper_trading_service = paper_trading_service
         self.funding_goal_service = funding_goal_service
 
+        # Paper-control state (drives the overflow-menu paper actions).
+        self._paper_enabled = False
+        self._paper_has_position = False
+
         layout = QHBoxLayout(self)
         layout.setContentsMargins(10, 6, 10, 6)
         layout.setSpacing(6)
 
         title = QLabel("AEGIS")
-        title.setStyleSheet("""
-        font-size:18px;
-        font-weight:bold;
-        color:#4da3ff;
-        """)
+        title.setStyleSheet(
+            "font-size:18px;font-weight:bold;color:%s;"
+            % ui_theme.theme().color("accent")
+        )
         layout.addWidget(title)
 
         # ---------------------------------
-        # SYMBOL
+        # SYMBOL  (stays on the bar)
         # ---------------------------------
 
         self.symbol = QComboBox()
@@ -67,7 +87,7 @@ class TerminalToolbar(QWidget):
         layout.addWidget(self.symbol)
 
         # ---------------------------------
-        # TRADE MODE
+        # SCALP / SWING  (stays on the bar)
         # ---------------------------------
 
         self.trade_mode = QComboBox()
@@ -79,6 +99,10 @@ class TerminalToolbar(QWidget):
         )
         layout.addWidget(self.trade_mode)
 
+        # ---------------------------------
+        # ANALYSIS | PAPER | DEMO  (stays on the bar)
+        # ---------------------------------
+
         self.execution_mode = QComboBox()
         self.execution_mode.addItems(self.execution_mode_service.available())
         self.execution_mode.setCurrentText(self.execution_mode_service.current())
@@ -89,52 +113,8 @@ class TerminalToolbar(QWidget):
         )
         layout.addWidget(self.execution_mode)
 
-        self.paper_entry = QPushButton("PAPER ENTRY")
-        self.paper_entry.clicked.connect(self.paper_entry_requested.emit)
-        self.paper_entry.setEnabled(False)
-        self.paper_entry.setVisible(False)
-        layout.addWidget(self.paper_entry)
-
-        self.paper_close = QPushButton("CLOSE PAPER")
-        self.paper_close.clicked.connect(self.paper_close_requested.emit)
-        self.paper_close.setEnabled(False)
-        self.paper_close.setVisible(False)
-        layout.addWidget(self.paper_close)
-
-        self.paper_partial = QPushButton("PARTIAL 50%")
-        self.paper_partial.clicked.connect(self.paper_partial_requested.emit)
-        self.paper_partial.setEnabled(False)
-        self.paper_partial.setVisible(False)
-        layout.addWidget(self.paper_partial)
-
-        self.paper_breakeven = QPushButton("BREAK EVEN")
-        self.paper_breakeven.clicked.connect(self.paper_breakeven_requested.emit)
-        self.paper_breakeven.setEnabled(False)
-        self.paper_breakeven.setVisible(False)
-        layout.addWidget(self.paper_breakeven)
-
-        self.auto_toggle = QPushButton("AUTO: OFF")
-        self.auto_toggle.clicked.connect(self.toggle_automation)
-        self.auto_toggle.setToolTip(
-            "Automated PAPER_SYSTEM trading: auto-enter execution-ready "
-            "decisions and manage SL/TP, break-even, trailing and partial "
-            "exits. Paper account only — never a live order."
-        )
-        layout.addWidget(self.auto_toggle)
-
-        self.funding_goal = QPushButton("FUNDING GOAL")
-        self.funding_goal.clicked.connect(self.configure_funding_goal)
-        layout.addWidget(self.funding_goal)
-
-        self.export_xlsx = QPushButton("EXPORT XLSX")
-        self.export_xlsx.clicked.connect(self.export_xlsx_requested.emit)
-        self.export_xlsx.setToolTip(
-            "Export all closed trades (signal + paper) to an Excel sheet with total PnL"
-        )
-        layout.addWidget(self.export_xlsx)
-
         # ---------------------------------
-        # KILL SWITCH (execution layer hard stop)
+        # EXECUTION STATE  (stays on the bar)
         # ---------------------------------
 
         self.kill_switch = QPushButton("KILL SWITCH")
@@ -166,58 +146,193 @@ class TerminalToolbar(QWidget):
         )
         self.demo_toggle.clicked.connect(self.toggle_demo)
         layout.addWidget(self.demo_toggle)
-        self.refresh_safety_indicators()
 
         # ---------------------------------
-        # TIMEFRAME
-        # ---------------------------------
-
-        self.timeframe = QComboBox()
-        self.timeframe.addItems([
-            "1m",
-            "5m",
-            "15m",
-            "1h",
-            "4h",
-        ])
-        layout.addWidget(self.timeframe)
-
-        # ---------------------------------
-        # PRICE
+        # PRICE + DIRECTION  (live readouts)
         # ---------------------------------
 
         self.price = QLabel("$0")
-        self.price.setStyleSheet("""
-        color:white;
-        font-size:15px;
-        font-weight:bold;
-        """)
+        self.price.setStyleSheet(
+            "color:%s;font-size:15px;font-weight:bold;"
+            "font-family:%s;"
+            % (
+                ui_theme.theme().color("text"),
+                ui_theme.NUMERIC_FONT_FAMILY,
+            )
+        )
         layout.addWidget(self.price)
 
-        # ---------------------------------
-        # DIRECTION
-        # ---------------------------------
-
         self.direction = QLabel("WAIT")
-        self.direction.setStyleSheet("""
-        color:orange;
-        font-weight:bold;
-        """)
+        self.direction.setStyleSheet(
+            "color:%s;font-weight:bold;"
+            % ui_theme.theme().color("warn")
+        )
         layout.addWidget(self.direction)
 
         layout.addStretch()
 
         # ---------------------------------
-        # STATUS
+        # STATUS  (connection / kill state)
         # ---------------------------------
 
         self.status = QLabel("● Connected")
         self.status.setAlignment(Qt.AlignRight)
-        self.status.setStyleSheet("""
-        color:#00d26a;
-        font-weight:bold;
-        """)
+        self.status.setStyleSheet(
+            "color:%s;font-weight:bold;"
+            % ui_theme.theme().color("connected")
+        )
         layout.addWidget(self.status)
+
+        # ---------------------------------
+        # "..." OVERFLOW MENU — everything
+        # that is not a per-second control
+        # ---------------------------------
+
+        self._build_overflow_menu()
+
+        # Now that all widgets exist, reflect current safety state
+        self.refresh_safety_indicators()
+
+    # -------------------------------------------------
+    # Overflow menu
+    # -------------------------------------------------
+
+    def _build_overflow_menu(self):
+        self.menu_button = QToolButton()
+        self.menu_button.setText("⋮")
+        self.menu_button.setToolTip(
+            "Everything except the per-second controls: paper-trade "
+            "actions, paper automation, chart timeframe, funding goal, "
+            "Excel export and the color theme."
+        )
+        self.menu_button.setStyleSheet(
+            "QToolButton{background:%s;border:1px solid %s;"
+            "border-radius:6px;padding:6px 12px;color:%s;font-weight:bold;}"
+            "QToolButton:hover{border:1px solid %s;}"
+            % (
+                ui_theme.theme().color("raised"),
+                ui_theme.theme().color("border"),
+                ui_theme.theme().color("text"),
+                ui_theme.theme().color("accent"),
+            )
+        )
+
+        menu = QMenu(self.menu_button)
+        menu.aboutToShow.connect(self._sync_menu)
+
+        # -- Paper trade actions -------------------------
+
+        paper_menu = menu.addMenu("Paper trade")
+        self.action_paper_entry = QAction("Entry", paper_menu)
+        self.action_paper_entry.triggered.connect(
+            self.paper_entry_requested.emit
+        )
+        paper_menu.addAction(self.action_paper_entry)
+
+        self.action_paper_close = QAction("Close position", paper_menu)
+        self.action_paper_close.triggered.connect(
+            self.paper_close_requested.emit
+        )
+        paper_menu.addAction(self.action_paper_close)
+
+        self.action_paper_partial = QAction("Partial 50% exit", paper_menu)
+        self.action_paper_partial.triggered.connect(
+            self.paper_partial_requested.emit
+        )
+        paper_menu.addAction(self.action_paper_partial)
+
+        self.action_paper_breakeven = QAction("Move stop to break-even", paper_menu)
+        self.action_paper_breakeven.triggered.connect(
+            self.paper_breakeven_requested.emit
+        )
+        paper_menu.addAction(self.action_paper_breakeven)
+
+        # -- Paper automation ----------------------------
+
+        self.action_auto = QAction("Paper automation: OFF", menu)
+        self.action_auto.triggered.connect(self.toggle_automation)
+        menu.addAction(self.action_auto)
+
+        menu.addSeparator()
+
+        # -- Chart timeframe -----------------------------
+
+        timeframe_menu = menu.addMenu("Chart timeframe")
+        timeframe_group = QActionGroup(timeframe_menu)
+        timeframe_group.setExclusive(True)
+        self.timeframe = "1m"  # no live consumer yet; menu keeps parity
+        for option in ("1m", "5m", "15m", "1h", "4h"):
+            action = QAction(option, timeframe_menu)
+            action.setCheckable(True)
+            action.setChecked(option == self.timeframe)
+            action.triggered.connect(
+                lambda _checked=False, value=option: self.change_timeframe(value)
+            )
+            timeframe_group.addAction(action)
+            timeframe_menu.addAction(action)
+
+        menu.addSeparator()
+
+        # -- Theme ---------------------------------------
+
+        theme_menu = menu.addMenu("Theme")
+        theme_group = QActionGroup(theme_menu)
+        theme_group.setExclusive(True)
+        self._theme_actions = {}
+        for key, tokens in ui_theme.THEMES.items():
+            action = QAction(tokens["display_name"], theme_menu)
+            action.setCheckable(True)
+            action.setChecked(key == ui_theme.theme().name)
+            action.triggered.connect(
+                lambda _checked=False, name=key: self.select_theme(name)
+            )
+            theme_group.addAction(action)
+            theme_menu.addAction(action)
+            self._theme_actions[key] = action
+
+        menu.addSeparator()
+
+        # -- Tools ---------------------------------------
+
+        self.action_funding = QAction("Funding goal…", menu)
+        self.action_funding.triggered.connect(self.configure_funding_goal)
+        menu.addAction(self.action_funding)
+
+        self.action_export = QAction("Export trades to Excel…", menu)
+        self.action_export.triggered.connect(self.export_xlsx_requested.emit)
+        menu.addAction(self.action_export)
+
+        self.menu_button.setMenu(menu)
+        self.menu_button.setPopupMode(QToolButton.InstantPopup)
+        layout.addWidget(self.menu_button)
+
+    def _sync_menu(self):
+        """Reflect execution mode + position state on the menu actions."""
+        in_paper = self.execution_mode.currentText() == "PAPER"
+        self.action_paper_entry.setVisible(in_paper)
+        self.action_paper_close.setVisible(in_paper)
+        self.action_paper_partial.setVisible(in_paper)
+        self.action_paper_breakeven.setVisible(in_paper)
+        self.action_paper_entry.setEnabled(
+            in_paper and self._paper_enabled and not self._paper_has_position
+        )
+        self.action_paper_close.setEnabled(
+            in_paper and self._paper_enabled and self._paper_has_position
+        )
+        self.action_paper_partial.setEnabled(
+            in_paper and self._paper_enabled and self._paper_has_position
+        )
+        self.action_paper_breakeven.setEnabled(
+            in_paper and self._paper_enabled and self._paper_has_position
+        )
+        automation = self.paper_trading_service.automation_enabled()
+        self.action_auto.setText(
+            "Paper automation: ON" if automation else "Paper automation: OFF"
+        )
+
+    # -------------------------------------------------
+    # Handlers
+    # -------------------------------------------------
 
     def change_symbol(self, symbol):
         self.symbol_service.set(symbol)
@@ -227,6 +342,19 @@ class TerminalToolbar(QWidget):
         print("ACTIVE SYMBOL:", symbol)
         print("=" * 60)
         print()
+
+    def change_timeframe(self, timeframe):
+        self.timeframe = timeframe
+        print("[TIMEFRAME]", timeframe)
+
+    def select_theme(self, name):
+        from PySide6.QtWidgets import QApplication
+
+        from ui.theme import apply_theme
+
+        display = apply_theme(QApplication.instance(), name)
+        print("[THEME]", display)
+        self.refresh_safety_indicators()
 
     def configure_funding_goal(self):
         target, accepted = QInputDialog.getDouble(
@@ -240,31 +368,36 @@ class TerminalToolbar(QWidget):
         if accepted:
             self.funding_goal_service.set_goal(target, label)
 
-    def refresh_safety_indicators(self):
-        """Reflect kill-switch / arm state on the toolbar labels."""
-        engaged = execution_safety_service.is_engaged()
-        self.kill_switch.setText("KILLED" if engaged else "KILL SWITCH")
-        self.kill_switch.setStyleSheet(
-            "color:#ff4d4d;font-weight:bold;" if engaged else ""
-        )
-        armed = execution_safety_service.is_armed()
-        self.arm_button.setText("ARM: ON" if armed else "ARM: OFF")
-        self.arm_button.setStyleSheet(
-            "color:#ffb84d;font-weight:bold;" if armed else ""
-        )
-        demo_on = demo_trading_service.is_enabled()
-        self.demo_toggle.setText("DEMO: ON" if demo_on else "DEMO: OFF")
-        self.demo_toggle.setStyleSheet(
-            "color:#4da3ff;font-weight:bold;" if demo_on else ""
-        )
-        self.status.setText(
-            "● KILL SWITCH" if engaged else "● Connected"
-        )
-        self.status.setStyleSheet(
-            "color:#ff4d4d;font-weight:bold;"
-            if engaged
-            else "color:#00d26a;font-weight:bold;"
-        )
+    def toggle_automation(self):
+        enabled = not self.paper_trading_service.automation_enabled()
+        self.paper_trading_service.set_automation(enabled)
+        print()
+        print("=" * 60)
+        print("PAPER AUTOMATION:", "ENABLED" if enabled else "DISABLED")
+        print("=" * 60)
+        print()
+
+    def change_trade_mode(self, mode):
+        self.trade_mode_service.set(mode)
+
+        print()
+        print("=" * 60)
+        print("ACTIVE TRADE MODE:", mode)
+        print("=" * 60)
+        print()
+
+    def change_execution_mode(self, mode):
+        self.execution_mode_service.set(mode)
+        self.paper_trading_service.set_enabled(mode == "PAPER")
+        # DEMO mode drives real demo-account orders; still gated on the
+        # ARM button + AEGIS_EXEC_ARMED by the demo service itself.
+        if mode != "DEMO" and demo_trading_service.is_enabled():
+            demo_trading_service.set_enabled(False)
+        print()
+        print("=" * 60)
+        print("EXECUTION MODE:", mode)
+        print("=" * 60)
+        print()
 
     def toggle_demo(self):
         if demo_trading_service.is_enabled():
@@ -296,37 +429,48 @@ class TerminalToolbar(QWidget):
         self.refresh_safety_indicators()
         self.kill_switch_engaged.emit(note)
 
-    def toggle_automation(self):
-        enabled = not self.paper_trading_service.automation_enabled()
-        self.paper_trading_service.set_automation(enabled)
-        self.auto_toggle.setText("AUTO: ON" if enabled else "AUTO: OFF")
-        print()
-        print("=" * 60)
-        print("PAPER AUTOMATION:", "ENABLED" if enabled else "DISABLED")
-        print("=" * 60)
-        print()
+    # -------------------------------------------------
+    # State refresh
+    # -------------------------------------------------
 
-    def change_trade_mode(self, mode):
-        self.trade_mode_service.set(mode)
-
-        print()
-        print("=" * 60)
-        print("ACTIVE TRADE MODE:", mode)
-        print("=" * 60)
-        print()
-
-    def change_execution_mode(self, mode):
-        self.execution_mode_service.set(mode)
-        self.paper_trading_service.set_enabled(mode == "PAPER")
-        # DEMO mode drives real demo-account orders; still gated on the
-        # ARM button + AEGIS_EXEC_ARMED by the demo service itself.
-        if mode != "DEMO" and demo_trading_service.is_enabled():
-            demo_trading_service.set_enabled(False)
-        print()
-        print("=" * 60)
-        print("EXECUTION MODE:", mode)
-        print("=" * 60)
-        print()
+    def refresh_safety_indicators(self):
+        """Reflect kill-switch / arm state on the toolbar labels.
+        Colors come from theme tokens — semantic hues are stable."""
+        engaged = execution_safety_service.is_engaged()
+        self.kill_switch.setText("KILLED" if engaged else "KILL SWITCH")
+        self.kill_switch.setStyleSheet(
+            "color:%s;font-weight:bold;"
+            % ui_theme.theme().color("kill")
+            if engaged
+            else ""
+        )
+        armed = execution_safety_service.is_armed()
+        self.arm_button.setText("ARM: ON" if armed else "ARM: OFF")
+        self.arm_button.setStyleSheet(
+            "color:%s;font-weight:bold;"
+            % ui_theme.theme().color("armed")
+            if armed
+            else ""
+        )
+        demo_on = demo_trading_service.is_enabled()
+        self.demo_toggle.setText("DEMO: ON" if demo_on else "DEMO: OFF")
+        self.demo_toggle.setStyleSheet(
+            "color:%s;font-weight:bold;"
+            % ui_theme.theme().color("demo_on")
+            if demo_on
+            else ""
+        )
+        self.status.setText(
+            "● KILL SWITCH" if engaged else "● Connected"
+        )
+        self.status.setStyleSheet(
+            "color:%s;font-weight:bold;"
+            % ui_theme.theme().color(
+                "kill" if engaged else "connected"
+            )
+        )
+        for key, action in self._theme_actions.items():
+            action.setChecked(key == ui_theme.theme().name)
 
     def update_toolbar(self, market):
         if self.symbol.currentText() != market.symbol:
@@ -345,15 +489,5 @@ class TerminalToolbar(QWidget):
         self.direction.setText(market.recommendation)
 
     def set_paper_controls(self, enabled, has_position=False):
-        buttons = (
-            self.paper_entry,
-            self.paper_close,
-            self.paper_partial,
-            self.paper_breakeven,
-        )
-        for button in buttons:
-            button.setVisible(enabled)
-        self.paper_entry.setEnabled(enabled and not has_position)
-        self.paper_close.setEnabled(enabled and has_position)
-        self.paper_partial.setEnabled(enabled and has_position)
-        self.paper_breakeven.setEnabled(enabled and has_position)
+        self._paper_enabled = enabled
+        self._paper_has_position = has_position

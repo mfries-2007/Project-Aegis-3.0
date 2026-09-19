@@ -14,6 +14,38 @@ to `Decisions.md`.
   exchange API at import and need credentials; skip them with
   `--ignore` when running without). Worktree: 29 files, 197 tests.
 - Desktop build: `dist/AEGIS/AEGIS.exe` (see `Testing.md`).
+- **Known blocker (2026-09-19): backtests OOM at 86k candles.** The
+  engine slices the full growing history per candle (O(n²) work) and
+  deep-copies each decision (which embeds the full candle list), so
+  the 4-launcher round on the 30-day archive dies with `MemoryError`.
+  Fix queued: bounded lookback window + slim per-candle decision
+  records; then re-run the round.
+
+## 2026-09-19 — Three-source learning split; theme system; taskbar consolidation
+
+- **Three learning sources, hard manual/automated split.** Demo closes
+  recorded by `execution/demo_recorder.py` now separate by origin:
+  AUTOMATED (strategy-driven) closes land in `completed_trades.jsonl`
+  + SQLite `source=DEMO` and train the AI; MANUAL (hand-placed) closes
+  go only to `data/execution/demo_manual_trades.jsonl` — review-only,
+  never a learning feed. Adding to a tracked automated position by
+  hand demotes it to MANUAL. Recorder uses dynamic testnet product IDs
+  + config lot sizes (no duplicated maps).
+- **Demo analytics panel** shows two separated sections: system
+  (automated) demo trades vs your manual demo trades.
+- **Theme system** (`ui/theme.py`): single owner of every GUI color —
+  token dicts, QSS generation, persistence, fixed semantic hues
+  (win/loss/armed/kill stable across themes), per-strategy pastel
+  accents. Four themes shipped; **AEGIS Dusk** default. All hardcoded
+  widget colors migrated to tokens; theme picker in the ⋮ menu.
+- **Taskbar consolidation**: bar keeps only per-second controls
+  (symbol, ANALYSIS/PAPER/DEMO, SCALP/SWING, price, direction, ARM,
+  DEMO, KILL, connection); everything else (paper actions, paper
+  automation, chart timeframe, funding goal, Excel export, theme)
+  moved under the ⋮ overflow menu. Horizontal scrolling disabled
+  app-wide (QSS); report text wraps.
+- **Per-strategy accents** applied consistently in nightly-memory and
+  Phase 9/10 evidence tables.
 
 ## 2026-09-18 (evening) — Memory in the panel, verdict-change alerts, regime-key fix
 

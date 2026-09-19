@@ -1,22 +1,23 @@
 """
-Demo trade recorder — closes positions from real testnet fills and
-appends to the same completed_trades.jsonl feed the GUI ledger and
-learning DB already read.
+Demo trade recorder — detects position closes on the Delta demo
+(testnet) account from the exchange's own fill records.
 
-Why fills, not local math: the user trades the demo account by hand
-too. Manual and automated trades both must land in the learning feed.
-The recorder derives each close from the exchange's own fill records
-(entry price from the position, exits from fill prices), then runs
-the shared corrected money math (storage.size_math.compute_correction
-via TradeLogger's write-time path) so no record ever needs healing.
+TWO SEPARATE OUTPUTS, deliberately never mixed:
 
-Lot sizes are the symbol constants (BTC 0.001, ETH 0.01) the rest of
-AEGIS uses; the account's product-level size stays canonical for
-matching only.
+- AUTOMATED (AEGIS strategy decisions -> risk-gated orders): recorded
+  into the learning feeds (completed_trades.jsonl + SQLite trades
+  table, source=DEMO) so the AI trains on system-generated demo
+  trades.
+- MANUAL (trades the user places by hand on the demo account):
+  recorded ONLY into data/execution/demo_manual_trades.jsonl for the
+  user's own review. They are NEVER written to any learning feed —
+  they are not strategy-driven, so mixing them would poison strategy
+  evidence.
 
-Read-only until the execution safety layer is armed; then one
-GET /v2/fills + /v2/positions poll per pass. Never raises into the
-caller.
+Money math is the shared corrected math (storage.size_math with the
+config lot sizes: BTC 0.001 / ETH 0.01), so no record needs healing.
+Product IDs resolve from the same environment-aware map the order
+manager uses. Read-only until armed; never raises into the caller.
 """
 
 import json
@@ -27,24 +28,46 @@ from datetime import datetime, timezone
 from app.services.execution_safety_service import execution_safety_service
 from core.paths import DATA_DIR
 
+# Learning feeds (AUTOMATED demo closes only).
 COMPLETED_TRADES_PATH = DATA_DIR / "trades" / "completed_trades.jsonl"
-PRODUCT_SYMBOLS = {84: "BTCUSD", 1699: "ETHUSD"}  # testnet universe
+# User-review trail (MANUAL demo closes; never ingested for learning).
+MANUAL_TRADES_PATH = DATA_DIR / "execution" / "demo_manual_trades.jsonl"
 
 
 def _now_iso():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def _testnet_product_symbols():
+    """product_id -> symbol for the testnet, from the same dynamic
+    resolution the order manager uses (static verified fallback)."""
+    from execution.order_manager import (
+        TESTNET_PRODUCT_IDS,
+        resolve_product_ids,
+    )
+
+    resolved = resolve_product_ids("testnet") or TESTNET_PRODUCT_IDS
+    return {int(pid): symbol for symbol, pid in resolved.items()}
+
+
+def _lot_size(symbol):
+    from config.instruments import lot_size as instrument_lot_size
+
+    size = instrument_lot_size(symbol)
+    return float(size) if size else 0.001
+
+
 class DemoTradeRecorder:
     """
-    Detects position closes on the demo account and records them as
-    completed trades with corrected money math.
+    Detects position closes on the demo account and records them,
+    separated by origin: strategy-automated closes go to the learning
+    feeds, user-manual closes go to the review-only trail.
 
-    State: {product_id: {lots, entry_price, side, strategy, opened_at}}
-    matched against each pass's position rows. A tracked product whose
-    size drops is a close (full or partial) of the difference. Manual
-    trades on tracked symbols are adopted automatically, so both
-    hand-placed and AEGIS-placed demo trades reach the learning feed.
+    State: {product_id: {lots, entry_price, side, strategy, origin,
+    opened_at}} matched against each pass's position rows. A tracked
+    product whose size drops is a close (full or partial) of the
+    difference. Untracked open positions on known symbols are adopted
+    as MANUAL (the user placed them by hand).
     """
 
     def __init__(self):
@@ -98,25 +121,29 @@ class DemoTradeRecorder:
                 "entry_price": entry_price,
                 "side": str(side).upper(),
                 "strategy": strategy,
+                "origin": "AUTOMATED",
                 "opened_at": _now_iso(),
             }
 
     def tracked_products(self):
         with self._lock:
-            return dict(self._tracked)
+            return {
+                pid: dict(state) for pid, state in self._tracked.items()
+            }
 
     # -------------------------------------------------
     # Core pass
     # -------------------------------------------------
 
     def _poll_locked(self):
+        product_symbols = _testnet_product_symbols()
         client = self._client()
         fills = self._load_fills(client)
         recorded = []
 
         # Adopt untracked positions on known symbols — the user's
-        # manual demo trades ride the same recorder.
-        for product_id, symbol in PRODUCT_SYMBOLS.items():
+        # manual demo trades, kept apart from strategy trades.
+        for product_id, symbol in product_symbols.items():
             if product_id in self._tracked:
                 continue
             try:
@@ -130,6 +157,7 @@ class DemoTradeRecorder:
                     "entry_price": position.get("entry_price"),
                     "side": str(position.get("side") or "").upper(),
                     "strategy": "MANUAL",
+                    "origin": "MANUAL",
                     "opened_at": None,
                     # Fills existing at adoption time belong to the
                     # opening; only newer fills can be exits.
@@ -142,12 +170,13 @@ class DemoTradeRecorder:
                         "event": "adopted",
                         "symbol": symbol,
                         "lots": size,
+                        "origin": "MANUAL",
                     }
                 )
 
         for product_id in list(self._tracked.keys()):
             state = self._tracked[product_id]
-            symbol = PRODUCT_SYMBOLS.get(int(product_id), "BTCUSD")
+            symbol = product_symbols.get(int(product_id), "BTCUSD")
             try:
                 position = self._read_position(client, product_id)
             except Exception as error:  # noqa: BLE001
@@ -163,13 +192,23 @@ class DemoTradeRecorder:
                     state["entry_price"] = (
                         position.get("entry_price") or state["entry_price"]
                     )
+                    # Hand additions mean the position is no longer
+                    # purely strategy-driven: demote to MANUAL so the
+                    # close never reaches the learning feeds.
+                    state["origin"] = "MANUAL"
+                    state["strategy"] = "MANUAL"
                 continue
 
             # Size dropped: a close happened.
             closed = state["lots"] - size
             exit_fills = self._exit_fills(fills, product_id, state, closed)
             record = self._record_close(
-                product_id, symbol, state, closed, position, exit_fills
+                product_id,
+                symbol,
+                state,
+                closed,
+                position,
+                exit_fills,
             )
             if record:
                 recorded.append(record)
@@ -212,9 +251,10 @@ class DemoTradeRecorder:
             print("[DEMO RECORDER] fills read:", error)
             return []
         rows = (payload or {}).get("result") or []
+        known = set(_testnet_product_symbols()) | set(self._tracked)
         for row in rows:
             product_id = int(row.get("product_id") or 0)
-            if product_id in PRODUCT_SYMBOLS:
+            if product_id in known:
                 self._last_fill_id[product_id] = max(
                     self._last_fill_id.get(product_id, 0),
                     int(row.get("id") or 0),
@@ -307,20 +347,15 @@ class DemoTradeRecorder:
         if side not in ("BUY", "SELL"):
             side = "SELL" if exit_price < entry_price else "BUY"
 
+        origin = state.get("origin") or "MANUAL"
         from storage.size_math import compute_correction
 
-        # The closed lot count is the actual quantity: min-lot units
-        # x lot size (BTC 0.001 / ETH 0.01), net of fees.
-        lot_size = {
-            "BTCUSD": 0.001,
-            "ETHUSD": 0.01,
-        }.get(symbol, 0.001)
         correction = compute_correction(
             side,
             entry_price,
             exit_price,
             symbol=symbol,
-            quantity=closed_lots * lot_size,
+            quantity=closed_lots * _lot_size(symbol),
         )
         record = {
             "signal_id": f"DEMO-{product_id}-{_now_iso()}",
@@ -343,8 +378,24 @@ class DemoTradeRecorder:
             "timeframe": "1m",
             "mode": "SCALP",
             "lots_closed": closed_lots,
-            "source": "DEMO",
+            "origin": origin,
+            "source": "DEMO" if origin == "AUTOMATED" else "DEMO_MANUAL",
         }
+
+        if origin == "AUTOMATED":
+            self._write_learning_feeds(record)
+        else:
+            self._write_manual_trail(record)
+        self._notify(
+            f"DEMO CLOSE ({origin.lower()}) {symbol}: {side} "
+            f"{closed_lots} lots entry {entry_price} -> exit "
+            f"{round(exit_price, 1)} ({record['result']}, net "
+            f"{record['pnl']})"
+        )
+        return record
+
+    def _write_learning_feeds(self, record):
+        """AUTOMATED closes: both learning feeds (JSONL + SQLite)."""
         try:
             COMPLETED_TRADES_PATH.parent.mkdir(parents=True, exist_ok=True)
             with open(
@@ -353,22 +404,24 @@ class DemoTradeRecorder:
                 handle.write(json.dumps(record, sort_keys=True) + "\n")
         except OSError as error:
             print("[DEMO RECORDER] write failed:", error)
-            return None
-        # The SQLite trades table is the feed the learning DB and the
-        # Excel export read (ingest_all -> TradeDatabase().all()); a
-        # demo close must land there too or it never trains anything.
+            return
         try:
             from storage.database.trade_database import TradeDatabase
 
             TradeDatabase().save(record)
         except Exception as error:  # noqa: BLE001
             print("[DEMO RECORDER] sqlite write failed:", error)
-        self._notify(
-            f"DEMO CLOSE {symbol}: {side} {closed_lots} lots "
-            f"entry {entry_price} -> exit {round(exit_price, 1)} "
-            f"({record['result']}, net {record['pnl']})"
-        )
-        return record
+
+    def _write_manual_trail(self, record):
+        """MANUAL closes: review-only trail. NEVER a learning feed —
+        manual trades are not strategy-driven and would poison the
+        strategy evidence if mixed in."""
+        try:
+            MANUAL_TRADES_PATH.parent.mkdir(parents=True, exist_ok=True)
+            with open(MANUAL_TRADES_PATH, "a", encoding="utf-8") as handle:
+                handle.write(json.dumps(record, sort_keys=True) + "\n")
+        except OSError as error:
+            print("[DEMO RECORDER] manual trail write failed:", error)
 
     def _notify(self, message, level="info"):
         print("[DEMO]", message)

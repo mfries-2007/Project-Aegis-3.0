@@ -5,6 +5,8 @@ import json
 import pytest
 
 import execution.demo_recorder as recorder_module
+
+from config import instruments as instruments_module
 from execution.demo_recorder import DemoTradeRecorder
 from config.constants import DEFAULT_FEE_RATE
 
@@ -77,16 +79,18 @@ def test_poll_noop_when_disarmed(disarmed):
     assert recorder.tracked_products() == {}
 
 
-def test_manual_position_adopted_then_close_recorded(
-    armed, tmp_record_path, monkeypatch
+def test_manual_position_adopted_then_close_review_trail_only(
+    armed, tmp_record_path, monkeypatch, tmp_path
 ):
-    """Untracked open position is adopted (manual trade), then its
-    close lands in completed_trades.jsonl with corrected money math."""
+    """Untracked open position is adopted as MANUAL; its close goes
+    ONLY to the review trail — never to any learning feed."""
     monkeypatch.setattr(
         recorder_module,
-        "PRODUCT_SYMBOLS",
-        {BTC_PRODUCT: "BTCUSD"},
+        "_testnet_product_symbols",
+        lambda: {BTC_PRODUCT: "BTCUSD"},
     )
+    manual_path = tmp_path / "demo_manual_trades.jsonl"
+    monkeypatch.setattr(recorder_module, "MANUAL_TRADES_PATH", manual_path)
     client = FakeClient(
         positions={BTC_PRODUCT: {"size": 5, "entry_price": 60000.0}},
     )
@@ -94,9 +98,15 @@ def test_manual_position_adopted_then_close_recorded(
 
     events = recorder.poll()
     assert events == [
-        {"event": "adopted", "symbol": "BTCUSD", "lots": 5.0}
+        {
+            "event": "adopted",
+            "symbol": "BTCUSD",
+            "lots": 5.0,
+            "origin": "MANUAL",
+        }
     ]
     assert recorder.tracked_products()[BTC_PRODUCT]["strategy"] == "MANUAL"
+    assert recorder.tracked_products()[BTC_PRODUCT]["origin"] == "MANUAL"
 
     # Position fully closed at a higher price (long win).
     client.positions[BTC_PRODUCT] = {"size": 0, "entry_price": 60000.0}
@@ -131,21 +141,26 @@ def test_manual_position_adopted_then_close_recorded(
         100.0 * 0.005 - expected_fees, rel=1e-6
     )
     assert record["result"] == "WIN"
-    assert record["source"] == "DEMO"
+    # Manual close: DEMO_MANUAL source, review trail only.
+    assert record["source"] == "DEMO_MANUAL"
+    assert record["origin"] == "MANUAL"
     assert record["signal_id"].startswith("DEMO-")
 
-    lines = tmp_record_path.read_text(encoding="utf-8").splitlines()
+    lines = manual_path.read_text(encoding="utf-8").splitlines()
     saved = json.loads(lines[-1])
     assert saved["pnl"] == record["pnl"]
     assert saved["strategy"] == "MANUAL"
 
-    # The SQLite feed (learning DB + Excel export source) carries the
-    # close too, labeled DEMO so evidence stays separated.
-    rows = db_module.TradeDatabase().all()
-    demo_rows = [r for r in rows if r.get("source") == "DEMO"]
-    assert len(demo_rows) == 1
-    assert demo_rows[0]["source"] == "DEMO"
-    assert demo_rows[0]["pnl"] == record["pnl"]
+    # EXCLUSION GUARANTEE: no manual row in either learning feed.
+    assert not tmp_record_path.exists()
+    assert db_module.TradeDatabase().all() == []
+
+
+def test_automated_close_reaches_learning_feeds(
+    armed, tmp_record_path, monkeypatch
+):
+    """register_entry (strategy path) -> close lands in BOTH learning
+    feeds with source=DEMO, and never in the manual trail."""
 
 
 def test_automated_entry_registered_and_closed(
@@ -154,8 +169,8 @@ def test_automated_entry_registered_and_closed(
     """register_entry (automation path) -> close on position drop."""
     monkeypatch.setattr(
         recorder_module,
-        "PRODUCT_SYMBOLS",
-        {BTC_PRODUCT: "BTCUSD"},
+        "_testnet_product_symbols",
+        lambda: {BTC_PRODUCT: "BTCUSD"},
     )
     client = FakeClient(
         positions={BTC_PRODUCT: {"size": 1, "entry_price": 60000.0}},
@@ -188,6 +203,16 @@ def test_automated_entry_registered_and_closed(
     # 200 points down on 0.001 BTC, net of fees.
     fees = (60000.0 + 59800.0) * 0.001 * DEFAULT_FEE_RATE
     assert record["pnl"] == pytest.approx(-0.2 - fees, rel=1e-6)
+    assert record["origin"] == "AUTOMATED"
+    assert record["source"] == "DEMO"
+
+    # AUTOMATED close reaches both learning feeds...
+    rows = db_module.TradeDatabase().all()
+    demo_rows = [r for r in rows if r.get("source") == "DEMO"]
+    assert len(demo_rows) == 1
+    assert demo_rows[0]["pnl"] == record["pnl"]
+    lines = tmp_record_path.read_text(encoding="utf-8").splitlines()
+    assert json.loads(lines[-1])["source"] == "DEMO"
     assert recorder.tracked_products() == {}
 
 
@@ -195,8 +220,8 @@ def test_partial_close_updates_state(armed, tmp_record_path, monkeypatch):
     """Half a tracked position closed -> one record, rest still tracked."""
     monkeypatch.setattr(
         recorder_module,
-        "PRODUCT_SYMBOLS",
-        {BTC_PRODUCT: "BTCUSD"},
+        "_testnet_product_symbols",
+        lambda: {BTC_PRODUCT: "BTCUSD"},
     )
     client = FakeClient(
         positions={BTC_PRODUCT: {"size": 4, "entry_price": 60000.0}},
@@ -238,13 +263,14 @@ def test_fill_prices_missing_skips_record(armed, tmp_record_path):
     assert not tmp_record_path.exists()
 
 
-def test_position_grow_updates_state_not_record(armed, monkeypatch):
-    """Manual addition to our tracked position updates state, records
-    nothing (only the eventual drop from the new size is a close)."""
+def test_position_grow_demotes_to_manual(armed, tmp_record_path, monkeypatch, tmp_path):
+    """Manual addition to a tracked AUTOMATED position: state updates,
+    nothing records yet, and the position DEMOTES to MANUAL so its
+    eventual close can never reach the learning feeds."""
     monkeypatch.setattr(
         recorder_module,
-        "PRODUCT_SYMBOLS",
-        {BTC_PRODUCT: "BTCUSD"},
+        "_testnet_product_symbols",
+        lambda: {BTC_PRODUCT: "BTCUSD"},
     )
     client = FakeClient(
         positions={BTC_PRODUCT: {"size": 1, "entry_price": 60000.0}},
@@ -258,3 +284,6 @@ def test_position_grow_updates_state_not_record(armed, monkeypatch):
     state = recorder.tracked_products()[BTC_PRODUCT]
     assert state["lots"] == 3
     assert state["entry_price"] == 59950.0
+    # The demotion: no longer purely strategy-driven.
+    assert state["origin"] == "MANUAL"
+    assert state["strategy"] == "MANUAL"

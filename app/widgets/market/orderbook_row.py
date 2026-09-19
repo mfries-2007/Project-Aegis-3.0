@@ -2,6 +2,7 @@
 Professional Order Book Row
 """
 
+from ui import theme as ui_theme
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QWidget,
@@ -51,13 +52,13 @@ class OrderBookRow(QWidget):
         if side == "buy":
 
             self.price.setStyleSheet(
-                "color:#00d26a;font-weight:bold;"
+                "color:%s;font-weight:bold;" % ui_theme.theme().color("buy")
             )
 
         else:
 
             self.price.setStyleSheet(
-                "color:#ff5555;font-weight:bold;"
+                "color:%s;font-weight:bold;" % ui_theme.theme().color("sell")
             )
 
     def set_data(

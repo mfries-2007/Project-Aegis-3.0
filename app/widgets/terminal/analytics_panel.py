@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.services.phase_analytics_service import phase_analytics_service
+from ui import theme as ui_theme
 
 
 class AnalyticsPanel(QWidget):
@@ -44,7 +45,10 @@ class AnalyticsPanel(QWidget):
         header.setSpacing(6)
 
         title = QLabel("PHASE ANALYTICS")
-        title.setStyleSheet("font-weight:bold; color:#4da3ff;")
+        title.setStyleSheet(
+            "font-weight:bold; color:%s;"
+            % ui_theme.theme().color("accent")
+        )
         header.addWidget(title)
 
         self.phase_select = QComboBox()
@@ -64,7 +68,9 @@ class AnalyticsPanel(QWidget):
         layout.addLayout(header)
 
         self.status = QLabel("")
-        self.status.setStyleSheet("color:#8a8a8a;")
+        self.status.setStyleSheet(
+            "color:%s;" % ui_theme.theme().color("text_dim")
+        )
         layout.addWidget(self.status)
 
         # -------------------------------------------------
@@ -73,6 +79,9 @@ class AnalyticsPanel(QWidget):
 
         self.report_view = QTextBrowser()
         self.report_view.setOpenExternalLinks(False)
+        # Layout contract: vertical growth only. Preformatted report
+        # lines wrap instead of forcing a horizontal scrollbar.
+        self.report_view.setLineWrapMode(QTextBrowser.WidgetWidth)
         layout.addWidget(self.report_view, 1)
 
         if self.phase_select.count():
@@ -99,8 +108,9 @@ class AnalyticsPanel(QWidget):
             self.status.setText(f"report error: {report['error']}")
             return (
                 f"<h3>Phase {phase}</h3>"
-                f"<p style='color:#ff5c5c;'>Report build failed: "
-                f"{report['error']}</p>"
+                "<p style='color:%s;'>Report build failed: "
+                % ui_theme.theme().color("loss")
+                + f"{report['error']}</p>"
             )
         self.status.setText(
             f"updated {datetime.now().strftime('%H:%M:%S')}"
@@ -134,7 +144,7 @@ class AnalyticsPanel(QWidget):
         )
         for name, item in (report.get("checklist") or {}).items():
             passed = bool(item.get("passed"))
-            color = "#00d26a" if passed else "#ff5c5c"
+            color = ui_theme.theme().color("win") if passed else ui_theme.theme().color("loss")
             rows.append(
                 f"<tr><td>{self._escape(name)}</td>"
                 f"<td style='color:{color};font-weight:bold;'>"
@@ -173,7 +183,7 @@ class AnalyticsPanel(QWidget):
             )
         else:
             rows.append(
-                f"<tr><td colspan='2' style='color:#8a8a8a;'>"
+                f"<tr><td colspan='2' style='color:%s;" % ui_theme.theme().color("text_dim") + "'>"
                 f"{oos.get('note', 'model OOS: insufficient data')}"
                 f"</td></tr>"
             )
@@ -183,8 +193,14 @@ class AnalyticsPanel(QWidget):
                 flags.append("reliable")
             if group.get("validated"):
                 flags.append("VALIDATED")
+            # Strategy group names "Pullback|TRENDING_BULL" tint with
+            # the strategy's fixed pastel accent.
+            accent = ui_theme.theme().strategy_accent(
+                str(name).split("|")[0]
+            )
             rows.append(
-                f"<tr><td>{self._escape(name)}</td>"
+                f"<tr><td style='color:{accent};font-weight:bold;'>"
+                f"{self._escape(name)}</td>"
                 f"<td>{group.get('trades', 0)} trades, "
                 f"win rate {group.get('win_rate', 0)}%, "
                 f"expectancy {group.get('expectancy', 0)}"
@@ -201,12 +217,12 @@ class AnalyticsPanel(QWidget):
         oos = report.get("out_of_sample", {})
         summary = report.get("summary", {})
 
-        oos_color = "#00d26a" if oos.get("passed") else "#ff5c5c"
+        oos_color = ui_theme.theme().color("win") if oos.get("passed") else ui_theme.theme().color("loss")
         rows = [
             f"<tr><td colspan='2' style='color:{oos_color};font-weight:bold;'>"
             f"{'OOS GATE PASSED' if oos.get('passed') else 'OOS GATE NOT PASSED'}"
             f"</td></tr>",
-            f"<tr><td colspan='2' style='color:#8a8a8a;'>"
+            f"<tr><td colspan='2' style='color:%s;" % ui_theme.theme().color("text_dim") + "'>"
             f"{self._escape(oos.get('note', ''))}</td></tr>",
             self._kv_row(
                 "Records",
@@ -222,7 +238,7 @@ class AnalyticsPanel(QWidget):
         ]
         for name, group in (report.get("groups") or {}).items():
             verdict_color = (
-                "#00d26a" if group.get("trusted") else "#8a8a8a"
+                ui_theme.theme().color("win") if group.get("trusted") else ui_theme.theme().color("text_dim")
             )
             sample = group.get("gates", {}).get("minimum_sample", {})
             rows.append(
@@ -234,7 +250,7 @@ class AnalyticsPanel(QWidget):
                 f"{'TRUSTED' if group.get('trusted') else 'not trusted'}"
                 f"</span>"
                 + (
-                    f" <span style='color:#8a8a8a;'>"
+                    f" <span style='color:%s;" % ui_theme.theme().color("text_dim") + "'>"
                     f"({sample.get('have', 0)}/{sample.get('required', 0)} "
                     f"sample)</span>"
                     if not sample.get("passed")
@@ -251,9 +267,9 @@ class AnalyticsPanel(QWidget):
         """Nightly strategy memory: verdicts, trends, paused list."""
 
         verdict_colors = {
-            "keep": "#00d26a",
-            "pause": "#ff5c5c",
-            "accumulate": "#e6b800",
+            "keep": ui_theme.theme().color("win"),
+            "pause": ui_theme.theme().color("loss"),
+            "accumulate": ui_theme.theme().color("warn"),
         }
         rows = [
             self._kv_row(
@@ -278,36 +294,58 @@ class AnalyticsPanel(QWidget):
         if paused:
             rows.append(
                 "<tr><td><b>PAUSED (live gate)</b></td>"
-                "<td style='color:#ff5c5c;font-weight:bold;'>"
-                f"{self._escape(', '.join(paused))}</td></tr>"
+                "<td style='color:%s;font-weight:bold;'>%s</td></tr>"
+                % (
+                    ui_theme.theme().color("loss"),
+                    self._escape(", ".join(paused)),
+                )
             )
         else:
             rows.append(
                 "<tr><td><b>PAUSED (live gate)</b></td>"
-                "<td style='color:#8a8a8a;'>none</td></tr>"
+                "<td style='color:%s;'>none</td></tr>"
+                % ui_theme.theme().color("text_dim")
             )
 
         changes = report.get("changes") or {}
         for name, verdict in (report.get("strategies") or {}).items():
-            color = verdict_colors.get(verdict["verdict"], "#8a8a8a")
+            color = verdict_colors.get(
+                verdict["verdict"], ui_theme.theme().color("text_dim")
+            )
+            # Per-strategy accent: the same pastel everywhere a
+            # strategy name appears, so trends read by color.
+            accent = ui_theme.theme().strategy_accent(name)
             delta = ""
             change = changes.get(name)
             if change:
                 delta = (
-                    f" <span style='color:#8a8a8a;'>"
-                    f"(+{change['new_trades']} trades, "
-                    f"expect {change['expectancy_delta']:+.4f})"
-                    f"</span>"
+                    " <span style='color:%s;'>(+%s trades, "
+                    "expect %+.4f)</span>"
+                    % (
+                        ui_theme.theme().color("text_dim"),
+                        change["new_trades"],
+                        change["expectancy_delta"],
+                    )
                 )
             rows.append(
-                f"<tr><td>{self._escape(name)}</td>"
-                f"<td>{verdict.get('trades', 0)} trades, "
-                f"win rate {verdict.get('win_rate', 0)}%, "
-                f"expectancy {verdict.get('expectancy', 0)}, "
-                f"{verdict.get('regimes', 0)} regime(s) "
-                f"<span style='color:{color};font-weight:bold;'>"
-                f"{self._escape(verdict['verdict'].upper())}</span>"
-                f"{delta}</td></tr>"
+                "<tr><td style='color:%s;font-weight:bold;'>%s</td>"
+                "<td>%s trades, "
+                "win rate %s, "
+                "expectancy %s, "
+                "%s regime(s) "
+                "<span style='color:%s;font-weight:bold;'>%s</span>"
+                "%s</td></tr>"
+                % (
+                    accent,
+                    self._escape(name),
+                    verdict.get("trades", 0),
+                    verdict.get("win_rate", 0),
+                    verdict.get("expectancy", 0),
+                    verdict.get("regimes", 0),
+                    color,
+                    self._escape(verdict["verdict"].upper()),
+                    delta,
+                )
             )
 
         body = (

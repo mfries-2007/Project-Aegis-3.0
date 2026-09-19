@@ -3,6 +3,7 @@ Professional Portfolio Widget
 """
 
 from PySide6.QtCore import Qt
+from ui import theme as ui_theme
 from PySide6.QtWidgets import (
     QWidget,
     QLabel,
@@ -23,30 +24,39 @@ class Portfolio(QFrame):
         layout.setContentsMargins(8, 6, 8, 6)
 
         self.title = QLabel(title)
-        self.title.setStyleSheet("""
-        color:#888;
-        font-size:11px;
-        """)
+        self.title.setStyleSheet(
+            "color:%s;font-size:11px;"
+            % ui_theme.theme().color("text_dim")
+        )
 
         self.value = QLabel("--")
         self.value.setAlignment(Qt.AlignCenter)
 
-        self.value.setStyleSheet("""
-        color:white;
-        font-size:16px;
-        font-weight:bold;
-        """)
+        self.value.setStyleSheet(
+            "color:%s;font-size:16px;font-weight:bold;"
+            "font-family:%s;"
+            % (
+                ui_theme.theme().color("text"),
+                ui_theme.NUMERIC_FONT_FAMILY,
+            )
+        )
 
         layout.addWidget(self.title)
         layout.addWidget(self.value)
 
-        self.setStyleSheet("""
+        self.setStyleSheet(
+            """
         QFrame{
-            background:#1d1d1d;
-            border:1px solid #333;
+            background:%s;
+            border:1px solid %s;
             border-radius:6px;
         }
-        """)
+        """
+            % (
+                ui_theme.theme().color("panel"),
+                ui_theme.theme().color("border"),
+            )
+        )
 
     def set_value(self, value):
 
@@ -65,11 +75,10 @@ class PortfolioWidget(QWidget):
 
         title.setAlignment(Qt.AlignCenter)
 
-        title.setStyleSheet("""
-        color:white;
-        font-size:15px;
-        font-weight:bold;
-        """)
+        title.setStyleSheet(
+            "color:%s;font-size:15px;font-weight:bold;"
+            % ui_theme.theme().color("text")
+        )
 
         root.addWidget(title)
         self.funding_goal = FundingGoalWidget()

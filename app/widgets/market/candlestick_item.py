@@ -36,7 +36,8 @@ class CandlestickItem(pg.GraphicsObject):
 
             t, open_, high, low, close = candle
 
-            color = QColor("#00d26a") if close >= open_ else QColor("#ff5c5c")
+            from ui import theme as ui_theme
+            color = QColor(ui_theme.theme().color("buy")) if close >= open_ else QColor(ui_theme.theme().color("sell"))
 
             painter.setPen(pg.mkPen(color, width=1))
             painter.setBrush(pg.mkBrush(color))

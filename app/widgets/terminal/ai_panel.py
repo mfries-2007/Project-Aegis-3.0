@@ -3,6 +3,7 @@ AEGIS AI Decision Panel
 """
 
 from PySide6.QtCore import Qt
+from ui import theme as ui_theme
 from PySide6.QtWidgets import (
     QWidget,
     QVBoxLayout,
@@ -22,17 +23,20 @@ class InfoRow(QFrame):
         layout.setContentsMargins(6, 4, 6, 4)
 
         self.title = QLabel(title)
-        self.title.setStyleSheet("""
-        color:#888;
-        font-size:11px;
-        """)
+        self.title.setStyleSheet(
+            "color:%s;font-size:11px;"
+            % ui_theme.theme().color("text_dim")
+        )
 
         self.value = QLabel("--")
-        self.value.setStyleSheet("""
-        color:white;
-        font-size:13px;
-        font-weight:bold;
-        """)
+        self.value.setStyleSheet(
+            "color:%s;font-size:13px;font-weight:bold;"
+            "font-family:%s;"
+            % (
+                ui_theme.theme().color("text"),
+                ui_theme.NUMERIC_FONT_FAMILY,
+            )
+        )
 
         layout.addWidget(self.title)
         layout.addWidget(self.value)
@@ -52,11 +56,10 @@ class AIPanel(QWidget):
 
         title = QLabel("AI DECISION")
         title.setAlignment(Qt.AlignCenter)
-        title.setStyleSheet("""
-        font-size:15px;
-        font-weight:bold;
-        color:white;
-        """)
+        title.setStyleSheet(
+            "font-size:15px;font-weight:bold;color:%s;"
+            % ui_theme.theme().color("text")
+        )
 
         layout.addWidget(title)
 
@@ -69,19 +72,27 @@ class AIPanel(QWidget):
         self.confidence_bar.setValue(0)
         self.confidence_bar.setTextVisible(True)
 
-        self.confidence_bar.setStyleSheet("""
+        self.confidence_bar.setStyleSheet(
+            """
         QProgressBar{
-            border:1px solid #444;
+            border:1px solid %s;
             border-radius:4px;
-            background:#222;
-            color:white;
+            background:%s;
+            color:%s;
             height:16px;
         }
 
         QProgressBar::chunk{
-            background:#00cc66;
+            background:%s;
         }
-        """)
+        """
+            % (
+                ui_theme.theme().color("border"),
+                ui_theme.theme().color("raised"),
+                ui_theme.theme().color("text"),
+                ui_theme.theme().color("win"),
+            )
+        )
 
         self.pulse = InfoRow("Market Bias")
         self.risk = InfoRow("Risk")
@@ -91,17 +102,17 @@ class AIPanel(QWidget):
         self.leverage = InfoRow("Leverage")
 
         reason_title = QLabel("Reasons")
-        reason_title.setStyleSheet("""
-        color:#888;
-        font-size:11px;
-        """)
+        reason_title.setStyleSheet(
+            "color:%s;font-size:11px;"
+            % ui_theme.theme().color("text_dim")
+        )
 
         self.reasons = QLabel("--")
         self.reasons.setWordWrap(True)
-        self.reasons.setStyleSheet("""
-        color:white;
-        font-size:12px;
-        """)
+        self.reasons.setStyleSheet(
+            "color:%s;font-size:12px;"
+            % ui_theme.theme().color("text")
+        )
 
         layout.addWidget(self.signal)
 
@@ -125,19 +136,18 @@ class AIPanel(QWidget):
         signal = decision.side.upper()
 
         if signal == "LONG":
-            color = "#00ff88"
+            color = ui_theme.theme().color("win")
 
         elif signal == "SHORT":
-            color = "#ff4444"
+            color = ui_theme.theme().color("loss")
 
         else:
-            color = "#ffaa00"
+            color = ui_theme.theme().color("warn")
         self.signal.setValue(signal)
-        self.signal.value.setStyleSheet(f"""
-        color:{color};
-        font-size:18px;
-        font-weight:bold;
-        """)
+        self.signal.value.setStyleSheet(
+            "color:%s;font-size:18px;font-weight:bold;"
+            % color
+        )
 
         confidence = int(decision.confidence)
         self.confidence.setValue(f"{confidence}%")

@@ -163,37 +163,62 @@ def _demo_report():
     else:
         lines.append("Automation trail: no demo_trades.jsonl yet")
 
-    demo_rows = []
-    trades_path = DATA_DIR / "trades" / "completed_trades.jsonl"
-    if trades_path.exists():
+    def _load_rows(path, source_filter):
+        rows = []
+        if not path.exists():
+            return rows
         try:
-            for line in trades_path.read_text(
+            for line in path.read_text(
                 encoding="utf-8", errors="replace"
             ).splitlines():
                 try:
                     row = _json.loads(line)
-                except json.JSONDecodeError:
+                except _json.JSONDecodeError:
                     continue
-                if str(row.get("source", "")).upper() == "DEMO":
-                    demo_rows.append(row)
+                if str(row.get("source", "")).upper() == source_filter:
+                    rows.append(row)
         except OSError:
             pass
-    lines.append(
-        "Completed demo trades in learning feed: %d" % len(demo_rows)
-    )
-    for row in demo_rows[-5:]:
-        lines.append(
-            "  {t} {s} {side} entry={e} exit={x} {r} pnl={p}".format(
-                t=row.get("time"),
-                s=row.get("symbol"),
-                side=row.get("side"),
-                e=row.get("entry"),
-                x=row.get("exit"),
-                r=row.get("result"),
-                p=row.get("pnl"),
-            )
+        return rows
+
+    def _trade_line(row):
+        return "  {t} {s} {side} entry={e} exit={x} {r} pnl={p}".format(
+            t=row.get("time"),
+            s=row.get("symbol"),
+            side=row.get("side"),
+            e=row.get("entry"),
+            x=row.get("exit"),
+            r=row.get("result"),
+            p=row.get("pnl"),
         )
-    return {"text": "\n".join(lines), "demo_trades": len(demo_rows)}
+
+    # --- Section 1: SYSTEM (automated strategy) demo trades ---
+    # These are the closes the AI learns from (source=DEMO).
+    system_rows = _load_rows(
+        DATA_DIR / "trades" / "completed_trades.jsonl", "DEMO"
+    )
+    lines.append(
+        "--- SYSTEM demo trades (strategy-driven; AI learning feed): "
+        "%d ---" % len(system_rows)
+    )
+    for row in system_rows[-5:]:
+        lines.append(_trade_line(row))
+
+    # --- Section 2: YOUR (manual) demo trades ---
+    # Review-only trail; deliberately NEVER used for learning.
+    manual_path = DATA_DIR / "execution" / "demo_manual_trades.jsonl"
+    manual_rows = _load_rows(manual_path, "DEMO_MANUAL")
+    lines.append(
+        "--- YOUR demo trades (manual; review only, never trained on): "
+        "%d ---" % len(manual_rows)
+    )
+    for row in manual_rows[-5:]:
+        lines.append(_trade_line(row))
+    return {
+        "text": "\n".join(lines),
+        "demo_trades": len(system_rows),
+        "manual_trades": len(manual_rows),
+    }
 
 
 def _round_status_report():
