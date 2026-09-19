@@ -69,6 +69,9 @@ class TerminalToolbar(QWidget):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(10, 6, 10, 6)
         layout.setSpacing(6)
+        # Referenced by _build_overflow_menu: the ⋮ button joins
+        # the bar after the stretch (right-aligned).
+        self._bar_layout = layout
 
         title = QLabel("AEGIS")
         title.setStyleSheet(
@@ -303,7 +306,7 @@ class TerminalToolbar(QWidget):
 
         self.menu_button.setMenu(menu)
         self.menu_button.setPopupMode(QToolButton.InstantPopup)
-        layout.addWidget(self.menu_button)
+        self._bar_layout.addWidget(self.menu_button)
 
     def _sync_menu(self):
         """Reflect execution mode + position state on the menu actions."""

@@ -35,6 +35,20 @@ to `Decisions.md`.
   sanctioned testnet-access owner), falling back to mainnet keys
   otherwise.
 
+## 2026-09-20 (pre-08:00 round) — Startup crash found and fixed
+
+- **App would not boot**: the toolbar's overflow-menu builder added
+  the menu button to a `layout` variable that did not exist in its
+  scope (`NameError` at startup) — a leftover from the taskbar
+  consolidation. Fixed by keeping the bar layout as `self._bar_layout`
+  and adding the button after the stretch (right-aligned, as
+  designed). Boot smoke test now passes: app stays up, zero code
+  errors in the log.
+- The only runtime errors remaining are external: Delta mainnet key
+  rejects signed reads with `ip_not_whitelisted_for_api_key` (the
+  user's IP rotates daily). Same action needed as the demo key:
+  disable IP whitelisting on the API keys.
+
 ## 2026-09-20 — Backtest engine 8.5x faster (numpy series path); Phase 9 ML design
 
 - **Vectorized indicator layer.** The per-candle hot loop no longer
