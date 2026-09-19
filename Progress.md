@@ -35,6 +35,37 @@ to `Decisions.md`.
   sanctioned testnet-access owner), falling back to mainnet keys
   otherwise.
 
+## 2026-09-20 — Backtest engine 8.5x faster (numpy series path); Phase 9 ML design
+
+- **Vectorized indicator layer.** The per-candle hot loop no longer
+  rebuilds pandas DataFrames/Series (the profile: 77% of runtime).
+  New `indicators/numpy_engine.py` (per-window kernels, proven
+  1e-9-equivalent to the pandas formulas by
+  `tests/test_indicator_numpy_equiv.py`) and
+  `indicators/series_engine.py` (per-run full-archive indicator
+  series; each candle reads O(1) values instead of recomputing a
+  1500-candle window). EMA/MACD/Wilder smoothing ride pandas' Cython
+  `ewm` kernel. Measured on the real ETHUSD 86k archive: per-window
+  baseline ~175 min/launcher -> series path ~20 min/launcher
+  (13.6-14.6 ms/row, flat). The 4-launcher round drops ~12 h -> ~1.5 h.
+- **Correctness repairs found by the A/B harness** (full-pipeline
+  decision-row comparison, 500+ rows and every trade identical):
+  fixed the HTF 5m/15m summaries being fed the 1m-indexed series
+  (MTF/confluence drift), removed a stale aggregation memo, and
+  restored the live-path indicator fallback. Structure detectors
+  (swing/FVG/breakout/sweep) vectorized — decision-equivalent.
+- **Nightly-memory pause gate cached** (was re-reading memory.json
+  ~23k times per run; now mtime-keyed) and per-candle debug prints
+  gated off. ATR Squeeze reads the analysis dict's bollinger instead
+  of recomputing it.
+- **Phase 9 ML training pipeline designed** (`docs/ML_PIPELINE.md`):
+  features from learning records (entry-time only, leakage rules),
+  calibrated gradient-boosted classifier producing P(profitable),
+  time-based walk-forward evaluation with explicit ship gates
+  (OOS AUC > 0.55, EV > 0 at P >= 0.6, n >= 30), and the nightly
+  retrain flow (train -> gate -> save-or-keep). Not wired into the
+  decision layer until the gates pass.
+
 ## 2026-09-19 (late) — Demo smoke tool ready (blocked on IP whitelist); fee-wall proposal
 
 - **Demo smoke test** (`python -m tools.demo_smoke_test`, and

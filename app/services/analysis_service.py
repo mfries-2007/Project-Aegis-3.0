@@ -31,6 +31,7 @@ from decision.structure.supply_demand import SupplyDemand
 from decision.structure.breakout_detector import BreakoutDetector 
 from app.services.symbol_service import symbol_service
 from decision.structure.range_detector import RangeDetector
+from operator import itemgetter
 
 
 class AnalysisService:
@@ -45,6 +46,12 @@ class AnalysisService:
         # symbol so the notification fires on the transition into HIGH
         # CONVICTION, not on every repeat tick.
         self._last_conviction_alert = {}
+
+        # Backtest-only series hook (None in the live app): when set,
+        # per-candle indicators come from precomputed arrays.
+        self._series = None
+        self._series_context = None
+        self._cached_indicator = None
 
         self.trade_logger = TradeLogger()
 
@@ -93,6 +100,7 @@ class AnalysisService:
         candles,
         timeframe,
         symbol,
+        indicator_data=None,
     ):
 
         if not candles:
@@ -100,48 +108,20 @@ class AnalysisService:
                 f"No candles available for {timeframe} analysis."
             )
 
-        candles = sorted(
-            candles,
-            key=lambda candle: candle["time"],
-        )
+        if indicator_data is None:
+            candles = sorted(
+                candles,
+                key=itemgetter("time"),
+            )
 
-        indicator_data = self.indicators.calculate(
-            candles
-        )
+            indicator_data = self.indicators.calculate(
+                candles
+            )
 
         indicator_data["close"] = candles[-1]["close"]
 
         analysis = self.intelligence.analyze(
             indicator_data
-        )
-
-        print(
-            "\n========== REGIME DEBUG =========="
-        )
-
-        print(
-            "Trend      :",
-            analysis.get("trend")
-        )
-
-        print(
-            "Strength   :",
-        analysis.get("strength")
-)
-
-        print(
-            "Volatility :",
-            analysis.get("volatility")
-        )
-
-
-        print(
-            "Regime     :",
-            analysis.get("regime")
-        )
-
-        print(
-            "==================================\n"
         )
 
         analysis["close"] = candles[-1]["close"]
@@ -166,12 +146,28 @@ class AnalysisService:
         higher_timeframes=None,
         trade_mode="SCALP",
         backtest=False,
+        series=None,
+        series_index=None,
     ):
-
         if not candles:
             raise ValueError(
                 "Analysis requires at least one candle."
             )
+
+        # Backtest hot path: precomputed series. The engine passes
+        # the archive index of the current candle (window-relative
+        # lengths cannot address a full-archive series — they freeze
+        # at the saturation index once the lookback window stops
+        # growing, silently pinning every indicator).
+        if series is not None:
+            if series_index is None:
+                raise ValueError(
+                    "series requires series_index (the current "
+                    "candle's archive index)"
+                )
+            self._cached_indicator = series.at(series_index)
+        else:
+            self._series_context = None
 
         symbol = symbol or symbol_service.current()
 
@@ -210,73 +206,29 @@ class AnalysisService:
         # Candle Ordering
         # -----------------------------------------------------
 
-        candles = sorted(
-            candles,
-            key=lambda candle: candle["time"],
-        )
+        if series is None:
+            candles = sorted(
+                candles,
+                key=itemgetter("time"),
+            )
 
         price = candles[-1]["close"]
 
-        print(
-            "\n========== CANDLE ORDER =========="
-        )
-
-        print(
-            "First candle :",
-            candles[0]["time"],
-            candles[0]["close"],
-        )
-
-        print(
-            "Last candle  :",
-            candles[-1]["time"],
-            candles[-1]["close"],
-        )
-
-        print(
-            "=================================="
-        )
-
         # -----------------------------------------------------
         # Indicators
+        #
+        # Backtest + series attached: read the precomputed
+        # values (identical numbers, O(1) per candle).
         # -----------------------------------------------------
 
-        indicator_data = self.indicators.calculate(
-            candles
-        )
-
-        print(
-            "\n========== INDICATORS =========="
-        )
-
-        print(
-            "Close :",
-            candles[-1]["close"],
-        )
-
-        print(
-            "RSI   :",
-            indicator_data["rsi14"],
-        )
-
-        print(
-            "EMA20 :",
-            indicator_data["ema20"],
-        )
-
-        print(
-            "EMA50 :",
-            indicator_data["ema50"],
-        )
-
-        print(
-            "MACD  :",
-            indicator_data["macd"],
-        )
-
-        print(
-            "==============================="
-        )
+        if series is not None:
+            indicator_data = dict(
+                self._cached_indicator
+            )
+        else:
+            indicator_data = self.indicators.calculate(
+                candles
+            )
 
         indicator_data["close"] = price
 
@@ -363,54 +315,6 @@ class AnalysisService:
 
         range_data = self.range_detector.detect(
             candles
-        )
-
-        print(
-            "\n========== RANGE DEBUG =========="
-        )
-
-        print(
-            "Detected         :",
-            range_data["detected"]
-        )
-
-        print(
-            "Support          :",
-            range_data["support"]
-        )
-
-        print(
-            "Resistance       :",
-            range_data["resistance"]
-            )
-
-        print(
-            "Position         :",
-            range_data["position"]
-        )
-
-        print(
-            "Confirmed        :",
-            range_data["confirmed"]
-        )
-
-        print(
-            "Reaction         :",
-            range_data["reaction"]
-        )
-
-        print(
-            "Boundary Strength:",
-            range_data["boundary_strength"]
-        )
-
-        print(
-            "Quality          :",
-            range_data["quality"]
-        )
-
-        print(
-            "=================================\n"
         )
 
         breakout_data = self.breakout_detector.detect(

@@ -8,7 +8,9 @@ existing trend/vote layer. Structural SL sits back inside the band;
 TP uses the engine's 2R fallback.
 """
 
-from indicators.bollinger import bollinger
+import numpy as np
+
+from indicators.numpy_engine import bollinger
 from strategy.base_strategy import BaseStrategy
 from strategy.helpers import (
     clamp,
@@ -42,7 +44,11 @@ class ATRSqueezeStrategy(BaseStrategy):
         if atr is None or atr <= 0:
             return make_result(self.name, reason="Missing ATR")
 
-        band = bollinger(candles, 20)
+        # The analysis dict already carries the exact Bollinger band
+        # this strategy needs (pandas live, verified series/numpy in
+        # backtests) — recomputing it here rebuilt a full-window
+        # array on every candle for the same numbers.
+        band = indicators.get("bollinger") or bollinger(candles, 20)
         if not band:
             return make_result(self.name, reason="No Bollinger band")
 
@@ -61,17 +67,28 @@ class ATRSqueezeStrategy(BaseStrategy):
         # recent width history.
         # -------------------------------------------------
 
-        lookback = candles[-60:]
-        widths = []
-        for start in range(0, len(lookback) - 20):
-            window = lookback[start : start + 20]
-            closes = [num(c.get("close")) for c in window]
-            closes = [c for c in closes if c is not None]
-            if len(closes) < 20:
-                continue
-            mean = sum(closes) / 20
-            variance = sum((c - mean) ** 2 for c in closes) / 20
-            widths.append(variance ** 0.5 * 4)
+        # SQUEEZE: current width in the bottom third of the recent
+        # width history. Vectorized form of the original loop: same
+        # 20-wide windows over the last 60 candles, population std
+        # (ddof=0) x 4, and the loop's final window was never used.
+        # Windows with missing closes produce NaN and are excluded,
+        # exactly like the loop's skip.
+        closes_tail = np.array(
+            [
+                v if v is not None else np.nan
+                for v in (
+                    num(c.get("close")) for c in candles[-60:]
+                )
+            ],
+            dtype=float,
+        )
+        windows = np.lib.stride_tricks.sliding_window_view(
+            closes_tail, 20
+        )
+        with np.errstate(invalid="ignore"):
+            widths = windows.std(axis=1, ddof=0) * 4.0
+        widths = widths[:-1]
+        widths = widths[np.isfinite(widths)]
         if len(widths) < 10:
             return make_result(
                 self.name,

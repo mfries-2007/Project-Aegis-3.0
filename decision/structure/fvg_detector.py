@@ -1,6 +1,7 @@
 """
 Professional Fair Value Gap Detector 2.0
 """
+from operator import itemgetter
 
 
 class FVGDetector:
@@ -38,7 +39,7 @@ class FVGDetector:
 
             candles = sorted(
                 candles,
-                key=lambda candle: candle["time"],
+                key=itemgetter("time"),
             )
 
         recent = candles[-30:]

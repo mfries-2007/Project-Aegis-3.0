@@ -2,11 +2,18 @@
 AEGIS Historical Backtesting Engine
 """
 
+from copy import deepcopy
+
+import numpy as np
+
 from config.instruments import (
     TAKER_FEE_WITH_GST,
     fee_rate as instrument_fee_rate,
     lot_size as instrument_lot_size,
 )
+from indicators import numpy_engine
+from indicators.series_engine import SeriesCalculator
+from operator import itemgetter
 
 # ---------------------------------------------------------------
 # Lookback window per candle.
@@ -107,6 +114,10 @@ class BacktestEngine:
 
         self.fee_rate = float(fee_rate)
 
+        # Per-run 5m/15m aggregation tables (see _aggregate_candles);
+        # rebuilt at the start of every run().
+        self._agg_tables = {}
+
     # ---------------------------------------------------------
     # Lot Size (per-symbol, from the instrument spec)
     # ---------------------------------------------------------
@@ -171,71 +182,107 @@ class BacktestEngine:
     # Aggregate lower timeframe candles
     # ---------------------------------------------------------
 
-    def _aggregate_candles(
-        self,
-        candles,
-        minutes,
-    ):
-        if not candles:
-            return []
+    def _build_agg_tables(self, candles, minutes):
+        """Bucket boundaries + every complete bucket's dict over the
+        whole sorted archive — built once per run, read per candle."""
 
         interval = minutes * 60
+        count = len(candles)
 
-        buckets = {}
+        times = np.fromiter(
+            (int(c["time"]) for c in candles), dtype=np.int64, count=count
+        )
+        bucket_times = (times // interval) * interval
 
-        for candle in candles:
+        # Bucket boundaries: contiguous equal bucket ids collapse.
+        change = np.flatnonzero(np.diff(bucket_times)) + 1
+        starts = np.concatenate(([0], change)).astype(np.int64)
+        ends = np.concatenate((change, [count])).astype(np.int64)
 
-            timestamp = int(
-                candle["time"]
-            )
+        highs = np.fromiter(
+            (c["high"] for c in candles), dtype=float, count=count
+        )
+        lows = np.fromiter(
+            (c["low"] for c in candles), dtype=float, count=count
+        )
+        volumes = np.fromiter(
+            (c.get("volume", 0) for c in candles), dtype=float, count=count
+        )
 
-            bucket_time = (
-                timestamp // interval
-            ) * interval
-
-            if bucket_time not in buckets:
-
-                buckets[bucket_time] = {
-                    "time": bucket_time,
-                    "open": candle["open"],
-                    "high": candle["high"],
-                    "low": candle["low"],
-                    "close": candle["close"],
-                    "volume": candle.get(
-                        "volume",
-                        0,
-                    ),
-                }
-
-            else:
-
-                current = buckets[
-                    bucket_time
-                ]
-
-                current["high"] = max(
-                    current["high"],
-                    candle["high"],
-                )
-
-                current["low"] = min(
-                    current["low"],
-                    candle["low"],
-                )
-
-                current["close"] = candle[
-                    "close"
-                ]
-
-                current["volume"] += candle.get(
-                    "volume",
-                    0,
-                )
-
-        return [
-            buckets[key]
-            for key in sorted(buckets)
+        bucket_dicts = [
+            {
+                "time": int(bucket_times[s]),
+                "open": candles[s]["open"],
+                "high": float(highs[s:e].max()),
+                "low": float(lows[s:e].min()),
+                "close": candles[e - 1]["close"],
+                "volume": float(volumes[s:e].sum()),
+            }
+            for s, e in zip(starts.tolist(), ends.tolist())
         ]
+        return starts, ends, bucket_dicts
+
+    def _aggregate_candles(self, candles, minutes, start, end):
+        """Aggregated `minutes`-bucket candles for the archive slice
+        [start, end) — the engine's visible window.
+
+        Replaces the (start_index, minutes) memo, which was wrong on
+        both sides: during warm-up the key is constant while the window
+        grows (stale aggregations for ~1400 candles — caught by the
+        pipeline A/B), and once the lookback saturates the key changes
+        every candle (rebuilt everything, 57s of a 146s run).
+
+        Now: per-run precompute holds every COMPLETE bucket's dict;
+        per candle this reuses shared dicts for interior buckets and
+        rebuilds only the (at most two) window-truncated edge buckets.
+        Output is identical to aggregating the visible slice directly.
+        Bucket dicts are never mutated downstream (verified), so
+        sharing them across candles is safe.
+        """
+        tables = self._agg_tables.get(minutes)
+        if tables is None:
+            tables = self._build_agg_tables(candles, minutes)
+            self._agg_tables[minutes] = tables
+        starts, ends, bucket_dicts = tables
+
+        # Buckets intersecting [start, end): first bucket with
+        # end > start, last bucket with start_of_bucket < end.
+        lo = int(np.searchsorted(ends, start, side="right"))
+        hi = int(np.searchsorted(starts, end, side="left")) - 1
+        if lo > hi:
+            return []
+
+        aggregated = []
+        for k in range(lo, hi + 1):
+            s = int(starts[k])
+            e = int(ends[k])
+            if s >= start and e <= end:
+                aggregated.append(bucket_dicts[k])
+            else:
+                # Edge bucket truncated by the window: recompute from
+                # the visible members only (same math as aggregating
+                # the slice directly; bucket id is timestamp-derived,
+                # so `time` matches the complete bucket's).
+                cs = max(s, start)
+                ce = min(e, end)
+                aggregated.append(
+                    {
+                        "time": bucket_dicts[k]["time"],
+                        "open": candles[cs]["open"],
+                        "high": max(
+                            c["high"] for c in candles[cs:ce]
+                        ),
+                        "low": min(c["low"] for c in candles[cs:ce]),
+                        "close": candles[ce - 1]["close"],
+                        "volume": float(
+                            sum(
+                                (c.get("volume", 0) or 0)
+                                for c in candles[cs:ce]
+                            )
+                        ),
+                    }
+                )
+        return aggregated
 
     # ---------------------------------------------------------
     # Check historical TP / SL
@@ -704,8 +751,26 @@ class BacktestEngine:
     ):
         candles = sorted(
             candles,
-            key=lambda candle: candle["time"],
+            key=itemgetter("time"),
         )
+
+        # -------------------------------------------------
+        # Precomputed indicator series (one pass over the
+        # archive). The per-candle loop reads single elements
+        # from these arrays instead of recomputing every
+        # statistic over the sliding window — the difference
+        # between O(window x archive) and O(archive) for a run.
+        # -------------------------------------------------
+
+        series = SeriesCalculator(
+            candles,
+            LOOKBACK_CANDLES,
+        )
+
+        # Per-run aggregation tables: one engine instance can back
+        # several runs (runner reuse), so reset instead of memoizing
+        # across archives.
+        self._agg_tables = {}
 
         decisions = []
 
@@ -778,22 +843,16 @@ class BacktestEngine:
             # Build 5m candles
             # -------------------------------------------------
 
-            candles_5m = (
-                self._aggregate_candles(
-                    visible,
-                    5,
-                )
+            candles_5m = self._aggregate_candles(
+                candles, 5, window_start, index + 1
             )
 
             # -------------------------------------------------
             # Build 15m candles
             # -------------------------------------------------
 
-            candles_15m = (
-                self._aggregate_candles(
-                    visible,
-                    15,
-                )
+            candles_15m = self._aggregate_candles(
+                candles, 15, window_start, index + 1
             )
 
             if (
@@ -813,6 +872,14 @@ class BacktestEngine:
                         candles_5m,
                         "5m",
                         symbol,
+                        # HTF summaries analyze the AGGREGATED candles
+                        # themselves — the precomputed series is 1m-
+                        # indexed and the wrong scale here (caught by
+                        # the A/B). The numpy kernel is the verified
+                        # 1e-9-equivalent fast path over those candles.
+                        indicator_data=numpy_engine.calculate(
+                            candles_5m
+                        ),
                     )
                 ),
 
@@ -821,6 +888,9 @@ class BacktestEngine:
                         candles_15m,
                         "15m",
                         symbol,
+                        indicator_data=numpy_engine.calculate(
+                            candles_15m
+                        ),
                     )
                 ),
             }
@@ -898,6 +968,15 @@ class BacktestEngine:
                 trade_mode=trade_mode,
 
                 backtest=True,
+
+                series=series,
+
+                # Archive index of the current candle: the series is
+                # built over the whole archive, while `visible` is a
+                # sliding window — len(visible)-1 freezes at the
+                # saturation index and would lock every post-warm-up
+                # decision to candle LOOKBACK_CANDLES-1's indicators.
+                series_index=index,
             )
 
             decision = result[

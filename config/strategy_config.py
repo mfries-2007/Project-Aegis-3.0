@@ -17,6 +17,7 @@ import json
 import os
 from pathlib import Path
 
+import learning.memory as memory_module
 from learning.memory import load_memory
 
 
@@ -150,13 +151,35 @@ def get_symbol_config(symbol):
 FORCE_ALL_STRATEGIES_ENV = "AEGIS_FORCE_ALL_STRATEGIES"
 
 
+_pause_cache = {"key": None, "paused": set()}
+
+
 def _paused_strategies():
-    """Strategies paused by the latest nightly memory snapshot."""
+    """Strategies paused by the latest nightly memory snapshot.
+
+    mtime-cached: the paused set only changes when the nightly job
+    rewrites memory.json, but this gate runs once per strategy per
+    candle — uncached, that was ~23k disk reads in a single backtest
+    (profiled 13s of a 146s run). The path is resolved through the
+    learning.memory module so test monkeypatching keeps working.
+    """
+
+    path = memory_module.MEMORY_PATH
+    try:
+        key = (str(path), path.stat().st_mtime_ns)
+    except OSError:
+        _pause_cache["key"] = None
+        _pause_cache["paused"] = set()
+        return set()
+
+    if _pause_cache["key"] == key:
+        return _pause_cache["paused"]
 
     snapshots = load_memory()
-    if not snapshots:
-        return set()
-    return set(snapshots[-1].get("paused") or [])
+    paused = set(snapshots[-1].get("paused") or []) if snapshots else set()
+    _pause_cache["key"] = key
+    _pause_cache["paused"] = paused
+    return paused
 
 
 def is_strategy_enabled(symbol, strategy_name):

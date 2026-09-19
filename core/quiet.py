@@ -24,7 +24,10 @@ def backtest_quiet() -> bool:
 
 @contextlib.contextmanager
 def quiet_backtest(enabled=None):
-    """Suppress stdout inside the context when quiet mode is active."""
+    """Suppress stdout inside the context when quiet mode is active,
+    and switch the indicator engine to the numpy kernel (numerically
+    identical, several times faster in the per-candle hot loop; the
+    live app keeps the pandas engine untouched)."""
     if enabled is None:
         enabled = backtest_quiet()
     if not enabled:
@@ -32,7 +35,35 @@ def quiet_backtest(enabled=None):
         return
     stdout = sys.stdout
     sys.stdout = io.StringIO()
+    swapped = _swap_indicator_engine(numpy=True)
     try:
         yield
     finally:
         sys.stdout = stdout
+        if swapped:
+            _swap_indicator_engine(numpy=False)
+
+
+def _swap_indicator_engine(numpy=True):
+    """Point the AnalysisService indicator engine at the numpy kernel
+    (or restore pandas). Returns True if a swap happened."""
+    try:
+        from indicators import numpy_engine
+        from indicators.indicator_engine import IndicatorEngine
+
+        if numpy:
+            if getattr(IndicatorEngine, "_numpy_swapped", False):
+                return False
+            IndicatorEngine._pandas_calculate = IndicatorEngine.calculate
+            IndicatorEngine.calculate = (
+                lambda self, candles: numpy_engine.calculate(candles)
+            )
+            IndicatorEngine._numpy_swapped = True
+            return True
+        if getattr(IndicatorEngine, "_numpy_swapped", False):
+            IndicatorEngine.calculate = IndicatorEngine._pandas_calculate
+            del IndicatorEngine._pandas_calculate
+            IndicatorEngine._numpy_swapped = False
+        return False
+    except Exception:  # noqa: BLE001 - never break a run over the swap
+        return False

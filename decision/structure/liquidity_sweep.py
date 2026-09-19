@@ -9,6 +9,7 @@ Detects:
 - Sweep quality
 - Confirmation candle behavior
 """
+from operator import itemgetter
 
 
 class LiquiditySweep:
@@ -53,7 +54,7 @@ class LiquiditySweep:
 
         candles = sorted(
             candles,
-            key=lambda candle: candle["time"],
+            key=itemgetter("time"),
         )
 
         # -------------------------------------------------

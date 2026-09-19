@@ -1,6 +1,7 @@
 """
 Professional Breakout Detector
 """
+from operator import itemgetter
 
 
 class BreakoutDetector:
@@ -27,7 +28,7 @@ class BreakoutDetector:
 
         candles = sorted(
             candles,
-            key=lambda candle: candle["time"],
+            key=itemgetter("time"),
         )
 
         # -------------------------------------------------
