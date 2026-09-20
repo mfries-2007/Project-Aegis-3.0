@@ -36,6 +36,21 @@ def print_strategy_report(result) -> None:
     ranking = performance.get("ranking", [])
 
     print()
+    print("========== COST HEADLINE (net, not gross) ==========")
+    print(
+        f'gross {report.get("gross_pnl", 0):.4f} | '
+        f'fees {report.get("total_fees", 0):.4f} | '
+        f'net {report.get("total_pnl", report.get("net_pnl", 0)):.4f} | '
+        f'turnover {report.get("turnover", 0)}x | '
+        f'fee/trade {report.get("fee_per_trade", 0):.4f} | '
+        f'fee/move {report.get("fee_share_of_move", 0)}%'
+    )
+    if (report.get("turnover", 0) or 0) > 20 or (
+        report.get("fee_share_of_move", 0) or 0
+    ) > 50:
+        print("FLAG: churn or fee-wall — turnover>20x or fee/move>50%")
+
+    print()
     print("========== STRATEGY RANKING ==========")
     if not ranking:
         print("No completed trades were available for strategy ranking.")

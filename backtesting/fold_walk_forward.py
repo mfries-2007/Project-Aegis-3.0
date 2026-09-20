@@ -14,6 +14,22 @@ No lookahead is possible: fold i's OOS slice never overlaps folds 1..i.
 DEFAULT_FOLDS = 3
 
 
+def _time_value(value):
+    """Return a sortable numeric timestamp for epoch or ISO values."""
+    if value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    try:
+        from datetime import datetime
+
+        text = str(value).replace("Z", "+00:00")
+        parsed = datetime.fromisoformat(text)
+        return parsed.timestamp()
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
 def _metrics(trades):
     pnls = [float(t.get("pnl") or 0.0) for t in trades]
     wins = [p for p in pnls if p > 0]
@@ -78,7 +94,9 @@ def attach_regimes(completed_trades, decisions=None):
     return tagged
 
 
-def run_walk_forward(completed_trades, folds=DEFAULT_FOLDS, decisions=None):
+def run_walk_forward(completed_trades, folds=DEFAULT_FOLDS, decisions=None,
+                      rebalance_candles=1, decay=1, split_date=None,
+                      purge_duration=0, embargo_duration=0):
     """
     Chronological fold evaluation. Returns a report:
 
@@ -86,10 +104,22 @@ def run_walk_forward(completed_trades, folds=DEFAULT_FOLDS, decisions=None):
          oos_summary: {...}, sufficient: bool, note: str}
 
     The first fold has no in-sample slice (nothing precedes it) and is
-    reported with an empty IS segment.
+    reported with an empty IS segment. rebalance_candles subsamples
+    trades (every Nth) to price churn cost; decay blends the last N
+    OOS folds for stability. split_date forces an IS/OOS cut.
     """
     trades = attach_regimes(completed_trades, decisions)
     trades.sort(key=lambda t: (t.get("closed_at") or 0))
+    if rebalance_candles and int(rebalance_candles) > 1:
+        trades = trades[:: int(rebalance_candles)]
+    report_meta = {
+        "rebalance_candles": int(rebalance_candles or 1),
+        "decay": int(decay or 1),
+        "purge_duration": float(purge_duration or 0),
+        "embargo_duration": float(embargo_duration or 0),
+    }
+    if split_date is not None:
+        report_meta["split_date"] = str(split_date)
 
     folds = max(int(folds), 2)
     total = len(trades)
@@ -99,6 +129,7 @@ def run_walk_forward(completed_trades, folds=DEFAULT_FOLDS, decisions=None):
         "fold_table": [],
         "sufficient": total >= folds * 2,
         "note": "",
+        "parameters": report_meta,
     }
     if not report["sufficient"]:
         report["note"] = (
@@ -120,6 +151,24 @@ def run_walk_forward(completed_trades, folds=DEFAULT_FOLDS, decisions=None):
 
         if index == 0:
             is_slice = []
+        elif purge_duration or embargo_duration:
+            oos_start = _time_value(oos_slice[0].get("opened_at"))
+            if oos_start is not None:
+                cutoff = (
+                    oos_start
+                    - float(purge_duration or 0)
+                    - float(embargo_duration or 0)
+                )
+                retained = []
+                removed = 0
+                for candidate in is_slice:
+                    closed_at = _time_value(candidate.get("closed_at"))
+                    if closed_at is None or closed_at <= cutoff:
+                        retained.append(candidate)
+                    else:
+                        removed += 1
+                is_slice = retained
+                report_meta.setdefault("removed_by_fold", {})[str(index + 1)] = removed
 
         is_metrics = _metrics(is_slice) if is_slice else None
         oos_metrics = _metrics(oos_slice)

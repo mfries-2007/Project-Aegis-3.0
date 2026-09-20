@@ -1067,6 +1067,47 @@ class BacktestReport:
                 8,
             ),
 
+            "total_notional": round(
+                sum(
+                    (self._float(t.get("entry", 0)) + self._float(t.get("exit", 0)))
+                    * self._float(t.get("quantity", 0))
+                    for t in trades
+                ),
+                8,
+            ),
+
+            "turnover": round(
+                (
+                    sum(
+                        (self._float(t.get("entry", 0)) + self._float(t.get("exit", 0)))
+                        * self._float(t.get("quantity", 0))
+                        for t in trades
+                    )
+                    / starting_balance
+                    if starting_balance > 0
+                    else 0.0
+                ),
+                4,
+            ),
+
+            "fee_per_trade": round(
+                total_fees / total_trades if total_trades else 0.0,
+                8,
+            ),
+
+            "fee_share_of_move": round(
+                (
+                    total_fees
+                    / abs(total_gross_pnl)
+                    * 100
+                    if total_gross_pnl
+                    else 0.0
+                ),
+                2,
+            ),
+
+            "slippage_est": None,
+
             "total_pnl": round(
                 net_pnl,
                 8,

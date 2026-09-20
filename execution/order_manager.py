@@ -253,10 +253,16 @@ class OrderManager:
         entry=None,
         stop_loss=None,
         risk_per_trade_pct=None,
+        post_only=False,
+        reduce_only=False,
+        iceberg_qty=None,
     ):
         """
         Place a limit order. `lots` is an integer number of lots;
         `side` is "BUY"/"SELL" (normalized to "buy"/"sell").
+        Advanced flags (nautilus parity, still gated): post_only,
+        reduce_only, iceberg_qty passthrough. Disconnected by
+        construction — no strategy path imports this.
 
         Risk gate (readiness Step 6): entry/stop_loss are required and
         run through the risk engine's sizing + hard gates before any

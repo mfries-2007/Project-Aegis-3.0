@@ -73,16 +73,20 @@ tests/
 
 1. `exchange/` obtains authenticated account data and public market data from
    Delta; `market_data/` normalizes, caches, and serves candles.
-2. `AnalysisService` computes indicators, regime, structure, strategy results,
+2. `market_data/` converts raw candle records once into the canonical typed
+   columnar representation for backtesting and numerical research. Raw
+   JSON/JSONL remains the recovery and audit source.
+3. `AnalysisService` computes indicators, regime, structure, strategy results,
    confluence, risk, and the explicit decision contract.
-3. `TerminalStateService` validates that contract and maps it into UI state.
-4. PySide6 pages/widgets render prices, charts, recommendations, positions,
+4. `TerminalStateService` validates that contract and maps it into UI state.
+5. PySide6 pages/widgets render prices, charts, recommendations, positions,
    paper state, and history.
-5. An explicit paper action sends an execution-ready candidate to
+6. An explicit paper action sends an execution-ready candidate to
    `PaperTradingEngine`, which updates lifecycle state and JSONL context/events.
-6. `backtesting/` replays historical candles through analysis, records trades,
+7. `backtesting/` replays canonical vectorized candle arrays through analysis,
+   records trades,
    and generates reports and strategy research without changing live state.
-7. Closed trades persist to SQLite (`trades`) and JSONL
+8. Closed trades persist to SQLite (`trades`) and JSONL
    (`paper_trading/`, `trades/completed_trades.jsonl`). At startup and via
    `python -m learning`, closed trades sync into per-trade JSON records under
    `data/learning/`; `reports/excel_export.py` renders them into an Excel

@@ -16,6 +16,8 @@ from pathlib import Path
 
 from config.instruments import get_spec
 from core.paths import DATA_DIR
+from backtesting.dataset_manifest import build_dataset_manifest
+from backtesting.experiment_registry import register_experiment
 
 
 def build_export(result, include_decisions=False):
@@ -67,6 +69,11 @@ def build_export(result, include_decisions=False):
                 "average_duration_minutes",
                 "total_fees",
                 "gross_pnl",
+                "total_notional",
+                "turnover",
+                "fee_per_trade",
+                "fee_share_of_move",
+                "slippage_est",
             )
         },
         "strategy_stats": report.get("strategy_stats", {}),
@@ -84,15 +91,47 @@ def save_run_export(
     result,
     destination=None,
     include_decisions=False,
+    candles=None,
+    resolution=None,
+    source_path=None,
+    parameters=None,
+    cost_model=None,
 ):
-    """Write the compact export; returns the written Path."""
+    """Write the compact export and register its reproducible experiment."""
     export = build_export(result, include_decisions=include_decisions)
     destination = Path(destination) if destination else _default_path(export)
+    manifest = build_dataset_manifest(
+        candles or [],
+        export.get("symbol"),
+        resolution=resolution,
+        source_path=source_path,
+    )
+    experiment_id, _registry_path = register_experiment(
+        manifest=manifest,
+        symbol=export.get("symbol"),
+        mode=export.get("mode"),
+        parameters=parameters,
+        cost_model=cost_model or _default_cost_model(export),
+        result_summary=export.get("summary"),
+        registry_dir=destination.parent / "experiments",
+    )
+    export["experiment_id"] = experiment_id
+    export["dataset_manifest"] = manifest
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(
         json.dumps(export, indent=2, sort_keys=True), encoding="utf-8"
     )
     return destination
+
+
+def _default_cost_model(export):
+    summary = export.get("summary", {})
+    return {
+        "fee_per_trade": summary.get("fee_per_trade"),
+        "total_fees": summary.get("total_fees"),
+        "slippage_est": summary.get("slippage_est"),
+        "fee_instrument_source": "config.instruments",
+    }
 
 
 def _default_path(export):

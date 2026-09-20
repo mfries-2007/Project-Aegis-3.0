@@ -12,16 +12,42 @@ from backtesting.fold_walk_forward import (
     run_walk_forward,
     print_walk_forward,
 )
+from backtesting.monte_carlo import run_monte_carlo
 from core.quiet import quiet_backtest
 
 
-def run_walk_forward_for_run(run_result, folds=3):
-    """Chronological walk-forward over a BacktestRunner.run() result."""
-    return run_walk_forward(
-        run_result["result"]["completed_trades"],
+def run_walk_forward_for_run(
+    run_result,
+    folds=3,
+    purge_duration=None,
+    embargo_duration=None,
+):
+    """Chronological walk-forward plus reproducible path-risk analysis."""
+    trades = run_result["result"]["completed_trades"]
+    if purge_duration is None or embargo_duration is None:
+        holding_times = []
+        for trade in trades:
+            try:
+                opened = float(trade.get("opened_at"))
+                closed = float(trade.get("closed_at"))
+            except (TypeError, ValueError):
+                continue
+            if closed >= opened:
+                holding_times.append(closed - opened)
+        default_gap = max(holding_times, default=0.0)
+        purge_duration = default_gap if purge_duration is None else purge_duration
+        embargo_duration = default_gap if embargo_duration is None else embargo_duration
+    report = run_walk_forward(
+        trades,
         folds=folds,
         decisions=run_result["result"].get("decisions", []),
+        purge_duration=purge_duration,
+        embargo_duration=embargo_duration,
     )
+    report["monte_carlo"] = run_monte_carlo(
+        run_result["result"]["completed_trades"]
+    )
+    return report
 
 
 class BacktestRunner:

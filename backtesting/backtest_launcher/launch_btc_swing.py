@@ -101,7 +101,12 @@ def main():
     # Compact run export (summary + factors, no candle noise)
     # -----------------------------------------------------
 
-    export_path = save_run_export(result)
+    export_path = save_run_export(
+        result,
+        candles=candles,
+        resolution="1m",
+        parameters={"symbol": symbol, "mode": mode},
+    )
     print(f"Run export saved: {export_path}")
 
     print()

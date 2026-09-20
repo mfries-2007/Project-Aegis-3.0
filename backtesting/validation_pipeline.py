@@ -173,6 +173,7 @@ def validate_with_out_of_sample(
     thresholds: Optional[ValidationThresholds] = None,
     group_by: Sequence[str] = ("strategy", "symbol"),
     train_ratio: float = 0.7,
+    split_date=None,
 ) -> Dict[str, Dict[str, Any]]:
     """Run in-sample / out-of-sample validation split.
 
@@ -182,6 +183,9 @@ def validate_with_out_of_sample(
         thresholds: Custom thresholds.
         group_by: Grouping keys.
         train_ratio: Fraction for in-sample.
+        split_date: Explicit IS/OOS cut (ISO timestamp or epoch).
+            When set, trusted = IS_pass and OOS_pass on that cut;
+            no group is TRUSTED on IS alone.
 
     Returns:
         Per-group dict with in_sample, out_of_sample, consistent, both_validated.

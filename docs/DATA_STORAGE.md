@@ -11,8 +11,36 @@ moves the whole tree.
 | File / table | Written by | Starts when | Notes |
 |---|---|---|---|
 | `data/candles/*.parquet` (1m/5m/15m) | candle collector (exchange WebSocket/REST) | app runs in any mode; backfill tools (`tools/backfill_candles.py`) | dedup + gap reporting |
+| `data/candles/<SYMBOL>/<resolution>.json` | `CandleService.save()` | candle fetch/backfill | canonical human-readable/import archive; audit source |
+| `data/candles/<SYMBOL>_<resolution>.jsonl` | `CandleDatabase` | candle fetch/backfill | append-oriented local cache used by current loaders |
 | `data/backtests/{SYMBOL}_{MODE}_latest.json` | `save_run_export()` in each launcher | a backtest launcher completes | compact run export; per-strategy stats + trade summaries |
+| `data/backtests/experiments/<experiment_id>.json` | `experiment_registry.register_experiment()` | a backtest export completes | immutable manifest, code revision, parameters, cost model, and summary |
 | `data/backtests/progress/<pid>.json` | `ProgressTracker` (engine heartbeat) | while a backtest runs, every 200 candles | live percent/ETA/candles; read by `tools.backtest_status`, `backtest_status.bat`, and the panel; safe to delete when no run is active |
+
+### Vectorization policy
+
+AEGIS keeps raw candle archives row-oriented so they remain inspectable,
+portable, and suitable for recovery. Raw JSON/JSONL is **not** the
+computational representation.
+
+All numeric backtest and research work must use one canonical columnar
+representation (NumPy arrays or an equivalent typed array structure):
+
+```text
+time, open, high, low, close, volume -> contiguous typed arrays
+```
+
+Conversion from raw records happens once at the service boundary, before
+indicators, structure detectors, strategy evaluation, metrics, or parameter
+sweeps. Downstream code must not repeatedly rebuild pandas Series or NumPy
+arrays inside the per-candle loop. Any new vectorized kernel must retain a
+parity test against the row-oriented reference path before it becomes the
+default.
+
+The manifest records the raw candle hash and must also record the vectorized
+schema/version and normalized-array hash once the canonical adapter is wired
+into the loader. Raw archives remain the audit source; vectorized arrays are
+the performance source.
 | `data/learning/model/gbm_latest.pkl` + `metadata.json` | `learning.model_trainer.train_nightly()` (in the nightly job) | nightly after app close | calibrated gradient-boosted P(profitable) model + coding maps + gate verdict; kept-vs-updated is the honest outcome |
 
 

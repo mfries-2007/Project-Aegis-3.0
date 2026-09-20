@@ -33,8 +33,14 @@ class TradeDatabase:
 
         self.connection = sqlite3.connect(
             self.DB_PATH,
-            check_same_thread=False
+            check_same_thread=False,
+            isolation_level=None,
         )
+        try:
+            self.connection.execute("PRAGMA journal_mode=WAL;")
+            self.connection.execute("PRAGMA synchronous=FULL;")
+        except Exception:
+            pass
 
         self.create_table()
         self.migrate()

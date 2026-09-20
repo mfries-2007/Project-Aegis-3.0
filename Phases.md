@@ -176,6 +176,24 @@ for minimum sample; Wilson bound still below target). Remaining:
 per-symbol/timeframe cuts, planned-vs-achieved R/R, slippage and
 drawdown stats.
 
+#### Research-validity implementation order
+
+**Phase A — available and being hardened:** chronological walk-forward,
+strategy/regime grouping, Wilson lower-bound analysis, out-of-sample
+reporting, and fee-aware metrics.
+
+**Phase B — next:** dataset manifests and an experiment registry, explicit
+buy-and-hold/no-trade/simple-trend/random-entry/fee-only baselines, purged
+and embargoed walk-forward testing, bootstrap confidence intervals, and
+Monte Carlo trade-order analysis.
+
+**Phase C — after the registry:** parameter sensitivity maps,
+multiple-testing warnings, deflated Sharpe ratio, strategy decay monitoring,
+and external publication comparison.
+
+No Phase C result may be reported until the experiment registry records all
+tested strategies, parameters, data manifests, costs, and OOS periods.
+
 ### Phase 11 — Live decision support
 
 **Goal:** present only validated real-time recommendations, risk limits, and
