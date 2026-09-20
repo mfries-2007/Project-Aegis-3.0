@@ -59,20 +59,12 @@ class MarketRegime:
 
             }
 
-        # Transition
-
-        if choch:
-
-            return {
-
-                "name": "TRANSITION",
-
-                "score": 6,
-
-            }
-
-        # Choppy
-
+        # Choppy — checked BEFORE the CHOCH/TRANSITION branch: a
+        # structure flip inside a range is range noise, not a regime
+        # change. (2026-09-20 round fix: RANGING used to be checked
+        # AFTER choch, so near-constant 1m CHOCH prints labeled
+        # virtually every candle TRANSITION — 561/561 round trades —
+        # and the approved TRANSITION ban then blocked all trading.)
         if adx < 20:
 
             return {
@@ -80,6 +72,19 @@ class MarketRegime:
                 "name": "RANGING",
 
                 "score": 4,
+
+            }
+
+        # Transition — only reachable when 20 <= ADX < 25 or trending
+        # sideways: momentum neither trending nor ranging, so a CHOCH
+        # here is a genuine regime change.
+        if choch:
+
+            return {
+
+                "name": "TRANSITION",
+
+                "score": 6,
 
             }
 

@@ -37,7 +37,7 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
 8. **Money math is per-symbol lot size** (BTC 0.001, ETH 0.01 from
    `config/instruments.py` — single source of truth; never duplicate maps).
 
-## State as of 2026-09-20 (evening)
+## State as of 2026-09-20 (late)
 
 - **Demo smoke test PASSED end to end** (IP whitelist off): automated demo
   trade lands in the learning feeds with verified money math (quantity =
@@ -83,7 +83,28 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
   demo key's IP whitelist** — user must disable IP whitelisting at
   demo.delta.exchange (their IP rotates daily).
 
+- **CRITICAL BUG FIXED (late 2026-09-20): the system had silently stopped
+  trading.** `MarketState.calculate` compared `regime == "TRENDING"` but the
+  classifier emits `TRENDING_BULL/TRENDING_BEAR` → ~every candle mapped to
+  TRANSITION → the geometry session's TRANSITION ban blocked all entries
+  (0 trades at every archive offset). Also fixed: regime priority (RANGING
+  now outranks CHOCH/TRANSITION — a range flip is noise, not a regime
+  change), swing stops re-anchored to the 15m chart (new
+  `decision/risk/swing_geometry.py`, 2.0×ATR15m, 2.5R target), and a new
+  fee-to-risk wall (`decision/risk/fee_wall.py`, rejects entries whose
+  round-trip fees exceed 25% of the stop distance). Census after fix:
+  TRENDING_BULL 41.8% / TRENDING_BEAR 40.0% / RANGING 18.2%. Post-fix
+  slices show trades flowing again (swing +1.90/3t on one window, -4.29/8t
+  on another — samples too small for verdicts). **The next scheduled round
+  is the real test.**
+
 ## Next steps, in priority order
+
+0. **Research-validity foundations now delivered:** Phase A/B/C ordering is
+   documented; purged/embargoed fold evaluation and deterministic Monte Carlo
+   trade-order analysis are integrated into backtest research reports.
+   Next implementation order is dataset manifests/experiment registry,
+   explicit baselines, then bootstrap intervals.
 
 1. **Round evidence refresh (round COMPLETE — ready now):** update
    `docs/REAL_MONEY_READINESS.md`'s evidence snapshot with this round's

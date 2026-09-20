@@ -48,6 +48,8 @@ from decision.risk.adaptive_stop import adaptive_stop_loss
 from decision.risk.adaptive_target import adaptive_take_profit
 from decision.risk.risk_reward import risk_reward
 from decision.risk.scalp_geometry import scalp_levels
+from decision.risk.swing_geometry import swing_levels
+from decision.risk.fee_wall import clears_fee_wall
 
 from decision.trend_strength import TrendStrength
 from decision.volatility_classifier import VolatilityClassifier
@@ -253,17 +255,35 @@ class DecisionEngine:
 
             if trade_mode != "SCALP" or sl is None:
 
-                sl = adaptive_stop_loss(
+                # Swing fee-wall redesign (2026-09-20 round evidence):
+                # the 1m adaptive stop put ~0.28% of notional at risk on
+                # a multi-hour thesis — 361 of 561 BTC swing trades died
+                # within 15 minutes and fees ate ~42% of the risk per
+                # trade. Swing risk now anchors to the 15m chart
+                # (2.0 x 15m ATR14, TP unchanged at 2.5R); backtests fall
+                # back to the 1m path for warm-up continuity, live
+                # refuses the 1m fallback (same policy as scalp).
+                sl, tp, _atr_15m = swing_levels(
                     side,
                     current_price,
-                    atr,
+                    candles,
                 )
+                if sl is None and not backtest:
+                    side = "WAIT"
 
-                tp = adaptive_take_profit(
-                    side,
-                    current_price,
-                    sl,
-                )
+                if sl is None:
+
+                    sl = adaptive_stop_loss(
+                        side,
+                        current_price,
+                        atr,
+                    )
+
+                    tp = adaptive_take_profit(
+                        side,
+                        current_price,
+                        sl,
+                    )
 
             rr = risk_reward(
                 current_price,
@@ -373,6 +393,19 @@ class DecisionEngine:
             if tp_dist_pct < 0.0045:
                 side = "WAIT"
             else:
+                # Fee-to-risk wall (2026-09-20 round evidence): reject
+                # entries whose round-trip fees exceed 25% of the stop
+                # distance. Quantity-independent (sizing cancels), so
+                # this is a pure property of the entry geometry.
+                try:
+                    stop_distance = abs(
+                        float(current_price) - float(sl)
+                    )
+                except (TypeError, ValueError):
+                    stop_distance = 0.0
+                if not clears_fee_wall(current_price, stop_distance):
+                    side = "WAIT"
+            if side in ("BUY", "SELL"):
                 reasons = confluence.get("reasons", []) or []
                 if len(reasons) < 2:
                     side = "WAIT"

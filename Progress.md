@@ -4,6 +4,74 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-20 (late) — Strategy PnL pass: regime vocabulary bug fixed, swing re-anchored to 15m, fee-to-risk wall added
+
+- **Regime vocabulary bug (the big one):** `MarketState.calculate` compared
+  `regime == "TRENDING"`, but the classifier emits `TRENDING_BULL` /
+  `TRENDING_BEAR` — so market_state collapsed to TRANSITION for ~every
+  candle, and the geometry session's TRANSITION ban then blocked all
+  trading (0 trades at every archive offset after the round; this also
+  explains why the round's fold reports showed 561/561 trades labeled
+  TRANSITION). Fixed against the real vocabulary (TRENDING_BULL/BEAR and
+  DEVELOPING with STRONG/MODERATE strength → EXPANSION; RANGING →
+  CONSOLIDATION). Census after fix: TRENDING_BULL 41.8%, TRENDING_BEAR
+  40.0%, RANGING 18.2%, TRANSITION ≈ 0.
+- **Regime priority fix** (`decision/market_regime.py`): RANGING (ADX<20)
+  is now checked before CHOCH/TRANSITION — a structure flip inside a
+  range is range noise, not a regime change. This is why the round's
+  trades were labeled TRANSITION ~always and why the ban nuked them.
+- **Swing geometry** (new `decision/risk/swing_geometry.py`, wired in
+  `decision_engine.py`): swing stops re-anchored from 1m ATR×1.8–2.5
+  (~0.28% risk distance; 361/561 BTC swing trades stopped out <15 min;
+  fees ≈42% of risk) to 15m ATR×2.0 with the 2.5R target unchanged.
+  Backtests fall back to the 1m path in warm-up; live refuses the 1m
+  fallback (same policy as the 5m scalp redesign).
+- **Fee-to-risk wall** (new `decision/risk/fee_wall.py`, wired into the
+  approved fee-distance gate): rejects entries whose round-trip taker
+  fees exceed 25% of the stop distance — quantity-independent, so it is
+  a pure property of entry geometry. The round's fee wall evidence: BTC
+  swing paid 46.80 fees for -3.26 gross; BTC scalp paid 27.20 for 19.08
+  gross.
+- **Evidence:** 10 tests added (swing geometry, fee wall, regime
+  priority, market state); 90 total across the touched suites, green.
+  Post-fix slices: swing +1.90/3t (20k window, PF 3.16, fees 0.38),
+  swing -4.29/8t (60k window), scalp -1.42/4t — **samples far too small
+  for verdicts**; HEAD produced 0 trades everywhere, so ANY trades at
+  all is the headline. The real verdict comes from the next scheduled
+  round. No strategy internals were edited; all changes are regime
+  labeling and entry-geometry gates.
+
+## 2026-09-20 (research-validity plan) — Phase A/B/C documented; purged walk-forward and Monte Carlo added
+
+- Added the research-validity implementation order to `Phases.md`,
+  `docs/IMPLEMENTATION_PLAN.md`, and `docs/UPGRADE_ROADMAP.md`: Phase A
+  hardening, Phase B registry/baselines/purged validation/bootstrap/Monte
+  Carlo, and Phase C sensitivity/multiple-testing/deflated Sharpe/decay/
+  publication comparison.
+- Added optional purge and embargo windows to
+  `backtesting/fold_walk_forward.py`. The report records the configured
+  windows and the number of training trades removed per fold; existing
+  callers remain backward compatible when both values are zero.
+- Added research-only `backtesting/monte_carlo.py` for deterministic
+  trade-order reshuffling with ending-PnL, drawdown, losing-streak, negative
+  outcome, and ruin distributions. It is attached to
+  `run_walk_forward_for_run()` and never changes decisions or execution.
+- Added focused tests for reproducibility, insufficient samples, and purge/
+  embargo removal. Targeted walk-forward and Monte Carlo tests pass.
+
+## 2026-09-20 (experiment identity) — Dataset manifests and registry started
+
+- Added `backtesting/dataset_manifest.py` to hash normalized candle inputs,
+  optionally hash their source file, and record symbol, resolution, exchange,
+  timezone, candle count, and code revision.
+- Added `backtesting/experiment_registry.py` for immutable per-run JSON
+  records under `data/backtests/experiments/`.
+- Backtest launcher exports now include an `experiment_id` and
+  `dataset_manifest`; existing `save_run_export(result)` callers remain
+  compatible and receive an empty-input manifest when candles are unavailable.
+- Added focused registry/manifest/export tests. This is metadata only and does
+  not change decisions, PnL, paper trading, or execution.
+
 ## 2026-09-20 (evening) — Round returned: all 4 launchers lost; the 20-min claim was never real; [timing] checkpoints added
 
 - **Round results (09:58–16:23, sequential)** — every launcher negative:

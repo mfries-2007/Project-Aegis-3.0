@@ -1,5 +1,26 @@
 # AEGIS Decision Log
 
+## 2026-09-20 — Regime labels are the decision layer's vocabulary; nobody checked the dictionary
+
+**Context:** The geometry session banned TRANSITION trading. The regime
+classifier emitted TRENDING_BULL/TRENDING_BEAR (with TRANSITION on nearly
+every candle, because CHOCH outranked RANGING in priority). MarketState
+compared `regime == "TRENDING"` — a string that is never produced — so
+~every candle mapped to TRANSITION, the ban blocked everything, and the
+system silently stopped trading (0 trades at every archive offset).
+The round's 561/561-TRANSITION fold labels were the same bug showing
+itself in the other direction.
+
+**Decision:** (1) Regime/state comparisons must use the vocabulary the
+classifier actually emits; fixed with a shared tuple, not scattered
+string literals. (2) A regime-classifier priority bug (CHOCH over
+RANGING) is fixed rather than papered over by relaxing the ban. (3)
+After any classifier or gate change, a label census (cheap Counter over
+analyze() at stride) is run BEFORE interpreting any backtest — a backtest
+with 0 trades is a bug signature, not a conservative strategy. (4) Slice
+results stay non-verdicts regardless of direction; only scheduled rounds
+with the [timing] checkpoints earn conclusions.
+
 ## 2026-09-20 — Speed and performance claims are only real at round level; slices lie
 
 **Context:** The vectorization pass projected "~20 min per launcher" from
