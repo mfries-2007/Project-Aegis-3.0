@@ -23,6 +23,7 @@ is how double positions happen; recovery is done by client_order_id
 lookup instead).
 """
 
+import time
 import uuid
 from datetime import datetime, timezone
 
@@ -399,6 +400,22 @@ class OrderManager:
                 "env": self.environment.env,
             },
         )
+        context = self.safety.check_order_allowed(
+            action,
+            context={
+                **(context or {}),
+                "symbol": symbol,
+                "side": side,
+                "lots": lots,
+                "reduce_only": reduce_only,
+                "client_order_id": oid,
+                "env": self.environment.env,
+                "risk_gate": {
+                    "risk_lots_max": sizing["lots"],
+                    "notional": sizing["notional"],
+                },
+            },
+        )
         product_id = self._product_id(symbol)
         size = self._size_int(lots)
         body = {
@@ -559,16 +576,54 @@ class OrderManager:
         if target is None:
             raise ExecutionError(f"no open position on {symbol} to close")
         side, size_lots = target
+        if side not in ("BUY", "SELL"):
+            # Testnet quirk: the product-scoped positions response can be
+            # a bare dict with size/entry_price but no side. The position's
+            # opening direction is the side of the most recent fill for
+            # that product (fills list is newest-first).
+            fills = self.client.get(
+                "/v2/fills",
+                params={"product_id": self._product_id(symbol)},
+            ) or {}
+            for fill in fills.get("result") or []:
+                fill_side = str(fill.get("side") or "").upper()
+                if fill_side in ("BUY", "SELL"):
+                    side = fill_side
+                    break
         close_side = "sell" if side == "BUY" or side == "buy" else "buy"
         lots = max(1, int(round(size_lots)))
-        return self.place_market_order(
-            symbol,
-            close_side,
-            lots,
-            client_order_id=new_client_order_id(prefix="AEGIS-CLOSE"),
-            reduce_only=True,
-            context={"closing": True, "position_size": size_lots},
-        )
+        # Testnet race (observed 2026-09-20): a reduce-only close sent
+        # seconds after the entry fill is refused with
+        # no_position_for_reduce_only while the position propagates.
+        # Retry with backoff; any other error re-raises immediately.
+        attempts = 5
+        delay_seconds = 6
+        for attempt in range(1, attempts + 1):
+            try:
+                return self.place_market_order(
+                    symbol,
+                    close_side,
+                    lots,
+                    client_order_id=new_client_order_id(prefix="AEGIS-CLOSE"),
+                    reduce_only=True,
+                    context={"closing": True, "position_size": size_lots},
+                )
+            except OrderRejected as error:
+                if "no_position_for_reduce_only" not in str(error) or (
+                    attempt == attempts
+                ):
+                    raise
+                append_event(
+                    "CLOSE_RETRY",
+                    {
+                        "symbol": symbol,
+                        "attempt": attempt,
+                        "reason": str(error)[:200],
+                        "env": self.environment.env,
+                    },
+                )
+                time.sleep(delay_seconds)
+        raise ExecutionError(f"close_position_market: retries exhausted on {symbol}")
 
     def cancel_order(self, symbol, order_id, context=None):
         """

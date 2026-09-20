@@ -37,8 +37,19 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
 8. **Money math is per-symbol lot size** (BTC 0.001, ETH 0.01 from
    `config/instruments.py` — single source of truth; never duplicate maps).
 
-## State as of 2026-09-20 (commit `ef1abe4`)
+## State as of 2026-09-20 (morning)
 
+- **Demo smoke test PASSED end to end** (IP whitelist off): automated demo
+  trade lands in the learning feeds with verified money math (quantity =
+  lots × lot size, fees netted, source=DEMO). Four execution-layer bugs
+  found and fixed on the way — market-entry safety-gate bypass, reduce-only
+  close race, close-side inference on the bare-dict positions response, and
+  the demo recorder crashing on hex fill ids (no demo close was ever being
+  recorded). See the 2026-09-20 morning entry in `Progress.md`.
+- **Backtest round re-running on the fast engine** (started 09:58, BTC
+  swing first; ~20 min per launcher, ~1.5 h total). Check with
+  `backtest_status.bat`; the round summary lands in
+  `backtest_output\round_summary.txt` via `AEGIS_RoundSummary`.
 - **Backtest engine vectorized, 8.5× faster, decision-equivalent** (A/B
   proved every decision row and trade identical). 86k-candle run:
   ~175 min → ~20 min per launcher; 4-launcher round ~12 h → **~1.5 h**.
@@ -61,10 +72,13 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
 
 ## Next steps, in priority order
 
-1. **Re-run the 4-launcher backtest round on the fast engine** (scheduled
-   task per the protocol; ~1.5 h now, not 7 h). Then update
+1. **Re-run the 4-launcher backtest round on the fast engine** — RUNNING
+   (started 09:58 today). When done, update
    `docs/REAL_MONEY_READINESS.md`'s evidence snapshot with new sample
-   counts/verdicts and the `AEGIS_RoundSummary` dump.
+   counts/verdicts and the `AEGIS_RoundSummary` dump, then analyze loss
+   contributors per strategy×regime (BTC scalp evidence already shows the
+   fee wall: round-trip fee ≈ 0.118% of notional vs 0.03–0.05% stop
+   distance — see `docs/SCALP_FEE_REDESIGN.md`).
 2. **Implement the nightly ML trainer per `docs/ML_PIPELINE.md`:**
    feature builder from `learning/records/` + `decision_context.jsonl`
    join, calibrated `HistGradientBoostingClassifier`, time-fold
@@ -73,8 +87,8 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
    after stats. Tests required.
 3. **Surface model health in the analytics panel:** last train time, OOS
    AUC, per-bucket realized win rates, kept-vs-updated verdict.
-4. **Demo smoke test once IP whitelist is off** — verifies the full
-   automated demo path and money math end to end.
+4. ~~**Demo smoke test once IP whitelist is off**~~ — **DONE 2026-09-20
+   morning** (passed end to end, money math verified; see Progress.md).
 5. **Scalp fee-wall fix:** after step 1 re-baselines current geometry,
    apply the 5m mini-swing SL/TP proposal from `docs/SCALP_FEE_REDESIGN.md`
    and re-run the fee-geometry model to confirm.

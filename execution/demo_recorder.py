@@ -38,6 +38,16 @@ def _now_iso():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def _fill_sort_key(row):
+    """Chronological key for a Delta fill row.
+
+    Delta fill ids are opaque 32-char hex strings (verified 2026-09-20 —
+    int() on them crashes every poll pass), so ordering uses created_at,
+    a UTC ISO timestamp that sorts lexicographically.
+    """
+    return (str(row.get("created_at") or ""), str(row.get("id") or ""))
+
+
 def _testnet_product_symbols():
     """product_id -> symbol for the testnet, from the same dynamic
     resolution the order manager uses (static verified fallback)."""
@@ -162,7 +172,7 @@ class DemoTradeRecorder:
                     # Fills existing at adoption time belong to the
                     # opening; only newer fills can be exits.
                     "entry_watermark": self._last_fill_id.get(
-                        product_id, 0
+                        product_id, ""
                     ),
                 }
                 recorded.append(
@@ -212,10 +222,26 @@ class DemoTradeRecorder:
             )
             if record:
                 recorded.append(record)
-            if size <= 0:
-                self._tracked.pop(product_id, None)
-            else:
-                state["lots"] = size
+                if size <= 0:
+                    self._tracked.pop(product_id, None)
+                else:
+                    state["lots"] = size
+                continue
+            # Record skipped (observed 2026-09-20: /v2/fills lags the
+            # position update, so the exit fill is briefly invisible).
+            # Keep the tracked state and retry on the next pass; give
+            # up loudly after 10 failed passes (~1 minute at 5s polls).
+            state["record_attempts"] = state.get("record_attempts", 0) + 1
+            if state["record_attempts"] >= 10:
+                print(
+                    f"[DEMO RECORDER] {symbol}: close unrecorded after "
+                    f"{state['record_attempts']} passes (no exit fill "
+                    "prices); dropping tracked state"
+                )
+                if size <= 0:
+                    self._tracked.pop(product_id, None)
+                else:
+                    state["lots"] = size
 
         return recorded
 
@@ -255,11 +281,13 @@ class DemoTradeRecorder:
         for row in rows:
             product_id = int(row.get("product_id") or 0)
             if product_id in known:
+                # Fill ids are opaque hex strings; watermark on the
+                # created_at stamp (lexicographically sortable UTC ISO).
                 self._last_fill_id[product_id] = max(
-                    self._last_fill_id.get(product_id, 0),
-                    int(row.get("id") or 0),
+                    self._last_fill_id.get(product_id, ""),
+                    str(row.get("created_at") or ""),
                 )
-        return sorted(rows, key=lambda r: int(r.get("id") or 0))
+        return sorted(rows, key=_fill_sort_key)
 
     def _exit_fills(self, fills, product_id, state, closed_lots):
         """
@@ -276,11 +304,28 @@ class DemoTradeRecorder:
             exit_side = "buy"
         else:
             exit_side = None
-        watermark = int(state.get("entry_watermark") or 0)
+        # Cutoff: fills that predate the position cannot be exits.
+        # Adopted positions watermark on the newest fill seen at
+        # adoption; registered (automated) entries watermark on the
+        # registration timestamp — anything earlier belongs to the
+        # entry or to older, unrelated trades.
+        cutoff = str(
+            state.get("entry_watermark") or state.get("opened_at") or ""
+        )
+        # Consumption priority: automated closes take the OLDEST
+        # opposite-side exits first (fills arrive oldest-first);
+        # adopted manual positions have no trusted side, so match
+        # NEWEST first — exits are chronologically last.
+        candidates = fills if exit_side else list(reversed(fills))
         rows = []
-        for row in fills:
-            fill_id = int(row.get("id") or 0)
-            if fill_id in self._consumed_ids or fill_id <= watermark:
+        for row in candidates:
+            fill_id = str(row.get("id") or "")
+            stamp = str(row.get("created_at") or "")
+            if (
+                not fill_id
+                or fill_id in self._consumed_ids
+                or (cutoff and stamp and stamp <= cutoff)
+            ):
                 continue
             if int(row.get("product_id") or 0) != int(product_id):
                 continue
@@ -292,11 +337,11 @@ class DemoTradeRecorder:
             rows.append(
                 {
                     "id": fill_id,
+                    "stamp": stamp,
                     "price": float(row.get("price") or 0),
                     "size": float(row.get("size") or 0),
                 }
             )
-        rows.sort(key=lambda r: r["id"], reverse=exit_side is None)
         taken, out = 0.0, []
         for row in rows:
             if taken >= closed_lots:

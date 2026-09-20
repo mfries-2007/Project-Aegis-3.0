@@ -153,7 +153,7 @@ def main():
         BTC_SYMBOL,
         "BUY",
         LOTS,
-        entry_price=entry_mark,
+        entry_price=_position_entry_price(client, BTC_SYMBOL) or entry_mark,
         strategy="SMOKE_TEST",
     )
     _pass("recorder entry registered (AUTOMATED)")
@@ -231,11 +231,35 @@ def _wallet_available(client):
 
 
 def _mark_price(client, symbol):
+    """Reference price for the product. NOTE: testnet /v2/tickers
+    ignores the symbol filter and returns the wrong product (observed
+    2026-09-20: BTCUSD query returned XRP), so fetch all perpetual
+    tickers and filter by product_id client-side."""
     try:
-        ticker = client.get("/v2/tickers", params={"symbol": symbol}) or {}
-        rows = ticker.get("result") or []
-        if rows:
-            return float(rows[0].get("close") or rows[0].get("mark_price") or 0)
+        product_id = int(_product_id(symbol) or 0)
+        tickers = client.get(
+            "/v2/tickers", params={"contract_types": "perpetual_futures"}
+        ) or {}
+        for row in tickers.get("result") or []:
+            if int(row.get("product_id") or 0) == product_id:
+                return float(row.get("mark_price") or row.get("close") or 0)
+    except Exception:  # noqa: BLE001
+        pass
+    return 0.0
+
+
+def _position_entry_price(client, symbol):
+    """Real fill entry price of the open position (never a ticker)."""
+    try:
+        positions = client.get(
+            "/v2/positions", params={"product_id": _product_id(symbol)}
+        ) or {}
+        raw = positions.get("result")
+        rows = raw if isinstance(raw, list) else ([raw] if raw else [])
+        for row in rows:
+            price = float(row.get("entry_price") or 0)
+            if price > 0:
+                return price
     except Exception:  # noqa: BLE001
         pass
     return 0.0

@@ -4,6 +4,53 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-20 (morning) — Demo smoke test PASSED end to end; 4 execution-layer bugs found and fixed
+
+With the demo key's IP whitelisting off, `tools/demo_smoke_test.py` was
+run end to end (preflight → arm → 1-lot BTCUSD market entry → reduce-only
+close → recorder → learning-feed verification). First runs exposed four
+real bugs, all fixed and test-covered:
+
+1. **`place_market_order` bypassed the safety gate** (`execution/order_manager.py`)
+   — market entries never called `safety.check_order_allowed`, so the kill
+   switch and the arming gate were enforced on limit/bracket/cancel paths
+   but NOT on market entries (an entry fired while the kill switch file was
+   present). Fixed: same gate + audit context as the limit path.
+2. **Reduce-only close races the position propagation** — Delta testnet
+   refuses `no_position_for_reduce_only` for a few seconds after an entry
+   fill. `close_position_market` now retries that specific error 5× at 6s
+   intervals (audited as CLOSE_RETRY events).
+3. **Close side inference on the bare-dict positions response** — the
+   product-scoped `/v2/positions` result is a bare dict without `side`, so
+   `close_position_market` computed the WRONG close direction (buy into a
+   long). Fixed: infer the position side from the product's newest fill.
+4. **Demo recorder crashed on every poll** (`execution/demo_recorder.py`)
+   — Delta fill ids are 32-char hex strings; `int(fill_id)` raised and the
+   broad except swallowed it, so NO demo close was ever recorded (zero
+   `source=DEMO` rows existed). Fixes: opaque-string fill ids, chronological
+   ordering by `created_at`, close-matching cutoff (registered entries only
+   match fills after registration — stale fills from older manual trades
+   were being consumed as exits and fabricating wrong PnL), and keep-and-
+   retry tracked state when `/v2/fills` lags the position update (fills lag
+   was observed live; previously the trade record was dropped permanently).
+   Plus `tools/demo_smoke_test.py`: testnet `/v2/tickers?symbol=` returns
+   the WRONG product (BTCUSD query → XRP) — mark price now filtered by
+   product_id, and the entry is registered with the real position fill
+   price, never a ticker.
+
+**Verified result:** `SMOKE TEST COMPLETE` — entry 80597.0 → exit 80594.0
+(real fills), quantity 0.001 = 1 lot × 0.001 lot size, fees 0.0951 netted
+(≈ 0.118% round trip), net −0.098, `source=DEMO`, `origin=AUTOMATED` —
+row landed in `data/trades/completed_trades.jsonl` + SQLite (learning
+feed, not the manual trail). Two earlier partially-verified smoke trades
+were also backfilled through the fixed recorder with correct money math.
+Tests green: `tests/test_demo_recorder.py` (7) + `tests/test_execution_safety.py` (20).
+
+Cleanup notes: the kill-switch file was removed for the smoke run (re-create
+with `New-Item data\execution\KILL_SWITCH` to hard-stop all execution); one
+fabricated row (bogus ticker entry 1.381) was removed from both learning
+feeds before the clean pass.
+
 ## Current state
 
 - Active phases: **Phase 9** (AI learning database and strategy evidence,
