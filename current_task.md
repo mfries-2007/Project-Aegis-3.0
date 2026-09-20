@@ -83,6 +83,16 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
   demo key's IP whitelist** — user must disable IP whitelisting at
   demo.delta.exchange (their IP rotates daily).
 
+- **Research-validity Phase B advanced (2026-09-20):** baseline strategies
+  (`backtesting/baselines.py`: buy_and_hold / no_trade / fee_only /
+  simple_trend / random_entry, all deterministic, instruments.py costs)
+  and bootstrap CIs (`backtesting/bootstrap.py`: expectancy CI,
+  P(expectancy ≤ 0), strategy-vs-baseline probability, MIN_TRADES=20
+  honesty gate) are delivered and tested. On one BTC 12k window the
+  baselines read: buy_and_hold +0.76, no_trade 0.00, simple_trend -16.25,
+  random_entry -17.20 vs AEGIS swing +1.90 — every yardstick beaten on
+  that window. **Next:** wire `compute_baselines` + `bootstrap_expectancy`
+  into the launcher reports so every round prints its yardsticks.
 - **CRITICAL BUG FIXED (late 2026-09-20): the system had silently stopped
   trading.** `MarketState.calculate` compared `regime == "TRENDING"` but the
   classifier emits `TRENDING_BULL/TRENDING_BEAR` → ~every candle mapped to

@@ -4,6 +4,35 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-20 (research-validity B) — Baseline strategies and bootstrap CIs delivered
+
+- **Baseline strategies** (new `backtesting/baselines.py`, Phase B of the
+  research-validity plan): buy_and_hold (1 lot, first open to last close,
+  full exchange cost model), no_trade (null), fee_only (churn cost at the
+  window's own price), simple_trend (EMA20/50 cross, stop 1x **rolling**
+  ATR14 at entry, 2R target, 50-candle re-entry cooldown), random_entry
+  (seeded coin flips on the SAME geometry — isolates signal from
+  geometry). All deterministic, advisory-only, instruments.py costs.
+  Two strawman traps found and fixed by the real-data probe before they
+  could ship: a static whole-window ATR and no re-entry cooldown turned
+  the trend baseline into a 2,428-trade fee churner; both are documented
+  in the module.
+- **Bootstrap confidence intervals** (new `backtesting/bootstrap.py`):
+  percentile CI for expectancy from resampled trade PnLs (deterministic
+  seed), a P(expectancy ≤ 0) statistic, and a strategy-vs-baseline
+  comparison probability. MIN_TRADES=20 honesty gate: below it the CI is
+  reported but flagged unreliable — the small-sample lie is named, not
+  hidden.
+- **Probe result (BTCUSD 12k window @20k, seed 7):** buy_and_hold +0.76,
+  no_trade 0.00, simple_trend -16.25 (219 trades, 4.1% WR), random_entry
+  -17.20 (240 trades, 4.6% WR) — versus AEGIS swing +1.90 on the same
+  window in the post-fix slice. The fee floor is visible directly in the
+  baselines. NOT a verdict (12k candles, one window); the scheduled round
+  with `compute_baselines` wired into launcher reports is the real
+  comparison.
+- Tests: 21 new (baselines 12, bootstrap 9), all green; no decision-path
+  changes (advisory research modules only).
+
 ## 2026-09-20 (late) — Strategy PnL pass: regime vocabulary bug fixed, swing re-anchored to 15m, fee-to-risk wall added
 
 - **Regime vocabulary bug (the big one):** `MarketState.calculate` compared
@@ -71,6 +100,10 @@ to `Decisions.md`.
   compatible and receive an empty-input manifest when candles are unavailable.
 - Added focused registry/manifest/export tests. This is metadata only and does
   not change decisions, PnL, paper trading, or execution.
+- Documented storage paths and the vectorization policy: raw JSON/JSONL
+  remains the audit/recovery source, while all numeric backtest/research
+  computation must use one typed columnar representation created once at the
+  loader boundary.
 
 ## 2026-09-20 (evening) — Round returned: all 4 launchers lost; the 20-min claim was never real; [timing] checkpoints added
 
