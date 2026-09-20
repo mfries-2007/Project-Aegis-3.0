@@ -44,6 +44,24 @@ def run_nightly_learning(database=None, log_path=LOG_FILE, train=True):
         result["trades"] = stats.get("trades")
         result["win_rate"] = stats.get("win_rate")
 
+        try:
+            from learning.model_trainer import train_nightly
+
+            model_report = train_nightly(database=db)
+            result["model_rows"] = model_report.get("eligible_rows", 0)
+            result["model_oos_auc"] = model_report.get("oos_auc")
+            result["model_ship"] = model_report.get("ship", False)
+            if model_report.get("ship"):
+                result["model_status"] = "model updated"
+            else:
+                result["model_status"] = "model kept"
+                reasons = model_report.get("ship_reasons") or [
+                    model_report.get("skipped", "gates not met")
+                ]
+                result["model_status"] += f" ({'; '.join(reasons)})"
+        except Exception as error:  # noqa: BLE001 - train is best-effort
+            result["model_error"] = str(error)
+
         if train:
             from learning.training import train_and_save
 
@@ -94,6 +112,11 @@ def run_nightly_learning(database=None, log_path=LOG_FILE, train=True):
                 f"{result['added']} new records, "
                 f"{result.get('trades', 0)} trades total"
             )
+            model_status = result.get("model_status")
+            if model_status:
+                message += f" | ML: {model_status}"
+                if result.get("model_oos_auc") is not None:
+                    message += f" (OOS AUC {result['model_oos_auc']:.3f})"
             paused = result.get("paused_strategies") or []
             if paused:
                 message += f" | PAUSED: {', '.join(paused)}"

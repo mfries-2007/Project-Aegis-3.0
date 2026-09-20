@@ -192,10 +192,20 @@ an audit trail supporting a manual user decision.
   package, and a regression test enforces that. The layer also refuses
   to operate unless explicitly armed via `AEGIS_ARM_EXECUTION=1`.
 
-**Remaining for Phase 11 exit:** journal bridge (order events into the
-phase journal), risk-engine gate hook point, and testnet rehearsal
-(every wrapper exercised against `cdn-ind.testnet.deltaex.org` with demo
-keys) — rehearsal evidence recorded in `data/execution/audit.jsonl`.
+**Remaining for Phase 11 exit:** ~~journal bridge (order events into the
+phase journal), risk-engine gate hook point, and testnet rehearsal~~
+**ALL CLOSED 2026-09-20:** the execution event journal
+(`execution/event_journal.py` → `data/execution/events.jsonl`,
+hash-chained, 439 events verified intact) records every order-flow
+event alongside `data/execution/audit.jsonl`; the risk gate is
+fail-closed (`OrderManager.risk_gate` refuses until
+`attach_risk_gate()` is called — exercised in the demo service and the
+rehearsal); and `tools/rehearse_testnet.py` passed **6/6** against
+`cdn-ind.testnet.deltaex.org` (place limit → lookup by client id →
+cancel, plus environment and arming preflight) with evidence in the
+audit log. Combined with the demo smoke test's market entry,
+reduce-only close, and error-mapping verification, every order wrapper
+is now exercised live on testnet.
 
 ### Phase 12 — Optional sandbox automation (explicit approval required)
 

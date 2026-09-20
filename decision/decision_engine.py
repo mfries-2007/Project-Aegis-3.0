@@ -47,6 +47,7 @@ from decision.risk.final_risk import FinalRisk
 from decision.risk.adaptive_stop import adaptive_stop_loss
 from decision.risk.adaptive_target import adaptive_take_profit
 from decision.risk.risk_reward import risk_reward
+from decision.risk.scalp_geometry import scalp_levels
 
 from decision.trend_strength import TrendStrength
 from decision.volatility_classifier import VolatilityClassifier
@@ -235,17 +236,31 @@ class DecisionEngine:
 
             atr = analysis["indicators"]["atr14"]
 
-            sl = adaptive_stop_loss(
-                side,
-                current_price,
-                atr,
-            )
+            if trade_mode == "SCALP":
+                # Fee-wall redesign (docs/SCALP_FEE_REDESIGN.md): scalp
+                # stops anchor to the 5m chart (2.2 x 5m ATR14, TP 3R)
+                # so the 0.118% round-trip fee is no longer larger than
+                # the entire stop distance. Falls back to the 1m path
+                # when the window is too short for 5m ATR14.
+                sl, tp, _atr_5m = scalp_levels(
+                    side,
+                    current_price,
+                    candles,
+                )
 
-            tp = adaptive_take_profit(
-                side,
-                current_price,
-                sl,
-            )
+            if trade_mode != "SCALP" or sl is None:
+
+                sl = adaptive_stop_loss(
+                    side,
+                    current_price,
+                    atr,
+                )
+
+                tp = adaptive_take_profit(
+                    side,
+                    current_price,
+                    sl,
+                )
 
             rr = risk_reward(
                 current_price,

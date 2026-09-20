@@ -108,7 +108,7 @@ def _trade_outcome(highs, lows, closes, start, side, sl_dist, tp_dist,
 
 
 def sweep(candles, max_r=MAX_TP_R, step_r=STEP_R, entry_every=ENTRY_EVERY_N,
-          stop_atr=STOP_ATR_MULT):
+          stop_atr=STOP_ATR_MULT, timeout=TIMEOUT_CANDLES):
     """
     Sweep TP distances over the archive; returns one result row per R.
 
@@ -139,7 +139,7 @@ def sweep(candles, max_r=MAX_TP_R, step_r=STEP_R, entry_every=ENTRY_EVERY_N,
                 entry = closes[start]
                 exit_price, reason = _trade_outcome(
                     highs, lows, closes, start, side,
-                    sl_dist, tp_dist, TIMEOUT_CANDLES,
+                    sl_dist, tp_dist, timeout,
                 )
                 move = side * (exit_price - entry)
                 notional = entry + exit_price
@@ -186,8 +186,9 @@ def _fee_share(stats):
     return round(stats["fees"] / stats["gross_abs"] * 100, 1)
 
 
-def print_report(symbol, rows):
-    print(f"\n=== {symbol} fee-geometry sweep (SL=0.75 ATR14) ===")
+def print_report(symbol, rows, stop_atr=STOP_ATR_MULT, timeframe="1m"):
+    print(f"\n=== {symbol} fee-geometry sweep "
+          f"(SL={stop_atr} ATR14 on {timeframe}) ===")
     print(
         f"{'TPxR':>5} {'trades':>7} {'win%':>6} {'win%0fee':>8} "
         f"{'avgPnL':>9} {'avgPnL0fee':>10} {'avgFee':>8} {'fee/move%':>9}"
@@ -207,7 +208,9 @@ def _archive_path(symbol):
     return DATA_DIR / "candles" / symbol / "1m.json"
 
 
-def run(symbols=("BTCUSD", "ETHUSD"), max_r=MAX_TP_R, step_r=STEP_R):
+def run(symbols=("BTCUSD", "ETHUSD"), max_r=MAX_TP_R, step_r=STEP_R,
+        stop_atr=STOP_ATR_MULT, timeframe="1m", timeout=TIMEOUT_CANDLES,
+        entry_every=ENTRY_EVERY_N):
     for symbol in symbols:
         path = _archive_path(symbol)
         if not path.exists():
@@ -216,8 +219,14 @@ def run(symbols=("BTCUSD", "ETHUSD"), max_r=MAX_TP_R, step_r=STEP_R):
         import json
 
         candles = json.loads(path.read_text(encoding="utf-8"))
-        rows = sweep(candles, max_r=max_r, step_r=step_r)
-        print_report(symbol, rows)
+        if timeframe == "5m":
+            from decision.risk.scalp_geometry import aggregate_5m_candles
+
+            candles = aggregate_5m_candles(candles)
+        rows = sweep(candles, max_r=max_r, step_r=step_r,
+                     stop_atr=stop_atr, timeout=timeout,
+                     entry_every=entry_every)
+        print_report(symbol, rows, stop_atr=stop_atr, timeframe=timeframe)
         # Headline numbers.
         first_half = next(
             (r["tp_r"] for r in rows
@@ -237,7 +246,7 @@ def run(symbols=("BTCUSD", "ETHUSD"), max_r=MAX_TP_R, step_r=STEP_R):
         round_trip_fee = 2 * fee_rate() * price
         atrs = wilder_atr(candles)
         valid = [a for a in atrs if a]
-        median_sl = sorted(valid)[len(valid) // 2] * STOP_ATR_MULT
+        median_sl = sorted(valid)[len(valid) // 2] * stop_atr
         fee_half_tp = 2 * round_trip_fee  # fee <= 50% of a winning move
         print(
             f"-> round-trip fee at price {price:g}: {round_trip_fee:.2f} "
@@ -262,7 +271,13 @@ if __name__ == "__main__":
     parser.add_argument("--symbol", default=None)
     parser.add_argument("--max-r", type=float, default=MAX_TP_R)
     parser.add_argument("--step-r", type=float, default=STEP_R)
+    parser.add_argument("--stop-atr", type=float, default=STOP_ATR_MULT)
+    parser.add_argument("--timeframe", default="1m", choices=("1m", "5m"))
+    parser.add_argument("--timeout", type=int, default=TIMEOUT_CANDLES)
+    parser.add_argument("--entry-every", type=int, default=ENTRY_EVERY_N)
     args = parser.parse_args()
     symbols = (args.symbol.upper(),) if args.symbol else ("BTCUSD", "ETHUSD")
-    run(symbols=symbols, max_r=args.max_r, step_r=args.step_r)
+    run(symbols=symbols, max_r=args.max_r, step_r=args.step_r,
+        stop_atr=args.stop_atr, timeframe=args.timeframe,
+        timeout=args.timeout, entry_every=args.entry_every)
     sys.exit(0)

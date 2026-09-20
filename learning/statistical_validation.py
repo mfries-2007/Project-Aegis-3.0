@@ -97,6 +97,114 @@ def _oos_verdict(model_oos: dict) -> dict:
     }
 
 
+def group_statistics(entries) -> dict:
+    """
+    Planned-versus-achieved and risk-shape statistics for one group.
+
+    - planned_rr: mean (|TP-entry| / |entry-SL|) from the levels as set
+    - achieved_rr: mean win / mean |loss| (the realized counterpart)
+    - exit_efficiency: aggregate |exit-entry| / |TP-entry| — how much
+      of the intended move the exits actually captured (a TP exit is
+      ~1.0; a stop exit is negative against the target side)
+    - fee_drag_pct: fees as a share of total absolute gross movement
+    - max_drawdown_units / max_losing_streak: chronological sequences
+
+    Slippage honesty note: true slippage (intended price vs fill) is
+    not derivable from current records — paper fills are at the mark
+    and demo records store the fill price only. The field stays None
+    with a note until an intended-price field exists.
+    """
+    def _num(value):
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return None
+
+    ordered = sorted(entries, key=lambda r: str(r.get("closed_at") or ""))
+    planned_ratios = []
+    efficiency = []
+    wins, losses = [], []
+    gross_abs = 0.0
+    fees = 0.0
+    streak = longest = 0
+    cumulative = 0.0
+    peak = 0.0
+    max_drawdown = 0.0
+
+    for record in ordered:
+        entry = _num(record.get("entry"))
+        stop = _num(record.get("stop_loss"))
+        target = _num(record.get("take_profit"))
+        exit_price = _num(record.get("exit_price"))
+        pnl = _num(record.get("pnl"))
+        paid = _num(record.get("fees"))
+
+        if entry is not None and stop is not None and target is not None:
+            risk = abs(entry - stop)
+            reward = abs(target - entry)
+            if risk > 0:
+                planned_ratios.append(reward / risk)
+                if exit_price is not None:
+                    efficiency.append(
+                        (exit_price - entry) / reward
+                        if reward > 0
+                        else 0.0
+                    )
+        if pnl is not None:
+            if pnl > 0:
+                wins.append(pnl)
+                streak = 0
+            elif pnl < 0:
+                losses.append(abs(pnl))
+                streak += 1
+                longest = max(longest, streak)
+            if exit_price is not None and entry is not None:
+                gross_abs += abs(exit_price - entry) * (
+                    _num(record.get("quantity")) or 0.0
+                )
+            else:
+                gross_abs += abs(pnl)
+            if paid:
+                fees += paid
+            cumulative += pnl
+            peak = max(peak, cumulative)
+            max_drawdown = max(max_drawdown, peak - cumulative)
+
+    mean_win = sum(wins) / len(wins) if wins else None
+    mean_loss = sum(losses) / len(losses) if losses else None
+    return {
+        "planned_rr": (
+            round(sum(planned_ratios) / len(planned_ratios), 3)
+            if planned_ratios
+            else None
+        ),
+        "achieved_rr": (
+            round(mean_win / mean_loss, 3)
+            if mean_win is not None and mean_loss
+            else None
+        ),
+        "average_win": round(mean_win, 6) if mean_win is not None else None,
+        "average_loss": (
+            round(-mean_loss, 6) if mean_loss is not None else None
+        ),
+        "exit_efficiency": (
+            round(sum(efficiency) / len(efficiency), 3)
+            if efficiency
+            else None
+        ),
+        "fee_drag_pct": (
+            round(fees / gross_abs * 100, 2) if gross_abs > 0 else None
+        ),
+        "max_drawdown_units": round(max_drawdown, 6),
+        "max_losing_streak": longest,
+        "slippage_bps": None,
+        "slippage_note": (
+            "true slippage needs intended-vs-fill prices; records store "
+            "fills only"
+        ),
+    }
+
+
 def build_statistical_validation(
     records,
     minimum_sample: int = MINIMUM_SAMPLE,
@@ -123,6 +231,45 @@ def build_statistical_validation(
         strategy = str(record.get("strategy") or "unknown")
         regime = str(record.get("regime") or "unknown")
         groups.setdefault((strategy, regime), []).append(record)
+
+    # Analysis cuts (Phase 10 remainder): per-symbol, per-timeframe, and
+    # per-session views. Cuts show metrics + sample progress; the trust
+    # gates stay on the strategy|regime groups above, per ML_PIPELINE.md
+    # ("regime x strategy is the meaningful split").
+    cuts = {}
+    for cut_name, key_field in (
+        ("by_symbol", "symbol"),
+        ("by_timeframe", "timeframe"),
+        ("by_session", "session"),
+    ):
+        buckets = {}
+        for record in records:
+            key = str(record.get(key_field) or "unknown")
+            buckets.setdefault(key, []).append(record)
+        cuts[cut_name] = {
+            key: {
+                "trades": len(entries),
+                "wins": sum(
+                    1 for r in entries if (r.get("pnl") or 0) > 0
+                ),
+                "win_rate": round(
+                    sum(1 for r in entries if (r.get("pnl") or 0) > 0)
+                    / len(entries)
+                    * 100,
+                    2,
+                ),
+                "expectancy": round(
+                    sum(r.get("pnl") or 0 for r in entries) / len(entries),
+                    6,
+                ),
+                "net_pnl": round(
+                    sum(r.get("pnl") or 0 for r in entries), 6
+                ),
+                "sample_progress": f"{len(entries)}/{minimum_sample}",
+                **group_statistics(entries),
+            }
+            for key, entries in sorted(buckets.items())
+        }
 
     report_groups = {}
     for (strategy, regime), entries in sorted(groups.items()):
@@ -151,6 +298,7 @@ def build_statistical_validation(
                 "out_of_sample": oos,
             },
             "trusted": trusted,
+            **group_statistics(entries),
         }
 
     trusted_count = sum(
@@ -169,6 +317,7 @@ def build_statistical_validation(
         },
         "out_of_sample": oos,
         "groups": report_groups,
+        "cuts": cuts,
         "summary": {
             "records": len(records),
             "groups": len(report_groups),
@@ -230,5 +379,27 @@ def print_validation(report, _print=None) -> None:
                 f"    sample: {sample['have']}/{sample['required']} — "
                 f"need {sample['required'] - sample['have']} more trades"
             )
+        if group.get("planned_rr") is not None:
+            emit(
+                f"    planned R/R {group['planned_rr']} vs achieved "
+                f"{group.get('achieved_rr')} | exit efficiency "
+                f"{group.get('exit_efficiency')} | fee drag "
+                f"{group.get('fee_drag_pct')}% | max drawdown "
+                f"{group.get('max_drawdown_units')} units, "
+                f"{group.get('max_losing_streak')} loss streak"
+            )
+    cuts = report.get("cuts") or {}
+    if cuts:
+        emit("")
+        emit("CUTS (analysis only — no trust gate):")
+        for cut_name, buckets in cuts.items():
+            emit(f"  {cut_name}:")
+            for key, stats in buckets.items():
+                emit(
+                    f"    {key}: {stats['trades']} trades "
+                    f"({stats['sample_progress']}), win rate "
+                    f"{stats['win_rate']}%, expectancy "
+                    f"{stats['expectancy']}"
+                )
     emit("")
     emit(summary["note"])

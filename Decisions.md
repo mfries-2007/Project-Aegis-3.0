@@ -1,5 +1,52 @@
 # AEGIS Decision Log
 
+## 2026-09-20 — Live-verified testnet quirks (hard-won, do not re-learn)
+
+**Context:** The demo smoke test and testnet rehearsal ran end to end
+against `cdn-ind.testnet.deltaex.org` and exposed four API-shape facts
+that live debugging proved and the code now encodes. All four broke
+something that worked "by the docs".
+
+1. **Fill ids are opaque hex strings, not integers.** `_load_fills`
+   crashed every poll on `int(row["id"])`; ids are only meaningful as
+   opaque strings, and ordering must come from `created_at`.
+2. **`/v2/tickers?symbol=` ignores the filter on testnet.** A BTCUSD
+   query returned XRP (1.381) — the smoke test registered a wrong
+   entry price because of it. Filter by `product_id` client-side.
+3. **Reduce-only closes race position propagation.** A close sent
+   seconds after the entry fill is refused `no_position_for_reduce_only`
+   even though the position exists; retry with backoff (5×6s observed
+   sufficient).
+4. **The product-scoped `/v2/positions` result is a bare dict** without
+   `side`; infer the position direction from the product's newest fill
+   (fills are newest-first) instead of defaulting to one side.
+
+**Rule:** any testnet wrapper change needs a live round trip, not a
+schema read — three of these four would have survived review by docs.
+
+## 2026-09-20 — Geometry stops the bleed; the signal must supply the edge
+
+**Context:** The fee study and today's round agree: scalps paid
+123.7% of gross in fees, swings paid 1436%; win rates (~12–22%) were
+too low to cover the toll. The 5m mini-swing redesign drops the fee
+share to 18–26%, and on the ETH archive the zero-fee random-entry
+baseline at 3R is only +0.23 — i.e. crude 5m persistence is the entire
+"edge" geometry can buy.
+
+**Decision:** Geometry changes (stop/target anchors, timeout, maker
+entries) are validated on the **fee-share gate** (≤ 25% of a win) and
+the **no-worse-than-baseline** comparison, not on profitability. A
+geometry change is shipped when it stops fees from guaranteeing a loss;
+it is never presented as creating an edge. The signal layer (strategies,
+regime gating, ML confidence) is where profitability must come from —
+measured out-of-sample after geometry is no longer the dominant cost.
+
+**Why:** Confusing a cost fix with an edge is the classic backtest trap
+(see `docs/SCALP_FEE_REDESIGN.md`: "geometry alone does not create
+profit"). With the fee wall cleared, the next evidence question is
+whether any strategy×regime group clears the ship gates on signal
+strength — the ML trainer and Phase 10 cuts now measure exactly that.
+
 ## 2026-09-20 — Vectorize the backtest hot path in numpy, not another language
 
 **Context:** Profiling showed 77% of backtest time inside

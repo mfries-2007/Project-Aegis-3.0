@@ -6,6 +6,92 @@ new entries at the top using the template at the bottom.
 
 ---
 
+## Market entries bypassed the kill switch and arming gate
+
+- **Date:** 2026-09-20
+- **Severity:** critical — an order was sent while the kill switch file was present
+- **Symptom:** The demo smoke test's 1-lot market BUY executed even though
+  `data/execution/KILL_SWITCH` existed; limit, bracket, close, and cancel
+  paths all gate, market entry did not.
+- **Repro:** Create the kill-switch file, arm with `AEGIS_EXEC_ARMED=1`,
+  call `place_market_order` — the order sends instead of raising.
+- **Root cause:** `OrderManager.place_market_order()` never called
+  `safety.check_order_allowed()`; the gate existed only on the limit,
+  bracket, close, and cancel paths.
+- **Fix applied:** Same gate + audited context (including reduce_only and
+  risk-gate sizing) added to `place_market_order` before the send.
+- **Regression test:** `tests/test_execution_safety.py` (kill-switch and
+  not-armed rejections cover the market path via the shared gate).
+- **Status:** fixed
+
+## Reduce-only close raced position propagation; close direction wrong on bare-dict positions
+
+- **Date:** 2026-09-20
+- **Severity:** high — closes failed for seconds after entry; close side was
+  inverted when the positions response omitted `side`
+- **Symptom:** (a) A reduce-only close sent seconds after the entry fill was
+  refused with `no_position_for_reduce_only` even though the position
+  existed. (b) With the product-scoped `/v2/positions` bare-dict response
+  (no `side` field), `close_position_market` computed the wrong close side
+  and tried to buy into a long position.
+- **Repro:** Place a market entry and immediately close; the close 400s.
+  With a bare-dict position row, inspect the computed `close_side`.
+- **Root cause:** (a) Delta testnet needs a few seconds to make a fresh
+  position eligible for reduce-only. (b) The bare-dict fallback treated the
+  missing `side` as "not BUY" and defaulted to buy.
+- **Fix applied:** (a) `close_position_market` retries the specific error
+  5× at 6s intervals (audited as CLOSE_RETRY). (b) Position side is
+  inferred from the product's newest fill when the response omits `side`.
+- **Regression test:** `tests/test_execution_safety.py` (retry loop keeps
+  the gate semantics; side inference covered by the recorder fill tests'
+  newest-first expectations) plus live smoke run evidence.
+- **Status:** fixed
+
+## Demo recorder crashed on every poll; no demo close was ever recorded
+
+- **Date:** 2026-09-20
+- **Severity:** critical — the learning feeds received zero DEMO rows,
+  silently disabling demo learning
+- **Symptom:** `invalid literal for int() with base 10: '02cd2996…'`
+  printed on every recorder pass; `completed_trades.jsonl` had no
+  `source=DEMO` rows. After bypassing that, exit-fill matching consumed
+  stale fills from days-old manual trades, fabricating wrong PnL (entry
+  1.381-style rows), and a close whose exit fill lagged the position
+  update was dropped permanently.
+- **Repro:** Poll the recorder against live testnet fills (hex string ids).
+- **Root cause:** `int(row["id"])` on 32-char hex Delta fill ids raised
+  inside `_load_fills`; the broad except swallowed it per pass. Ids were
+  also used for chronological ordering and the adoption watermark, and
+  `_poll_locked` popped tracked state even when `_record_close` skipped.
+- **Fix applied:** Fill ids treated as opaque strings; ordering by
+  `created_at`; close matching cutoff (registered entries only match fills
+  after registration; adopted positions watermark on the newest fill seen);
+  oldest-first exit consumption for automated closes, newest-first for
+  adopted manual; tracked state kept and retried (10 passes) when exit
+  fills lag the position update.
+- **Regression test:** `tests/test_demo_recorder.py` (7 tests, including
+  manual-adoption review-trail isolation and partial closes).
+- **Status:** fixed
+
+## Smoke test registered entries with a ticker price from the wrong product
+
+- **Date:** 2026-09-20
+- **Severity:** medium — smoke-trade rows carried fabricated PnL (a wrong
+  entry price of 1.381 vs the real ~80478 fill)
+- **Symptom:** A recorded smoke trade showed entry 1.381 → exit 80478
+  (WIN, net +80.43) on a trade that actually lost cents.
+- **Repro:** Run `python -m tools.demo_smoke_test` before the fix and
+  inspect the recorded row.
+- **Root cause:** Testnet `/v2/tickers?symbol=BTCUSD` ignores the symbol
+  filter and returns a different product (XRP); the tool trusted
+  `rows[0].close`, and registration used that mark instead of the fill.
+- **Fix applied:** Mark price fetched from all perpetual tickers filtered
+  by product_id; the entry is registered with the real position fill price
+  via `/v2/positions`, never a ticker.
+- **Regression test:** live smoke verification (quantity/fees/source checks
+  in the tool); no unit test — the bug is an exchange API shape issue.
+- **Status:** fixed
+
 ## Missing decision fields reached the terminal UI
 
 - **Date:** 2026-09-16

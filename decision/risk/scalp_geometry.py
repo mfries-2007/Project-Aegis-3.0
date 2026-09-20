@@ -1,0 +1,114 @@
+"""
+Scalp fee-wall geometry — docs/SCALP_FEE_REDESIGN.md (2026-09-20).
+
+At Delta India taker-taker fees (0.05% + 18% GST, both sides = 0.118%
+round trip), a 1m scalp whose stop sits 0.03-0.07% from entry pays
+1.5-4x the entire stop distance in fees before any edge can express
+itself; with-fee expectancy is negative at every SL/TP combination in
+the 0.25-4R sweep (tools/fee_geometry_model.py).
+
+The redesign re-anchors SCALP geometry to the 5m chart while keeping
+1m entry triggers:
+
+- SL distance = SCALP_STOP_ATR_MULT x ATR14 computed on 5m-aggregated
+  candles (~0.45-0.55% of notional on ETH at current volatility)
+- TP = SCALP_TP_R x risk (3R; fee share of a win drops to ~8-11%)
+
+SWING mode keeps the existing 1m adaptive path (adaptive_stop.py /
+adaptive_target.py) unchanged — its wider geometry already clears the
+wall. When the 1m window is too short to build 5m ATR14, the caller
+falls back to the 1m path rather than refusing to trade.
+"""
+
+from indicators.atr import atr as atr14
+
+SCALP_STOP_ATR_MULT = 2.2
+SCALP_TP_R = 3.0
+
+# ATR14 on the 5m aggregate needs 15 buckets = 75 one-minute candles.
+SCALP_MIN_1M_CANDLES = 75
+
+BUCKET_SECONDS = 5 * 60
+
+
+def aggregate_5m_candles(candles):
+    """
+    Merge one-minute candles into aligned 5m OHLC buckets.
+
+    Buckets align on epoch time (time - time % 300), so the aggregate
+    matches the exchange's own 5m boundaries. Input order is preserved
+    per bucket; the output is chronological. A partial trailing bucket
+    (fewer than 5 one-minute candles) is still emitted — the ATR over
+    many buckets tolerates one short bucket, and the live feed ends at
+    "now" more often than not.
+    """
+    buckets = {}
+    for candle in candles or []:
+        if not isinstance(candle, dict):
+            continue
+        time = candle.get("time")
+        if time is None:
+            continue
+        key = int(time) // BUCKET_SECONDS
+        bucket = buckets.get(key)
+        if bucket is None:
+            buckets[key] = {
+                "time": key * BUCKET_SECONDS,
+                "open": candle.get("open"),
+                "high": candle.get("high"),
+                "low": candle.get("low"),
+                "close": candle.get("close"),
+                "volume": candle.get("volume") or 0,
+            }
+            continue
+        bucket["high"] = max(bucket["high"], candle.get("high"))
+        bucket["low"] = min(bucket["low"], candle.get("low"))
+        bucket["close"] = candle.get("close")
+        bucket["volume"] = bucket["volume"] + (candle.get("volume") or 0)
+    return [buckets[key] for key in sorted(buckets)]
+
+
+def atr_5m(candles):
+    """
+    ATR14 of the 5m aggregate of a 1m candle window; None when the
+    window is too short for a meaningful 5m ATR.
+    """
+    buckets = aggregate_5m_candles(candles)
+    if len(buckets) < 15:
+        return None
+    return atr14(buckets, 14)
+
+
+def scalp_stop_loss(side, entry, atr_5m):
+    """SL = entry -/+ SCALP_STOP_ATR_MULT x 5m ATR."""
+    if atr_5m is None:
+        return None
+    distance = atr_5m * SCALP_STOP_ATR_MULT
+    if side == "BUY":
+        return entry - distance
+    return entry + distance
+
+
+def scalp_take_profit(side, entry, stop):
+    """TP = SCALP_TP_R x risk, the 5m mini-swing target."""
+    if stop is None:
+        return None
+    risk = abs(entry - stop)
+    if side == "BUY":
+        return entry + risk * SCALP_TP_R
+    return entry - risk * SCALP_TP_R
+
+
+def scalp_levels(side, entry, candles):
+    """
+    Full scalp SL/TP pair from a 1m candle window.
+
+    Returns (stop_loss, take_profit, atr_5m). (None, None, None) when
+    the window is too short for 5m ATR14 — the caller falls back to the
+    1m adaptive path instead of refusing to trade.
+    """
+    value = atr_5m(candles)
+    if value is None:
+        return None, None, None
+    stop = scalp_stop_loss(side, entry, value)
+    return stop, scalp_take_profit(side, entry, stop), value

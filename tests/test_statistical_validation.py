@@ -75,3 +75,74 @@ def test_report_is_serializable(tmp_path):
     report = build_statistical_validation(records)
     text = json.dumps(report, sort_keys=True)
     assert "trusted" in text
+
+
+def _full_record(pnl, entry, stop, target, exit_price, closed_at, fees=0.0):
+    return {
+        "strategy": "Pullback",
+        "regime": "TRENDING_BULL",
+        "source": "PAPER_SYSTEM",
+        "symbol": "BTCUSD",
+        "session": "SWING",
+        "timeframe": "1m",
+        "entry": entry,
+        "stop_loss": stop,
+        "take_profit": target,
+        "exit_price": exit_price,
+        "quantity": 0.001,
+        "pnl": pnl,
+        "fees": fees,
+        "closed_at": closed_at,
+    }
+
+
+def test_group_statistics_planned_versus_achieved_and_drawdown():
+    from learning.statistical_validation import group_statistics
+
+    entries = [
+        # planned 2R win captured exactly at target
+        _full_record(10.0, 100.0, 90.0, 120.0, 120.0,
+                     "2026-09-01T10:00:00", fees=1.0),
+        # loss stopped out (planned 2R)
+        _full_record(-5.0, 100.0, 90.0, 120.0, 90.0,
+                     "2026-09-02T10:00:00", fees=1.0),
+        # second consecutive loss
+        _full_record(-5.0, 100.0, 90.0, 120.0, 90.0,
+                     "2026-09-03T10:00:00", fees=1.0),
+    ]
+    stats = group_statistics(entries)
+
+    assert stats["planned_rr"] == 2.0
+    assert stats["achieved_rr"] == 2.0  # mean win 10 / mean loss 5
+    assert stats["average_win"] == 10.0
+    assert stats["average_loss"] == -5.0
+    # Efficiency: target exit +1.0, stop exits -0.5 each → mean 0.0
+    assert stats["exit_efficiency"] == 0.0
+    assert stats["fee_drag_pct"] > 0
+    assert stats["max_drawdown_units"] == 10.0  # +10 peak, then -5, -5
+    assert stats["max_losing_streak"] == 2
+    assert stats["slippage_bps"] is None
+    assert "intended-vs-fill" in stats["slippage_note"]
+
+
+def test_report_includes_symbol_timeframe_session_cuts():
+    records = [
+        _full_record(10.0, 100.0, 90.0, 120.0, 120.0,
+                     "2026-09-01T10:00:00"),
+        dict(
+            _full_record(-5.0, 100.0, 90.0, 120.0, 90.0,
+                         "2026-09-02T10:00:00"),
+            symbol="ETHUSD",
+            session="SCALP",
+            timeframe="5m",
+        ),
+    ]
+    report = build_statistical_validation(records)
+
+    cuts = report["cuts"]
+    assert set(cuts) == {"by_symbol", "by_timeframe", "by_session"}
+    assert cuts["by_symbol"]["BTCUSD"]["trades"] == 1
+    assert cuts["by_symbol"]["ETHUSD"]["net_pnl"] == -5.0
+    assert cuts["by_timeframe"]["5m"]["win_rate"] == 0.0
+    assert cuts["by_session"]["SCALP"]["sample_progress"] == "1/30"
+    assert "planned_rr" in cuts["by_symbol"]["BTCUSD"]

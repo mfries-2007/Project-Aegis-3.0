@@ -1,10 +1,30 @@
 # Scalp SL/TP Redesign — Beating the Fee Wall
 
-**Status:** proposal (decision requested; parameters validate against
-the fixed-engine backtest round + demo evidence before any real-money
-relevance). **Source:** `tools/fee_geometry_model.py` sweeps over the
-candle archives (2026-09-19). BTC's 1m archive is thin (1,380
-candles — indicative only); ETH's is the meaningful sample (86,403).
+**Status:** implemented in `decision/risk/scalp_geometry.py` + the decision
+engine (2026-09-20); backtest-level validation pending the next round.
+**Source:** `tools/fee_geometry_model.py` sweeps over the candle archives.
+
+**Validation run 2026-09-20 (gate 2: RE-RUN DONE):**
+`python -m tools.fee_geometry_model --symbol ETHUSD --timeframe 5m
+--stop-atr 2.2 --timeout 720 --entry-every 5 --max-r 4.0` on the full
+86,403-candle archive: fee share of the average gross move falls from
+**142–217% (old 0.75×1m-ATR anchor) to 18–26%**, crossing the 25% gate
+at TP ≥ 1.5R; at the chosen 3R target it is **20%** (was >130%). With-fee
+expectancy stays negative on *random* entries at every R (as predicted:
+geometry stops the bleed, the signal layer must supply the edge —
+zero-fee avgPnL at 3R is +0.23 on random entries, i.e. crude 5m
+persistence already favors the wider frame).
+
+**Round-order caveat (2026-09-20):** the in-flight round runs
+BTC swing → ETH swing → BTC scalp → ETH scalp; the geometry change
+landed during BTC swing, so only the **BTC scalp** and **ETH scalp**
+launchers run the new 5m geometry. The old-geometry BTC scalp export
+is snapshotted at
+`data/backtests/BTCUSD_SCALP_baseline_old_geometry_2026-09-18.json`
+for the before/after comparison. Gate 1 (backtest the new geometry
+against the baseline) reads the new BTC/ETH scalp exports vs that
+snapshot; gate 3 (≥ 30 demo trades with positive net expectancy)
+collects from the demo automation going forward.
 
 ## The wall, measured
 

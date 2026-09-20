@@ -72,29 +72,37 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
 
 ## Next steps, in priority order
 
-1. **Re-run the 4-launcher backtest round on the fast engine** — RUNNING
-   (started 09:58 today). When done, update
-   `docs/REAL_MONEY_READINESS.md`'s evidence snapshot with new sample
-   counts/verdicts and the `AEGIS_RoundSummary` dump, then analyze loss
-   contributors per strategy×regime (BTC scalp evidence already shows the
-   fee wall: round-trip fee ≈ 0.118% of notional vs 0.03–0.05% stop
-   distance — see `docs/SCALP_FEE_REDESIGN.md`).
-2. **Implement the nightly ML trainer per `docs/ML_PIPELINE.md`:**
-   feature builder from `learning/records/` + `decision_context.jsonl`
-   join, calibrated `HistGradientBoostingClassifier`, time-fold
-   walk-forward evaluation, gates, model save-or-keep under
-   `data/learning/model/`, wired into `app/services/nightly_learning.py`
-   after stats. Tests required.
-3. **Surface model health in the analytics panel:** last train time, OOS
-   AUC, per-bucket realized win rates, kept-vs-updated verdict.
+1. **Round evidence refresh (RUNNING — in-flight round):** when the
+   4-launcher round completes, update `docs/REAL_MONEY_READINESS.md`'s
+   evidence snapshot with new sample counts/verdicts, write the round
+   loss analysis (strategy×regime contributors), and dump
+   `backtest_output\round_summary.txt`. NOTE: today's scalp geometry
+   change (`decision/risk/scalp_geometry.py`) will apply to any
+   launcher started after the edit; the old-geometry BTC scalp export
+   is snapshotted at
+   `data/backtests/BTCUSD_SCALP_baseline_old_geometry_2026-09-18.json`
+   for the before/after comparison. Then schedule a fresh round on the
+   new geometry per the protocol and compare.
+2. ~~**Implement the nightly ML trainer**~~ — **DONE 2026-09-20**
+   (`learning/model_trainer.py` + nightly wiring). First real run: 39
+   eligible rows, OOS AUC 0.714, correctly kept previous (n=4<30).
+   Next: surface model health in the analytics panel (last train time,
+   OOS AUC, per-bucket realized win rates, kept-vs-updated verdict).
+3. **Phase 10 cuts shipped** (planned-vs-achieved R/R, exit efficiency,
+   fee drag, drawdown/streak, symbol/timeframe/session cuts).
+   **Next:** per-symbol/timeframe trust refinement if any cut shows a
+   large, stable divergence.
 4. ~~**Demo smoke test once IP whitelist is off**~~ — **DONE 2026-09-20
    morning** (passed end to end, money math verified; see Progress.md).
-5. **Scalp fee-wall fix:** after step 1 re-baselines current geometry,
-   apply the 5m mini-swing SL/TP proposal from `docs/SCALP_FEE_REDESIGN.md`
-   and re-run the fee-geometry model to confirm.
+5. **Maker-entry experiment (new, low cost):** strategies that wait at
+   levels (FVG, Pullback, Order Block) could rest limit orders instead
+   of taking — ~30% round-trip fee reduction. Verify Delta's maker tier
+   on the fee page, then measure fill quality on demo (the recorder now
+   works end to end, so this is cheap evidence).
 6. **Ongoing:** keep accumulating learning samples (three sources:
-   SIGNAL, PAPER, DEMO-automated) until per-strategy|regime groups hit the
-   30-trade minimum (Trend Following|TRENDING_BULL closest at 26/30).
+   SIGNAL, PAPER, DEMO-automated) until per-strategy|regime groups hit
+   the 30-trade minimum; the ML trainer's nightly verdict moves from
+   "kept" to "updated" only when the ship gates clear.
 
 ## Known traps (learned the hard way)
 

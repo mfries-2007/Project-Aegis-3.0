@@ -4,6 +4,37 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-20 — Fee-wall geometry, ML trainer, Phase 10 cuts, Phase 11 rehearsal
+
+- **Scalp 5m mini-swing geometry implemented** (`decision/risk/scalp_geometry.py`
+  + decision-engine wiring, SCALP mode only): SL = 2.2 × ATR(5m) from
+  aggregated 1m candles, TP = 3R, fallback to the 1m adaptive path on short
+  windows. Fee-model validation on ETH's full archive: fee share of the
+  average move falls from 142–217% to **18–26%**, crossing the 25% gate at
+  TP ≥ 1.5R (20% at the chosen 3R). `tools/fee_geometry_model.py` gained
+  `--timeframe/--stop-atr/--timeout/--entry-every` flags. 8 tests.
+- **ML nightly trainer implemented** (`learning/model_trainer.py`, wired into
+  `app/services/nightly_learning.py`): vectorized DataFrame feature build
+  (entry-time features only, money-math + source exclusions, MANUAL never
+  trained), time-ordered expanding folds, HistGradientBoosting with isotonic
+  calibration (falls back to the raw booster on tiny folds and masks
+  degenerate columns — two live sklearn crashes found and handled), ship
+  gates (OOS AUC > 0.55, EV > 0 at P ≥ 0.6, n ≥ 30), save-or-keep under
+  `data/learning/model/`. First real run: 39 eligible rows, **OOS AUC 0.714**,
+  correctly kept previous (n=4 < 30). 6 tests. scikit-learn 1.9.1 added to
+  `requirements.txt`.
+- **Phase 10 remainder** (`learning/statistical_validation.py`): per-group
+  planned-vs-achieved R/R, exit efficiency, fee drag, chronological max
+  drawdown + losing streak; analysis cuts by symbol / timeframe / session
+  with sample progress. Slippage is honestly marked underivable until an
+  intended-price field exists.
+- **Phase 11 exit items closed:** execution event journal verified
+  (439-event hash chain intact), risk-gate fail-closed hook confirmed, and
+  `tools/rehearse_testnet.py` passed **6/6** (place limit → lookup → cancel)
+  against the demo endpoint with audit evidence.
+- Round evidence refresh (REAL_MONEY_READINESS snapshot) is scheduled to run
+  automatically after the in-flight 4-launcher round completes.
+
 ## 2026-09-20 (morning) — Demo smoke test PASSED end to end; 4 execution-layer bugs found and fixed
 
 With the demo key's IP whitelisting off, `tools/demo_smoke_test.py` was
