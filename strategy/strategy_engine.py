@@ -99,6 +99,15 @@ class StrategyEngine:
                 normalized["reason"] = (
                     "Strategy conflicts with market regime"
                 )
+            # TRANSITION ban (approved strategy update): no strategy
+            # trades a transition print. 6/8 old-scalp losses fired
+            # here; dampener was insufficient, gate is explicit.
+            if regime == "TRANSITION":
+                normalized["valid"] = False
+                normalized["reason"] = (
+                    "TRANSITION regime blocked (fee/edge gate)"
+                )
+                normalized["regime_aligned"] = False
 
             # -------------------------------------------------
             # REGIME-ADAPTIVE WEIGHTING

@@ -108,11 +108,10 @@ def group_statistics(entries) -> dict:
       ~1.0; a stop exit is negative against the target side)
     - fee_drag_pct: fees as a share of total absolute gross movement
     - max_drawdown_units / max_losing_streak: chronological sequences
-
-    Slippage honesty note: true slippage (intended price vs fill) is
-    not derivable from current records — paper fills are at the mark
-    and demo records store the fill price only. The field stays None
-    with a note until an intended-price field exists.
+    - slippage_bps: mean entry slippage (intended vs realized fill,
+      bps, positive = adverse) over records that carry it. None stays
+      honest absence — records without an intended price (paper at
+      mark, legacy demo) contribute nothing rather than a zero.
     """
     def _num(value):
         try:
@@ -123,6 +122,7 @@ def group_statistics(entries) -> dict:
     ordered = sorted(entries, key=lambda r: str(r.get("closed_at") or ""))
     planned_ratios = []
     efficiency = []
+    slippages = []
     wins, losses = [], []
     gross_abs = 0.0
     fees = 0.0
@@ -138,6 +138,9 @@ def group_statistics(entries) -> dict:
         exit_price = _num(record.get("exit_price"))
         pnl = _num(record.get("pnl"))
         paid = _num(record.get("fees"))
+        slip = _num(record.get("entry_slippage_bps"))
+        if slip is not None:
+            slippages.append(slip)
 
         if entry is not None and stop is not None and target is not None:
             risk = abs(entry - stop)
@@ -197,10 +200,16 @@ def group_statistics(entries) -> dict:
         ),
         "max_drawdown_units": round(max_drawdown, 6),
         "max_losing_streak": longest,
-        "slippage_bps": None,
+        "slippage_bps": (
+            round(sum(slippages) / len(slippages), 2) if slippages else None
+        ),
+        "slippage_samples": len(slippages),
         "slippage_note": (
-            "true slippage needs intended-vs-fill prices; records store "
-            "fills only"
+            "mean entry slippage over records carrying an intended price"
+            if slippages
+            else "no records carry an intended entry price yet "
+            "(paper fills are at the mark; demo automation now records "
+            "it)"
         ),
     }
 

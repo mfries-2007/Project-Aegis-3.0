@@ -32,6 +32,7 @@ from config.instruments import (
 
 
 MAX_CONSECUTIVE_SYSTEM_LOSSES = 5
+MAX_AUTO_ENTRIES_PER_DAY = 5
 
 
 def _level_reached(side, level, price):
@@ -68,12 +69,15 @@ class PaperAutomation:
         paper_service,
         max_consecutive_losses=MAX_CONSECUTIVE_SYSTEM_LOSSES,
         minimum_lots=1,
+        max_entries_per_day=MAX_AUTO_ENTRIES_PER_DAY,
     ):
         self.paper = paper_service
         self.max_consecutive_losses = int(max_consecutive_losses)
         self.minimum_lots = int(minimum_lots)
+        self.max_entries_per_day = int(max_entries_per_day)
         self._loss_streak = 0
         self.last_action = None
+        self._day_counts = {}
 
     # -------------------------------------------------
     # Risk guard state
@@ -119,6 +123,12 @@ class PaperAutomation:
             return False
         if self.entries_paused():
             self.last_action = "paused: loss-streak guard"
+            return False
+        from datetime import datetime, timezone
+
+        today = datetime.now(timezone.utc).date().isoformat()
+        if self._day_counts.get(today, 0) >= self.max_entries_per_day:
+            self.last_action = "paused: daily fee-budget cap (5/day)"
             return False
 
         symbol = decision.get("symbol")
@@ -199,6 +209,10 @@ class PaperAutomation:
 
     def enter(self, decision):
         """Open the PAPER_SYSTEM position for an approved decision."""
+        from datetime import datetime, timezone
+
+        today = datetime.now(timezone.utc).date().isoformat()
+        self._day_counts[today] = self._day_counts.get(today, 0) + 1
         symbol = decision["symbol"]
         quantity = self.quantity_for_decision(decision, symbol)
         position = self.paper.engine.open_candidate(

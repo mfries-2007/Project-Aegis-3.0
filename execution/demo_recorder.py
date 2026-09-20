@@ -124,11 +124,17 @@ class DemoTradeRecorder:
     def register_entry(
         self, product_id, symbol, side, lots, entry_price=None, strategy=None
     ):
-        """Track a position AEGIS itself opened (demo automation)."""
+        """Track a position AEGIS itself opened (demo automation).
+
+        entry_price is the decision's intended entry level; it is kept
+        immutable in intended_entry_price so the close can measure
+        execution quality (entry slippage) even though entry_price may
+        later be refreshed from exchange position rows."""
         with self._lock:
             self._tracked[int(product_id)] = {
                 "lots": float(lots),
                 "entry_price": entry_price,
+                "intended_entry_price": entry_price,
                 "side": str(side).upper(),
                 "strategy": strategy,
                 "origin": "AUTOMATED",
@@ -219,6 +225,7 @@ class DemoTradeRecorder:
                 closed,
                 position,
                 exit_fills,
+                fills,
             )
             if record:
                 recorded.append(record)
@@ -352,11 +359,77 @@ class DemoTradeRecorder:
         return out
 
     # -------------------------------------------------
+    # Entry-fill quality (Phase 10 slippage)
+    # -------------------------------------------------
+
+    def _entry_fills(self, fills, product_id, state, wanted_lots):
+        """
+        Entry fills for an AUTOMATED registration: same-side fills after
+        the registration cutoff, oldest first, up to the registered lots.
+        Never consumes ids — a close matches the opposite side, so entry
+        fills are never exit candidates and re-polls stay correct.
+        Adopted MANUAL positions have no trusted intended price, so their
+        entry fills are irrelevant (cutoff = adoption watermark anyway).
+        """
+        tracked_side = (state.get("side") or "").upper()
+        if tracked_side not in ("BUY", "SELL") or wanted_lots <= 0:
+            return []
+        fill_side = "buy" if tracked_side == "BUY" else "sell"
+        cutoff = str(
+            state.get("entry_watermark") or state.get("opened_at") or ""
+        )
+        rows, taken = [], 0.0
+        for row in fills or []:
+            stamp = str(row.get("created_at") or "")
+            if cutoff and stamp and stamp <= cutoff:
+                continue
+            if int(row.get("product_id") or 0) != int(product_id):
+                continue
+            if str(row.get("side", "")).lower() != fill_side:
+                continue
+            rows.append(row)
+            taken += float(row.get("size") or 0)
+            if taken >= wanted_lots:
+                break
+        return rows
+
+    def _realized_entry_price(self, fills, product_id, state, position):
+        """Realized average entry price: size-weighted entry fills
+        first, then the exchange's own position average (available while
+        the position still has size); None when neither is known."""
+        try:
+            lots = float(state.get("lots") or 0)
+        except (TypeError, ValueError):
+            lots = 0.0
+        rows = self._entry_fills(fills, product_id, state, lots)
+        if rows:
+            total = sum(float(row.get("size") or 0) for row in rows)
+            if total > 0:
+                return round(
+                    sum(
+                        float(row.get("price") or 0)
+                        * float(row.get("size") or 0)
+                        for row in rows
+                    )
+                    / total,
+                    8,
+                )
+        if (position or {}).get("size", 0) and (position or {}).get(
+            "entry_price"
+        ):
+            try:
+                return float(position["entry_price"])
+            except (TypeError, ValueError):
+                return None
+        return None
+
+    # -------------------------------------------------
     # Record
     # -------------------------------------------------
 
     def _record_close(
-        self, product_id, symbol, state, closed_lots, position, exit_fills
+        self, product_id, symbol, state, closed_lots, position, exit_fills,
+        fills=None,
     ):
         entry_price = float(
             state.get("entry_price")
@@ -392,6 +465,32 @@ class DemoTradeRecorder:
         if side not in ("BUY", "SELL"):
             side = "SELL" if exit_price < entry_price else "BUY"
 
+        # Execution quality: intended entry level vs realized entry fill.
+        # Positive slippage bps = adverse (paid more to buy, received
+        # less to sell). MANUAL adoptions have no intended price, so
+        # their slippage stays None — honest absence, not a zero.
+        intended_entry = state.get("intended_entry_price")
+        entry_fill_price = self._realized_entry_price(
+            fills, product_id, state, position
+        )
+        entry_slippage_bps = None
+        try:
+            if (
+                intended_entry is not None
+                and entry_fill_price is not None
+                and float(intended_entry) > 0
+            ):
+                direction = 1.0 if side == "BUY" else -1.0
+                entry_slippage_bps = round(
+                    (float(entry_fill_price) - float(intended_entry))
+                    / float(intended_entry)
+                    * 10000.0
+                    * direction,
+                    2,
+                )
+        except (TypeError, ValueError):
+            entry_slippage_bps = None
+
         origin = state.get("origin") or "MANUAL"
         from storage.size_math import compute_correction
 
@@ -408,6 +507,12 @@ class DemoTradeRecorder:
             "symbol": symbol,
             "side": side,
             "entry": entry_price,
+            "intended_entry": (
+                round(float(intended_entry), 8)
+                if intended_entry is not None else None
+            ),
+            "entry_fill_price": entry_fill_price,
+            "entry_slippage_bps": entry_slippage_bps,
             "exit": exit_price,
             "result": correction["result"],
             "pnl": correction["pnl"],
@@ -431,12 +536,15 @@ class DemoTradeRecorder:
             self._write_learning_feeds(record)
         else:
             self._write_manual_trail(record)
-        self._notify(
+        message = (
             f"DEMO CLOSE ({origin.lower()}) {symbol}: {side} "
             f"{closed_lots} lots entry {entry_price} -> exit "
             f"{round(exit_price, 1)} ({record['result']}, net "
             f"{record['pnl']})"
         )
+        if entry_slippage_bps is not None:
+            message += f" | entry slippage {entry_slippage_bps}bps"
+        self._notify(message)
         return record
 
     def _write_learning_feeds(self, record):

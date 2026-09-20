@@ -4,6 +4,97 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-20 (evening) — Round returned: all 4 launchers lost; the 20-min claim was never real; [timing] checkpoints added
+
+- **Round results (09:58–16:23, sequential)** — every launcher negative:
+  BTC SWING 50 → **-0.06** (-100%, 561 trades, WR 21.75%, PF 0.35, fees
+  46.80); ETH SWING 25 → 7.79 (-68.9%, 613 trades, WR 25.3%, PF 0.39);
+  BTC SCALP 50 → 41.88 (-16.2%, 70 trades, PF 0.85 — **fees 27.20 exceeded
+  gross pnl 19.08**); ETH SCALP 25 → 15.34 (-38.6%, 64 trades, PF 0.58).
+  **Trend Following is the primary bleeder in both swing modes** (506/566
+  of all trades, negative expectancy, OOS walk-forward consistency 0/3
+  folds); FVG was the only positive strategy anywhere (BTC scalp +2.50
+  over 60 trades). The scalp-geometry "stop the bleed" thesis did NOT hold
+  in this round. NOTE: the old-geometry baseline snapshot referenced in
+  `current_task.md` (`BTCUSD_SCALP_baseline_old_geometry_2026-09-18.json`)
+  is not on disk under that name — the before/after geometry comparison
+  is currently unprovable; regenerate the baseline export or fix the
+  pointer before drawing geometry conclusions.
+- **Why the round still took 6.4 h (86–110 min per launcher, not the
+  claimed ~20)**: profiled and measured. The known O(n²) suspects are
+  already fixed (1500-candle bounded lookback, precomputed indicator
+  series, memoized aggregation tables, mtime-cached pause gate, GC clean:
+  2 gen2 collections / 390k live objects on a 10k run). The engine loop
+  measured **26 ms/candle** on an early 10k slice (~40 min per launcher if
+  constant — already 2× the claim) and **42.6 ms/candle** on a tail slice;
+  repeat runs under ambient load exceeded both. The remaining 2–3× growth
+  across a full run is real but **unlocated** (candidates: open-position
+  management paths, content-dependent detector cost, machine-load
+  variance). The ~20 min projection was derived from slice benchmarks and
+  never validated on a full launcher — process failure, documented as a
+  decision (Decisions.md).
+- **Fix shipped (diagnostics only):** `BacktestEngine.run` now prints a
+  `[timing] candle N/M: chunk X ms/candle, cumulative Ys, trades Z`
+  checkpoint every 10k candles to stdout (lands in the launcher log via
+  `run_round.sh` redirection). Zero effect on decisions (pure print; 17
+  backtest-progress/fee-geometry tests pass). The next scheduled round
+  will show exactly which segment of the run grows — then the fix targets
+  that segment instead of a guess.
+- **Next:** (1) schedule one instrumented round and read the checkpoints;
+  (2) Trend Following triage — it emits ~90% of swing trades at negative
+  expectancy and the evidence-based pause gate should have held it out;
+  pre-register kill criteria per strategy (Tier-3 item) instead of
+  ad-hoc edits; (3) refresh the Phase 10 evidence snapshot from this
+  round; (4) fee wall: entries are paying taker fees for sub-R moves —
+  the maker-entry experiment is now the highest-leverage expectancy
+  change on the table.
+
+## 2026-09-20 (midday) — ML overfitting guards, drift monitor, demo slippage groundwork
+
+- **Trainer overfitting guards** (`learning/model_trainer.py`): (1) a time
+  **embargo** between train and test chunks (2% of the eligible time span —
+  trades whose holding periods straddle a fold boundary can no longer leak
+  across it; folds starved below MIN_TRAIN_ROWS by the embargo are honestly
+  unusable); (2) a **feature cap** — per fold, at most max(3, n/10) features
+  ranked by train-only |corr| with the label (20 features on 39 rows was
+  overfitting by construction); (3) **OOS permutation importance** per
+  feature (mean AUC drop when the test column is shuffled) in the report and
+  metadata; (4) a **shuffle-label null-model baseline** — 20 label-permuted
+  reruns of the identical walk-forward, and the ship gate now requires the
+  real pooled OOS AUC to beat null mean + 2σ. On today's 39-row store this
+  means the trainer stops claiming a 0.714 AUC it cannot distinguish from
+  luck; the model stays "kept" until evidence clears all four gates.
+- **Feature drift monitor** (new `learning/drift_monitor.py`, wired into the
+  nightly trainer): PSI per numeric feature, reference = older slice (or the
+  reference quantile profile persisted in metadata), recent = newest 30% of
+  eligible rows. Verdicts STABLE/WATCH/DRIFTED map to a confidence
+  multiplier 1.0/0.9/0.75, persisted in `data/learning/drift_report.json`
+  (90-run history) and the model metadata. PSI thresholds are chi-square
+  calibrated to the recent sample size (fixed 0.1/0.25 bands are meaningless
+  at n=30 — the null PSI mean IS 0.1 there) and verdicts defer below 30
+  recent finite values; a distribution-range check (>50% of recent values
+  outside the reference range) stays active at any size. The multiplier is
+  NOT wired into the live decision path (Rules.md) — it is persisted for
+  when the P(profitable) consumer ships and surfaced for human review.
+- **Demo entry-slippage groundwork** (the Phase 10 slippage column gets a
+  data source): `demo_trading_service.register_entry` already receives the
+  decision's intended entry level; the recorder now keeps it immutable
+  (`intended_entry_price`), matches the position's own-side entry fills
+  after the registration cutoff (`_entry_fills`, never consumed by exit
+  matching), and records `intended_entry`, `entry_fill_price`, and
+  `entry_slippage_bps` (positive = adverse, sign flips with side) on every
+  demo close. MANUAL adoptions carry no intended price — slippage stays
+  None, never a fabricated zero. The fields round-trip through SQLite via a
+  `trade_database.migrate()` addition and `normalize_signal_trade` →
+  `LearningDatabase.build_record`, and Phase 10's `slippage_bps` group
+  statistic now averages the recorded values (with a sample count) instead
+  of the None placeholder. Existing records without the field contribute
+  nothing.
+- Tests (small batches — the 4-launcher round was in flight): 85 passed
+  across trainer/drift/recorder/validation/trade-db/export/learning suites,
+  including 13 new tests. No live-path changes: the decision layer is
+  untouched; all outputs are review artefacts (Rules.md).
+
 ## 2026-09-20 — Fee-wall geometry, ML trainer, Phase 10 cuts, Phase 11 rehearsal
 
 - **Scalp 5m mini-swing geometry implemented** (`decision/risk/scalp_geometry.py`

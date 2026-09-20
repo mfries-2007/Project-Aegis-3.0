@@ -1,5 +1,61 @@
 # AEGIS Decision Log
 
+## 2026-09-20 — Speed and performance claims are only real at round level; slices lie
+
+**Context:** The vectorization pass projected "~20 min per launcher" from
+slice benchmarks, but the actual round ran 86–110 min per launcher
+(6.4 h total). Post-round profiling shows the classic O(n²) suspects were
+already fixed (bounded lookback, precomputed series, memoized aggregation,
+cached pause gate, healthy GC), yet per-candle cost still varies 26 → 43+ ms
+across run position and ambient load — meaning slice-derived projections
+never bound the real thing.
+
+**Decision:** (1) No timing claim goes into docs without a full-launcher
+run reading — the engine now emits `[timing]` checkpoints every 10k candles
+and the next round validates or kills every projection. (2) Performance
+work targets measured hot segments only; no speculative rewrites of the
+decision path (equivalence risk outweighs unproven speedups). (3) Strategy
+verdicts come from the evidence machinery (pause gate, walk-forward OOS,
+Phase 10 gates), never from ad-hoc code edits after a bad round — Trend
+Following's failure in this round is handled by pre-registered kill
+criteria and the existing pause gate, not by touching the strategy.
+
+## 2026-09-20 — The trainer must prove it is not fitting noise; drift must be measured, not assumed
+
+**Context:** The nightly GBM reported OOS AUC 0.714 on 39 eligible rows with
+20 features and adjacent train/test folds. Three ways to fool ourselves were
+open: holding periods straddling a fold boundary leak outcomes across it;
+20 features on 39 rows is overfitting by construction; and an AUC of 0.714
+is indistinguishable from luck when label-shuffled reruns of the same
+pipeline routinely produce 0.5–0.65 on small samples.
+
+**Decision:**
+1. **Embargo** — expanding folds drop the training rows within 2% of the
+   total time span before each test chunk. A fold starved below the minimum
+   train rows by the embargo is unusable — an honest loss, never a reason to
+   shrink the gap.
+2. **Feature cap** — at most max(3, n_train/10) features per fold, ranked by
+   train-only correlation with the label. Selection inside the fold, so test
+   data never influences which features exist.
+3. **Null-model gate** — the real pooled OOS AUC must exceed the mean + 2σ
+   of 20 label-shuffled reruns of the identical walk-forward before the
+   model ships. Reports without null info keep the legacy gate behaviour
+   (back-compat); the nightly run always computes it.
+4. **Drift monitor** — PSI thresholds are calibrated to the recent sample
+   size (chi-square null: mean (k-1)/n), NOT the fixed 0.1/0.25 industry
+   bands, which are meaningless below a few hundred recent rows (observed:
+   PSI 1.2 on identical distributions at n=30 with decile bins). Below 30
+   recent finite values the verdict defers to LOW SAMPLE (fail-open
+   multiplier 1.0); a wholesale distribution-range break still fires at any
+   size. The multiplier never touches the live decision path (Rules.md).
+5. **Slippage semantics** — `entry_slippage_bps` is signed positive-adverse
+   (BUY: fill above intended; SELL: fill below intended), computed only when
+   an intended price exists. Absence stays None — a missing intended price
+   is not zero slippage, and averaging zeros would flatter execution.
+
+**Rule:** a model may only ship when it beats its own shuffled ghosts, and
+an honest absence is never replaced by a convenient zero.
+
 ## 2026-09-20 — Live-verified testnet quirks (hard-won, do not re-learn)
 
 **Context:** The demo smoke test and testnet rehearsal ran end to end

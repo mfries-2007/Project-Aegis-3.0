@@ -135,10 +135,14 @@ buckets are delivered and tested. Both upstream trade feeds (SQLite
 lot math and write-time stamping makes new records correct at birth.
 The backtest engine is vectorized (2026-09-20): 86k-candle runs
 take ~20 min per launcher (~1.5 h for the 4-launcher round),
-decision-equivalent to the old engine. The Phase 9 ML training
-pipeline (features, calibrated GBM, walk-forward gates, nightly
-retrain) is designed in `docs/ML_PIPELINE.md` — implementation is
-the next build item. Remaining for Phase 9 exit: accumulate real
+decision-equivalent to the old engine. The Phase 9 ML nightly
+trainer is implemented (`learning/model_trainer.py`, 2026-09-20):
+calibrated GBM over entry-time features, expanding time folds with a
+time embargo, a per-fold feature cap, OOS permutation importance, and
+a shuffle-label null-model ship gate (AUC must beat null mean + 2σ);
+plus a nightly feature-drift monitor (`learning/drift_monitor.py`,
+PSI with sample-size-calibrated verdicts, persisted in
+`data/learning/drift_report.json`). Remaining for Phase 9 exit: accumulate real
 trade samples until
 per-strategy groups reach minimum sample (Trend Following|TRENDING_BULL
 is closest at 26/30), then confirm evidence out-of-sample (Phase 10
@@ -162,7 +166,11 @@ gate (>= 30 trades), 95% Wilson lower-bound significance gate against the
 win-rate target, and an out-of-sample stability gate (chronological
 walk-forward must clear 2+ OOS folds above the 55% chance floor). A group
 is TRUSTED only when all three pass; registered in the analytics panel as
-"Phase 10 - Statistical Validation". Current standing: no group trusted
+"Phase 10 - Statistical Validation". The slippage statistic is live as of
+2026-09-20: demo automation records intended-vs-fill entry prices
+(`entry_slippage_bps`, positive = adverse), so the execution-quality cut
+fills in as demo rows accumulate (paper fills are at the mark and legacy
+rows stay NULL). Current standing: no group trusted
 yet — closest is Trend Following|TRENDING_BULL (26 trades, need 4 more
 for minimum sample; Wilson bound still below target). Remaining:
 per-symbol/timeframe cuts, planned-vs-achieved R/R, slippage and

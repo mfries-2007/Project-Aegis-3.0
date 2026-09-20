@@ -102,6 +102,11 @@ class LearningDatabase:
             "quantity": normalized_trade.get("quantity"),
             "leverage": normalized_trade.get("leverage"),
             "entry": normalized_trade.get("entry"),
+            "intended_entry": normalized_trade.get("intended_entry"),
+            "entry_fill_price": normalized_trade.get("entry_fill_price"),
+            "entry_slippage_bps": normalized_trade.get(
+                "entry_slippage_bps"
+            ),
             "stop_loss": normalized_trade.get("stop_loss"),
             "take_profit": normalized_trade.get("take_profit"),
             "exit_price": normalized_trade.get("exit_price"),

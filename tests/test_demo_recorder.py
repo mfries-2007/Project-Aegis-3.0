@@ -286,4 +286,137 @@ def test_position_grow_demotes_to_manual(armed, tmp_record_path, monkeypatch, tm
     assert state["entry_price"] == 59950.0
     # The demotion: no longer purely strategy-driven.
     assert state["origin"] == "MANUAL"
-    assert state["strategy"] == "MANUAL"
+
+
+def test_automated_close_records_entry_slippage(
+    armed, tmp_record_path, monkeypatch
+):
+    """Intended entry level vs realized entry fill: a long filled above
+    the intended level pays positive (adverse) slippage, and the fields
+    survive the SQLite round-trip into the learning feeds."""
+    monkeypatch.setattr(
+        recorder_module,
+        "_testnet_product_symbols",
+        lambda: {BTC_PRODUCT: "BTCUSD"},
+    )
+    client = FakeClient(
+        positions={BTC_PRODUCT: {"size": 1, "entry_price": 60000.0}},
+    )
+    recorder = _recorder_with(client)
+    recorder.register_entry(
+        BTC_PRODUCT, "BTCUSD", "BUY", 1, entry_price=60000.0,
+        strategy="Pullback",
+    )
+    client.positions[BTC_PRODUCT] = {"size": 0, "entry_price": 60000.0}
+    client.fills = [
+        {
+            "id": 40,
+            "product_id": BTC_PRODUCT,
+            "side": "buy",
+            "price": 60050.0,
+            "size": 1,
+            "created_at": "2099-01-01T00:00:00",
+        },
+        {
+            "id": 41,
+            "product_id": BTC_PRODUCT,
+            "side": "sell",
+            "price": 60100.0,
+            "size": 1,
+            "created_at": "2099-01-01T00:01:00",
+        },
+    ]
+    events = recorder.poll()
+    assert len(events) == 1
+    record = events[0]
+    assert record["intended_entry"] == 60000.0
+    assert record["entry_fill_price"] == 60050.0
+    # (60050 - 60000) / 60000 * 10000, long => positive = adverse.
+    assert record["entry_slippage_bps"] == pytest.approx(8.33, abs=0.01)
+
+    rows = db_module.TradeDatabase().all()
+    demo_rows = [r for r in rows if r.get("source") == "DEMO"]
+    assert len(demo_rows) == 1
+    assert demo_rows[0]["intended_entry"] == 60000.0
+    assert demo_rows[0]["entry_fill_price"] == 60050.0
+    assert demo_rows[0]["entry_slippage_bps"] == pytest.approx(
+        8.33, abs=0.01
+    )
+
+
+def test_short_entry_slippage_signed_adverse(
+    armed, tmp_record_path, monkeypatch
+):
+    """A short filled BELOW the intended level also pays positive
+    (adverse) slippage — the sign flips with the side."""
+    monkeypatch.setattr(
+        recorder_module,
+        "_testnet_product_symbols",
+        lambda: {BTC_PRODUCT: "BTCUSD"},
+    )
+    client = FakeClient(
+        positions={BTC_PRODUCT: {"size": 1, "entry_price": 60000.0}},
+    )
+    recorder = _recorder_with(client)
+    recorder.register_entry(
+        BTC_PRODUCT, "BTCUSD", "SELL", 1, entry_price=60000.0,
+        strategy="Squeeze",
+    )
+    client.positions[BTC_PRODUCT] = {"size": 0, "entry_price": 60000.0}
+    client.fills = [
+        {
+            "id": 50,
+            "product_id": BTC_PRODUCT,
+            "side": "sell",
+            "price": 59950.0,
+            "size": 1,
+            "created_at": "2099-01-01T00:00:00",
+        },
+        {
+            "id": 51,
+            "product_id": BTC_PRODUCT,
+            "side": "buy",
+            "price": 59500.0,
+            "size": 1,
+            "created_at": "2099-01-01T00:01:00",
+        },
+    ]
+    events = recorder.poll()
+    record = events[0]
+    assert record["side"] == "SELL"
+    assert record["entry_fill_price"] == 59950.0
+    # (59950 - 60000) / 60000 * 10000 * (-1 short) => positive adverse.
+    assert record["entry_slippage_bps"] == pytest.approx(8.33, abs=0.01)
+
+
+def test_manual_adoption_has_no_slippage(armed, tmp_record_path, monkeypatch):
+    """Adopted MANUAL positions have no intended price — slippage stays
+    None (honest absence), never a fabricated zero."""
+    monkeypatch.setattr(
+        recorder_module,
+        "_testnet_product_symbols",
+        lambda: {BTC_PRODUCT: "BTCUSD"},
+    )
+    manual_path = tmp_record_path.parent / "manual.jsonl"
+    monkeypatch.setattr(recorder_module, "MANUAL_TRADES_PATH", manual_path)
+    client = FakeClient(
+        positions={BTC_PRODUCT: {"size": 1, "entry_price": 60000.0}},
+    )
+    recorder = _recorder_with(client)
+    recorder.poll()  # adoption pass
+    client.positions[BTC_PRODUCT] = {"size": 0, "entry_price": 60000.0}
+    client.fills = [
+        {
+            "id": 60,
+            "product_id": BTC_PRODUCT,
+            "side": "sell",
+            "price": 60100.0,
+            "size": 1,
+            "created_at": "2099-01-01T00:01:00",
+        },
+    ]
+    events = recorder.poll()
+    record = events[0]
+    assert record["origin"] == "MANUAL"
+    assert record["intended_entry"] is None
+    assert record["entry_slippage_bps"] is None

@@ -19,7 +19,8 @@ from copy import deepcopy
 from math import floor
 from datetime import datetime
 
-from numpy import rint
+from config.instruments import round_trip_fee as _round_trip_fee
+from config.instruments import open_fee as _open_fee
 
 
 class IndependentStrategyResearch:
@@ -655,21 +656,17 @@ class IndependentStrategyResearch:
             - entry
         ) * direction * quantity
 
-        entry_fee = (
-            candidate["lots"]
-            * self.fee_per_lot
-        )
-
-        exit_fee = 0.0
-
-        if (
-            duration_seconds
-            >= self.EXIT_FEE_THRESHOLD_SECONDS
-        ):
-            exit_fee = (
-                candidate["lots"]
-                * self.fee_per_lot
-            )
+        # Fees are notional-percentage round-trip (both legs, always),
+        # matching backtest_engine and config/instruments. The old
+        # flat $0.0354/lot + 30min exit gate undercharged BTC scalps
+        # (~$0.035 vs $0.095 real RT) and overcharged ETH.
+        trade_symbol = candidate.get("symbol") or "BTCUSD"
+        if float(getattr(self, "fee_per_lot", 1) or 0) == 0:
+            entry_fee = 0.0
+            exit_fee = 0.0
+        else:
+            entry_fee = _open_fee(trade_symbol, quantity, entry, "taker")
+            exit_fee = _open_fee(trade_symbol, quantity, exit_price, "taker")
 
         fees = (
             entry_fee

@@ -67,6 +67,9 @@ class TradeLogger:
             "confidence": trade.get("confidence"),
             "timeframe": trade.get("timeframe", "1m"),
             "mode": trade.get("mode", "SWING"),
+            "intended_entry": trade.get("intended_entry"),
+            "entry_fill_price": trade.get("entry_fill_price"),
+            "entry_slippage_bps": trade.get("entry_slippage_bps"),
         }
 
         # -------------------------------------------------

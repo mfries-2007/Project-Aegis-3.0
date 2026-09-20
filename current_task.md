@@ -37,7 +37,7 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
 8. **Money math is per-symbol lot size** (BTC 0.001, ETH 0.01 from
    `config/instruments.py` — single source of truth; never duplicate maps).
 
-## State as of 2026-09-20 (morning)
+## State as of 2026-09-20 (evening)
 
 - **Demo smoke test PASSED end to end** (IP whitelist off): automated demo
   trade lands in the learning feeds with verified money math (quantity =
@@ -46,22 +46,35 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
   close race, close-side inference on the bare-dict positions response, and
   the demo recorder crashing on hex fill ids (no demo close was ever being
   recorded). See the 2026-09-20 morning entry in `Progress.md`.
-- **Backtest round re-running on the fast engine** (started 09:58, BTC
-  swing first; ~20 min per launcher, ~1.5 h total). Check with
-  `backtest_status.bat`; the round summary lands in
-  `backtest_output\round_summary.txt` via `AEGIS_RoundSummary`.
-- **Backtest engine vectorized, 8.5× faster, decision-equivalent** (A/B
-  proved every decision row and trade identical). 86k-candle run:
-  ~175 min → ~20 min per launcher; 4-launcher round ~12 h → **~1.5 h**.
-  See the 2026-09-20 entry in `Progress.md` for the file list
-  (`indicators/numpy_engine.py`, `indicators/series_engine.py`, engine +
-  analysis service wiring, vectorized structure detectors, cached pause
-  gate).
-- **Phase 9 ML pipeline designed** — `docs/ML_PIPELINE.md`: features from
-  learning records (entry-time only, leakage rules), calibrated
-  gradient-boosted classifier → P(profitable), time-based walk-forward with
-  ship gates (OOS AUC > 0.55, EV > 0 at P ≥ 0.6, n ≥ 30), nightly
-  save-or-keep. **Design only — not implemented yet.**
+- **4-launcher round COMPLETE (09:58–16:23) and ALL FOUR LOST** — BTC
+  swing wiped out (-100%, 561 trades, PF 0.35; Trend Following = 506 of
+  the trades), ETH swing -68.9%, BTC scalp -16.2% with **fees (27.20)
+  exceeding gross pnl (19.08)**, ETH scalp -38.6%. FVG was the only
+  positive strategy (BTC scalp +2.50/60t). Full numbers and the timing
+  investigation in the 2026-09-20 (evening) Progress.md entry.
+- **The "~20 min per launcher" projection was never real** — actual 86–110
+  min each. Known O(n²) suspects verified already fixed; residual 2–3×
+  per-candle growth unlocated. `[timing]` checkpoints now print every 10k
+  candles in the engine (diagnostics only); the next round locates the
+  growth. No timing claim ships without a full-launcher reading
+  (Decisions.md 2026-09-20).
+- **Backtest engine vectorized, decision-equivalent** (A/B proved every
+  decision row and trade identical). **BUT the "8.5× → ~20 min per
+  launcher" claim did not survive the real round** — actual 86–110 min
+  each; per-candle cost still varies 26–43+ ms with run position (see the
+  timing bullet above and the evening Progress.md entry). The vectorization
+  work stands; the projection habit was the failure. File list in the
+  2026-09-20 Progress.md entry (`indicators/numpy_engine.py`,
+  `indicators/series_engine.py`, engine + analysis service wiring,
+  vectorized structure detectors, cached pause gate).
+- **Phase 9 ML pipeline implemented and hardened** — `learning/model_trainer.py`
+  (calibrated GBM, embargoed walk-forward, feature cap, permutation
+  importance, null-model ship gate) + `learning/drift_monitor.py` (PSI
+  verdicts → confidence multiplier). Design details in `docs/ML_PIPELINE.md`.
+  First real run: 39 eligible rows, OOS AUC 0.714, correctly kept previous
+  (n=4<30); after the 2026-09-20 hardening the 0.714 does not clear the
+  null-model gate on that sample size. Next: surface model health in the
+  analytics panel.
 - Test suite green in batches (equivalence, indicators, decision,
   walk-forward, strategy quality, trade report). Two files
   (`test_position.py`, `test_wallet.py`) need live credentials — skip
@@ -72,17 +85,16 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
 
 ## Next steps, in priority order
 
-1. **Round evidence refresh (RUNNING — in-flight round):** when the
-   4-launcher round completes, update `docs/REAL_MONEY_READINESS.md`'s
-   evidence snapshot with new sample counts/verdicts, write the round
-   loss analysis (strategy×regime contributors), and dump
-   `backtest_output\round_summary.txt`. NOTE: today's scalp geometry
-   change (`decision/risk/scalp_geometry.py`) will apply to any
-   launcher started after the edit; the old-geometry BTC scalp export
-   is snapshotted at
-   `data/backtests/BTCUSD_SCALP_baseline_old_geometry_2026-09-18.json`
-   for the before/after comparison. Then schedule a fresh round on the
-   new geometry per the protocol and compare.
+1. **Round evidence refresh (round COMPLETE — ready now):** update
+   `docs/REAL_MONEY_READINESS.md`'s evidence snapshot with this round's
+   verdicts (all four launchers negative — nothing is closer to trusted
+   after this round), write the round loss analysis (Trend Following is
+   the swing-mode contributor; fee wall is the scalp-mode contributor),
+   and dump `backtest_output\round_summary.txt`. NOTE: the old-geometry
+   baseline snapshot `BTCUSD_SCALP_baseline_old_geometry_2026-09-18.json`
+   is missing from `data/backtests/` — regenerate it or fix the pointer
+   before claiming geometry before/after. Then schedule ONE instrumented
+   round (see below) and read the `[timing]` checkpoints.
 2. ~~**Implement the nightly ML trainer**~~ — **DONE 2026-09-20**
    (`learning/model_trainer.py` + nightly wiring). First real run: 39
    eligible rows, OOS AUC 0.714, correctly kept previous (n=4<30).

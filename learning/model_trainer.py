@@ -28,6 +28,24 @@ MIN_OOS_SAMPLES = 30
 WALK_FORWARD_FOLDS = 5
 MIN_TRAIN_ROWS = 30
 
+# Overfitting guards (Decisions.md 2026-09-20):
+# - Embargo: a time gap between the last training row and the first test
+#   row, as a fraction of the eligible time span, so trades whose holding
+#   periods straddle a fold boundary cannot leak across it.
+EMBARGO_FRACTION = 0.02
+# - Feature cap: at most n_train / FEATURE_DIVISOR features per fold
+#   (floor MIN_SELECTED_FEATURES). 20 features on 39 rows is overfitting
+#   by construction; the cap makes the model earn every feature.
+FEATURE_DIVISOR = 10
+MIN_SELECTED_FEATURES = 3
+# - Null-model baseline: the real pooled OOS AUC must beat the mean of
+#   label-shuffled reruns by NULL_SIGMA standard deviations before the
+#   model may ship.
+NULL_MODEL_SHUFFLES = 20
+NULL_MODEL_MIN_RUNS = 5
+NULL_SIGMA = 2.0
+RNG_SEED = 7
+
 NUMERIC_FEATURES = [
     "rsi_14",
     "adx_14",
@@ -308,12 +326,16 @@ def build_frame(records):
 
 def expanding_time_folds(frame, folds=WALK_FORWARD_FOLDS):
     """
-    Time-ordered expanding folds over eligible rows.
+    Time-ordered expanding folds over eligible rows with an embargo gap.
 
-    Sorts by closed_at; fold i tests on chunk i, trains on all earlier
-    chunks (train on folds 0..i-1, test on fold i). numpy masks keep it
-    vectorized. Folds with no test rows or fewer than MIN_TRAIN_ROWS
-    training rows are marked unusable.
+    Sorts by closed_at; fold i tests on chunk i and trains on all earlier
+    rows whose closed_at is at least EMBARGO_FRACTION of the total time
+    span before the test chunk starts (Lopez de Prado's embargo: a trade
+    still open across the boundary must not leak its outcome into
+    training). Rows dropped by the embargo are reported per fold in
+    "embargo_rows". Folds with no test rows or fewer than MIN_TRAIN_ROWS
+    training rows are marked unusable — a fold lost to the embargo is an
+    honest loss, not a reason to shrink the gap.
     """
     import numpy as np
 
@@ -325,14 +347,36 @@ def expanding_time_folds(frame, folds=WALK_FORWARD_FOLDS):
     if count < 2 or folds < 2:
         return plan, eligible
     boundaries = np.linspace(0, count, folds + 1).astype(int)
+
+    closed = eligible["closed_at"].to_numpy()
+    embargo_seconds = 0.0
+    if count >= 2:
+        span_seconds = (
+            closed[-1] - closed[0]
+        ) / np.timedelta64(1, "s")
+        if np.isfinite(span_seconds) and span_seconds > 0:
+            embargo_seconds = float(span_seconds) * EMBARGO_FRACTION
+
     for fold in range(1, folds):
         test_positions = np.arange(boundaries[fold], boundaries[fold + 1])
-        train_positions = np.arange(0, boundaries[fold])
+        prefix_positions = np.arange(0, boundaries[fold])
+        if embargo_seconds > 0 and len(test_positions) > 0:
+            test_start = closed[boundaries[fold]]
+            cutoff = test_start - np.timedelta64(
+                int(embargo_seconds), "s"
+            )
+            train_positions = prefix_positions[
+                closed[prefix_positions] <= cutoff
+            ]
+        else:
+            train_positions = prefix_positions
+        embargo_rows = int(len(prefix_positions) - len(train_positions))
         plan.append(
             {
                 "fold": fold,
                 "train_index": order[train_positions],
                 "test_index": order[test_positions],
+                "embargo_rows": embargo_rows,
                 "usable": bool(
                     len(test_positions) > 0
                     and len(train_positions) >= MIN_TRAIN_ROWS
@@ -340,6 +384,68 @@ def expanding_time_folds(frame, folds=WALK_FORWARD_FOLDS):
             }
         )
     return plan, eligible
+
+
+def _selection_mask(features, target, keep_mask):
+    """
+    Feature-cap mask over ALL columns: keep the top-cap features by
+    |correlation| with the label, computed on TRAIN rows only
+    (selection inside the fold, so no test information leaks into
+    feature choice).
+
+    cap = max(MIN_SELECTED_FEATURES, n_train // FEATURE_DIVISOR).
+    Columns without a computable correlation score -1 and are chosen
+    only if the cap leaves room. The returned mask is always a subset
+    of keep_mask.
+    """
+    import numpy as np
+    import pandas as pd
+
+    rows = features.shape[0]
+    cap = max(MIN_SELECTED_FEATURES, rows // FEATURE_DIVISOR)
+    candidates = np.flatnonzero(keep_mask)
+    if len(candidates) <= cap:
+        mask = np.zeros(features.shape[1], dtype=bool)
+        mask[candidates] = True
+        return mask
+
+    target_series = pd.Series(np.asarray(target, dtype="float64"))
+    scores = {}
+    for index in candidates:
+        column = pd.Series(features[:, index])
+        paired = pd.concat([column, target_series], axis=1).dropna()
+        score = -1.0
+        if len(paired) >= 3:
+            left, right = paired.iloc[:, 0], paired.iloc[:, 1]
+            if left.std() > 0 and right.std() > 0:
+                score = abs(float(left.corr(right)))
+        scores[index] = score
+    ranked = sorted(candidates, key=lambda i: (-scores[i], i))
+    mask = np.zeros(features.shape[1], dtype=bool)
+    mask[ranked[:cap]] = True
+    return mask
+
+
+def _fold_masks(train_features, train_target):
+    """(keep_mask, combined_mask) for one fold's train set. The combined
+    mask applies the distinct-value guard AND the feature cap; fitting
+    and OOS scoring both select columns through it."""
+    import numpy as np
+
+    finite_counts = np.array(
+        [
+            len(np.unique(column[np.isfinite(column)]))
+            for column in train_features.T
+        ]
+    )
+    keep_mask = finite_counts >= 2
+    if not keep_mask.any():  # degenerate table: keep everything
+        keep_mask = np.ones(train_features.shape[1], dtype=bool)
+    selected_mask = _selection_mask(train_features, train_target, keep_mask)
+    combined = keep_mask & selected_mask
+    if not combined.any():
+        combined = keep_mask
+    return keep_mask, combined
 
 
 def _fit_classifier(train_features, train_target):
@@ -352,7 +458,9 @@ def _fit_classifier(train_features, train_target):
     finite values are dropped — sklearn's histogram binning crashes on
     them ("window shape cannot be larger than input array shape" from
     sliding_window_view), and they carry no signal anyway. The mask is
-    persisted so inference selects the same columns.
+    persisted so inference selects the same columns. Feature-cap
+    selection happens before this call (_fold_masks); the returned mask
+    is then all-True over the already-reduced columns.
     """
     import numpy as np
     from sklearn.ensemble import HistGradientBoostingClassifier
@@ -417,51 +525,86 @@ def _auc_and_ev(model, test_features, test_target, test_pnl):
     return auc, expected_value, take_count
 
 
-def walk_forward_report(frame, folds=WALK_FORWARD_FOLDS):
+def _run_folds(
+    plan,
+    eligible,
+    features,
+    target,
+    pnl,
+    feature_names,
+    seed=RNG_SEED,
+    permutation=False,
+):
     """
-    Expanding time-fold evaluation: returns the OOS aggregate
-    (pooled OOS AUC, cutoff EV, samples) plus per-fold rows.
-    In-sample figures are never gates — only OOS numbers are kept.
+    Fit + evaluate every fold in the plan. Shared by the real walk-forward
+    and the label-shuffled null baseline.
+
+    Returns (fold_rows, pooled_probabilities, pooled_targets,
+    permutation_drops) where permutation_drops maps feature name -> list
+    of OOS AUC drops (only collected when permutation=True).
     """
     import numpy as np
 
-    plan, eligible = expanding_time_folds(frame, folds=folds)
-    if eligible.empty:
-        return {"folds_evaluated": 0, "reason": "no eligible rows"}
-
-    features, target, _names, _codes = matrix(eligible)
-    pnl = eligible["pnl"].to_numpy(dtype="float64")
-
+    rng = np.random.default_rng(seed)
     fold_rows = []
     pooled_probabilities = []
     pooled_targets = []
+    permutation_drops = {}
     for entry in plan:
         train_mask = eligible.index.isin(entry["train_index"])
         test_mask = eligible.index.isin(entry["test_index"])
+        embargo_rows = entry.get("embargo_rows", 0)
         if not entry["usable"]:
             fold_rows.append(
                 {"fold": entry["fold"], "usable": False,
+                 "embargo_rows": embargo_rows,
                  "reason": "too few training rows"}
             )
             continue
+        train_features = features[train_mask]
+        train_target = target[train_mask]
+        _keep, combined_mask = _fold_masks(train_features, train_target)
         try:
-            model, keep_mask = _fit_classifier(
-                features[train_mask], target[train_mask]
+            model, _mask = _fit_classifier(
+                train_features[:, combined_mask], train_target
             )
         except Exception as error:  # noqa: BLE001 - degraded fold
             fold_rows.append(
                 {"fold": entry["fold"], "usable": False,
+                 "embargo_rows": embargo_rows,
                  "reason": f"fit failed: {error}"}
             )
             continue
+        selected_names = [
+            feature_names[index]
+            for index in np.flatnonzero(combined_mask)
+        ]
+        test_features = features[test_mask][:, combined_mask]
         auc, expected_value, take_count = _auc_and_ev(
-            model, features[test_mask][:, keep_mask], target[test_mask],
-            pnl[test_mask],
+            model, test_features, target[test_mask], pnl[test_mask]
         )
+        if permutation and auc is not None:
+            for position, name in enumerate(selected_names):
+                shuffled = test_features.copy()
+                shuffled[:, position] = rng.permutation(
+                    shuffled[:, position]
+                )
+                try:
+                    probabilities = model.predict_proba(shuffled)[:, 1]
+                    from sklearn.metrics import roc_auc_score
+
+                    permuted_auc = float(
+                        roc_auc_score(
+                            target[test_mask].astype(int), probabilities
+                        )
+                    )
+                except Exception:  # noqa: BLE001 - single-class fold
+                    continue
+                permutation_drops.setdefault(name, []).append(
+                    auc - permuted_auc
+                )
         try:
-            fold_probabilities = model.predict_proba(
-                features[test_mask][:, keep_mask]
-            )[:, 1]
+            fold_probabilities = model.predict_proba(test_features)[:, 1]
             pooled_probabilities.extend(fold_probabilities.tolist())
             pooled_targets.extend(target[test_mask].tolist())
         except Exception:  # noqa: BLE001 - pooling best-effort
@@ -470,8 +613,10 @@ def walk_forward_report(frame, folds=WALK_FORWARD_FOLDS):
             {
                 "fold": entry["fold"],
                 "usable": True,
+                "embargo_rows": embargo_rows,
                 "train_rows": int(train_mask.sum()),
                 "test_rows": int(test_mask.sum()),
+                "selected_features": selected_names,
                 "oos_auc": auc,
                 "ev_at_cutoff": (
                     round(expected_value, 8) if expected_value is not None
@@ -480,6 +625,48 @@ def walk_forward_report(frame, folds=WALK_FORWARD_FOLDS):
                 "samples_at_cutoff": take_count,
             }
         )
+    return (
+        fold_rows,
+        pooled_probabilities,
+        pooled_targets,
+        permutation_drops,
+    )
+
+
+def walk_forward_report(frame, folds=WALK_FORWARD_FOLDS):
+    """
+    Expanding time-fold evaluation: returns the OOS aggregate
+    (pooled OOS AUC, cutoff EV, samples) plus per-fold rows.
+    In-sample figures are never gates — only OOS numbers are kept.
+
+    Also reports OOS permutation importance: per selected feature, the
+    mean AUC drop when that feature's test column is shuffled. A feature
+    whose OOS importance is ~0 or negative is noise, however good its
+    training-set story looks.
+    """
+    import numpy as np
+
+    plan, eligible = expanding_time_folds(frame, folds=folds)
+    if eligible.empty:
+        return {"folds_evaluated": 0, "reason": "no eligible rows"}
+
+    features, target, feature_names, _codes = matrix(eligible)
+    pnl = eligible["pnl"].to_numpy(dtype="float64")
+
+    (
+        fold_rows,
+        pooled_probabilities,
+        pooled_targets,
+        permutation_drops,
+    ) = _run_folds(
+        plan,
+        eligible,
+        features,
+        target,
+        pnl,
+        feature_names,
+        permutation=True,
+    )
 
     oos_auc = None
     if pooled_probabilities:
@@ -498,6 +685,19 @@ def walk_forward_report(frame, folds=WALK_FORWARD_FOLDS):
         if row.get("ev_at_cutoff") is not None
     ]
     take_total = sum(row.get("samples_at_cutoff", 0) for row in usable)
+    importance = sorted(
+        (
+            {
+                "feature": name,
+                "mean_auc_drop": round(
+                    float(np.mean(drops)), 6
+                ),
+                "folds": len(drops),
+            }
+            for name, drops in permutation_drops.items()
+        ),
+        key=lambda row: (-row["mean_auc_drop"], row["feature"]),
+    )
     return {
         "folds_evaluated": len(usable),
         "oos_auc": oos_auc,
@@ -505,12 +705,93 @@ def walk_forward_report(frame, folds=WALK_FORWARD_FOLDS):
             round(float(np.mean(ev_values)), 8) if ev_values else 0.0
         ),
         "samples_at_cutoff": take_total,
+        "permutation_importance": importance,
         "folds": fold_rows,
     }
 
 
+def null_model_baseline(frame, folds=WALK_FORWARD_FOLDS,
+                        shuffles=NULL_MODEL_SHUFFLES, seed=RNG_SEED):
+    """
+    Shuffle-label null baseline: rerun the identical walk-forward with
+    the labels permuted (features untouched). The real model must beat
+    mean(null AUCs) + NULL_SIGMA * std(null AUCs) — a model that cannot
+    outperform its own label-shuffled ghosts is fitting noise.
+
+    Returns {evaluated, passed, shuffles, mean, std, threshold, note}.
+    Evaluated only when at least NULL_MODEL_MIN_RUNS shuffles produced
+    a pooled AUC; the gate is skipped (evaluated=False) otherwise.
+    """
+    import numpy as np
+
+    plan, eligible = expanding_time_folds(frame, folds=folds)
+    if eligible.empty:
+        return {
+            "evaluated": False,
+            "passed": None,
+            "note": "no eligible rows",
+        }
+
+    features, target, feature_names, _codes = matrix(eligible)
+    pnl = eligible["pnl"].to_numpy(dtype="float64")
+
+    rng = np.random.default_rng(seed)
+    null_aucs = []
+    for run in range(shuffles):
+        shuffled = rng.permutation(target)
+        _rows, probabilities, targets, _drops = _run_folds(
+            plan,
+            eligible,
+            features,
+            shuffled,
+            pnl,
+            feature_names,
+            seed=seed + run + 1,
+        )
+        if probabilities:
+            try:
+                from sklearn.metrics import roc_auc_score
+
+                null_aucs.append(
+                    float(
+                        roc_auc_score(
+                            np.asarray(targets, dtype=int),
+                            np.asarray(probabilities),
+                        )
+                    )
+                )
+            except Exception:  # noqa: BLE001 - single-class pool
+                continue
+
+    if len(null_aucs) < NULL_MODEL_MIN_RUNS:
+        return {
+            "evaluated": False,
+            "passed": None,
+            "shuffles_run": len(null_aucs),
+            "note": (
+                f"only {len(null_aucs)} usable null runs "
+                f"(< {NULL_MODEL_MIN_RUNS}); gate skipped"
+            ),
+        }
+    mean = float(np.mean(null_aucs))
+    std = float(np.std(null_aucs))
+    threshold = mean + NULL_SIGMA * std
+    return {
+        "evaluated": True,
+        "passed": None,
+        "shuffles": len(null_aucs),
+        "mean": round(mean, 6),
+        "std": round(std, 6),
+        "threshold": round(threshold, 6),
+        "note": (
+            f"real OOS AUC must exceed null mean {mean:.3f} "
+            f"+ {NULL_SIGMA} std"
+        ),
+    }
+
+
 def gate_verdict(report):
-    """Ship gates (ML_PIPELINE.md): True only when all three hold."""
+    """Ship gates (ML_PIPELINE.md): True only when all hold."""
     oos_auc = report.get("oos_auc")
     reasons = []
     if oos_auc is None or oos_auc <= OOS_AUC_GATE:
@@ -524,6 +805,13 @@ def gate_verdict(report):
         )
     if not report.get("folds_evaluated"):
         reasons.append("no usable walk-forward folds")
+    null = report.get("null_model") or {}
+    if null.get("evaluated") and null.get("passed") is False:
+        reasons.append(
+            "OOS AUC does not beat the shuffled-label null baseline "
+            f"({null.get('mean')} + {NULL_SIGMA} std = "
+            f"{null.get('threshold')})"
+        )
     return not reasons, reasons
 
 
@@ -598,24 +886,43 @@ def train_nightly(records=None, database=None, folds=WALK_FORWARD_FOLDS):
         return metadata
 
     report = walk_forward_report(frame, folds=folds)
+    null = null_model_baseline(frame, folds=folds)
+    real_auc = report.get("oos_auc")
+    if null.get("evaluated"):
+        null["passed"] = bool(
+            real_auc is not None and real_auc > null.get("threshold", 0)
+        )
+    report["null_model"] = null
     ship, reasons = gate_verdict(report)
+    importance = (report.get("permutation_importance") or [])[:12]
     metadata.update(
         {
             "oos_auc": report.get("oos_auc"),
             "ev_at_cutoff": report.get("ev_at_cutoff", 0.0),
             "samples_at_cutoff": report.get("samples_at_cutoff", 0),
             "folds_evaluated": report.get("folds_evaluated", 0),
+            "permutation_importance": importance,
+            "null_model": null,
             "ship": ship,
             "ship_reasons": reasons,
         }
     )
 
     if ship:
-        features, target, feature_names, codes = matrix(
-            frame[frame["eligible"]]
-        )
+        eligible_frame = frame[frame["eligible"]]
+        features, target, feature_names, codes = matrix(eligible_frame)
         try:
-            model, keep_mask = _fit_classifier(features, target)
+            _keep, combined_mask = _fold_masks(features, target)
+            model, _mask = _fit_classifier(
+                features[:, combined_mask], target
+            )
+            selected_features = [
+                feature_names[index]
+                for index in range(len(feature_names))
+                if combined_mask[index]
+            ]
+            metadata["selected_features"] = selected_features
+            metadata["selected_feature_count"] = len(selected_features)
         except Exception as error:  # noqa: BLE001 - keep previous
             metadata["ship"] = False
             metadata["ship_reasons"] = [f"final fit failed: {error}"]
@@ -623,9 +930,34 @@ def train_nightly(records=None, database=None, folds=WALK_FORWARD_FOLDS):
             metadata["duration_seconds"] = round(time.time() - started, 2)
             _write_metadata(metadata)
             return metadata
-        _save_model(model, feature_names, codes, metadata, keep_mask)
+        _save_model(
+            model,
+            feature_names,
+            codes,
+            metadata,
+            keep_mask=combined_mask,
+        )
     else:
         metadata["kept_previous"] = True
+
+    # Feature drift check (overfit guard #2): has the recent slice of
+    # eligible records drifted away from the training window? Best-effort
+    # — a drift failure must never break the nightly training run.
+    try:
+        from learning.drift_monitor import check_frame, save_drift_report
+
+        drift = check_frame(frame)
+        save_drift_report(drift)
+        metadata["drift"] = {
+            "evaluated": bool(drift.get("evaluated")),
+            "verdict": drift.get("verdict"),
+            "confidence_multiplier": drift.get("confidence_multiplier"),
+            "drifted_features": drift.get("drifted", []),
+        }
+        if drift.get("reference_stats"):
+            metadata["drift_reference_stats"] = drift["reference_stats"]
+    except Exception as error:  # noqa: BLE001 - drift is best-effort
+        metadata["drift_error"] = str(error)
 
     metadata["duration_seconds"] = round(time.time() - started, 2)
     _write_metadata(metadata)
@@ -640,6 +972,7 @@ def _save_model(model, feature_names, codes, metadata, keep_mask=None):
         "feature_names": feature_names,
         "codes": codes,
         "keep_mask": keep_mask,
+        "selected_features": metadata.get("selected_features"),
         "trained_through": metadata.get("trained_through"),
         "oos_auc": metadata.get("oos_auc"),
     }

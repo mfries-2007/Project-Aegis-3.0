@@ -104,6 +104,12 @@ class TradeDatabase:
             "regime": "TEXT",
             "trade_mode": "TEXT",
             "source": "TEXT",
+            # Execution-quality fields (Phase 10 slippage): intended
+            # entry level vs realized fill. Positive slippage_bps =
+            # adverse (worse than intended).
+            "intended_entry": "REAL",
+            "entry_fill_price": "REAL",
+            "entry_slippage_bps": "REAL",
         }
 
         for column, column_type in additions.items():
@@ -147,13 +153,16 @@ class TradeDatabase:
             pnl_per_unit,
             regime,
             trade_mode,
-            source
+            source,
+            intended_entry,
+            entry_fill_price,
+            entry_slippage_bps
 
             )
 
             VALUES
 
-            (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 
             """,
 
@@ -193,6 +202,12 @@ class TradeDatabase:
             trade.get("mode") or trade.get("trade_mode"),
 
             trade.get("source"),
+
+            trade.get("intended_entry"),
+
+            trade.get("entry_fill_price"),
+
+            trade.get("entry_slippage_bps"),
 
             )
 
@@ -241,7 +256,10 @@ class TradeDatabase:
             pnl_per_unit,
             regime,
             trade_mode,
-            source
+            source,
+            intended_entry,
+            entry_fill_price,
+            entry_slippage_bps
 
             FROM trades
 

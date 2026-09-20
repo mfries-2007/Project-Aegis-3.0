@@ -4,6 +4,9 @@ def adaptive_stop_loss(
     atr,
 ):
 
+    if atr is None:
+        return None
+
     multiplier = 1.8
 
     if atr > 40:

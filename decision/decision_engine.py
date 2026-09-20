@@ -240,13 +240,16 @@ class DecisionEngine:
                 # Fee-wall redesign (docs/SCALP_FEE_REDESIGN.md): scalp
                 # stops anchor to the 5m chart (2.2 x 5m ATR14, TP 3R)
                 # so the 0.118% round-trip fee is no longer larger than
-                # the entire stop distance. Falls back to the 1m path
-                # when the window is too short for 5m ATR14.
+                # the entire stop distance. Live/paper refuse the 1m
+                # fallback (too tight to clear fees); backtests keep it
+                # for warm-up continuity only.
                 sl, tp, _atr_5m = scalp_levels(
                     side,
                     current_price,
                     candles,
                 )
+                if sl is None and not backtest:
+                    side = "WAIT"
 
             if trade_mode != "SCALP" or sl is None:
 
@@ -351,6 +354,28 @@ class DecisionEngine:
         if directional_conflict:
 
             side = "WAIT"
+
+        # -------------------------------------------------
+        # FEE-DISTANCE + CONFLUENCE-COUNT GATES (approved)
+        # Fee: TP must be >=0.45% of entry so fees are <=25% of
+        # a win at 0.118% round-trip. Confluence: at least 2
+        # directional reasons required (single-indicator triggers
+        # caused the 12-22% WR baseline).
+        # -------------------------------------------------
+
+        if side in ("BUY", "SELL") and sl is not None and tp is not None:
+            try:
+                tp_dist_pct = abs(float(tp) - float(current_price)) / float(
+                    current_price
+                )
+            except (TypeError, ValueError, ZeroDivisionError):
+                tp_dist_pct = 0
+            if tp_dist_pct < 0.0045:
+                side = "WAIT"
+            else:
+                reasons = confluence.get("reasons", []) or []
+                if len(reasons) < 2:
+                    side = "WAIT"
 
         # -------------------------------------------------
         # STRATEGY CONFLICT
@@ -581,6 +606,15 @@ class DecisionEngine:
         market_state = self.market_state.calculate(
             analysis,
         )
+
+        # TRANSITION ban part 2 (approved): market_state defaults to
+        # TRANSITION unless trending-strong/ranging/volatile. Block it
+        # here as well — strategy_engine only sees analysis regime.
+        if market_state == "TRANSITION" and side in ("BUY", "SELL"):
+            side = "WAIT"
+            sl = None
+            tp = None
+            rr = 0
 
         # -------------------------------------------------
         # Dynamic Leverage

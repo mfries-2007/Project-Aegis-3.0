@@ -5,6 +5,7 @@ AEGIS Historical Backtesting Engine
 from copy import deepcopy
 
 import numpy as np
+import time
 
 from config.instruments import (
     TAKER_FEE_WITH_GST,
@@ -699,43 +700,59 @@ class BacktestEngine:
         decision,
         balance,
         entry,
+        symbol=None,
     ):
         """
         Extract the number of lots from the decision.
 
         Priority:
 
-        1. decision["lots"]
-        2. decision["position_size"]
+        1. decision["lots"] (already in lots)
+        2. decision["position_size"] (quantity in base units -> lots)
         3. fallback = 1 lot
 
-        position_size may represent lots in the current AEGIS
-        decision system. If it is not available, one lot is used.
+        decision_engine returns quantity (e.g. 0.006 BTC), not lots.
+        The old code treated that quantity as lots, so int(0.006)=0
+        collapsed every risk-sized trade to 1 lot. Convert via lot
+        size when the value comes from position_size.
         """
 
-        lots = decision.get(
+        if decision.get(
             "lots"
-        )
+        ) is not None:
 
-        if lots is None:
-
-            lots = decision.get(
-                "position_size"
+            lots = self._normalize_lots(
+                decision.get("lots")
             )
 
-        if lots is None:
+            if lots > 0:
+                return lots
 
-            lots = 1
-
-        lots = self._normalize_lots(
-            lots
+        qty_value = decision.get(
+            "position_size"
         )
 
-        if lots <= 0:
+        if qty_value is not None:
+            try:
+                qty = float(qty_value)
+            except (
+                TypeError,
+                ValueError,
+            ):
+                qty = 0
 
-            lots = 1
+            if qty > 0:
+                size = self._lot_size(symbol) if symbol else 0
+                if size and size > 0:
+                    import math
 
-        return lots
+                    lots = max(1, int(math.floor(qty / size + 1e-9)))
+                    return lots
+                lots = self._normalize_lots(qty)
+                if lots > 0:
+                    return lots
+
+        return 1
 
     # ---------------------------------------------------------
     # Run Backtest
@@ -775,6 +792,15 @@ class BacktestEngine:
         decisions = []
 
         completed_trades = []
+
+        # Per-chunk wall-clock checkpoints (stdout -> launcher log).
+        # Pure diagnostics: no effect on decisions. Reveals whether
+        # per-candle cost grows with run position (it does — the
+        # 2026-09-20 round ran 86-110 min/launcher against a ~40 min
+        # constant-cost projection; see Progress.md).
+        run_started = time.perf_counter()
+        last_checkpoint_time = run_started
+        last_checkpoint_index = 100
 
         position = None
 
@@ -816,6 +842,18 @@ class BacktestEngine:
                     trades=len(completed_trades),
                     balance=current_balance,
                 )
+
+            if index % 10000 == 0:
+                now = time.perf_counter()
+                chunk = index - last_checkpoint_index
+                print(
+                    f"[timing] candle {index}/{len(candles)}: "
+                    f"chunk {1000.0 * (now - last_checkpoint_time) / max(chunk, 1):.1f} ms/candle, "
+                    f"cumulative {now - run_started:.0f}s, "
+                    f"trades {len(completed_trades)}"
+                )
+                last_checkpoint_time = now
+                last_checkpoint_index = index
 
             # -------------------------------------------------
             # Bounded lookback window
@@ -1072,6 +1110,7 @@ class BacktestEngine:
                         decision,
                         current_balance,
                         entry,
+                        symbol,
                     )
 
                     # ---------------------------------------------

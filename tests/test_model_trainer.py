@@ -84,6 +84,9 @@ def test_frame_excludes_bad_source_money_and_context():
 
 
 def test_folds_are_chronological_and_masks_split_rows():
+    """Hourly records, 3 folds. The 2% embargo (~7 min of a 6h span)
+    drops the training row that sits 6 minutes before the test chunk
+    (a 12:00 row at position 19); train ∪ test ∪ embargo == the prefix."""
     records = [
         _record(trade_id=index, closed_at=f"2026-09-18T1{index // 10}:00:00")
         for index in range(1, 61)
@@ -92,12 +95,112 @@ def test_folds_are_chronological_and_masks_split_rows():
     plan, eligible = trainer.expanding_time_folds(frame, folds=3)
 
     assert len(plan) == 2
+    assert plan[0]["embargo_rows"] == 1
+    assert plan[0]["usable"] is False  # 19 train rows < MIN_TRAIN_ROWS
+    train_times = eligible.loc[plan[0]["train_index"], "closed_at"]
+    test_times = eligible.loc[plan[0]["test_index"], "closed_at"]
+    assert train_times.max() <= test_times.min()
+    accounted = (
+        set(plan[0]["train_index"])
+        | set(plan[0]["test_index"])
+        | set(eligible.index[19:20])
+    )
+    assert accounted == set(eligible.index[:40])
+
+
+def test_embargo_drops_rows_adjacent_to_fold_boundary():
+    """Minute-spaced records: the embargo gap must remove the training
+    rows immediately before each test chunk, and a fold starved below
+    MIN_TRAIN_ROWS by the embargo is an honest unusable."""
+    import pandas as pd
+
+    records = [
+        _record(trade_id=index, closed_at=f"2026-09-18T10:{index - 1:02d}:00")
+        for index in range(1, 61)
+    ]
+    frame, _ = trainer.build_frame(records)
+    plan, eligible = trainer.expanding_time_folds(frame, folds=3)
+
+    # Span 59 min -> embargo ~70.8s -> 1 row dropped before each test.
+    assert plan[0]["embargo_rows"] == 1
+    assert plan[0]["usable"] is False  # 19 train rows < MIN_TRAIN_ROWS
+    assert plan[1]["embargo_rows"] == 1
+    assert plan[1]["usable"] is True
+
     train_times = eligible.loc[plan[1]["train_index"], "closed_at"]
     test_times = eligible.loc[plan[1]["test_index"], "closed_at"]
-    assert train_times.max() <= test_times.min()
-    assert set(plan[0]["train_index"]) | set(plan[0]["test_index"]) == set(
-        eligible.index[:40]
+    assert train_times.max() < test_times.min()  # strict gap, no adjacency
+    assert (
+        test_times.min() - train_times.max() >= pd.Timedelta(seconds=60)
     )
+    embargoed = set(eligible.index[39:40])
+    union = set(plan[1]["train_index"]) | set(plan[1]["test_index"])
+    assert union.isdisjoint(embargoed)
+
+
+def test_selection_mask_caps_features_and_keeps_signal():
+    """The cap keeps the top |corr| features; a strongly informative
+    column always survives, pure noise fills the remaining slots."""
+    import numpy as np
+
+    rng = np.random.default_rng(0)
+    rows = 120
+    signal = rng.normal(size=(rows, 1))
+    features = np.hstack([signal * 2.0, rng.normal(size=(rows, 19))])
+    target = (
+        signal[:, 0] + rng.normal(scale=0.1, size=rows) > 0
+    ).astype("float64")
+    keep = np.ones(features.shape[1], dtype=bool)
+
+    mask = trainer._selection_mask(features, target, keep)
+    cap = max(trainer.MIN_SELECTED_FEATURES, rows // trainer.FEATURE_DIVISOR)
+    assert mask.sum() == cap
+    assert mask[0]  # the informative column is never capped away
+
+
+def test_null_model_gate_blocks_when_not_beaten():
+    """A real AUC inside the label-shuffled distribution must not ship,
+    and reports without null info keep the legacy gate behaviour."""
+    report = {
+        "oos_auc": 0.7,
+        "ev_at_cutoff": 0.5,
+        "samples_at_cutoff": 40,
+        "folds_evaluated": 2,
+        "null_model": {
+            "evaluated": True,
+            "passed": False,
+            "mean": 0.5,
+            "std": 0.02,
+            "threshold": 0.54,
+        },
+    }
+    ship, reasons = trainer.gate_verdict(report)
+    assert ship is False
+    assert any("null" in reason for reason in reasons)
+
+    ship, _ = trainer.gate_verdict(
+        {"oos_auc": 0.7, "ev_at_cutoff": 0.5,
+         "samples_at_cutoff": 40, "folds_evaluated": 2}
+    )
+    assert ship is True  # no null info: gate skipped (back-compat)
+
+
+def test_null_model_baseline_beats_chance_on_noise_labels():
+    """Shuffled-label reruns of the identical walk-forward must sit at
+    chance; the baseline is evaluated and its threshold >= its mean."""
+    records = [
+        _record(
+            trade_id=index,
+            closed_at=f"2026-09-18T10:{index - 1:02d}:00",
+            pnl=5.0 if (index * 7 % 13) % 2 else -5.0,
+        )
+        for index in range(1, 61)
+    ]
+    frame, _ = trainer.build_frame(records)
+    baseline = trainer.null_model_baseline(frame, folds=3, shuffles=6)
+    assert baseline["evaluated"] is True
+    assert baseline["threshold"] >= baseline["mean"]
+    assert baseline["shuffles"] == 6
 
 
 def test_gate_verdict_needs_all_three_conditions():
@@ -136,3 +239,41 @@ def test_nightly_skips_and_keeps_previous_on_few_rows(tmp_path, monkeypatch):
 def test_predict_proba_never_raises_without_model(tmp_path, monkeypatch):
     monkeypatch.setattr(trainer, "MODEL_PATH", tmp_path / "missing.pkl")
     assert trainer.predict_proba([_record(1)]) == []
+
+
+def test_nightly_reports_null_permutation_and_drift(tmp_path, monkeypatch):
+    """The nightly run carries the new guards end to end: null-model
+    verdict, permutation importance, and a drift summary — and the
+    drift report is written beside the artefacts, not into real data/."""
+    from learning import drift_monitor
+
+    monkeypatch.setattr(trainer, "MODEL_DIR", tmp_path)
+    monkeypatch.setattr(trainer, "METADATA_PATH", tmp_path / "metadata.json")
+    monkeypatch.setattr(
+        drift_monitor, "DRIFT_REPORT_PATH", tmp_path / "drift.json"
+    )
+
+    records = [
+        _record(
+            trade_id=index,
+            closed_at=f"2026-09-18T10:{index - 1:02d}:00",
+            pnl=5.0 if (index * 7 % 13) % 2 else -5.0,
+        )
+        for index in range(1, 61)
+    ]
+    metadata = trainer.train_nightly(records=records)
+
+    assert "null_model" in metadata
+    assert isinstance(metadata.get("permutation_importance"), list)
+    assert metadata.get("drift", {}).get("evaluated") is True
+    assert metadata["drift"]["confidence_multiplier"] in (0.75, 0.9, 1.0)
+    drift_report = drift_monitor.load_latest(tmp_path / "drift.json")
+    assert drift_report is not None
+    assert drift_report["evaluated"] is True
+
+    # The saved artefact (when shipped) applies the combined mask.
+    if metadata.get("ship"):
+        assert metadata["selected_feature_count"] <= max(
+            trainer.MIN_SELECTED_FEATURES,
+            metadata["eligible_rows"] // trainer.FEATURE_DIVISOR,
+        )

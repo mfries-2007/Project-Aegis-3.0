@@ -121,8 +121,28 @@ def test_group_statistics_planned_versus_achieved_and_drawdown():
     assert stats["fee_drag_pct"] > 0
     assert stats["max_drawdown_units"] == 10.0  # +10 peak, then -5, -5
     assert stats["max_losing_streak"] == 2
+    # No record carries an intended price: honest absence, not a zero.
     assert stats["slippage_bps"] is None
-    assert "intended-vs-fill" in stats["slippage_note"]
+    assert stats["slippage_samples"] == 0
+    assert "intended entry price" in stats["slippage_note"]
+
+
+def test_group_statistics_averages_recorded_slippage():
+    """Records carrying entry_slippage_bps feed the mean; records
+    without one are excluded rather than treated as zero slippage."""
+    from learning.statistical_validation import group_statistics
+
+    base = dict(
+        _full_record(10.0, 100.0, 90.0, 120.0, 120.0,
+                     "2026-09-01T10:00:00"),
+    )
+    slipped = dict(base, entry_slippage_bps=8.3)
+    slipped2 = dict(base, entry_slippage_bps=1.7)
+    clean = dict(base, entry_slippage_bps=None)
+    stats = group_statistics([slipped, slipped2, clean])
+
+    assert stats["slippage_bps"] == 5.0
+    assert stats["slippage_samples"] == 2
 
 
 def test_report_includes_symbol_timeframe_session_cuts():

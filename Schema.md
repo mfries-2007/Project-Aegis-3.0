@@ -94,11 +94,16 @@ Required: `signal_id`, `time`, `symbol`, `side`, `entry`, `exit`, `result`,
 fees — see `trades` above). `result` is `WIN|LOSS|BREAK EVEN` derived from
 the sign of `pnl` when available; without a PnL it falls back to the close
 reason. `quantity`/`leverage` are copied from the opening signal record.
+Execution-quality fields (demo automation only): `intended_entry` (the
+decision's intended entry level, kept immutable at registration),
+`entry_fill_price` (realized average entry fill), `entry_slippage_bps`
+(intended vs realized, **positive = adverse**, sign flips with side; None
+when no intended price exists — MANUAL adoptions and all legacy rows).
 
 Example:
 
 ```json
-{"signal_id":"BTCUSD-BUY-a1b2c3d4e5f6","time":"2026-09-17T10:20:00","symbol":"BTCUSD","side":"BUY","entry":80000,"exit":81000,"result":"WIN","pnl":0.8,"duration":"00:20:00","reason":"TAKE PROFIT","strategy":"Trend Following","confidence":82,"timeframe":"1m","mode":"SWING"}
+{"signal_id":"BTCUSD-BUY-a1b2c3d4e5f6","time":"2026-09-17T10:20:00","symbol":"BTCUSD","side":"BUY","entry":80000,"exit":81000,"result":"WIN","pnl":0.8,"duration":"00:20:00","reason":"TAKE PROFIT","strategy":"Trend Following","confidence":82,"timeframe":"1m","mode":"SWING","intended_entry":80000,"entry_fill_price":80045,"entry_slippage_bps":5.63}
 ```
 
 ## SQLite tables — `data/aegis.db`
@@ -127,10 +132,14 @@ nullable, `pnl REAL` nullable, `r_multiple REAL` nullable,
 required, `quantity REAL` nullable, `leverage REAL` nullable,
 `fees REAL` nullable, `pnl_per_unit REAL` nullable, `regime TEXT` nullable,
 `trade_mode TEXT` nullable (`SCALP|SWING`, the session mode the trade was
-taken in). `side` is `BUY|SELL`;
+taken in), `intended_entry REAL` nullable, `entry_fill_price REAL` nullable,
+`entry_slippage_bps REAL` nullable (positive = adverse; demo automation
+rows only). `side` is `BUY|SELL`;
 `result` is `WIN|LOSS|BREAK EVEN`. The `regime`/`trade_mode` columns are
 written by the live trade path (analysis service) and the backtest engine so
-learning records never depend on legacy healing.
+learning records never depend on legacy healing; the execution-quality
+columns are added to pre-existing databases by the same runtime migration
+and stay NULL for every row written before them.
 
 **PnL semantics (mandatory):** `pnl` is the realized monetary result —
 `quantity x price_difference - fees` — never the raw price difference. A
@@ -189,7 +198,10 @@ by trade id:
   `pnl`, `r_multiple`, `confidence`, `result`). `source` mirrors the export
   source (`SIGNAL`, `PAPER_MANUAL`, `PAPER_SYSTEM`); the opening decision
   context is authoritative for paper source/regime/session, with trade
-  metadata as fallback. Regime comes from `decision_context.jsonl`.
+  metadata as fallback. Regime comes from `decision_context.jsonl`. DEMO
+  records additionally carry `intended_entry`, `entry_fill_price`, and
+  `entry_slippage_bps` (positive = adverse; None when the intended price
+  was not recorded).
 - `data/learning/index.jsonl` — append-only index, one line per ingested
   trade.
 - `data/learning/models/*.json` — trained research models (readable JSON).
@@ -224,6 +236,21 @@ Walk-forward evaluation (`learning/walk_forward.py`,
 every evaluation slice is strictly later than its training slice. With
 fewer trades than twice the fold count the report says "insufficient"
 explicitly instead of presenting in-sample fit as validation.
+
+## Nightly model artefacts (Phase 9)
+
+- `data/learning/model/gbm_latest.pkl` + `metadata.json` — the nightly
+  GBM and its report. Metadata includes `permutation_importance` (per
+  feature mean OOS AUC drop when shuffled), `null_model` (shuffle-label
+  baseline: mean/std/threshold/passed), `selected_features` (the per-fold
+  feature cap applied to the final fit), and `drift` (verdict +
+  confidence multiplier from the drift monitor). Ship gates: OOS AUC >
+  0.55, EV > 0 at P ≥ 0.6, n ≥ 30, and AUC > null mean + 2σ.
+- `data/learning/drift_report.json` — `{latest, history}` PSI drift
+  reports from `learning/drift_monitor.py` (90-run history): per-feature
+  PSI with sample-size-calibrated verdicts, drifted feature names, and
+  the confidence multiplier (1.0/0.9/0.75). Review artefact only — the
+  multiplier is not wired into the live decision path.
 
 ## Exchange economics — `config/instruments.py`
 

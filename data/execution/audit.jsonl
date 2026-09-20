@@ -989,3 +989,353 @@
 {"at": "2026-09-19T06:55:42+00:00", "balance": 10000, "candidate_notional": 77900.0, "consecutive_losses": 0, "equity": 9400, "event": "RISK_REJECTED", "gate": "daily_drawdown", "symbol": "BTCUSD"}
 {"at": "2026-09-19T06:55:42+00:00", "balance": 10000, "candidate_notional": 77900.0, "consecutive_losses": 5, "equity": 10000, "event": "RISK_REJECTED", "gate": "consecutive_losses", "symbol": "BTCUSD"}
 {"at": "2026-09-19T06:55:42+00:00", "balance": 10000, "candidate_notional": 77900.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "correlation_exposure", "symbol": "BTCUSD"}
+{"action": "deadman_create", "at": "2026-09-19T07:36:18+00:00", "component": "execution", "event": "BLOCKED_NOT_ARMED", "interval_seconds": 30}
+{"at": "2026-09-19T07:36:18+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T07:36:18+00:00", "component": "execution", "event": "BLOCKED_KILL_SWITCH", "interval_seconds": 30}
+{"at": "2026-09-19T07:36:18+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T07:36:18+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 30}
+{"action": "deadman_ack", "at": "2026-09-19T07:36:18+00:00", "component": "execution", "event": "ALLOWED"}
+{"at": "2026-09-19T07:36:18+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"at": "2026-09-19T07:36:18+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T07:36:18+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 2}
+{"action": "deadman_ack", "at": "2026-09-19T07:36:19+00:00", "component": "execution", "event": "ALLOWED"}
+{"action": "deadman_ack", "at": "2026-09-19T07:36:20+00:00", "component": "execution", "event": "ALLOWED"}
+{"at": "2026-09-19T07:36:20+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T07:36:20+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 2}
+{"action": "deadman_ack", "at": "2026-09-19T07:36:21+00:00", "component": "execution", "event": "ALLOWED"}
+{"action": "deadman_ack", "at": "2026-09-19T07:36:22+00:00", "component": "execution", "event": "ALLOWED"}
+{"at": "2026-09-19T07:36:23+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T07:36:23+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 30}
+{"at": "2026-09-19T07:36:23+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T07:36:23+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 30}
+{"at": "2026-09-19T07:36:29+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:36:29+00:00", "candidate_notional": 60.001000000000005, "event": "RISK_APPROVED", "gate": "all", "symbol": "ETHUSD"}
+{"at": "2026-09-19T07:36:29+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:36:29+00:00", "candidate_notional": 76.00033, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:36:29+00:00", "candidate_notional": 0.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:36:29+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:36:29+00:00", "component": "app", "event": "ARMED", "reason": "test"}
+{"at": "2026-09-19T07:36:29+00:00", "component": "app", "event": "ARMED", "reason": "test"}
+{"at": "2026-09-19T07:36:29+00:00", "component": "app", "event": "ARM_REJECTED", "reason": "AEGIS_EXEC_ARMED != 1"}
+{"at": "2026-09-19T07:36:42+00:00", "candidate_notional": 78.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:36:42+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 94000, "event": "RISK_REJECTED", "gate": "daily_drawdown", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:36:42+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 5, "equity": 10000, "event": "RISK_REJECTED", "gate": "consecutive_losses", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:36:42+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "correlation_exposure", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:36:42+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_risk_per_trade", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:36:42+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_leverage", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:36:42+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:36:42+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_open_positions", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:36:42+00:00", "candidate_notional": 77900.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:36:42+00:00", "candidate_notional": 77900.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:36:42+00:00", "balance": 10000, "candidate_notional": 77900.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:36:42+00:00", "balance": 10000, "candidate_notional": 77900.0, "consecutive_losses": 0, "equity": 9400, "event": "RISK_REJECTED", "gate": "daily_drawdown", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:36:42+00:00", "balance": 10000, "candidate_notional": 77900.0, "consecutive_losses": 5, "equity": 10000, "event": "RISK_REJECTED", "gate": "consecutive_losses", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:36:42+00:00", "balance": 10000, "candidate_notional": 77900.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "correlation_exposure", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:41:09+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:41:09+00:00", "candidate_notional": 60.001000000000005, "event": "RISK_APPROVED", "gate": "all", "symbol": "ETHUSD"}
+{"at": "2026-09-19T07:41:09+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:41:09+00:00", "candidate_notional": 76.00033, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:41:10+00:00", "candidate_notional": 0.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:41:10+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "deadman_create", "at": "2026-09-19T07:41:52+00:00", "component": "execution", "event": "BLOCKED_NOT_ARMED", "interval_seconds": 30}
+{"at": "2026-09-19T07:41:52+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T07:41:52+00:00", "component": "execution", "event": "BLOCKED_KILL_SWITCH", "interval_seconds": 30}
+{"at": "2026-09-19T07:41:52+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T07:41:52+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 30}
+{"action": "deadman_ack", "at": "2026-09-19T07:41:52+00:00", "component": "execution", "event": "ALLOWED"}
+{"at": "2026-09-19T07:41:52+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"at": "2026-09-19T07:41:52+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T07:41:52+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 2}
+{"action": "deadman_ack", "at": "2026-09-19T07:41:53+00:00", "component": "execution", "event": "ALLOWED"}
+{"action": "deadman_ack", "at": "2026-09-19T07:41:54+00:00", "component": "execution", "event": "ALLOWED"}
+{"at": "2026-09-19T07:41:55+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T07:41:55+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 2}
+{"action": "deadman_ack", "at": "2026-09-19T07:41:56+00:00", "component": "execution", "event": "ALLOWED"}
+{"action": "deadman_ack", "at": "2026-09-19T07:41:57+00:00", "component": "execution", "event": "ALLOWED"}
+{"at": "2026-09-19T07:41:57+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T07:41:57+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 30}
+{"at": "2026-09-19T07:41:57+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T07:41:57+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 30}
+{"at": "2026-09-19T07:42:04+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:42:04+00:00", "candidate_notional": 60.001000000000005, "event": "RISK_APPROVED", "gate": "all", "symbol": "ETHUSD"}
+{"at": "2026-09-19T07:42:04+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:42:04+00:00", "candidate_notional": 76.00033, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:42:04+00:00", "candidate_notional": 0.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:42:04+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:42:04+00:00", "component": "app", "event": "ARMED", "reason": "test"}
+{"at": "2026-09-19T07:42:04+00:00", "component": "app", "event": "ARMED", "reason": "test"}
+{"at": "2026-09-19T07:42:04+00:00", "component": "app", "event": "ARM_REJECTED", "reason": "AEGIS_EXEC_ARMED != 1"}
+{"at": "2026-09-19T07:42:18+00:00", "candidate_notional": 78.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:42:18+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 94000, "event": "RISK_REJECTED", "gate": "daily_drawdown", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:42:18+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 5, "equity": 10000, "event": "RISK_REJECTED", "gate": "consecutive_losses", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:42:18+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "correlation_exposure", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:42:18+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_risk_per_trade", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:42:18+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_leverage", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:42:18+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:42:18+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_open_positions", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:42:18+00:00", "candidate_notional": 77900.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:42:18+00:00", "candidate_notional": 77900.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:42:18+00:00", "balance": 10000, "candidate_notional": 77900.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:42:18+00:00", "balance": 10000, "candidate_notional": 77900.0, "consecutive_losses": 0, "equity": 9400, "event": "RISK_REJECTED", "gate": "daily_drawdown", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:42:18+00:00", "balance": 10000, "candidate_notional": 77900.0, "consecutive_losses": 5, "equity": 10000, "event": "RISK_REJECTED", "gate": "consecutive_losses", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:42:18+00:00", "balance": 10000, "candidate_notional": 77900.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "correlation_exposure", "symbol": "BTCUSD"}
+{"action": "deadman_create", "at": "2026-09-19T07:42:58+00:00", "component": "execution", "event": "BLOCKED_NOT_ARMED", "interval_seconds": 30}
+{"at": "2026-09-19T07:42:58+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T07:42:58+00:00", "component": "execution", "event": "BLOCKED_KILL_SWITCH", "interval_seconds": 30}
+{"at": "2026-09-19T07:42:58+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T07:42:58+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 30}
+{"action": "deadman_ack", "at": "2026-09-19T07:42:58+00:00", "component": "execution", "event": "ALLOWED"}
+{"at": "2026-09-19T07:42:58+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"at": "2026-09-19T07:42:58+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T07:42:58+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 2}
+{"action": "deadman_ack", "at": "2026-09-19T07:42:59+00:00", "component": "execution", "event": "ALLOWED"}
+{"action": "deadman_ack", "at": "2026-09-19T07:43:00+00:00", "component": "execution", "event": "ALLOWED"}
+{"at": "2026-09-19T07:43:01+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T07:43:01+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 2}
+{"action": "deadman_ack", "at": "2026-09-19T07:43:02+00:00", "component": "execution", "event": "ALLOWED"}
+{"action": "deadman_ack", "at": "2026-09-19T07:43:03+00:00", "component": "execution", "event": "ALLOWED"}
+{"at": "2026-09-19T07:43:03+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T07:43:03+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 30}
+{"at": "2026-09-19T07:43:03+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T07:43:03+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 30}
+{"at": "2026-09-19T07:43:11+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:43:11+00:00", "candidate_notional": 60.001000000000005, "event": "RISK_APPROVED", "gate": "all", "symbol": "ETHUSD"}
+{"at": "2026-09-19T07:43:11+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:43:11+00:00", "candidate_notional": 76.00033, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:43:11+00:00", "candidate_notional": 0.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:43:11+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:43:12+00:00", "component": "app", "event": "ARMED", "reason": "test"}
+{"at": "2026-09-19T07:43:12+00:00", "component": "app", "event": "ARMED", "reason": "test"}
+{"at": "2026-09-19T07:43:12+00:00", "component": "app", "event": "ARM_REJECTED", "reason": "AEGIS_EXEC_ARMED != 1"}
+{"at": "2026-09-19T07:43:24+00:00", "candidate_notional": 78.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:43:24+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 94000, "event": "RISK_REJECTED", "gate": "daily_drawdown", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:43:24+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 5, "equity": 10000, "event": "RISK_REJECTED", "gate": "consecutive_losses", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:43:24+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "correlation_exposure", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:43:24+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_risk_per_trade", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:43:24+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_leverage", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:43:24+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:43:24+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_open_positions", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:43:24+00:00", "candidate_notional": 77900.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:43:24+00:00", "candidate_notional": 77900.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:43:24+00:00", "balance": 10000, "candidate_notional": 77900.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:43:24+00:00", "balance": 10000, "candidate_notional": 77900.0, "consecutive_losses": 0, "equity": 9400, "event": "RISK_REJECTED", "gate": "daily_drawdown", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:43:24+00:00", "balance": 10000, "candidate_notional": 77900.0, "consecutive_losses": 5, "equity": 10000, "event": "RISK_REJECTED", "gate": "consecutive_losses", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:43:24+00:00", "balance": 10000, "candidate_notional": 77900.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "correlation_exposure", "symbol": "BTCUSD"}
+{"action": "deadman_create", "at": "2026-09-19T07:44:11+00:00", "component": "execution", "event": "BLOCKED_NOT_ARMED", "interval_seconds": 30}
+{"at": "2026-09-19T07:44:11+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T07:44:11+00:00", "component": "execution", "event": "BLOCKED_KILL_SWITCH", "interval_seconds": 30}
+{"at": "2026-09-19T07:44:11+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T07:44:12+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 30}
+{"action": "deadman_ack", "at": "2026-09-19T07:44:12+00:00", "component": "execution", "event": "ALLOWED"}
+{"at": "2026-09-19T07:44:12+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"at": "2026-09-19T07:44:12+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T07:44:12+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 2}
+{"action": "deadman_ack", "at": "2026-09-19T07:44:13+00:00", "component": "execution", "event": "ALLOWED"}
+{"action": "deadman_ack", "at": "2026-09-19T07:44:14+00:00", "component": "execution", "event": "ALLOWED"}
+{"at": "2026-09-19T07:44:14+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T07:44:14+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 2}
+{"action": "deadman_ack", "at": "2026-09-19T07:44:15+00:00", "component": "execution", "event": "ALLOWED"}
+{"action": "deadman_ack", "at": "2026-09-19T07:44:16+00:00", "component": "execution", "event": "ALLOWED"}
+{"at": "2026-09-19T07:44:17+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T07:44:17+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 30}
+{"at": "2026-09-19T07:44:17+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T07:44:17+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 30}
+{"at": "2026-09-19T07:44:23+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:44:23+00:00", "candidate_notional": 60.001000000000005, "event": "RISK_APPROVED", "gate": "all", "symbol": "ETHUSD"}
+{"at": "2026-09-19T07:44:23+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:44:23+00:00", "candidate_notional": 76.00033, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:44:23+00:00", "candidate_notional": 0.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:44:23+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:44:23+00:00", "component": "app", "event": "ARMED", "reason": "test"}
+{"at": "2026-09-19T07:44:23+00:00", "component": "app", "event": "ARMED", "reason": "test"}
+{"at": "2026-09-19T07:44:23+00:00", "component": "app", "event": "ARM_REJECTED", "reason": "AEGIS_EXEC_ARMED != 1"}
+{"at": "2026-09-19T07:44:38+00:00", "candidate_notional": 78.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:44:38+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 94000, "event": "RISK_REJECTED", "gate": "daily_drawdown", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:44:38+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 5, "equity": 10000, "event": "RISK_REJECTED", "gate": "consecutive_losses", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:44:38+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "correlation_exposure", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:44:38+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_risk_per_trade", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:44:38+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_leverage", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:44:38+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:44:38+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_open_positions", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:44:38+00:00", "candidate_notional": 77900.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:44:38+00:00", "candidate_notional": 77900.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:44:38+00:00", "balance": 10000, "candidate_notional": 77900.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:44:38+00:00", "balance": 10000, "candidate_notional": 77900.0, "consecutive_losses": 0, "equity": 9400, "event": "RISK_REJECTED", "gate": "daily_drawdown", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:44:38+00:00", "balance": 10000, "candidate_notional": 77900.0, "consecutive_losses": 5, "equity": 10000, "event": "RISK_REJECTED", "gate": "consecutive_losses", "symbol": "BTCUSD"}
+{"at": "2026-09-19T07:44:38+00:00", "balance": 10000, "candidate_notional": 77900.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "correlation_exposure", "symbol": "BTCUSD"}
+{"action": "deadman_create", "at": "2026-09-19T19:07:23+00:00", "component": "execution", "event": "BLOCKED_NOT_ARMED", "interval_seconds": 30}
+{"at": "2026-09-19T19:07:23+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T19:07:23+00:00", "component": "execution", "event": "BLOCKED_KILL_SWITCH", "interval_seconds": 30}
+{"at": "2026-09-19T19:07:23+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T19:07:23+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 30}
+{"action": "deadman_ack", "at": "2026-09-19T19:07:23+00:00", "component": "execution", "event": "ALLOWED"}
+{"at": "2026-09-19T19:07:23+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"at": "2026-09-19T19:07:23+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T19:07:23+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 2}
+{"action": "deadman_ack", "at": "2026-09-19T19:07:25+00:00", "component": "execution", "event": "ALLOWED"}
+{"action": "deadman_ack", "at": "2026-09-19T19:07:26+00:00", "component": "execution", "event": "ALLOWED"}
+{"at": "2026-09-19T19:07:26+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T19:07:26+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 2}
+{"action": "deadman_ack", "at": "2026-09-19T19:07:27+00:00", "component": "execution", "event": "ALLOWED"}
+{"action": "deadman_ack", "at": "2026-09-19T19:07:28+00:00", "component": "execution", "event": "ALLOWED"}
+{"at": "2026-09-19T19:07:29+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T19:07:29+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 30}
+{"at": "2026-09-19T19:07:29+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T19:07:29+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 30}
+{"at": "2026-09-19T19:07:38+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:07:38+00:00", "candidate_notional": 60.001000000000005, "event": "RISK_APPROVED", "gate": "all", "symbol": "ETHUSD"}
+{"at": "2026-09-19T19:07:38+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:07:38+00:00", "candidate_notional": 76.00033, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:07:38+00:00", "candidate_notional": 0.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:07:39+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:07:39+00:00", "component": "app", "event": "ARMED", "reason": "test"}
+{"at": "2026-09-19T19:07:39+00:00", "component": "app", "event": "ARMED", "reason": "test"}
+{"at": "2026-09-19T19:07:39+00:00", "component": "app", "event": "ARM_REJECTED", "reason": "AEGIS_EXEC_ARMED != 1"}
+{"at": "2026-09-19T19:08:49+00:00", "candidate_notional": 78.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:08:49+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 94000, "event": "RISK_REJECTED", "gate": "daily_drawdown", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:08:49+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 5, "equity": 10000, "event": "RISK_REJECTED", "gate": "consecutive_losses", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:08:49+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "correlation_exposure", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:08:49+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_risk_per_trade", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:08:49+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_leverage", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:08:49+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:08:49+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_open_positions", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:08:49+00:00", "candidate_notional": 77900.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:08:49+00:00", "candidate_notional": 77900.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:08:49+00:00", "balance": 10000, "candidate_notional": 77900.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:08:49+00:00", "balance": 10000, "candidate_notional": 77900.0, "consecutive_losses": 0, "equity": 9400, "event": "RISK_REJECTED", "gate": "daily_drawdown", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:08:49+00:00", "balance": 10000, "candidate_notional": 77900.0, "consecutive_losses": 5, "equity": 10000, "event": "RISK_REJECTED", "gate": "consecutive_losses", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:08:49+00:00", "balance": 10000, "candidate_notional": 77900.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "correlation_exposure", "symbol": "BTCUSD"}
+{"action": "deadman_create", "at": "2026-09-19T19:29:39+00:00", "component": "execution", "event": "BLOCKED_NOT_ARMED", "interval_seconds": 30}
+{"at": "2026-09-19T19:29:39+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T19:29:39+00:00", "component": "execution", "event": "BLOCKED_KILL_SWITCH", "interval_seconds": 30}
+{"at": "2026-09-19T19:29:39+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T19:29:39+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 30}
+{"action": "deadman_ack", "at": "2026-09-19T19:29:39+00:00", "component": "execution", "event": "ALLOWED"}
+{"at": "2026-09-19T19:29:39+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"at": "2026-09-19T19:29:39+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T19:29:39+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 2}
+{"action": "deadman_ack", "at": "2026-09-19T19:29:40+00:00", "component": "execution", "event": "ALLOWED"}
+{"action": "deadman_ack", "at": "2026-09-19T19:29:41+00:00", "component": "execution", "event": "ALLOWED"}
+{"at": "2026-09-19T19:29:42+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T19:29:42+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 2}
+{"action": "deadman_ack", "at": "2026-09-19T19:29:43+00:00", "component": "execution", "event": "ALLOWED"}
+{"action": "deadman_ack", "at": "2026-09-19T19:29:44+00:00", "component": "execution", "event": "ALLOWED"}
+{"at": "2026-09-19T19:29:44+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T19:29:44+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 30}
+{"at": "2026-09-19T19:29:44+00:00", "component": "execution", "event": "ARMED", "reason": "test"}
+{"action": "deadman_create", "at": "2026-09-19T19:29:44+00:00", "component": "execution", "event": "ALLOWED", "interval_seconds": 30}
+{"at": "2026-09-19T19:29:51+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:29:51+00:00", "candidate_notional": 60.001000000000005, "event": "RISK_APPROVED", "gate": "all", "symbol": "ETHUSD"}
+{"at": "2026-09-19T19:29:51+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:29:51+00:00", "candidate_notional": 76.00033, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:29:51+00:00", "candidate_notional": 0.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:29:51+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:29:52+00:00", "component": "app", "event": "ARMED", "reason": "test"}
+{"at": "2026-09-19T19:29:52+00:00", "component": "app", "event": "ARMED", "reason": "test"}
+{"at": "2026-09-19T19:29:52+00:00", "component": "app", "event": "ARM_REJECTED", "reason": "AEGIS_EXEC_ARMED != 1"}
+{"at": "2026-09-19T19:30:13+00:00", "candidate_notional": 78.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:30:13+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 94000, "event": "RISK_REJECTED", "gate": "daily_drawdown", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:30:13+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 5, "equity": 10000, "event": "RISK_REJECTED", "gate": "consecutive_losses", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:30:13+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "correlation_exposure", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:30:13+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_risk_per_trade", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:30:13+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_leverage", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:30:13+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:30:13+00:00", "balance": 10000, "candidate_notional": 78.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_open_positions", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:30:13+00:00", "candidate_notional": 77900.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:30:13+00:00", "candidate_notional": 77900.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:30:13+00:00", "balance": 10000, "candidate_notional": 77900.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:30:13+00:00", "balance": 10000, "candidate_notional": 77900.0, "consecutive_losses": 0, "equity": 9400, "event": "RISK_REJECTED", "gate": "daily_drawdown", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:30:13+00:00", "balance": 10000, "candidate_notional": 77900.0, "consecutive_losses": 5, "equity": 10000, "event": "RISK_REJECTED", "gate": "consecutive_losses", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:30:13+00:00", "balance": 10000, "candidate_notional": 77900.0, "consecutive_losses": 0, "equity": 10000, "event": "RISK_REJECTED", "gate": "correlation_exposure", "symbol": "BTCUSD"}
+{"at": "2026-09-19T19:53:24+00:00", "component": "app", "event": "ARM_REJECTED", "reason": "AEGIS_EXEC_ARMED != 1"}
+{"at": "2026-09-20T04:55:41+00:00", "component": "app", "event": "ARMED", "reason": "demo smoke test"}
+{"at": "2026-09-20T04:55:43+00:00", "candidate_notional": 0.001381, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "close_position_market", "at": "2026-09-20T04:55:44+00:00", "component": "app", "event": "BLOCKED_KILL_SWITCH", "smoke_test": true, "symbol": "BTCUSD"}
+{"at": "2026-09-20T04:55:44+00:00", "component": "app", "event": "DISARMED", "reason": "smoke test abort"}
+{"at": "2026-09-20T04:57:00+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-20T04:57:00+00:00", "candidate_notional": 60.001000000000005, "event": "RISK_APPROVED", "gate": "all", "symbol": "ETHUSD"}
+{"at": "2026-09-20T04:57:00+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-20T04:57:00+00:00", "candidate_notional": 76.00033, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-20T04:57:01+00:00", "candidate_notional": 0.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-20T04:57:01+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-20T04:58:05+00:00", "component": "app", "event": "ARM_REJECTED", "reason": "AEGIS_EXEC_ARMED != 1"}
+{"at": "2026-09-20T04:58:12+00:00", "component": "app", "event": "ARMED", "reason": "orphan close recovery"}
+{"action": "close_position_market", "at": "2026-09-20T04:58:12+00:00", "component": "app", "event": "ALLOWED", "orphan_recovery": true, "symbol": "BTCUSD"}
+{"at": "2026-09-20T04:58:12+00:00", "candidate_notional": 0.001, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_market_order", "at": "2026-09-20T04:58:12+00:00", "client_order_id": "AEGIS-CLOSE-6aaf67e4-553a4e", "closing": true, "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 0.2, "risk_lots_max": 200}, "side": "buy", "symbol": "BTCUSD"}
+{"at": "2026-09-20T04:58:48+00:00", "component": "app", "event": "ARMED", "reason": "demo smoke test"}
+{"at": "2026-09-20T04:58:49+00:00", "candidate_notional": 0.0013830000000000001, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_market_order", "at": "2026-09-20T04:58:50+00:00", "client_order_id": "AEGIS-6aaf6809-2d6e47", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 415.944165, "risk_lots_max": 300755}, "side": "buy", "smoke_test": true, "symbol": "BTCUSD"}
+{"action": "close_position_market", "at": "2026-09-20T04:58:51+00:00", "component": "app", "event": "ALLOWED", "smoke_test": true, "symbol": "BTCUSD"}
+{"at": "2026-09-20T04:58:51+00:00", "candidate_notional": 0.001, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_market_order", "at": "2026-09-20T04:58:51+00:00", "client_order_id": "AEGIS-CLOSE-6aaf680b-100a28", "closing": true, "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 4.159, "risk_lots_max": 4159}, "side": "buy", "symbol": "BTCUSD"}
+{"at": "2026-09-20T04:58:51+00:00", "component": "app", "event": "DISARMED", "reason": "smoke test abort"}
+{"at": "2026-09-20T04:59:18+00:00", "component": "app", "event": "ARMED", "reason": "orphan close recovery"}
+{"action": "close_position_market", "at": "2026-09-20T04:59:18+00:00", "component": "app", "event": "ALLOWED", "orphan_recovery": true, "symbol": "BTCUSD"}
+{"at": "2026-09-20T04:59:18+00:00", "candidate_notional": 0.001, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_market_order", "at": "2026-09-20T04:59:18+00:00", "client_order_id": "AEGIS-CLOSE-6aaf6826-50c703", "closing": true, "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 0.2, "risk_lots_max": 200}, "side": "buy", "symbol": "BTCUSD"}
+{"at": "2026-09-20T04:59:24+00:00", "candidate_notional": 0.001, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_market_order", "at": "2026-09-20T04:59:24+00:00", "client_order_id": "AEGIS-CLOSE-6aaf682c-5f2f32", "closing": true, "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 0.2, "risk_lots_max": 200}, "side": "buy", "symbol": "BTCUSD"}
+{"at": "2026-09-20T04:59:30+00:00", "candidate_notional": 0.001, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_market_order", "at": "2026-09-20T04:59:30+00:00", "client_order_id": "AEGIS-CLOSE-6aaf6832-aa3282", "closing": true, "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 0.2, "risk_lots_max": 200}, "side": "buy", "symbol": "BTCUSD"}
+{"at": "2026-09-20T04:59:36+00:00", "candidate_notional": 0.001, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_market_order", "at": "2026-09-20T04:59:36+00:00", "client_order_id": "AEGIS-CLOSE-6aaf6838-701145", "closing": true, "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 0.2, "risk_lots_max": 200}, "side": "buy", "symbol": "BTCUSD"}
+{"at": "2026-09-20T04:59:43+00:00", "candidate_notional": 0.001, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_market_order", "at": "2026-09-20T04:59:43+00:00", "client_order_id": "AEGIS-CLOSE-6aaf683f-70064e", "closing": true, "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 0.2, "risk_lots_max": 200}, "side": "buy", "symbol": "BTCUSD"}
+{"at": "2026-09-20T05:00:31+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-20T05:00:31+00:00", "candidate_notional": 60.001000000000005, "event": "RISK_APPROVED", "gate": "all", "symbol": "ETHUSD"}
+{"at": "2026-09-20T05:00:31+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-20T05:00:31+00:00", "candidate_notional": 76.00033, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-20T05:00:31+00:00", "candidate_notional": 0.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-20T05:00:31+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-20T05:00:36+00:00", "component": "app", "event": "ARM_REJECTED", "reason": "AEGIS_EXEC_ARMED != 1"}
+{"at": "2026-09-20T05:01:08+00:00", "component": "app", "event": "ARMED", "reason": "orphan close recovery"}
+{"action": "close_position_market", "at": "2026-09-20T05:01:08+00:00", "component": "app", "event": "ALLOWED", "orphan_recovery": true, "symbol": "BTCUSD"}
+{"at": "2026-09-20T05:01:08+00:00", "candidate_notional": 0.001, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_market_order", "at": "2026-09-20T05:01:08+00:00", "client_order_id": "AEGIS-CLOSE-6aaf6894-4347cf", "closing": true, "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 0.2, "risk_lots_max": 200}, "side": "sell", "symbol": "BTCUSD"}
+{"at": "2026-09-20T05:04:48+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-20T05:04:48+00:00", "candidate_notional": 60.001000000000005, "event": "RISK_APPROVED", "gate": "all", "symbol": "ETHUSD"}
+{"at": "2026-09-20T05:04:48+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-20T05:04:48+00:00", "candidate_notional": 76.00033, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-20T05:04:48+00:00", "candidate_notional": 0.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-20T05:04:48+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-20T05:04:55+00:00", "component": "app", "event": "ARMED", "reason": "orphan record"}
+{"at": "2026-09-20T05:06:13+00:00", "component": "app", "event": "ARMED", "reason": "demo smoke test"}
+{"at": "2026-09-20T05:06:14+00:00", "candidate_notional": 0.001381, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_market_order", "at": "2026-09-20T05:06:14+00:00", "client_order_id": "AEGIS-6aaf69c6-923062", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 415.721049, "risk_lots_max": 301029}, "side": "buy", "smoke_test": true, "symbol": "BTCUSD"}
+{"action": "close_position_market", "at": "2026-09-20T05:06:15+00:00", "component": "app", "event": "ALLOWED", "smoke_test": true, "symbol": "BTCUSD"}
+{"at": "2026-09-20T05:06:16+00:00", "candidate_notional": 0.001, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_market_order", "at": "2026-09-20T05:06:16+00:00", "client_order_id": "AEGIS-CLOSE-6aaf69c8-fd6fc5", "closing": true, "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 4.157, "risk_lots_max": 4157}, "side": "sell", "symbol": "BTCUSD"}
+{"at": "2026-09-20T05:06:17+00:00", "component": "app", "event": "DISARMED", "reason": "smoke test complete"}
+{"at": "2026-09-20T05:07:51+00:00", "component": "app", "event": "ARMED", "reason": "demo smoke test"}
+{"at": "2026-09-20T05:07:53+00:00", "candidate_notional": 80.48920129294, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_market_order", "at": "2026-09-20T05:07:53+00:00", "client_order_id": "AEGIS-6aaf6a29-08a4e7", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 402.44600646469996, "risk_lots_max": 5}, "side": "buy", "smoke_test": true, "symbol": "BTCUSD"}
+{"action": "close_position_market", "at": "2026-09-20T05:07:54+00:00", "component": "app", "event": "ALLOWED", "smoke_test": true, "symbol": "BTCUSD"}
+{"at": "2026-09-20T05:07:55+00:00", "candidate_notional": 0.001, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_market_order", "at": "2026-09-20T05:07:55+00:00", "client_order_id": "AEGIS-CLOSE-6aaf6a2b-36b5a1", "closing": true, "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 4.155, "risk_lots_max": 4155}, "side": "sell", "symbol": "BTCUSD"}
+{"at": "2026-09-20T05:09:58+00:00", "component": "app", "event": "DISARMED", "reason": "smoke test complete-with-warnings"}
+{"at": "2026-09-20T05:10:59+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-20T05:10:59+00:00", "candidate_notional": 60.001000000000005, "event": "RISK_APPROVED", "gate": "all", "symbol": "ETHUSD"}
+{"at": "2026-09-20T05:10:59+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-20T05:10:59+00:00", "candidate_notional": 76.00033, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-20T05:10:59+00:00", "candidate_notional": 0.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-20T05:11:00+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-20T05:11:42+00:00", "component": "app", "event": "ARMED", "reason": "smoke trade record recovery"}
+{"at": "2026-09-20T05:11:44+00:00", "component": "app", "event": "DISARMED", "reason": "recovery done"}
+{"at": "2026-09-20T05:11:54+00:00", "component": "app", "event": "ARMED", "reason": "demo smoke test"}
+{"at": "2026-09-20T05:11:55+00:00", "candidate_notional": 80.60674697836, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_market_order", "at": "2026-09-20T05:11:55+00:00", "client_order_id": "AEGIS-6aaf6b1b-19ba88", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 403.0337348918, "risk_lots_max": 5}, "side": "buy", "smoke_test": true, "symbol": "BTCUSD"}
+{"action": "close_position_market", "at": "2026-09-20T05:11:56+00:00", "component": "app", "event": "ALLOWED", "smoke_test": true, "symbol": "BTCUSD"}
+{"at": "2026-09-20T05:11:56+00:00", "candidate_notional": 0.001, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_market_order", "at": "2026-09-20T05:11:56+00:00", "client_order_id": "AEGIS-CLOSE-6aaf6b1c-9575db", "closing": true, "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 4.1530000000000005, "risk_lots_max": 4153}, "side": "sell", "symbol": "BTCUSD"}
+{"at": "2026-09-20T05:12:02+00:00", "component": "app", "event": "DISARMED", "reason": "smoke test complete"}
+{"at": "2026-09-20T05:59:46+00:00", "component": "rehearsal", "event": "ARMED", "reason": "Step A testnet rehearsal"}
+{"at": "2026-09-20T05:59:47+00:00", "candidate_notional": 40.236000000000004, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_limit_order", "at": "2026-09-20T05:59:47+00:00", "client_order_id": "AEGIS-REHEAR-6aaf7653-20e5fa", "component": "rehearsal", "env": "testnet", "event": "ALLOWED", "limit_price": 40236.0, "lots": 1, "rehearsal": "step_a", "risk_gate": {"notional": 80.47200000000001, "risk_lots_max": 2}, "side": "BUY", "symbol": "BTCUSD", "unfillable": true}
+{"action": "cancel_order", "at": "2026-09-20T05:59:51+00:00", "component": "rehearsal", "event": "ALLOWED", "order_id": 2172915128, "symbol": "BTCUSD"}
+{"at": "2026-09-20T06:13:10+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-20T06:13:10+00:00", "candidate_notional": 60.001000000000005, "event": "RISK_APPROVED", "gate": "all", "symbol": "ETHUSD"}
+{"at": "2026-09-20T06:13:10+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-20T06:13:10+00:00", "candidate_notional": 76.00033, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-20T06:13:10+00:00", "candidate_notional": 0.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-20T06:13:10+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
