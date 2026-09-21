@@ -179,3 +179,67 @@ def test_nightly_chain_writes_memory(tmp_path, monkeypatch):
     assert result["ok"] is True
     assert result["paused_strategies"] == []
     assert "memory_path" in result
+
+
+def test_nightly_chain_runs_drift_check(tmp_path, monkeypatch):
+    """Drift verdict + multiplier land in the nightly result."""
+    from app.services.nightly_learning import run_nightly_learning
+
+    # Drift's build_frame path needs trainer-shaped records (the
+    # memory-layer's 3-field records crash the frame builder).
+    drift_records = [
+        {
+            "trade_id": str(i),
+            "source": "PAPER_SYSTEM",
+            "strategy": "Pullback",
+            "regime": "RANGING",
+            "side": "BUY",
+            "session": "SCALP",
+            "entry": 100.0,
+            "stop_loss": 99.0,
+            "quantity": 1.0,
+            "lots": 1,
+            "fees": 0.1,
+            "confidence": 70.0,
+            "rsi": 50.0,
+            "adx": 20.0,
+            "atr": 1.0,
+            "ema20": 100.0,
+            "ema50": 100.0,
+            "spread": 0.01,
+            "bid_depth": 1.0,
+            "ask_depth": 1.0,
+            "holding_minutes": 30.0,
+            "opened_at": "2026-09-18T10:00:00",
+            "closed_at": "2026-09-18T10:30:00",
+            "pnl": 1.0,
+            "result": "WIN",
+        }
+        for i in range(1, 36)
+    ]
+
+    class FakeDB:
+        def ingest_all(self):
+            return {"added": 1, "duplicate": 0, "skipped": 0}
+
+        def stats(self):
+            return {"trades": 1, "win_rate": 100.0}
+
+        def load_all(self):
+            return drift_records
+
+    monkeypatch.setattr(
+        "core.paths.LOG_DIR", tmp_path / "logs"
+    )
+    monkeypatch.setattr(memory_module, "MEMORY_PATH", tmp_path / "memory.json")
+    result = run_nightly_learning(
+        database=FakeDB(),
+        log_path=tmp_path / "nightly.log",
+        train=False,
+    )
+    assert result["ok"] is True
+    # The drift block is wired: either it evaluated (verdict + multiplier)
+    # or it deferred on the tiny sample and said so. A missing key or an
+    # error means the wiring itself broke.
+    assert "drift_verdict" in result
+    assert result.get("drift_error") is None

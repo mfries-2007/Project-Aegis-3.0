@@ -4,6 +4,44 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-20 (ML integration stage) — P(profitable) wired into the decision path, dampen-only, drift-capped; nightly drift check live
+
+- **Decision-time ML confidence layer** (new `decision/confidence_ai.py`):
+  the trainer's P(profitable) model now has its first live consumer —
+  and it is **dampen-only by design**: the model may LOWER a valid
+  candidate's confidence, never raise it, never create one. A
+  small-sample probability is evidence AGAINST a candidate far sooner
+  than it is trustworthy evidence FOR one. Guarantees: no shipped model
+  (metadata ship=false or < 30 eligible rows) -> strict no-op; the
+  drift monitor's multiplier caps the dampening (WATCH 0.9, DRIFTED
+  0.75); per-layer floors compound to a worst case of 0.75 x 0.75 =
+  0.5625 — a halving, not a veto; every failure path fails open to 1.0
+  and the engine wraps the call so ML can never block a trade.
+- **Engine wiring** (`strategy/strategy_engine.py`): after all other
+  gates pass, valid candidates get `ml_multiplier` recorded (audit
+  trail) and confidence scaled down when < 1.0, with the multiplier
+  appended to the reason string. `DecisionEngine.__init__` warms the
+  artefact cache once.
+- **Nightly drift check wired** (`app/services/nightly_learning.py`):
+  the drift monitor was built but never scheduled — now every nightly
+  run evaluates feature drift against the persisted reference profile
+  and lands `drift_verdict` / `drift_multiplier` in the result, log,
+  and report file. Verified on real data: verdict DRIFTED (multiplier
+  0.75) on the current 39-row store, model correctly KEPT (OOS AUC
+  0.286 fails every gate) — so the ML layer is a verified no-op until
+  the evidence deserves otherwise.
+- **Test infrastructure:** 24 new tests (confidence_ai 9, engine
+  integration 4, nightly drift 1, plus earlier files) — including
+  proof that a 0.5 multiplier cannot resurrect a gate-killed candidate
+  and that an ML crash leaves candidates untouched. Batch total 92
+  green. A smoke run left a fake metadata.json behind; regenerated
+  honestly by executing the real nightly pipeline.
+- **Data reality check:** the learning store holds 29-41 labeled rows
+  (29 completed_trades, 41 in SQLite, 92 unlabeled paper JSONL). The
+  model needs hundreds of rows to earn shipping; until then every
+  component is live, tested, and correctly inert. Paper/demo accrual
+  is the path to ML weight.
+
 ## 2026-09-20 (strategy roster pass) — Pre-registered gates, 2 retirements, 2 ported replacements, warm-up crash fixed
 
 - **Pre-registered strategy gates** (new `decision/strategy_gates.py`):

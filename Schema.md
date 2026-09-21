@@ -205,6 +205,15 @@ by trade id:
 - `data/learning/index.jsonl` — append-only index, one line per ingested
   trade.
 - `data/learning/models/*.json` — trained research models (readable JSON).
+- `data/learning/model/` — the shipped P(profitable) classifier
+  (`model.pkl` pickle + `metadata.json`: `ship`, `eligible_rows`,
+  `oos_auc`, `trained_through`). Consumed only by
+  `decision/confidence_ai.py` (dampen-only) and only while
+  `ship=true` with >= 30 eligible rows.
+- `data/learning/drift_report.json` — nightly feature-drift verdict
+  (`learning/drift_monitor.py`): per-feature PSI, `verdict`,
+  `confidence_multiplier`, persisted `reference_stats` for the next
+  run's reference profile. Its multiplier caps the ML dampen factor.
 - `data/learning/evidence.json` — per strategy|regime evidence table with
   reliability/validation gates and the model out-of-sample section
   (`learning/evidence.py`), for review only.

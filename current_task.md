@@ -122,6 +122,14 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
 
 ## Next steps, in priority order
 
+0. **ML stage (2026-09-20):** P(profitable) is wired into the decision
+   path via `decision/confidence_ai.py` — dampen-only, drift-capped,
+   fail-open, verified no-op until the ship gate passes. Nightly now
+   runs the drift check (verdict DRIFTED on the current store — the
+   39-row sample is too small and shifting; exactly what it should
+   say). **Next:** accrue labeled paper/demo rows (hundreds needed);
+   the model earns weight only by passing ship gates on real volume.
+
 0. **Strategy roster evidence pass (2026-09-20):** pre-registered gates
    (`decision/strategy_gates.py`) delivered; Trend Following + ATR
    Squeeze retired and removed, MACD Momentum (freqtrade port) +

@@ -95,6 +95,31 @@ def run_nightly_learning(database=None, log_path=LOG_FILE, train=True):
         except Exception as error:  # noqa: BLE001 - memory is best-effort
             result["memory_error"] = str(error)
 
+        # Feature-drift check: is the shipped model's feature world
+        # still the one it was trained on? Persisted for the decision
+        # layer's ML confidence cap (decision/confidence_ai.py) and
+        # surfaced here for human review. Best-effort, never fatal.
+        try:
+            from learning.drift_monitor import (
+                check_frame,
+                load_latest,
+                save_drift_report,
+            )
+            from learning.model_trainer import build_frame
+
+            previous = load_latest() or {}
+            frame, _bad = build_frame(db.load_all())
+            report = check_frame(
+                frame, reference_stats=previous.get("reference_stats")
+            )
+            save_drift_report(report)
+            result["drift_verdict"] = report.get("verdict")
+            result["drift_multiplier"] = report.get(
+                "confidence_multiplier"
+            )
+        except Exception as error:  # noqa: BLE001 - drift is best-effort
+            result["drift_error"] = str(error)
+
         result["ok"] = True
     except Exception as error:  # noqa: BLE001 - see above
         result["error"] = str(error)

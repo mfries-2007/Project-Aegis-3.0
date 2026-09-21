@@ -4,6 +4,7 @@ Professional Decision Engine
 
 import strategy
 from strategy.strategy_engine import StrategyEngine
+from decision import confidence_ai
 from decision.signal_memory import SignalMemory
 from decision.risk.position_size import PositionSize
 from decision.risk.account_projection import AccountProjection
@@ -62,6 +63,13 @@ from decision.prediction.next_candle_predictor import NextCandlePredictor
 class DecisionEngine:
 
     def __init__(self):
+
+        # Warm the ML confidence cache once (a single artefact read);
+        # the layer stays a no-op until the trainer's ship gate passes.
+        try:
+            confidence_ai._shipped_model()
+        except Exception:  # noqa: BLE001 - warmup is best-effort
+            pass
 
         self.strategy = StrategyEngine()
 

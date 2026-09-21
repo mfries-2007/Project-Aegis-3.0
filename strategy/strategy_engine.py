@@ -151,6 +151,46 @@ class StrategyEngine:
                         "Below configured confidence threshold"
                     )
 
+            # -------------------------------------------------
+            # ML CONFIDENCE LAYER (dampen-only)
+            #
+            # The shipped P(profitable) model may LOWER a candidate's
+            # confidence — never raise it, never create one. It is
+            # evidence AGAINST a candidate far sooner than it is
+            # trustworthy evidence FOR one. Capped by the drift
+            # monitor; 1.0 (no-op) until the trainer's ship gate
+            # passes on real data. See decision/confidence_ai.py.
+            # -------------------------------------------------
+
+            if normalized["valid"]:
+                try:
+                    from decision.confidence_ai import evaluate_confidence
+
+                    ml_multiplier = evaluate_confidence(
+                        {**analysis, "strategy": name,
+                         "side": normalized["side"],
+                         "confidence": normalized["confidence"]}
+                    )
+                    normalized["ml_multiplier"] = ml_multiplier
+                    if ml_multiplier < 1.0:
+                        normalized["confidence"] = max(
+                            0,
+                            min(
+                                int(
+                                    round(
+                                        normalized["confidence"]
+                                        * ml_multiplier
+                                    )
+                                ),
+                                95,
+                            ),
+                        )
+                        normalized["reason"] = (
+                            f"{normalized['reason']} | ML x{ml_multiplier:.2f}"
+                        )
+                except Exception:  # noqa: BLE001 - ML never blocks a trade
+                    normalized["ml_multiplier"] = 1.0
+
             results.append(normalized)
 
             if normalized["valid"]:

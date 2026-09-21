@@ -21,11 +21,11 @@ Verdicts and the confidence multiplier:
 
 STABLE -> multiplier 1.0, WATCH -> 0.9, DRIFTED -> 0.75.
 
-The multiplier is NOT wired into the live decision path (Rules.md:
-nothing changes live thresholds automatically). It is persisted in
-data/learning/drift_report.json and the trainer metadata for the
-decision layer to consume when the P(profitable) integration ships,
-and surfaced in the nightly notification for human review.
+The multiplier is consumed by decision/confidence_ai.py as the CAP on
+the model's dampen-only confidence factor (a drifted model earns the
+right to dampen less), and is surfaced in the nightly notification for
+human review. It never changes live thresholds by itself (Rules.md:
+nothing changes live thresholds automatically).
 
 Vectorized: whole-column numpy over the frame, no per-record loops.
 """
