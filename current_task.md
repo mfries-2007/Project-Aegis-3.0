@@ -122,6 +122,15 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
 
 ## Next steps, in priority order
 
+0. **Stage complete 2026-09-21:** regime-evidence multiplier wired
+   (dampen-only, combined ML+evidence floor = never below half),
+   Model Health panel live (phase 14), accrual plan measured
+   (`docs/DATA_ACCRUAL_PLAN.md` — 9.1 rows/week; row production is
+   the bottleneck). **Round scheduled: AEGIS_BacktestRound tonight
+   22:00, summary 04:45 — laptop ON and PLUGGED IN until ~05:00.**
+   Next session: read the round verdict (fee wall, new strategies,
+   timing hotspot) and the per-strategy gates on fresh evidence.
+
 0. **ML stage (2026-09-20):** P(profitable) is wired into the decision
    path via `decision/confidence_ai.py` — dampen-only, drift-capped,
    fail-open, verified no-op until the ship gate passes. Nightly now

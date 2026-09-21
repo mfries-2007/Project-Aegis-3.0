@@ -162,6 +162,14 @@ class StrategyEngine:
             # passes on real data. See decision/confidence_ai.py.
             # -------------------------------------------------
 
+            # Learning-layer guardrail: both dampening layers combined
+            # (ML + regime evidence) can never halve a candidate's
+            # post-regime-multiplier confidence — a halving is the
+            # strongest statement the learning layers can make, never a
+            # veto (that is the gates' job).
+            pre_learning_confidence = normalized["confidence"]
+            normalized["pre_learning_confidence"] = pre_learning_confidence
+
             if normalized["valid"]:
                 try:
                     from decision.confidence_ai import evaluate_confidence
@@ -190,6 +198,51 @@ class StrategyEngine:
                         )
                 except Exception:  # noqa: BLE001 - ML never blocks a trade
                     normalized["ml_multiplier"] = 1.0
+
+            # -------------------------------------------------
+            # REGIME-CONDITIONED EVIDENCE (dampen-only)
+            #
+            # The nightly strategy|regime evidence table may LOWER a
+            # candidate whose own cell (>= 30 trades) is losing — the
+            # "this strategy loses HERE" layer. Boosts stay in the
+            # human-maintained REGIME_MULTIPLIERS table above; evidence
+            # with small samples earns no multiplier at all.
+            # -------------------------------------------------
+
+            if normalized["valid"]:
+                try:
+                    from decision.regime_evidence import evaluate
+
+                    evidence_multiplier, evidence_reason = evaluate(
+                        name, regime or "unknown"
+                    )
+                    normalized["evidence_multiplier"] = evidence_multiplier
+                    if evidence_multiplier < 1.0:
+                        normalized["confidence"] = max(
+                            0,
+                            min(
+                                int(
+                                    round(
+                                        normalized["confidence"]
+                                        * evidence_multiplier
+                                    )
+                                ),
+                                95,
+                            ),
+                        )
+                        normalized["reason"] = (
+                            f"{normalized['reason']} | EV x"
+                            f"{evidence_multiplier:.2f} ({evidence_reason})"
+                        )
+                except Exception:  # noqa: BLE001 - evidence never blocks
+                    normalized["evidence_multiplier"] = 1.0
+
+            # Combined learning-layer floor (see guardrail above).
+            floor = int(round(pre_learning_confidence * 0.5))
+            if 0 < pre_learning_confidence and (
+                normalized["confidence"] < floor
+            ):
+                normalized["confidence"] = floor
 
             results.append(normalized)
 

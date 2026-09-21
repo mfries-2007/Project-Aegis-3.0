@@ -73,6 +73,178 @@ def _phase10_report():
     return build_statistical_validation(database.load_all())
 
 
+def _model_health_report():
+    """Model health at a glance: ship gate, drift, learning layers,
+    and the data-accrual projection (read-only; never raises)."""
+    import json as _json
+
+    from core.paths import DATA_DIR
+
+    lines = []
+    report = {"text": "", "sections": []}
+
+    # --- Ship gate (metadata.json) -------------------------------
+    ship = None
+    metadata = {}
+    try:
+        metadata = _json.loads(
+            (
+                DATA_DIR / "learning" / "model" / "metadata.json"
+            ).read_text(encoding="utf-8")
+        )
+    except (OSError, ValueError):
+        metadata = {}
+    if metadata:
+        auc = metadata.get("oos_auc")
+        ship = bool(metadata.get("ship"))
+        rows = metadata.get("eligible_rows")
+        lines.append("MODEL SHIP GATE")
+        lines.append(
+            "  status: {} | eligible rows: {} | OOS AUC: {}".format(
+                "SHIPPED" if ship else "KEPT (gates not met)",
+                rows if rows is not None else "?",
+                round(auc, 3) if isinstance(auc, (int, float)) else "?",
+            )
+        )
+        trained = metadata.get("trained_through")
+        if trained:
+            lines.append(f"  trained through: {trained}")
+        reasons = metadata.get("ship_reasons") or []
+        for reason in reasons[:3]:
+            lines.append(f"  gate: {reason}")
+    else:
+        lines.append("MODEL SHIP GATE")
+        lines.append("  no metadata yet (trainer has not run)")
+    report["ship"] = ship
+    report["eligible_rows"] = metadata.get("eligible_rows")
+
+    # --- ML decision-layer state ---------------------------------
+    try:
+        from decision import confidence_ai
+
+        confidence_ai._reset_cache()
+        active = confidence_ai._shipped_model() is not None
+    except Exception:  # noqa: BLE001 - display only
+        active = False
+    lines.append("")
+    lines.append("ML DECISION LAYER (dampen-only)")
+    lines.append(
+        "  {}".format(
+            "ACTIVE - bearish model dampens candidates"
+            if active
+            else "INERT - no shipped model; candidates untouched"
+        )
+    )
+    report["ml_layer_active"] = active
+
+    # --- Drift -----------------------------------------------------
+    try:
+        drift = _json.loads(
+            (DATA_DIR / "learning" / "drift_report.json").read_text(
+                encoding="utf-8"
+            )
+        ).get("latest") or {}
+    except (OSError, ValueError):
+        drift = {}
+    lines.append("")
+    lines.append("FEATURE DRIFT (nightly)")
+    if drift:
+        drifted = drift.get("drifted") or []
+        lines.append(
+            "  verdict: {} | multiplier: {} | drifted features: {}".format(
+                drift.get("verdict"),
+                drift.get("confidence_multiplier"),
+                len(drifted),
+            )
+        )
+        generated = drift.get("generated_at")
+        if generated:
+            lines.append(f"  evaluated: {generated}")
+    else:
+        lines.append("  no drift report yet (nightly has not run)")
+    report["drift_verdict"] = drift.get("verdict")
+
+    # --- Regime evidence layer -------------------------------------
+    cells_dampening = 0
+    cells_sized = 0
+    try:
+        evidence = _json.loads(
+            (DATA_DIR / "learning" / "evidence.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        groups = evidence.get("groups") or {}
+        for group in groups.values():
+            if int(group.get("trades") or 0) >= 30:
+                cells_sized += 1
+                if float(group.get("expectancy") or 0.0) <= 0:
+                    cells_dampening += 1
+    except (OSError, ValueError, TypeError):
+        groups = {}
+    lines.append("")
+    lines.append("REGIME EVIDENCE LAYER (dampen-only)")
+    lines.append(
+        "  cells: {} total | {} with n>=30 | {} currently dampening".format(
+            len(groups), cells_sized, cells_dampening
+        )
+    )
+    report["evidence_cells"] = len(groups)
+    report["evidence_dampening"] = cells_dampening
+
+    # --- Data accrual projection -----------------------------------
+    lines.append("")
+    lines.append("DATA ACCRUAL (labeled learning rows)")
+    try:
+        from learning.database import LearningDatabase
+
+        records = LearningDatabase().load_all()
+        timestamps = sorted(
+            str(r.get("closed_at") or r.get("opened_at") or "")
+            for r in records
+            if r.get("closed_at") or r.get("opened_at")
+        )
+        count = len(records)
+        lines.append(f"  labeled rows now: {count}")
+        if count >= 2 and timestamps[0] and timestamps[-1]:
+            from datetime import datetime
+
+            def _parse(value):
+                return datetime.fromisoformat(
+                    str(value).replace("Z", "+00:00")
+                )
+
+            span_days = max(
+                (_parse(timestamps[-1]) - _parse(timestamps[0])).total_seconds()
+                / 86400.0,
+                1e-9,
+            )
+            per_week = count / span_days * 7.0
+            lines.append(
+                f"  accrual rate: {per_week:.1f} rows/week "
+                f"(over {span_days:.1f} days)"
+            )
+            from datetime import timedelta, timezone
+
+            now = datetime.now(timezone.utc)
+            for target in (100, 300, 1000):
+                remaining = max(target - count, 0)
+                if per_week > 0.01:
+                    weeks = remaining / per_week
+                    eta = now + timedelta(weeks=weeks)
+                    lines.append(
+                        f"  {target} rows: ~{weeks:.0f} weeks "
+                        f"(~{eta.date().isoformat()})"
+                    )
+        gate_first = "min sample 30 (per cell/ship gate)"
+        lines.append(f"  first gate on the path: {gate_first}")
+        report["labeled_rows"] = count
+    except Exception as error:  # noqa: BLE001 - display only
+        lines.append(f"  accrual unavailable: {error}")
+
+    report["text"] = "\n".join(lines)
+    return report
+
+
 def _phase_memory_report():
     """Nightly strategy memory: verdicts, trends, paused list.
 
@@ -408,6 +580,15 @@ PHASE_REPORTS: Dict[int, PhaseReport] = {
                 "(keep/pause/accumulate), and the live pause list"
             ),
             builder=_phase_memory_report,
+        ),
+        PhaseReport(
+            phase=14,
+            title="Model Health",
+            description=(
+                "ML ship gate, drift verdict, learning-layer state, "
+                "and the labeled-data accrual projection"
+            ),
+            builder=_model_health_report,
         ),
     ]
 }

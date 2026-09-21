@@ -4,6 +4,38 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-21 — Regime-evidence multiplier, model-health panel (phase 14), data-accrual plan, round scheduled
+
+- **Regime-conditioned evidence multiplier** (new
+  `decision/regime_evidence.py`): the nightly strategy|regime evidence
+  table is now a decision-time dampen-only layer — a cell with n≥30
+  and non-positive expectancy lowers its candidates' confidence (0.90
+  borderline, 0.85 when PF < 0.6); small cells earn no multiplier;
+  boosts remain human-owned (REGIME_MULTIPLIERS). Engine wiring adds
+  `evidence_multiplier` + `pre_learning_confidence` to every candidate
+  and enforces the combined learning-layer floor: ML x evidence can
+  never halve a candidate — halving is the strongest statement the
+  learning layers can make; vetoes belong to the gates.
+- **Model Health panel** (phase 14 in the analytics registry, text
+  renderer — zero widget changes): ship gate (status/rows/AUC/gate
+  reasons), ML layer state (ACTIVE/INERT), nightly drift verdict +
+  multiplier, regime-evidence cell census, and the live data-accrual
+  projection. Verified on real data: ship KEPT (0 eligible rows after
+  the roster change), ML INERT, drift NOT EVALUATED (fresh report),
+  41 labeled rows.
+- **Data-accrual plan** (new `docs/DATA_ACCRUAL_PLAN.md`): measured
+  **9.1 rows/week** → 100 rows ~2026-11-06, 300 ~2027-04-09, 1000
+  ~2028-10. Honest conclusion: the bottleneck is row production, not
+  model quality; levers are demo-loop uptime and a legacy SQLite
+  backlog (~92 rows not wired into learning), never gate relaxation.
+- **Round scheduled:** AEGIS_BacktestRound 2026-09-21 22:00 +
+  AEGIS_RoundSummary 09-22 04:45 (schtasks ONCE, verified Ready).
+  This round delivers the fee-wall verdict, the new-strategy verdict
+  (MACD Momentum / Donchian Breakout), and the [timing] hotspot
+  reading in one run.
+- Tests: 14 new (regime evidence 9, model health 3, engine floor
+  coverage in existing files); batch total 63 green.
+
 ## 2026-09-20 (ML integration stage) — P(profitable) wired into the decision path, dampen-only, drift-capped; nightly drift check live
 
 - **Decision-time ML confidence layer** (new `decision/confidence_ai.py`):
