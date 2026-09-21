@@ -4,6 +4,47 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-20 (strategy roster pass) — Pre-registered gates, 2 retirements, 2 ported replacements, warm-up crash fixed
+
+- **Pre-registered strategy gates** (new `decision/strategy_gates.py`):
+  the kill criteria are written BEFORE results — MIN_SAMPLE 20 (below it:
+  INSUFFICIENT_EVIDENCE, no verdict), PF < 0.60 → RETIRE (edge absent),
+  PF 0.60–1.00 → REPAIR (losing but repairable), WR < 25%, avg R <
+  -0.35 (structurally negative), fee share > 60% of gross ("the broker
+  is the edge"). Verdict ladder + per-gate snapshot; advisory only.
+  New `tools/strategy_verdicts.py` aggregates the round exports and
+  applies the gates (`python -m tools.strategy_verdicts`).
+- **Official verdicts over all 4 round exports:** Trend Following
+  RETIRE (1072 trades, PF 0.383, WR 23.9%, net -58.73) and ATR Squeeze
+  RETIRE (42 trades, PF 0.073, WR 16.7%, net -11.43) — both REMOVED
+  from the codebase. FVG REPAIR (156 trades, PF 0.87, fees = 136% of
+  gross — exactly the disease the fee wall cures; repair pending the
+  next round). Breakout/Pullback/Liquidity/Range/Order Block honestly
+  INSUFFICIENT (2–16 trades each) — they keep trading and keep
+  collecting evidence.
+- **Replacements ported from reference repos** (both in the engine,
+  config, and regime tables): `strategy/macd_momentum.py` — freqtrade's
+  MACDStrategy pattern (fresh MACD/signal cross + histogram, regime-
+  gated, 1.25xATR stop / 2R target); `strategy/donchian_breakout.py` —
+  the turtle Donchian system (20-candle channel breakout with anti-
+  lookahead channel, 1.5xATR stop, built-in fee-wall floor 0.25% of
+  price, ADX expansion confirmation). Census probe: MACD fires on 37%
+  of payloads, Donchian on 0.3% (by design — rare, quality-gated),
+  FVG on 48% (the next churn suspect for the round).
+- **Latent crash fixed** (`decision/decision_engine.py` +
+  `decision/risk/adaptive_target.py`): a valid candidate during warm-up
+  hit `adaptive_take_profit(side, price, None)` → TypeError —
+  `swing_levels` and `adaptive_stop_loss` can both return None when ATR
+  is not yet computable. Now downgrades to WAIT; `adaptive_take_profit`
+  fails closed on a None stop. Found by the roster census probe, not by
+  any test — a live-path crash on every cold start.
+- **Also fixed:** `TRENDING_BEAR` regime table was missing VWAP
+  Reversion + FVG entries (silently defaulted to 1.0); completed.
+- Tests: 23 new (gates 12, ported strategies 11); regression batches
+  across decision/strategy/learning/report all green (92 total).
+  Test files updated for the retirement (no test-only strategy
+  disables — the roster is one truth).
+
 ## 2026-09-20 (research-validity C) — Phase C: sensitivity maps, deflated Sharpe, multiple-testing audit; research block wired into every launcher
 
 - **Parameter sensitivity maps** (new `backtesting/sensitivity.py`): a 5x5

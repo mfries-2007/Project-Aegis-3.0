@@ -1,4 +1,3 @@
-from strategy.trend_following import TrendFollowingStrategy
 from strategy.breakout import BreakoutStrategy
 from strategy.range import RangeStrategy
 from strategy.liquidity_sweep import LiquiditySweepStrategy
@@ -7,7 +6,8 @@ from strategy.pullback import PullbackStrategy
 from strategy.order_block import OrderBlockStrategy
 from strategy.choch import CHOCHStrategy
 from strategy.vwap_reversion import VWAPReversionStrategy
-from strategy.atrsqueeze import ATRSqueezeStrategy
+from strategy.macd_momentum import MACDMomentumStrategy
+from strategy.donchian_breakout import DonchianBreakoutStrategy
 
 from config.strategy_config import (
     get_min_confidence,
@@ -30,8 +30,14 @@ class StrategyEngine:
 
         self.symbol = symbol
 
+        # Roster (2026-09-20 evidence pass, see decision/strategy_gates.py
+        # and Decisions.md): Trend Following (PF 0.38 over 1072 trades) and
+        # ATR Squeeze (PF ~0.1 over 42 trades) retired on pre-registered
+        # gate violations; MACD Momentum (freqtrade port) and Donchian
+        # Breakout (turtle-system port) added as replacements.
         self.strategies = [
-            TrendFollowingStrategy(),
+            MACDMomentumStrategy(),
+            DonchianBreakoutStrategy(),
             BreakoutStrategy(),
             RangeStrategy(),
             LiquiditySweepStrategy(),
@@ -40,7 +46,6 @@ class StrategyEngine:
             OrderBlockStrategy(),
             CHOCHStrategy(),
             VWAPReversionStrategy(),
-            ATRSqueezeStrategy(),
         ]
 
     def evaluate(self, analysis):

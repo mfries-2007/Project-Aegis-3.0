@@ -273,11 +273,18 @@ class DecisionEngine:
 
                 if sl is None:
 
+                    # Warm-up safety: adaptive_stop_loss can return None
+                    # when the ATR is not yet computable. Downgrade to WAIT
+                    # instead of crashing adaptive_take_profit on a None
+                    # stop (found by the strategy-roster census probe,
+                    # 2026-09-20).
                     sl = adaptive_stop_loss(
                         side,
                         current_price,
                         atr,
                     )
+                    if sl is None:
+                        side = "WAIT"
 
                     tp = adaptive_take_profit(
                         side,

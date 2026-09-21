@@ -122,6 +122,15 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
 
 ## Next steps, in priority order
 
+0. **Strategy roster evidence pass (2026-09-20):** pre-registered gates
+   (`decision/strategy_gates.py`) delivered; Trend Following + ATR
+   Squeeze retired and removed, MACD Momentum (freqtrade port) +
+   Donchian Breakout (turtle port) added; FVG's fee-share repair
+   (fee wall) awaits the next round; warm-up crash in
+   `adaptive_take_profit` fixed. **Next:** schedule the instrumented
+   round — it is simultaneously the fee-wall test, the new-strategy
+   test, and the `[timing]` hotspot reading.
+
 0. **Research-validity foundations now delivered:** Phase A/B/C ordering is
    documented; purged/embargoed fold evaluation and deterministic Monte Carlo
    trade-order analysis are integrated into backtest research reports.

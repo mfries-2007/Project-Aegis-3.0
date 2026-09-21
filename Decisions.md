@@ -1,5 +1,26 @@
 # AEGIS Decision Log
 
+## 2026-09-20 — Kill criteria are pre-registered; retirements are permanent until re-registration
+
+The strategy roster pass locked in three process rules:
+
+1. **Thresholds before results.** The gate thresholds (PF 0.60 retire /
+   1.00 repair, WR 25%, avg R -0.35, fee share 60%, n=20 minimum) were
+   derived from the round's fee economics and registered in
+   `decision/strategy_gates.py` BEFORE the verdict pass ran. Re-tuning
+   thresholds after seeing a strategy's numbers is how verdicts become
+   rationalizations.
+2. **Retirement = removal, not a flag.** Trend Following and ATR
+   Squeeze were deleted (code, engine registration, config, regime
+   tables, package exports). The roster is one truth — a "disabled"
+   strategy in a config list invites silent re-enabling; a deleted file
+   does not. Ported replacements carry their reference repo, the
+   adaptations, and the pre-conditions in their docstrings.
+3. **Small samples get no verdict.** Five strategies sit at
+   INSUFFICIENT_EVIDENCE (2–16 trades). They keep trading and
+   collecting evidence. Killing or keeping them on that sample would
+   be noise dressed as judgment.
+
 ## 2026-09-20 — Phase C honesty metrics are computed per trade, and every run joins the multiple-testing family automatically
 
 Three conventions locked in with the Phase C delivery (sensitivity maps,

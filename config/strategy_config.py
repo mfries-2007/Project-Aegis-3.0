@@ -21,8 +21,12 @@ import learning.memory as memory_module
 from learning.memory import load_memory
 
 
+# 2026-09-20 evidence pass: Trend Following and ATR Squeeze retired
+# (decision/strategy_gates.py verdicts); MACD Momentum (freqtrade port)
+# and Donchian Breakout (turtle port) added as replacements.
 DEFAULT_ENABLED_STRATEGIES = [
-    "Trend Following",
+    "MACD Momentum",
+    "Donchian Breakout",
     "Breakout",
     "Range",
     "Liquidity Sweep",
@@ -31,7 +35,6 @@ DEFAULT_ENABLED_STRATEGIES = [
     "Order Block",
     "CHOCH",
     "VWAP Reversion",
-    "ATR Squeeze",
 ]
 
 
@@ -39,7 +42,8 @@ STRATEGY_CONFIG = {
     "BTCUSD": {
         "enabled": list(DEFAULT_ENABLED_STRATEGIES),
         "min_confidence": {
-            "Trend Following": 70,
+            "MACD Momentum": 70,
+            "Donchian Breakout": 75,
             "Breakout": 75,
             "Range": 72,
             "Liquidity Sweep": 70,
@@ -48,13 +52,13 @@ STRATEGY_CONFIG = {
             "Order Block": 70,
             "CHOCH": 70,
             "VWAP Reversion": 70,
-            "ATR Squeeze": 70,
         },
     },
     "ETHUSD": {
         "enabled": list(DEFAULT_ENABLED_STRATEGIES),
         "min_confidence": {
-            "Trend Following": 70,
+            "MACD Momentum": 70,
+            "Donchian Breakout": 75,
             "Breakout": 75,
             "Range": 72,
             "Liquidity Sweep": 70,
@@ -63,7 +67,6 @@ STRATEGY_CONFIG = {
             "Order Block": 70,
             "CHOCH": 70,
             "VWAP Reversion": 70,
-            "ATR Squeeze": 70,
         },
     },
 }
@@ -78,7 +81,8 @@ REGIME_MULTIPLIERS = {
         # compression states TRANSITION contains. VWAP Reversion and
         # ATR Squeeze are new with no evidence either way — neutral 1.0
         # until their own trades exist.
-        "Trend Following": 0.90,
+        "MACD Momentum": 1.00,
+        "Donchian Breakout": 1.00,
         "Pullback": 0.90,
         "Order Block": 0.90,
         "CHOCH": 0.90,
@@ -87,10 +91,10 @@ REGIME_MULTIPLIERS = {
         "Liquidity Sweep": 0.95,
         "FVG": 1.00,
         "VWAP Reversion": 1.00,
-        "ATR Squeeze": 1.00,
     },
     "TRENDING_BULL": {
-        "Trend Following": 1.10,
+        "MACD Momentum": 1.10,
+        "Donchian Breakout": 1.08,
         "Pullback": 1.08,
         "Order Block": 1.06,
         "CHOCH": 1.05,
@@ -99,10 +103,11 @@ REGIME_MULTIPLIERS = {
         "Liquidity Sweep": 0.92,
         "FVG": 1.00,
         "VWAP Reversion": 0.85,
-        "ATR Squeeze": 1.00,
     },
     "TRENDING_BEAR": {
-        "Trend Following": 1.10,
+        "MACD Momentum": 1.10,
+        "Donchian Breakout": 1.08,
+        "Pullback": 1.08,
         "Pullback": 1.08,
         "Order Block": 1.06,
         "CHOCH": 1.05,
@@ -116,12 +121,12 @@ REGIME_MULTIPLIERS = {
         "Liquidity Sweep": 1.08,
         "FVG": 1.04,
         "Breakout": 0.95,
-        "Trend Following": 0.85,
+        "MACD Momentum": 0.85,
         "Pullback": 0.90,
         "Order Block": 1.00,
         "CHOCH": 1.00,
         "VWAP Reversion": 1.08,
-        "ATR Squeeze": 1.00,
+        "Donchian Breakout": 1.00,
     },
 }
 
