@@ -4,6 +4,31 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-21 (late night) — Correlation tax made real (adversarial pass)
+
+An adversarial exercise of commit `9818826` through the real `decide()`
+path found the correlation tax **recorded but never enforced**: it
+mutated `candidate["confidence"]` after verdict/trade-quality/candidate
+had consumed the untaxed local, and its exposure source
+(`TradeManager.current_positions`) does not exist. Fixes:
+
+- Tax now binds right after the confidence clamp, BEFORE trade
+  quality, the verdict, and the trade candidate — one taxed value seen
+  by every consumer and returned in the decision dict. Dead
+  post-candidate block removed.
+- **`decision/risk/open_paper_positions.py`** — real exposure source:
+  reads `data/paper_trading/trades.jsonl` (last record per symbol
+  wins, engine-recovery semantics), returns OPEN cross-symbol
+  positions, bounded tail read, fail-open on missing/empty/malformed
+  store.
+- Tests rewritten at the real seam: two tests drive the full
+  `decide()` (strategy layer stubbed only) and assert the RETURNED
+  confidence is `baseline × 0.85` with exposure and unchanged without;
+  five boundary tests cover the reader. 14/14 + 57 regression green.
+- Docs corrected: Schema (feature name `volume_bucket_ratio`, mean
+  over 30 days, absent-not-zero fallback), launcher_report docstring,
+  Decisions entry documenting the original defect honestly.
+
 ## 2026-09-21 (night) — Research imports applied: correlation tax, periodicity, fast sweep
 
 Three build items from `docs/RESEARCH_NOTES_2026-09-21.txt`, each with its

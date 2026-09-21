@@ -221,12 +221,13 @@ by trade id:
   `decision/decay_gate.py` (dampen-only, floor-guarded).
 - `data/learning/volume_profile.json` — nightly intraday volume
   periodicity profile (`learning/periodicity.py`): per-symbol map of
-  UTC-hour → typical volume (median of last ≤14 calendar days), plus
-  the day baseline. Consumed at decision time as the profile-relative
-  ratio feature `volume_periodicity_ratio` (this hour's typical volume
-  ÷ day typical), which enters the trainer's numeric features and the
-  drift monitor's watch list; missing hours or symbols fall back to 1.0
-  (neutral — the feature never creates signal, only conditions on it).
+  UTC-hour → typical volume (mean over the trailing 30 calendar days),
+  plus the day baseline. Consumed at decision time as the
+  profile-relative ratio feature `volume_bucket_ratio` (this hour's
+  typical volume ÷ day typical), which enters the trainer's numeric
+  features and the drift monitor's watch list via the candidate
+  context; missing hours or symbols leave the feature absent (trainer
+  NaN) — it is never invented, so it never creates signal.
 - `data/learning/evidence.json` — per strategy|regime evidence table with
   reliability/validation gates and the model out-of-sample section
   (`learning/evidence.py`), for review only.

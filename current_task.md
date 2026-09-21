@@ -42,11 +42,13 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
 
 ## State as of 2026-09-21 (night)
 
-- **Research imports shipped**: correlation tax (decide-time dampen),
-  intraday volume periodicity (nightly profile + ML feature), and the
-  equivalence-proved fast sweep kernel. First 2500-cell sensitivity map
-  produced (stability 3.0%). Pending verdicts from the 22:00 round:
-  fee wall, new ports' first trades, timing hotspot.
+- **Research imports shipped**: correlation tax (bound pre-verdict on
+  real paper-store exposure after the adversarial pass found the
+  original wiring unenforced), intraday volume periodicity (nightly
+  profile + ML feature), and the equivalence-proved fast sweep kernel.
+  First 2500-cell sensitivity map produced (stability 3.0%). Pending
+  verdicts from the 22:00 round: fee wall, new ports' first trades,
+  timing hotspot.
 - **Demo smoke test PASSED end to end** (IP whitelist off): automated demo
   trade lands in the learning feeds with verified money math (quantity =
   lots × lot size, fees netted, source=DEMO). Four execution-layer bugs

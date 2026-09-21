@@ -175,8 +175,9 @@ def print_research_report(result, candles, symbol) -> None:
     tail (last BASELINE_WINDOW_CANDLES), then the bootstrap CI for the
     strategy's own per-trade expectancy. Insufficiency is printed, not
     hidden. Never mutates `result` or changes execution. Returns
-    {"baselines", "bootstrap"} so save_run_export can persist both in
-    the run export (and the registry claim joins the BH family).
+    {"baselines", "sensitivity", "bootstrap"} so save_run_export can
+    persist all three in the run export (and the registry claim joins
+    the BH family).
     """
     if not candles:
         print()

@@ -1,12 +1,15 @@
-"""Correlation tax: buckets, same-side exposure, dampen-only evaluate."""
-import pytest
+"""Correlation tax: buckets, exposure, dampen-only evaluate, real decide() path."""
+import json
 
+from decision import decision_engine as de_engine
+from decision.risk import open_paper_positions as opp_module
 from decision.risk.correlation_tax import (
     CORRELATION_TAX,
     correlated_symbols,
     evaluate,
     same_side_exposure,
 )
+from decision.risk.open_paper_positions import open_paper_positions
 
 
 def _pos(symbol, side):
@@ -64,20 +67,162 @@ def test_evaluate_never_raises(monkeypatch):
     assert mult == 1.0
 
 
-def test_engine_wiring_dampens_candidate_confidence():
-    """decide() applies the tax to the candidate when exposure matches."""
-    # Wiring test at the unit seam: candidate dict in, taxed out.
-    candidate = {"symbol": "BTCUSD", "side": "BUY", "confidence": 80, "reasons": []}
-    positions = [_pos("ETHUSD", "BUY")]
-    from decision.risk.correlation_tax import evaluate as corr_evaluate
+# ---------------------------------------------------------------------------
+# open_paper_positions: the real exposure source (append-log, last wins)
+# ---------------------------------------------------------------------------
 
-    mult, reason = corr_evaluate(
-        candidate["symbol"], candidate["side"], positions
+
+def _store(tmp_path, records):
+    path = tmp_path / "trades.jsonl"
+    path.write_text(
+        "".join(json.dumps(r) + "\n" for r in records), encoding="utf-8"
     )
-    assert mult < 1.0
-    candidate["confidence"] = int(round(candidate["confidence"] * mult))
-    candidate.setdefault("reasons", []).append(
-        f"Correlation tax x{mult:.2f} ({reason})"
+    return path
+
+
+def test_reader_missing_file_is_no_exposure(tmp_path):
+    assert open_paper_positions(tmp_path / "missing.jsonl") == []
+
+
+def test_reader_empty_file_is_no_exposure(tmp_path):
+    path = tmp_path / "trades.jsonl"
+    path.write_text("", encoding="utf-8")
+    assert open_paper_positions(path) == []
+
+
+def test_reader_last_record_wins_and_filters(tmp_path):
+    path = _store(
+        tmp_path,
+        [
+            {"symbol": "ETHUSD", "side": "BUY", "status": "OPEN"},
+            {"symbol": "ETHUSD", "side": "BUY", "status": "CLOSED"},
+            {"symbol": "BTCUSD", "side": "SELL", "status": "OPEN"},
+            {"symbol": "DOGEUSD", "side": "BUY"},  # no status -> not open
+            {"symbol": "SOLUSD", "side": "HOLD", "status": "OPEN"},  # bad side
+        ],
     )
-    assert candidate["confidence"] == 68
-    assert any("Correlation tax" in r for r in candidate["reasons"])
+    assert open_paper_positions(path) == [{"symbol": "BTCUSD", "side": "SELL"}]
+
+
+def test_reader_skips_malformed_lines(tmp_path):
+    path = tmp_path / "trades.jsonl"
+    path.write_text(
+        "not json\n"
+        + json.dumps({"symbol": "ethusd", "side": "buy", "status": "OPEN"})
+        + "\n",
+        encoding="utf-8",
+    )
+    assert open_paper_positions(path) == [{"symbol": "ETHUSD", "side": "BUY"}]
+
+
+def test_reader_never_raises_on_directory(tmp_path):
+    # A directory path makes open() raise OSError; reader must fail open.
+    assert open_paper_positions(tmp_path) == []
+
+
+# ---------------------------------------------------------------------------
+# Real decide() path: the RETURNED decision carries the taxed confidence.
+# The strategy layer is stubbed (its detectors have their own suites);
+# everything between the confidence blend and the return dict is real.
+# ---------------------------------------------------------------------------
+
+
+class _ForcedStrategy:
+    """Deterministic strategy layer: always a valid SELL candidate."""
+
+    def evaluate(self, analysis):
+        return {
+            "strategy": "TestForce",
+            "valid": True,
+            "side": "SELL",
+            "confidence": 90,
+            "reason": "test fixture",
+        }
+
+
+def _analysis():
+    return {
+        "symbol": "BTCUSD",
+        "regime": "RANGING",
+        "trend": "SIDEWAYS",
+        "momentum": "NEUTRAL",
+        "strength": "WEAK",
+        "volatility": "LOW",
+        "price": 103.0,
+        "close": 103.0,
+        "recommendation": "HOLD",
+        "indicators": {
+            "vwap": 100.0,
+            "atr14": 1.0,
+            "rsi14": 72.0,
+            "adx14": 20.0,
+            "close": 103.0,
+        },
+        "candles": [
+            {"open": 100.0, "high": 100.5, "low": 99.5, "close": 100.0}
+        ]
+        * 45,
+    }
+
+
+def _decision_inputs():
+    """Structure/setup dicts with the keys hard-indexed downstream."""
+    structure = {"bos": {}, "choch": {}, "liquidity": {}}
+    return (
+        structure,
+        {"valid": False},
+        {"valid": False},
+        {"valid": False},
+    )
+
+
+def _decide(symbol, trade_mode="SCALP"):
+    engine = de_engine.DecisionEngine()
+    engine.strategy = _ForcedStrategy()
+    analysis = _analysis()
+    analysis["symbol"] = symbol
+    structure, setup, pullback, trigger = _decision_inputs()
+    return engine.decide(
+        analysis,
+        100.0,
+        500.0,
+        analysis["candles"],  # the real payload passes the same candles
+        structure,
+        setup,
+        pullback,
+        trigger,
+        {"valid": False, "quality": "LOW"},  # order_block
+        {"valid": False, "filled": False},   # fvg
+        # liquidity: a weak bearish sweep (one confluence reason)
+        {
+            "valid": True,
+            "direction": "SELL",
+            "score": 10,
+            "quality": "HIGH",
+            "buy_side": False,
+            "sell_side": False,
+        },
+        {"zone": "PREMIUM"},  # premium_discount: second bearish reason
+        {"valid": False},     # supply_demand
+        trade_mode=trade_mode,
+        backtest=True,
+    )
+
+
+def test_decide_untaxed_without_exposure():
+    decision = _decide("BTCUSD")
+    assert decision["confidence"] == decision["trade_candidate"]["confidence"]
+
+
+def test_decide_returns_taxed_confidence_with_exposure(monkeypatch, tmp_path):
+    baseline = _decide("BTCUSD")["confidence"]
+    store = _store(
+        tmp_path,
+        [{"symbol": "ETHUSD", "side": "SELL", "status": "OPEN"}],
+    )
+    monkeypatch.setattr(
+        opp_module, "PAPER_TRADES_PATH", store
+    )
+    taxed = _decide("BTCUSD")["confidence"]
+    assert taxed == int(round(baseline * CORRELATION_TAX))
+    assert taxed < baseline  # baseline must be positive for the tax to matter

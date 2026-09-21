@@ -12,8 +12,10 @@ with the pre-registered gates and the operator. Opposite-side exposure
 is a hedge, not concentration, and pays no tax.
 
 This is a decision-time guard, not a learning layer: it reads live
-exposure from the trade manager / paper positions, not the evidence
-store, so it needs no history and cannot be starved by small samples.
+exposure from the paper store (decision/risk/open_paper_positions.py),
+not the evidence store, so it needs no history and cannot be starved
+by small samples. The single-symbol trade manager is never a peer:
+its active trade is always the deciding symbol itself.
 """
 
 from __future__ import annotations

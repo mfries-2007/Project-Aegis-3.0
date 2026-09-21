@@ -609,6 +609,37 @@ class DecisionEngine:
             )
         )
 
+        # -------------------------------------------------
+        # CORRELATION TAX (Markowitz applied, dampen-only)
+        #
+        # A same-side open position on a correlated symbol (BTC/ETH)
+        # concentrates portfolio risk; the new candidate pays a
+        # confidence tax. Bound HERE — before trade quality, the
+        # verdict, and the trade candidate consume `confidence` —
+        # so every consumer sees the same taxed number. Dampen-only:
+        # never blocks, never boosts; see
+        # decision/risk/correlation_tax.py.
+        # -------------------------------------------------
+
+        try:
+            from decision.risk.correlation_tax import evaluate as corr_evaluate
+            from decision.risk.open_paper_positions import open_paper_positions
+
+            corr_multiplier, corr_reason = corr_evaluate(
+                analysis.get("symbol"),
+                side,
+                open_paper_positions(),
+            )
+            confidence = int(
+                round(confidence * corr_multiplier)
+            )
+            if corr_multiplier < 1.0:
+                print(
+                    f"Correlation tax x{corr_multiplier:.2f} ({corr_reason})"
+                )
+        except Exception:  # noqa: BLE001 - portfolio guard must never block a decision
+            pass
+
         risk_level = final_risk["level"]
 
         # -------------------------------------------------
@@ -829,44 +860,6 @@ class DecisionEngine:
         )
 
         candidate["symbol"] = analysis.get("symbol")
-
-        # -------------------------------------------------
-        # CORRELATION TAX (Markowitz applied, dampen-only)
-        #
-        # A same-side position on a correlated symbol (BTC/ETH)
-        # concentrates portfolio risk; the new candidate pays a
-        # confidence tax instead of being blocked. Veto power stays
-        # with the gates; see decision/risk/correlation_tax.py.
-        # -------------------------------------------------
-
-        try:
-            from decision.risk.correlation_tax import evaluate as corr_evaluate
-
-            open_positions = []
-            try:
-                open_positions = self.trade_manager.current_positions()
-            except AttributeError:
-                try:
-                    managed = self.trade_manager.current()
-                    open_positions = [managed] if managed else []
-                except Exception:  # noqa: BLE001 - exposure read is best-effort
-                    open_positions = []
-
-            corr_multiplier, corr_reason = corr_evaluate(
-                candidate.get("symbol"),
-                candidate.get("side"),
-                open_positions,
-            )
-            candidate["correlation_multiplier"] = corr_multiplier
-            if corr_multiplier < 1.0 and candidate.get("confidence") is not None:
-                candidate["confidence"] = int(
-                    round(candidate["confidence"] * corr_multiplier)
-                )
-                candidate.setdefault("reasons", []).append(
-                    f"Correlation tax x{corr_multiplier:.2f} ({corr_reason})"
-                )
-        except Exception:  # noqa: BLE001 - portfolio guard must never block
-            candidate["correlation_multiplier"] = 1.0
 
         # -------------------------------------------------
         # VOLUME PERIODICITY CONTEXT (Chen/Kalman applied)

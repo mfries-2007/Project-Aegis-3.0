@@ -1,5 +1,28 @@
 # AEGIS Decision Log
 
+## 2026-09-21 (late night) — The correlation tax binds pre-verdict, on real exposure
+
+1. **The original wiring was recorded-but-not-enforced.** The 2026-09-21
+   night commit taxed `candidate["confidence"]` AFTER the verdict,
+   trade quality, and trade candidate had already consumed the untaxed
+   local, and its exposure source (`TradeManager.current_positions`)
+   did not exist — the fallback read only own-symbol trades, which the
+   tax filters out as self. An adversarial pass through the real
+   `decide()` path caught it: the returned decision's confidence was
+   never the taxed number. The tax now binds immediately after the
+   confidence clamp and BEFORE trade quality / verdict / candidate,
+   so every consumer sees one consistent, taxed value.
+2. **Exposure comes from the paper store, deliberately.**
+   `decision/risk/open_paper_positions.py` reads
+   `data/paper_trading/trades.jsonl` (last record per symbol wins —
+   the same semantics as the engine's recovery) and returns OPEN
+   positions across symbols. App-constructor injection was rejected:
+   `AnalysisService` holds no paper engine and threading one through
+   every construction site buys nothing over a bounded, fail-open
+   file read keyed by symbol. The single-symbol trade manager can
+   never be a correlated peer (its active trade is always the
+   deciding symbol itself).
+
 ## 2026-09-21 (night) — Correlation tax is dampen-only; fast sweeps ship with equivalence proofs
 
 1. **The Markowitz correlation tax damps, it never blocks.** A new
