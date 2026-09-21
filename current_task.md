@@ -142,7 +142,12 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
    (dampen-only, combined ML+evidence floor = never below half),
    Model Health panel live (phase 14), accrual plan measured
    (`docs/DATA_ACCRUAL_PLAN.md` — 9.1 rows/week; row production is
-   the bottleneck). **Round scheduled: AEGIS_BacktestRound tonight
+   the bottleneck). **RE-AUDITED 2026-09-21 22:05: the 9.1/week
+   average was a one-day legacy backfill, not a rate — true recent
+   rate ~1.3/week, demo loop has produced 2 rows ever, 80% of rows
+   are retired Trend Following, 2 are SMOKE_TEST pollution. Fix
+   demo-loop throughput/uptime FIRST; see the plan's re-audit
+   section.** **Round scheduled: AEGIS_BacktestRound tonight
    22:00, summary 04:45 — laptop ON and PLUGGED IN until ~05:00.**
    Next session: read the round verdict (fee wall, new strategies,
    timing hotspot) and the per-strategy gates on fresh evidence.
