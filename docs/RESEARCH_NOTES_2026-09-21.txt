@@ -1,0 +1,410 @@
+================================================================================
+AEGIS RESEARCH NOTES - external projects & classic papers: what to steal
+Compiled 2026-09-21 ~22:15 (during the running round; read-only session)
+Sources verified against official docs/repos - all five projects are real
+and active; nothing here is Instagram folklore.
+Priority = expected value for AEGIS RIGHT NOW given: 41 learning rows,
+fee-dominated cost model, 8 GB laptop, solo operator, no real money yet.
+================================================================================
+
+PART 1 - THE FIVE PROJECTS
+================================================================================
+
+1) VECTORBT  (github.com/polakowo/vectorbt)  -- PRIORITY: HIGH (research speed)
+--------------------------------------------------------------------------------
+What it is: vectorized backtesting built entirely on pandas/NumPy,
+accelerated by Numba. Two simulation modes: fully vectorized (signals
+as boolean arrays -> Portfolio.from_signals) and event-driven.
+
+Salient features:
+- Whole parameter grids in one pass: a 100x100 sweep of two parameters
+  over 100k candles runs in seconds, because arrays are broadcast, not
+  looped. Parameter heatmaps are a first-class output.
+- Built-in fees, slippage, sizing per signal; records of every entry/
+  exit with entry/exit reasons.
+- Stats stack: total return, Sharpe, Sortino, Calmar, max drawdown,
+  win rate, profit factor per column of the grid - all at once.
+
+What AEGIS can import (and where we are lacking):
+- WE LACK THE SPEED LAYER. Our engine evaluates per-candle in Python
+  (the 86-110 min/launcher problem). The [timing] checkpoints in the
+  current round will name the hot segment; the honest bet is the
+  decision loop itself. We cannot replace the engine (our value lives
+  in the fee wall, gates, confidence layers - order-flow-like logic
+  vectorbt does not model), BUT our research tools should copy its
+  shape:
+    * backtesting/sensitivity.py's 5x5 grid is the right idea at the
+      wrong speed - a Numba/array-backed sweep helper would let us
+      run 50x50 grids and REAL robustness maps instead of 25 cells.
+    * The parameter sweep for the ML feature thresholds could reuse
+      the same helper. This is a tools/ project, not an engine swap.
+- Realistic win: parameter sweeps go from minutes to seconds, so
+  stability-share numbers (the anti-lucky-corner metric) become cheap
+  enough to compute for every strategy every round.
+- What NOT to import: from_signals-style strategy definition. Our
+  strategies are stateful, context-aware (regime/confidence/fees) -
+  a boolean-entries model would be a downgrade in realism.
+
+2) FINRL  (github.com/ai4finance-foundation/finrl)  -- PRIORITY: LOW now, WATCH
+--------------------------------------------------------------------------------
+What it is: deep-RL trading framework (FinRL + FinRL-Meta): market
+environments, DRL agents (PPO/A2C/SAC/DDPG/TD3), benchmark tasks,
+near-real market simulation, multiprocessing training.
+
+Salient features:
+- Environment/agent/pipeline separation; hundreds of market
+  environments (FinRL-Meta); NeurIPS benchmark lineage.
+- Training loop treats trading as an MDP: state = features, action =
+  {buy/sell/hold + size}, reward = PnL-based.
+
+What AEGIS can import:
+- Almost nothing usable at 41 rows. DRL needs millions of environment
+  steps; our store has dozens of trades. FinRL-Meta's synthetic /
+  near-real data generation is the only part worth studying LATER,
+  if we ever need to pretrain something before fine-tuning on real rows.
+- The genuinely importable IDEA (not code): our confidence stack is
+  already a reward-shaped system - gates = hard constraints, learning
+  layers = reward scaling. If we ever go RL, the rule to keep is
+  FinRL-Meta's: simulate near-real (fees, latency, partial fills)
+  or the agent learns to exploit simulator artifacts. Their lesson is
+  our fee-wall lesson with more compute.
+- Where we lack: nothing actionable now. Revisit at 10k+ rows or never.
+
+3) HUMMINGBOT  (github.com/hummingbot/hummingbot)  -- PRIORITY: MEDIUM (later)
+--------------------------------------------------------------------------------
+What it is: open-source crypto market-making / algorithmic bot
+framework; connectors to many CEX/DEXs; v1 strategies (pure market
+making, cross-exchange market making, perpetual market making) and a
+v2 controller architecture.
+
+Salient features:
+- Pure Market Making: dual-sided limit quotes with inventory-skew,
+  order-refresh, and take-if-crossed logic; spreads configurable
+  relative to mid price or best bid/ask.
+- XEMM: quote on the illiquid venue, hedge on the liquid one -
+  inventory risk transfer, the real market-maker's trick.
+- Kill-switches, inventory limits, rate-limit-aware order pipelines.
+
+What AEGIS can import:
+- The maker-entry experiment is already on our books (current_task.md
+  item 5: FVG/Pullback/Order Block could rest limits at levels, ~30%
+  fee reduction). Hummingbot is the reference implementation of
+  EVERYTHING AROUND THAT IDEA:
+    * take-if-crossed: quote maker, but take when price runs - this
+      answers our fill-rate-vs-adverse-selection question with a
+      battle-tested default.
+    * order refresh / replacement on level moves - our entries sit at
+      FVG/level boundaries; stale-limit handling is a solved problem
+      there.
+    * inventory skew - if we ever run two positions, their sizing
+      skew logic is the sane default.
+- Where we lack: we have no maker order path at all (taker-only in
+  the current cost model; the fee wall exists BECAUSE of taker
+  economics). A minimal maker entry (post-only at structural level +
+  take-if-crossed timeout) is a contained, testable addition to
+  decision/execution/ with a direct expectancy payoff (~0.04%/side
+  on Delta's tier) - but ONLY after the fee-wall verdict from the
+  running round confirms the cost model, and only on demo.
+- Sequencing: this is the #2 build after the demo-loop throughput fix.
+
+4) BACKTRADER  (github.com/mementum/backtrader)  -- PRIORITY: LOW (ideas only)
+--------------------------------------------------------------------------------
+What it is: the classic Python event-driven backtesting + live-trading
+framework: strategies, indicators, analyzers, resampling/replaying,
+broker simulation, live broker adapters.
+
+Salient features:
+- Analyzer objects: pluggable metric collectors (Sharpe, drawdown,
+  trade list, SQN) that attach to a run without touching strategy code.
+- Integrated resampling/replaying: one 1m feed -> 5m/15m/1h streams,
+  plus REPLAY mode that re-processes a bar tick-by-tick (reduces
+  intrabar lookahead).
+- Observers (cash/value/trades visualization) and a strict
+  broker-slippage model.
+
+What AEGIS can import:
+- The analyzer PATTERN, not the framework: our backtest_runner already
+  computes strategy performance, but resampling/replaying is the
+  exportable idea. Our multi-timeframe features (1m entry + 5m
+  geometry + 15m trend) currently aggregate candles AFTER the fact
+  (decision/risk/swing_geometry aggregates 15m). A replay-mode pass
+  (evaluate at 1m granularity but with HTF bars that only 'close'
+  when their last 1m candle completes) would harden the
+  anti-lookahead story the Donchian port started. Worth a research
+  spike: 'HTF close alignment audit' - verify our 15m/1h features
+  never see a bar before it closes. If the audit finds a leak, it's
+  a REAL correctness bug in feature generation; if not, it's a
+  documented proof (both outcomes have value).
+- Where we lack: nothing else. Migrating frameworks would be a
+  rewrite of working code with zero new capability - explicitly not
+  recommended.
+
+5) POLYMARKET API  (docs.polymarket.com)  -- PRIORITY: MEDIUM-HIGH (cheap alpha)
+--------------------------------------------------------------------------------
+What it is: the largest prediction market's public API surface -
+Gamma API (metadata, prices, event discovery) + CLOB API (order
+books, trades, real-time WebSocket), CFTC-regulated US version with
+SDKs.
+
+Salient features:
+- Two-layer design: read-only discovery (Gamma) vs trading (CLOB).
+- Real-time order-book and trade streams; historically resolved
+  outcome data for calibration research.
+- Markets are BINARY EVENT CONTRACTS priced 0-1 = probabilities.
+
+What AEGIS can import:
+- Not connectors - we trade BTC/ETH perps, not event contracts. The
+  import is as a DATA SOURCE for a signal we do not currently have:
+  REAL-WORLD EVENT PROBABILITY.
+    * Crypto-relevant markets (rate decisions, ETF flows, regulation,
+      geopolitical risk) have live probabilities. A scheduled job
+      could snapshot event probs + our candles into
+      decision_context.jsonl as features: 'event risk ON/OFF',
+      'prob delta last 24h'. ML features + regime-gate context.
+    * Calibration angle: prediction markets are the cleanest known
+      probability estimates; comparing our breakout confidence to
+      the market's implied 'BTC > X by date' prob is a research
+      contrast no retail bot has.
+- Where we lack: our feature vocabulary (rsi/atr/macd/adx/bollinger/
+  vwap + orderbook depth) is 100% PRICE-DERIVED. Every feature we
+  compute is a transform of the same price series - collinear by
+  construction. Polymarket (and later: funding-rate features, which
+  are on our Tier-2 list) would be the first GENUINELY exogenous
+  feature family. This matters more as row count grows: exogenous
+  features are where ML headroom lives once price-only features
+  saturate.
+- Cost: a read-only snapshot job is tiny (no auth for public data,
+  no trading). Realistic first step: one scheduled pull per hour for
+  3-5 curated crypto-relevant events -> jsonl -> retrain gate sees
+  them when it sees them.
+- What NOT to do: trade on Polymarket itself. Different venue,
+  different accounting, zero synergy with the fee-wall economics
+  we just built.
+
+================================================================================
+PART 2 - THE SIX PAPERS
+================================================================================
+
+P1) MARKOWITZ 1952 - "Portfolio Selection"  -- PRIORITY: HIGH (Tier-4 item)
+--------------------------------------------------------------------------------
+The idea: risk lives in the PORTFOLIO, not the stock; only covariances
+matter for diversification; return/risk of the whole beats the sum of
+parts when correlations are < 1.
+
+For AEGIS:
+- Our BTCUSD and ETHUSD strategies are ~0.8+ correlated. Every 'two
+  positions' day is one big leveraged bet dressed as diversification.
+- Direct import: the correlation-aware exposure cap from our own
+  Tier-4 list becomes CONCRETE: max gross delta per correlated pair
+  (BTC+ETH treated as one exposure bucket), plus portfolio-level
+  expectancy tracking (sum of per-trade expectancy weighted by
+  correlation overlap).
+- The cheap version for our scale: a portfolio_risk.py extension -
+  if a new signal's symbol already has exposure, require higher
+  confidence (a 'correlation tax' on confidence) rather than a hard
+  block. This fits our dampen-only philosophy EXACTLY: correlated
+  entries get confidence * 0.85 or so, never blocked, gates still own
+  vetoes. This is the single most directly importable idea of the six
+  papers, and it is small: one function in decision/risk/, one config
+  constant, a few tests.
+- Interesting corollary from Markowitz's math: with correlation ~0.8
+  the variance reduction from 'diversifying' across BTC+ETH is ~2%
+  - our 'two symbols' is decoration, not diversification. Any symbol
+  pair below ~0.5 correlation would do 10x more for risk-adjusted
+  returns than every per-strategy tweak combined.
+
+P2) MODIGLIANI & MILLER 1958 - "The Cost of Capital"  -- PRIORITY: IDEA ONLY
+--------------------------------------------------------------------------------
+The idea: in a frictionless world, capital structure is irrelevant;
+value comes from assets, not financing. The research program it
+founded: identify WHICH FRICTION makes financing matter.
+
+For AEGIS:
+- No direct application (we do not manage a firm's capital structure).
+  The importable method is the THINKING PATTERN: when something looks
+  like a free choice, find the friction that breaks it.
+- Example applied to us: 'taker vs maker should be irrelevant in a
+  frictionless market (same fill, same price)' - the frictions are
+  fees and queue priority. That IS our maker-entry argument, derived
+  independently via M&M logic. The paper's real gift is a template:
+  for each 'does not matter' default in our stack, name the friction
+  that makes it matter. (Does sizing not matter? It does - fees scale
+  with notional, risk scales with stop distance: sizing is where the
+  fee wall and R-multiples fight.)
+
+P3) SHARPE 1964 - "Capital Asset Prices" (CAPM)  -- PRIORITY: MEDIUM (language)
+--------------------------------------------------------------------------------
+The idea: only systematic (non-diversifiable) risk is priced; beta
+measures an asset's sensitivity to the market portfolio; alpha is the
+residual after beta-adjusting.
+
+For AEGIS:
+- The importable concept is the ALPHA/BETA SPLIT for our own PnL:
+  how much of our expectancy is market-direction beta (long bias in
+  a rising window) vs true strategy alpha (idiosyncratic edge)?
+  Our baselines module (buy_and_hold, trend, random-entry) is a
+  homemade version of this - Sharpe's framework says make it
+  explicit: report per-strategy 'beta to BTC trend' alongside PF.
+  A strategy that only makes money in TRENDING_BULL windows has
+  high beta; its alpha is the expectancy NET of what the regime
+  itself gave. We already have regime-conditioned evidence tables -
+  adding a 'regime-adjusted expectancy' column is a small step with
+  a big honesty payoff: it stops a bull-market strategy from
+  looking skilled.
+- Practical: the walk-forward report could subtract the
+  buy-and-hold expectancy of the same window from each strategy's
+  expectancy = our excess-edge metric. One line of math, reuses
+  existing compute_baselines output.
+
+P4) FAMA 1970 - "Efficient Capital Markets"  -- PRIORITY: MEDIUM (framing)
+--------------------------------------------------------------------------------
+The idea: weak/semi-strong/strong efficiency forms; prices reflect
+subsets of information; joint-hypothesis problem (you can't test
+market efficiency without a model of 'normal returns').
+
+For AEGIS:
+- The joint-hypothesis problem is OUR problem: when a strategy fails,
+  is the market efficient or is our model of costs/execution wrong?
+  Our answer discipline: baselines on the same window with the same
+  cost model exist precisely so 'we lost' can be decomposed into
+  'the market moved against everyone' vs 'our signal added nothing'.
+  Fama's framework says: never evaluate a strategy without naming
+  its information set. Import: tag every strategy with its intended
+  information class - our roster is mostly weak-form (price
+  patterns: FVG, Donchian, MACD) with a touch of semi-strong ambition
+  (orderbook depth, and Polymarket features if we add them). Weak-form
+  edges at 1m scale in BTC are the hardest to defend - which is
+  EXACTLY why the fee wall kills our churn: the weak-form edge per
+  trade is smaller than the taker cost. The papers and our round data
+  agree from opposite directions.
+- Interesting: Fama's taxonomy predicts our future - the only edges
+  that survive cost models for small players are either (a) longer
+  holding periods (edge grows, cost is fixed), or (b) genuinely
+  different information (orderflow, exogenous events). Our roadmap
+  (swing modes, maker entries, Polymarket features) is literally
+  walking Fama's tree.
+
+P5) BLACK & SCHOLES 1973 - "The Pricing of Options"  -- PRIORITY: LOW-MEDIUM
+--------------------------------------------------------------------------------
+The idea: an option is replicable by dynamically trading stock and
+cash; no-arbitrage pricing; the Greeks measure hedge sensitivities.
+
+For AEGIS:
+- We do not trade options. The imports are conceptual:
+    * Replication thinking: our stop+target is a synthetic option
+      profile (long the underlying, short a put at the stop, long a
+      call at the target, financed by fees). The B&S lens says the
+      'price' of our stop is the volatility we sell when stopped in
+      chop - the fee wall measures a DIFFERENT cost (fees), but the
+      same logic extends: a stop that sits inside the noise band
+      (ATR) is a short-vol position, and churn is the premium
+      leaking. Our ATR-based stops already encode this; the paper
+      just names it.
+    * Implied vs realized vol: the indicator engine computes
+      realized vol (ATR, bollinger width). The missing concept is a
+      market-implied vol input (exchange DVOL or options data) as an
+      exogenous feature - 'the market's own forecast of turbulence'
+      vs our realized measure. Cheap to add later as a feature
+      (fetch daily implied vol -> decision_context), medium value:
+      it would let strategies self-select on EXPECTED vol, not just
+      realized (the vol-regime classifier Tier-2 item becomes
+      forward-looking instead of backward).
+
+P6) VOLUME FORECASTING WITH PERIODICITY (Chen, SSRN 3101695, Kalman filter)
+--------------------------------------------------------------------------------
+The idea: intraday volume has a strong DETERMINISTIC periodic
+component (U-shape: heavy at open/close) plus a dynamic component;
+a state-space model with the Kalman filter forecasts total volume;
+closed-form EM for estimation. (The 2025 follow-ups add ML
+benchmarks that beat Kalman in some regimes - the periodicity
+insight is the durable part.)
+
+For AEGIS - THE SLEEPER HIT OF THE SIX:
+- Crypto trades 24/7, so there is no open/close U-shape - BUT there
+  are documented intraday seasonality peaks: Asia session open
+  (~00:00-02:00 UTC), European open (~07:00-08:00 UTC), US open
+  (~13:30-14:30 UTC), funding timestamps (00:00/08:00/16:00 UTC on
+  perps), plus weekly patterns (weekend liquidity thinning). The
+  paper's METHOD transfers directly:
+    * Build a periodic volume profile: average volume per time-of-day
+      bucket over the trailing 30 days (one JSON file, computed
+      nightly from candles we already store).
+    * Feature: current bucket's relative volume
+      (vol_now / periodic_expected) = 'is the market trading like it
+      usually does at this hour, or abnormally?' - a regime feature
+      our ML model and session-gate currently lack entirely.
+    * Filter application (the paper's direct use): our fee wall
+      assumes fixed taker costs, but SLIPPAGE is liquidity-dependent.
+      Trades entered during the periodic LOW-liquidity troughs
+      (e.g., ~04:00-06:00 UTC weekends) pay more slippage. A
+      volume-periodicity gate = another dampen-only confidence input:
+      'expectancy in this time bucket after fees' is already
+      computable from our evidence tables (session is a field!); the
+      periodicity model tells us WHY and predicts it forward.
+    * The session-aware research item on our Tier-4 list
+      (Asia range, EU breakout, US trend) is exactly this paper's
+      periodicity applied to RETURNS instead of volume - one
+      implementation can serve both: a single 'intraday periodicity'
+      module (learning/periodicity.py) producing
+      {bucket_volume_ratio, bucket_return_profile} consumed by the
+      ML features, the regime gate, AND the strategy config.
+- Concrete build sketch (post-round): nightly job computes 24h x 7d
+  bucket profile from stored 1m candles (volume sums); feature lands
+  in decision_context via the existing context-join; evidence tables
+  already track session - add hour-bucket as a second dimension.
+  Small, deterministic, zero new data sources - the cheapest
+  genuinely new feature family available to us.
+
+================================================================================
+PART 3 - CONSOLIDATED PRIORITY (what to actually build, in order)
+================================================================================
+
+Given the re-audited data reality (~1.3 rows/week, demo loop at 2 rows
+ever) and the round in flight:
+
+1. (waiting) Round verdicts - fee wall, new ports, timing hotspot.
+   Everything else sequences behind this data.
+2. Demo-loop throughput fix (from the accrual re-audit) - without rows,
+   no learning layer ever earns weight; this is the true bottleneck.
+3. Markowitz correlation tax - smallest high-value paper import:
+   confidence * 0.85 (dampen-only) when a correlated symbol already
+   has exposure; one function + config + tests.
+4. Volume/session periodicity module (paper #6) - cheapest new feature
+   family: periodic bucket profile from candles we already store;
+   feeds ML features + session gate + slippage expectations.
+5. Regime-adjusted expectancy column (paper #3) - subtract window
+   buy-and-hold from strategy expectancy in the research report;
+   one-line math on existing baselines output.
+6. Polymarket event-probability snapshot job - first exogenous
+   feature family; read-only, tiny, land it in decision_context.
+7. Hummingbot-style maker entry with take-if-crossed (post-fee-wall
+   verdict) - the ~30% fee reduction on entries, borrow their stale-
+   limit and take-if-crossed defaults.
+8. vectorbt-style fast sweep helper in tools/ - stability-share maps
+   become cheap enough to compute every round.
+9. HTF close-alignment audit (backtrader replay idea) - verify 15m/1h
+   features never see an unclosed bar; correctness proof either way.
+
+DO NOT BUILD: FinRL/RL anything (data volume off by 3 orders of
+magnitude), a framework migration to backtrader/vectorbt (rewrite of
+working code), live Polymarket trading (no synergy with our economics).
+
+THE META-LESSON (Fama + our own round data, agreeing):
+Our edges are weak-form (price-pattern) at 1m-15m scale against
+taker fees. The per-trade edge is small; the fixed cost is not. Every
+durable improvement therefore comes from: (a) holding longer (swing),
+(b) paying less (maker entries), (c) filtering harder (fee wall,
+confidence layers, periodicity), or (d) genuinely different
+information (orderflow, exogenous events). The classic papers name
+these levers; the projects ship implementations of them; our roadmap
+already walks this tree - these notes just drew the map explicitly.
+
+================================================================================
+Sources consulted (2026-09-21): docs.polymarket.com; github.com/
+ai4finance-foundation/finrl + finrl-meta; vectorbt.dev + github.com/
+polakowo/vectorbt; hummingbot.org/strategies; backtrader.com +
+github.com/mementum/backtrader; SSRN abstract 3101695 (Chen, Kalman
+intraday volume); alphatrade readthedocs volume-kalman notes.
+Papers 1-5 summarized from standard canonical sources (Markowitz 1952;
+Modigliani & Miller 1958; Sharpe 1964; Fama 1970; Black & Scholes 1973).
+================================================================================

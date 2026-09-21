@@ -4,6 +4,19 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-21 (evening) — External research notes (5 projects, 6 papers)
+
+- **`docs/RESEARCH_NOTES_2026-09-21.txt`** — verified survey of
+  vectorbt, FinRL, Hummingbot, backtrader, Polymarket API + Markowitz,
+  Modigliani–Miller, Sharpe, Fama, Black–Scholes, and the Kalman
+  intraday-volume periodicity paper: salient features, what to import,
+  where AEGIS lacks, and a 9-item build priority. Top actionable
+  imports: Markowitz correlation tax (dampen-only confidence on
+  correlated-symbol exposure), volume/session periodicity module
+  (cheapest new feature family from candles we already store),
+  regime-adjusted expectancy, Polymarket event-probability snapshots
+  (first exogenous features), Hummingbot-style maker entry.
+
 ## 2026-09-21 (later) — Strategy decay monitoring, per-strategy probe, two research-candidate ports
 
 - **Strategy decay monitoring** (Phases.md Phase C item 4,
