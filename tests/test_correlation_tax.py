@@ -120,6 +120,48 @@ def test_reader_never_raises_on_directory(tmp_path):
     assert open_paper_positions(tmp_path) == []
 
 
+def test_reader_roundtrip_with_real_paper_engine(tmp_path):
+    """The reader's contract against the engine that writes the bytes.
+
+    Pins what the reader depends on from the real paper engine: the
+    OPEN/CLOSED status vocabulary, last-record-per-symbol dedupe
+    (a same-symbol reopen reports the NEW trade, not the old trade's
+    shadow — safe because open_position refuses a second same-symbol
+    position), and persist-before-event ordering (the CLOSED record is
+    durable before close returns). Fixtures above prove the reader's
+    parsing; this proves the engine↔reader contract end to end.
+    """
+    from paper_trading.engine import PaperTradingEngine
+    from paper_trading.storage import PaperTradeStorage
+
+    store = tmp_path / "trades.jsonl"
+    engine = PaperTradingEngine(storage=PaperTradeStorage(path=store))
+
+    engine.open_position(
+        symbol="ETHUSD", side="BUY", quantity=0.01,
+        entry_price=3000.0, stop_loss=2900.0, take_profit=3200.0,
+        strategy="tax-roundtrip",
+    )
+    positions = open_paper_positions(store)
+    assert positions == [{"symbol": "ETHUSD", "side": "BUY"}]
+    assert evaluate("BTCUSD", "BUY", positions)[0] == CORRELATION_TAX
+
+    # Close: the CLOSED final record masks the older OPEN record.
+    engine.close_position("ETHUSD", 3100.0, "TEST")
+    assert open_paper_positions(store) == []
+    assert evaluate("BTCUSD", "BUY", open_paper_positions(store))[0] == 1.0
+
+    # Same-symbol reopen: the new trade's side, not the old shadow.
+    engine.open_position(
+        symbol="ETHUSD", side="SELL", quantity=0.01,
+        entry_price=3000.0, stop_loss=3100.0, take_profit=2900.0,
+        strategy="tax-roundtrip",
+    )
+    assert open_paper_positions(store) == [
+        {"symbol": "ETHUSD", "side": "SELL"}
+    ]
+
+
 # ---------------------------------------------------------------------------
 # Real decide() path: the RETURNED decision carries the taxed confidence.
 # The strategy layer is stubbed (its detectors have their own suites);
