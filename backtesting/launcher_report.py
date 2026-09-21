@@ -9,8 +9,17 @@ entry market factors (regime, RSI/ATR/EMA/MACD, confidence, risk score)
 so the output doubles as the AI-learning feature record.
 """
 
+from backtesting.baselines import compute_baselines
+from backtesting.bootstrap import MIN_TRADES, bootstrap_expectancy
+
 MINIMUM_STRATEGY_TRADES = 30
 MAX_LEDGER_ROWS = 40
+
+# Baseline window: the same bounded tail the engine decision loop sees
+# (backtest_engine LOOKBACK_CANDLES). Computing baselines over the whole
+# archive would answer a different question than the strategy ran.
+BASELINE_WINDOW_CANDLES = 1500
+RESEARCH_BASELINE_SEED = 0
 
 
 def _value(value, default="--"):
@@ -156,3 +165,74 @@ def print_strategy_report(result) -> None:
             f"{MAX_LEDGER_ROWS}; full data stays in the run result / JSON "
             "export)."
         )
+
+
+def print_research_report(result, candles, symbol) -> None:
+    """Baselines + bootstrap CI for the SAME window the strategy ran.
+
+    Research-only context: a strategy number without a yardstick is not
+    interpretable. Prints five baselines computed on the same candle
+    tail (last BASELINE_WINDOW_CANDLES), then the bootstrap CI for the
+    strategy's own per-trade expectancy. Insufficiency is printed, not
+    hidden. Never mutates `result` or changes execution. Returns
+    {"baselines", "bootstrap"} so save_run_export can persist both in
+    the run export (and the registry claim joins the BH family).
+    """
+    if not candles:
+        print()
+        print("========== BASELINES ==========")
+        print("No candles loaded; baselines unavailable.")
+        return None
+
+    window = candles[-BASELINE_WINDOW_CANDLES:]
+    print()
+    print("========== BASELINES (same window, same cost model) ==========")
+    print(
+        f"window: last {len(window)} of {len(candles)} candles | "
+        "strategy trades are NOT rebased to this window"
+    )
+    try:
+        baselines = compute_baselines(window, symbol, seed=RESEARCH_BASELINE_SEED)
+    except Exception as exc:  # research-only must never kill the launcher
+        print(f"Baselines unavailable ({exc.__class__.__name__}: {exc})")
+        baselines = None
+    if baselines:
+        for name, item in baselines.items():
+            if not item.get("sufficient"):
+                print(f"{name:<14} -- ({item.get('note', 'insufficient')})")
+                continue
+            wr = item.get("win_rate")
+            wr_part = f" | WR {wr}%" if wr is not None else ""
+            print(
+                f"{name:<14} pnl {item.get('pnl', 0):.4f} | "
+                f"trades {item.get('trades', 0)}{wr_part}"
+            )
+
+    trade_summaries = (result.get("report") or {}).get("trade_summaries") or []
+    if not trade_summaries:
+        print(
+            "Bootstrap expectancy: no completed strategy trades in this run."
+        )
+        return {"baselines": baselines, "bootstrap": None}
+    ci = bootstrap_expectancy(trade_summaries)
+    print()
+    print("========== STRATEGY EXPECTANCY (bootstrap 95% CI) ==========")
+    if not ci.get("sufficient"):
+        print(
+            f"INSUFFICIENT: {ci.get('trades', 0)} trades "
+            f"(< {MIN_TRADES}); point estimate {ci.get('expectancy', 0):.4f} "
+            "but no honest CI at this size."
+        )
+        return {"baselines": baselines, "bootstrap": ci}
+    print(
+        f"expectancy {ci['expectancy']:.4f} | "
+        f"95% CI [{ci['ci_lower']:.4f}, {ci['ci_upper']:.4f}] | "
+        f"P(exp <= 0) = {ci['prob_expectancy_leq_zero']}"
+    )
+    if ci["ci_lower"] > 0:
+        print("CI clears zero: edge is distinguishable from fee drag ON THIS SAMPLE.")
+    elif ci["ci_upper"] <= 0:
+        print("CI is entirely <= 0: the sample shows no positive edge.")
+    else:
+        print("CI straddles zero: more evidence needed before trusting this edge.")
+    return {"baselines": baselines, "bootstrap": ci}

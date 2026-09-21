@@ -191,6 +191,15 @@ Monte Carlo trade-order analysis.
 multiple-testing warnings, deflated Sharpe ratio, strategy decay monitoring,
 and external publication comparison.
 
+**Phase C status (2026-09-20):** items 1–3 delivered and wired — parameter
+sensitivity maps (`backtesting/sensitivity.py`, stability share + best-cell
+DSR), deflated Sharpe (`backtesting/deflated_sharpe.py`, per-trade PSR/DSR),
+multiple-testing audit (`backtesting/multiple_testing.py`, BH + Bonferroni
+over the registry family; every run auto-registers its
+`net_expectancy_positive` claim via `save_run_export`). Remaining: strategy
+decay monitoring and external publication comparison. Every launcher now
+also prints baselines + bootstrap CI via `print_research_report`.
+
 No Phase C result may be reported until the experiment registry records all
 tested strategies, parameters, data manifests, costs, and OOS periods.
 

@@ -81,10 +81,17 @@ def _atr_before(candles, index):
     WR on one BTC window) — a strawman, not a yardstick. Stops must
     reflect the volatility AT ENTRY, so both geometry consumers compute
     the ATR of the 14 candles immediately preceding each entry.
+
+    Efficiency: slice ONLY the 15 candles needed (14 TRs require their
+    previous closes). Slicing candles[:index] copied the whole prefix
+    per call — O(n^2) across an archive run; the tail window is O(1).
     """
     if index < 15:
         return None
-    return _atr14(candles[:index])
+    trs = _true_range(candles[index - 15 : index])
+    if len(trs) < 14:
+        return None
+    return sum(trs[-14:]) / 14.0
 
 
 def buy_and_hold(candles, symbol, lots=1):

@@ -16,6 +16,7 @@ from pathlib import Path
 
 from config.instruments import get_spec
 from core.paths import DATA_DIR
+from backtesting.bootstrap import bootstrap_expectancy
 from backtesting.dataset_manifest import build_dataset_manifest
 from backtesting.experiment_registry import register_experiment
 
@@ -96,23 +97,46 @@ def save_run_export(
     source_path=None,
     parameters=None,
     cost_model=None,
+    research=None,
 ):
-    """Write the compact export and register its reproducible experiment."""
+    """Write the compact export and register its reproducible experiment.
+
+    Also computes the bootstrap expectancy CI and registers the run's
+    headline claim in the experiment registry as
+    result_summary.p_values["net_expectancy_positive"] = P(expectancy <=
+    0). The multiple-testing audit (backtesting.multiple_testing) reads
+    exactly this field, so every run automatically joins the BH family —
+    no launcher can quietly avoid the correction.
+    """
     export = build_export(result, include_decisions=include_decisions)
-    destination = Path(destination) if destination else _default_path(export)
+    if research:
+        export["research"] = research
+
+    # Registry claim + CI: the family audit needs p-values on every run.
+    ci = bootstrap_expectancy(
+        (result.get("report") or {}).get("trade_summaries") or []
+    )
+    if ci.get("trades"):
+        export["expectancy_ci"] = ci
+
     manifest = build_dataset_manifest(
         candles or [],
         export.get("symbol"),
         resolution=resolution,
         source_path=source_path,
     )
+    summary = dict(export.get("summary") or {})
+    if ci.get("trades"):
+        summary["p_values"] = {
+            "net_expectancy_positive": ci.get("prob_expectancy_leq_zero", 1.0)
+        }
     experiment_id, _registry_path = register_experiment(
         manifest=manifest,
         symbol=export.get("symbol"),
         mode=export.get("mode"),
         parameters=parameters,
         cost_model=cost_model or _default_cost_model(export),
-        result_summary=export.get("summary"),
+        result_summary=summary,
         registry_dir=destination.parent / "experiments",
     )
     export["experiment_id"] = experiment_id

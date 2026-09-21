@@ -12,6 +12,7 @@ from backtesting.evidence_comparison import (
 from learning.evidence import build_evidence
 from backtesting.launcher_report import print_strategy_report
 from market_data.candle_service import CandleService
+from backtesting.launcher_report import print_research_report
 from backtesting.run_export import save_run_export
 
 
@@ -82,6 +83,7 @@ def main():
     print("========== WALK-FORWARD (OOS) ==========")
     walk_forward_report = run_walk_forward_for_run(result)
     print_walk_forward(walk_forward_report)
+    research = print_research_report(result, candles, symbol)
 
     # -----------------------------------------------------
     # Phase 9: backtest vs paper evidence comparison
@@ -106,6 +108,7 @@ def main():
         candles=candles,
         resolution="1m",
         parameters={"symbol": symbol, "mode": mode},
+        research=research,
     )
     print(f"Run export saved: {export_path}")
 

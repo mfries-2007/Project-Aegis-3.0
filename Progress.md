@@ -4,6 +4,54 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-20 (research-validity C) — Phase C: sensitivity maps, deflated Sharpe, multiple-testing audit; research block wired into every launcher
+
+- **Parameter sensitivity maps** (new `backtesting/sensitivity.py`): a 5x5
+  (ATR-stop x TP-R) grid over one window with the simple_trend engine;
+  per-cell net pnl/WR/PF/PSR, best cell, and **stability share** (% of
+  cells profitable — the robustness number that kills lucky-corner
+  tuning). DSR is computed for the best cell with the whole grid as the
+  trial set. EMA series hoisted out of the cell loop (compute once, not
+  25x); 25x50 candles ≈ 0.07 s.
+- **Deflated Sharpe ratio** (new `backtesting/deflated_sharpe.py`):
+  Bailey & Lopez de Prado PSR + DSR on **per-trade** returns (deliberate:
+  never annualized — trade frequency is a strategy property, not a
+  reporting choice). DSR charges the "we tried N configurations" haircut
+  using the trials' own SR dispersion (expected max via the skew-aware
+  SR0 formula). Honesty gates: n < 20 → insufficient; zero variance →
+  insufficient; < 2 trials → cannot deflate.
+- **Multiple-testing audit** (new `backtesting/multiple_testing.py`):
+  Benjamini-Hochberg FDR + Bonferroni bounds over the WHOLE family of
+  claims. `save_run_export` now registers every run's headline claim
+  (`net_expectancy_positive` = P(expectancy <= 0) from the bootstrap) in
+  the experiment registry, so the audit has a real family and no run can
+  quietly avoid the correction. `scan_registry` reads all immutable
+  experiment records, takes each claim's best (smallest) p across runs,
+  and re-scores the family together. Verified: a raw p=0.003 stops being
+  "significant" once the family grows.
+- **Launcher wiring (Phase B follow-up done):** new
+  `launcher_report.print_research_report(result, candles, symbol)` — all
+  four launchers now print (a) the five baselines on the same 1500-candle
+  tail the engine sees, (b) the strategy's bootstrap 95% expectancy CI
+  with a clear clears-zero / straddles-zero / entirely-negative verdict,
+  and (c) pass both into the run export (`export["research"]`,
+  `export["expectancy_ci"]`) and the registry claim. Research failures
+  are caught and printed — they can never kill a launcher.
+- **Efficiency (the "how do we get faster" pass):** two concrete fixes
+  shipped — `_atr_before` in baselines sliced the whole candle prefix per
+  call (O(n^2) across an archive run; now an O(1) 15-candle tail window,
+  identical 14-TR semantics), and sensitivity EMA series are computed
+  once per sweep instead of per cell. **Structural lever named but not
+  built:** the engine's per-candle decision loop is the remaining cost —
+  the real round's `[timing]` checkpoints (now in every launcher log)
+  will point at the growing segment before any further optimization.
+  The launchers' new research block adds < 0.5 s (baselines on a bounded
+  1500-candle tail + 10k-iteration bootstrap on the trade list).
+- Tests: 30 new (deflated_sharpe 10, sensitivity 7, multiple_testing 13);
+  regression batch with baselines/bootstrap/trade-context all green (66).
+  Smoke-verified end to end: research print -> export -> registry claim
+  -> BH audit.
+
 ## 2026-09-20 (research-validity B) — Baseline strategies and bootstrap CIs delivered
 
 - **Baseline strategies** (new `backtesting/baselines.py`, Phase B of the

@@ -91,8 +91,20 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
   honesty gate) are delivered and tested. On one BTC 12k window the
   baselines read: buy_and_hold +0.76, no_trade 0.00, simple_trend -16.25,
   random_entry -17.20 vs AEGIS swing +1.90 — every yardstick beaten on
-  that window. **Next:** wire `compute_baselines` + `bootstrap_expectancy`
-  into the launcher reports so every round prints its yardsticks.
+  that window. **WIRING DONE 2026-09-20 (Phase C pass):** every launcher
+  now calls `print_research_report(result, candles, symbol)` — baselines
+  on the engine's 1500-candle tail + bootstrap 95% expectancy CI print in
+  the log, and both land in the run export (`research`, `expectancy_ci`)
+  and the experiment registry (`net_expectancy_positive` p-claim).
+- **Research-validity Phase C delivered (2026-09-20):** parameter
+  sensitivity maps (`backtesting/sensitivity.py`, 5x5 ATR x TP grid with
+  per-cell PSR, best-cell DSR, stability share), deflated Sharpe ratio
+  (`backtesting/deflated_sharpe.py`, per-trade PSR/DSR per Bailey & Lopez
+  de Prado, never annualized), and the multiple-testing audit
+  (`backtesting/multiple_testing.py`, Benjamini-Hochberg + Bonferroni over
+  the experiment registry family — every run auto-registers its
+  `net_expectancy_positive` claim). Phase C items 4 (strategy decay
+  monitoring) and 5 (external publication comparison) remain.
 - **CRITICAL BUG FIXED (late 2026-09-20): the system had silently stopped
   trading.** `MarketState.calculate` compared `regime == "TRENDING"` but the
   classifier emits `TRENDING_BULL/TRENDING_BEAR` → ~every candle mapped to

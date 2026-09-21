@@ -1,5 +1,24 @@
 # AEGIS Decision Log
 
+## 2026-09-20 — Phase C honesty metrics are computed per trade, and every run joins the multiple-testing family automatically
+
+Three conventions locked in with the Phase C delivery (sensitivity maps,
+deflated Sharpe, multiple-testing audit):
+
+1. **PSR/DSR operate on per-trade returns and are never annualized.**
+   Trade frequency is a strategy property; an annualized Sharpe built from
+   trade PnLs would bake the frequency assumption into the number and make
+   scalps and swings incomparable by construction.
+2. **DSR deflates only against a real trial set.** The sensitivity grid is
+   the canonical trial set (every cell tried on the same window); with < 2
+   trials the module refuses to deflate rather than inventing a null.
+3. **The registry claim is automatic.** `save_run_export` registers
+   `net_expectancy_positive` = P(expectancy <= 0) for every run; the BH
+   audit reads exactly that field. A launcher cannot quietly avoid the
+   family correction, and "p < 0.05" alone can never again be presented as
+   a discovery — the audit shows what survives once the family of tried
+   claims is counted.
+
 ## 2026-09-20 — Regime labels are the decision layer's vocabulary; nobody checked the dictionary
 
 **Context:** The geometry session banned TRANSITION trading. The regime
