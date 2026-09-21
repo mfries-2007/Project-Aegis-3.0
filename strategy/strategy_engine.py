@@ -187,11 +187,17 @@ class StrategyEngine:
             # passes on real data. See decision/confidence_ai.py.
             # -------------------------------------------------
 
-            # Learning-layer guardrail: both dampening layers combined
-            # (ML + regime evidence) can never halve a candidate's
-            # post-regime-multiplier confidence — a halving is the
-            # strongest statement the learning layers can make, never a
-            # veto (that is the gates' job).
+            # Learning-layer guardrail: the learned dampening layers
+            # combined (ML + regime evidence + decay) can never halve a
+            # candidate's post-regime-multiplier confidence — a halving
+            # is the strongest statement small-sample evidence can make,
+            # never a veto (that is the gates' job). Boundary: this
+            # floor bounds the LEARNED stack at this layer only. The
+            # correlation tax (decision/risk/correlation_tax.py) sits
+            # deliberately OUTSIDE it — it is a fixed constant, not a
+            # small-sample learned multiplier — applied downstream on
+            # the blended decision confidence, where verdict-band
+            # demotion remains possible by design.
             pre_learning_confidence = normalized["confidence"]
             normalized["pre_learning_confidence"] = pre_learning_confidence
 

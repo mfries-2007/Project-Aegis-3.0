@@ -7,9 +7,19 @@ roster appears to offer is ~2% variance reduction by Markowitz's math.
 
 Rule (dampen-only, consistent with the learning layers): when the SAME
 side is already exposed on a correlated symbol, the new candidate's
-confidence is lowered — never blocked, never boosted. Veto power stays
-with the pre-registered gates and the operator. Opposite-side exposure
-is a hedge, not concentration, and pays no tax.
+confidence is multiplied by a fixed 0.85 — never zeroed, never boosted.
+A multiplicative veto is impossible (a fixed factor cannot reach zero).
+
+Precise boundary, so promise and behavior are the same thing: verdict
+bands are confidence-thresholded, so a taxed candidate CAN be demoted
+across a band (e.g. 81 -> round(81*0.85)=69: HIGH CONVICTION becomes
+WATCH on a SCALP), and the standing verdict thresholds then govern
+execution. That demotion is the intended Markowitz behavior — a
+conviction-grade entry on a portfolio already exposed to the same
+side IS a riskier entry — not a violation of dampen-only. It is the
+same interaction every other confidence-influencing layer has with
+thresholds. Veto power stays with the gates and the operator.
+Opposite-side exposure is a hedge, not concentration, and pays no tax.
 
 This is a decision-time guard, not a learning layer: it reads live
 exposure from the paper store (decision/risk/open_paper_positions.py),

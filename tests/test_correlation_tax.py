@@ -226,3 +226,57 @@ def test_decide_returns_taxed_confidence_with_exposure(monkeypatch, tmp_path):
     taxed = _decide("BTCUSD")["confidence"]
     assert taxed == int(round(baseline * CORRELATION_TAX))
     assert taxed < baseline  # baseline must be positive for the tax to matter
+
+
+# ---------------------------------------------------------------------------
+# Dampen-only semantics, made precise: a fixed x0.85 can never ZERO a
+# candidate (multiplicative veto is impossible), but — like every other
+# confidence-influencing layer — it CAN demote a candidate across a
+# verdict band, and the standing verdict thresholds then govern
+# execution. Band demotion is the intended Markowitz behavior: a
+# conviction-grade entry on a correlated-exposed portfolio IS a riskier
+# entry. These two tests pin that contract.
+# ---------------------------------------------------------------------------
+
+
+def test_tax_cannot_zero_confidence():
+    """Property: one application of the tax never zeroes or boosts.
+    Tiny baselines (1-3) can round back to themselves — rounding
+    swamps the tax at trivial sizes, which only reinforces the
+    no-zero property."""
+    for baseline in range(1, 101):
+        taxed = int(round(baseline * CORRELATION_TAX))
+        assert 0 < taxed <= baseline
+    for baseline in range(4, 101):
+        assert int(round(baseline * CORRELATION_TAX)) < baseline
+
+
+def test_tax_demotes_verdict_band():
+    """The audit's exact crossing, pinned at the seam where it happens.
+
+    Confidence 81, SCALP, fully confirmed, benign risk: the verdict
+    engine returns HIGH CONVICTION. The same setup at the taxed value
+    round(81*0.85)=69 falls below the good band (70) -> WATCH. The
+    verdict thresholds govern execution; the tax feeds them
+    deliberately (band demotion is the Markowitz point). Combined with
+    the real-path tests above — which prove the decision's confidence
+    BECOMES round(baseline*0.85) — this pins the full chain.
+    """
+    verdict_engine = de_engine.VerdictEngine()
+    kwargs = {
+        "probability": {"bull": 0.0, "bear": 95.0},
+        "trade_quality": "A",
+        "leverage": 10,
+        "risk_score": 10,
+        "market_state": "CONSOLIDATION",
+        "trigger_confirmed": True,
+        "volume_confirmed": True,
+        "mtf_confirmed": True,
+        "mode": "SCALP",
+    }
+    assert verdict_engine.calculate(81, **kwargs)[
+        "verdict"
+    ] == "HIGH CONVICTION"
+    taxed = int(round(81 * CORRELATION_TAX))
+    assert taxed == 69
+    assert verdict_engine.calculate(taxed, **kwargs)["verdict"] == "WATCH"

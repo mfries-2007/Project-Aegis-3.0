@@ -1,5 +1,34 @@
 # AEGIS Decision Log
 
+## 2026-09-22 — Verdict-band demotion is the correlation tax's intended semantics
+
+1. **The audit of `f82070e` substantiated that "dampen-only, never
+   blocks" was false as documented.** Verdict bands are
+   confidence-thresholded (SCALP: conviction ≥78, good ≥70, watch
+   ≥55; below watch = NO TRADE). Confidence 81 fully confirmed:
+   untaxed = HIGH CONVICTION (executes); taxed round(81×0.85)=69 =
+   WATCH (does not). The tax CAN block, via band demotion.
+2. **Decision: band demotion is correct and intended.** Demoting a
+   conviction-grade entry on a portfolio already exposed to the same
+   side is exactly what a Markowitz tax is for, and it is the same
+   interaction every other confidence-influencing layer has with
+   thresholds. Moving the tax post-verdict would re-create the
+   recorded-but-unenforced defect fixed in `f82070e`; adding code to
+   prevent crossing would break the shared threshold contract. The
+   precise semantics, now documented everywhere the old claim lived
+   (module docstring, `decide()` comment, strategy-engine guardrail
+   comment, research notes): a fixed ×0.85 can never ZERO a candidate
+   (multiplicative veto impossible); it CAN demote across a verdict
+   band; the standing verdict thresholds then govern execution.
+3. **The halving guardrail's boundary is now stated precisely.** The
+   `strategy_engine` floor bounds the LEARNED stack (ML + evidence +
+   decay) at the strategy layer; the correlation tax sits deliberately
+   OUTSIDE it — a fixed constant, not a small-sample learned
+   multiplier — applied downstream on the blended decision confidence.
+   Both properties are pinned in `tests/test_correlation_tax.py`:
+   `test_tax_demotes_verdict_band` (the 81→69 crossing) and
+   `test_tax_cannot_zero_confidence` (1–100 property).
+
 ## 2026-09-22 (early) — One owner for the mtime-cached artifact read
 
 **`learning/artifact_cache.MtimeJsonCache`** replaces the three

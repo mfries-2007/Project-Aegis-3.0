@@ -610,14 +610,18 @@ class DecisionEngine:
         )
 
         # -------------------------------------------------
-        # CORRELATION TAX (Markowitz applied, dampen-only)
+        # CORRELATION TAX (Markowitz applied)
         #
         # A same-side open position on a correlated symbol (BTC/ETH)
         # concentrates portfolio risk; the new candidate pays a
         # confidence tax. Bound HERE — before trade quality, the
         # verdict, and the trade candidate consume `confidence` —
-        # so every consumer sees the same taxed number. Dampen-only:
-        # never blocks, never boosts; see
+        # so every consumer sees the same taxed number. The fixed
+        # factor can never zero a candidate, but because verdict
+        # bands are confidence-thresholded it CAN demote one across
+        # a band (HIGH CONVICTION -> WATCH), and the standing verdict
+        # thresholds then govern execution. That demotion is the
+        # intended portfolio-risk behavior. See
         # decision/risk/correlation_tax.py.
         # -------------------------------------------------
 

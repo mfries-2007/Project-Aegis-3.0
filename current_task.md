@@ -44,7 +44,8 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
 
 - **Research imports shipped**: correlation tax (bound pre-verdict on
   real paper-store exposure after the adversarial pass found the
-  original wiring unenforced), intraday volume periodicity (nightly
+  original wiring unenforced; verdict-band demotion confirmed intended
+  and pinned by tests), intraday volume periodicity (nightly
   profile + ML feature), and the equivalence-proved fast sweep kernel.
   First 2500-cell sensitivity map produced (stability 3.0%). Pending
   verdicts from the 22:00 round: fee wall, new ports' first trades,

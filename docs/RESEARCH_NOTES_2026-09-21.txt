@@ -203,10 +203,16 @@ For AEGIS:
   if a new signal's symbol already has exposure, require higher
   confidence (a 'correlation tax' on confidence) rather than a hard
   block. This fits our dampen-only philosophy EXACTLY: correlated
-  entries get confidence * 0.85 or so, never blocked, gates still own
-  vetoes. This is the single most directly importable idea of the six
-  papers, and it is small: one function in decision/risk/, one config
-  constant, a few tests.
+  entries get confidence * 0.85 or so, gates still own vetoes.
+  [2026-09-22 refinement after real-path testing: 'never blocked'
+  was too strong. A fixed tax cannot ZERO a candidate, but verdict
+  bands are confidence-thresholded, so a taxed candidate can be
+  demoted across a band (81 -> round(81*0.85)=69: HIGH CONVICTION ->
+  WATCH on a SCALP) and the standing verdict thresholds then govern
+  execution. That demotion is the intended Markowitz behavior.
+  Pinned in tests/test_correlation_tax.py.] This is the single most
+  directly importable idea of the six papers, and it is small: one
+  function in decision/risk/, one config constant, a few tests.
 - Interesting corollary from Markowitz's math: with correlation ~0.8
   the variance reduction from 'diversifying' across BTC+ETH is ~2%
   - our 'two symbols' is decoration, not diversification. Any symbol
