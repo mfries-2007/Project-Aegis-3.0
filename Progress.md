@@ -4,6 +4,34 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-21 (night) — Research imports applied: correlation tax, periodicity, fast sweep
+
+Three build items from `docs/RESEARCH_NOTES_2026-09-21.txt`, each with its
+own module + tests (24 new tests green, 68 across affected suites):
+
+- **Markowitz correlation tax** (`decision/risk/correlation_tax.py`) —
+  when the same side is already exposed on a correlated symbol, the new
+  candidate's confidence is damped ×0.85 (dampen-only; ETH taxated on
+  BTC exposure; opposite-side signals untouched). Wired at the single
+  final-confidence site in `decision/decision_engine.py`, after the ML
+  and evidence layers, before the halving guardrail.
+- **Intraday volume periodicity** (`learning/periodicity.py`) — the
+  Kalman paper's deterministic-component insight: nightly profile of
+  typical volume per UTC-hour bucket from stored candles (14-day
+cap), exposed as a profile-relative ratio feature
+  (`volume_periodicity_ratio`) in candidate context, the trainer's
+  numeric features, and the drift monitor's watch list.
+- **vectorbt-style fast sweep** (`backtesting/fast_sweep.py`) — NumPy
+  sweep kernel with a numba JIT (optional; pure-NumPy fallback with
+  identical results). **Equivalence proved exact**: identical 520
+  trades, max PnL delta 0.000000 on real candles, warm 5.7× at 10k
+  candles and ~11× on 25-cell grids; a 50×50 grid (2500 cells) runs in
+  ~3s. `launcher_report.py` research block now delegates to it. First
+  2500-cell sensitivity map: stability 3.0% — wide grids make
+  parameter islands visible.
+- Docs: this file, `Decisions.md` (two entries), `Schema.md`,
+  `current_task.md`. `requirements.txt` pins `numba>=0.61.0`.
+
 ## 2026-09-21 (evening) — External research notes (5 projects, 6 papers)
 
 - **`docs/RESEARCH_NOTES_2026-09-21.txt`** — verified survey of

@@ -830,6 +830,67 @@ class DecisionEngine:
 
         candidate["symbol"] = analysis.get("symbol")
 
+        # -------------------------------------------------
+        # CORRELATION TAX (Markowitz applied, dampen-only)
+        #
+        # A same-side position on a correlated symbol (BTC/ETH)
+        # concentrates portfolio risk; the new candidate pays a
+        # confidence tax instead of being blocked. Veto power stays
+        # with the gates; see decision/risk/correlation_tax.py.
+        # -------------------------------------------------
+
+        try:
+            from decision.risk.correlation_tax import evaluate as corr_evaluate
+
+            open_positions = []
+            try:
+                open_positions = self.trade_manager.current_positions()
+            except AttributeError:
+                try:
+                    managed = self.trade_manager.current()
+                    open_positions = [managed] if managed else []
+                except Exception:  # noqa: BLE001 - exposure read is best-effort
+                    open_positions = []
+
+            corr_multiplier, corr_reason = corr_evaluate(
+                candidate.get("symbol"),
+                candidate.get("side"),
+                open_positions,
+            )
+            candidate["correlation_multiplier"] = corr_multiplier
+            if corr_multiplier < 1.0 and candidate.get("confidence") is not None:
+                candidate["confidence"] = int(
+                    round(candidate["confidence"] * corr_multiplier)
+                )
+                candidate.setdefault("reasons", []).append(
+                    f"Correlation tax x{corr_multiplier:.2f} ({corr_reason})"
+                )
+        except Exception:  # noqa: BLE001 - portfolio guard must never block
+            candidate["correlation_multiplier"] = 1.0
+
+        # -------------------------------------------------
+        # VOLUME PERIODICITY CONTEXT (Chen/Kalman applied)
+        #
+        # How this UTC hour typically trades vs the day's norm,
+        # from the nightly volume profile. Attached as context for
+        # the ML feature path and session research; informational
+        # here (no dampening until the evidence earns it).
+        # -------------------------------------------------
+
+        try:
+            from learning.periodicity import bucket_ratio
+
+            candles_for_time = analysis.get("candles") or []
+            candle_time = (
+                candles_for_time[-1].get("time") if candles_for_time else None
+            )
+            ratio, bucket = bucket_ratio(candidate.get("symbol"), candle_time)
+            if ratio is not None:
+                candidate["volume_bucket_ratio"] = ratio
+                candidate["volume_bucket"] = bucket
+        except Exception:  # noqa: BLE001 - context enrichment is best-effort
+            pass
+
         print("\n========== TRADE CANDIDATE ==========")
         print("Valid       :", candidate["valid"])
         print("Side        :", candidate["side"])

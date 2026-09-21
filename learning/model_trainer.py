@@ -59,6 +59,7 @@ NUMERIC_FEATURES = [
     "stop_distance_atr",
     "log_holding_minutes",
     "hour_of_day",
+    "volume_bucket_ratio",
     "confidence",
     "risk_reward_ratio",
 ]
@@ -229,6 +230,11 @@ def _numeric_features(frame):
     out["stop_distance_atr"] = stop_distance / atr_safe
     out["log_holding_minutes"] = np.log1p(num("holding_minutes").clip(0))
     out["hour_of_day"] = hour
+    # Intraday volume periodicity (Chen/Kalman applied): this UTC hour's
+    # typical volume vs the day's norm, from the nightly profile,
+    # attached to the candidate at decision time. NaN until a profile
+    # exists — the trainer's NaN handling covers the cold start.
+    out["volume_bucket_ratio"] = num("volume_bucket_ratio")
     out["confidence"] = num("confidence")
     out["risk_reward_ratio"] = tp_distance / stop_distance.replace(0, np.nan)
     # Fractions, not percents (legacy-path equivalence: risk_distance /

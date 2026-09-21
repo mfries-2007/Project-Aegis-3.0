@@ -208,12 +208,30 @@ def print_research_report(result, candles, symbol) -> None:
                 f"trades {item.get('trades', 0)}{wr_part}"
             )
 
+    # Parameter sensitivity map: vectorbt-style fast kernel (numba when
+    # available), equivalence-tested against the reference engine —
+    # same cells, same cost model, same report shape. Research-only;
+    # failures never kill the launcher.
+    sensitivity = None
+    try:
+        from backtesting.fast_sweep import fast_sensitivity_map
+        from backtesting.sensitivity import print_sensitivity
+
+        sensitivity = fast_sensitivity_map(window, symbol, lots=1)
+        print_sensitivity(sensitivity)
+    except Exception as exc:  # research-only must never kill the launcher
+        print(f"Sensitivity map unavailable ({exc.__class__.__name__}: {exc})")
+
     trade_summaries = (result.get("report") or {}).get("trade_summaries") or []
     if not trade_summaries:
         print(
             "Bootstrap expectancy: no completed strategy trades in this run."
         )
-        return {"baselines": baselines, "bootstrap": None}
+        return {
+            "baselines": baselines,
+            "sensitivity": sensitivity,
+            "bootstrap": None,
+        }
     ci = bootstrap_expectancy(trade_summaries)
     print()
     print("========== STRATEGY EXPECTANCY (bootstrap 95% CI) ==========")
@@ -223,7 +241,7 @@ def print_research_report(result, candles, symbol) -> None:
             f"(< {MIN_TRADES}); point estimate {ci.get('expectancy', 0):.4f} "
             "but no honest CI at this size."
         )
-        return {"baselines": baselines, "bootstrap": ci}
+        return {"baselines": baselines, "sensitivity": sensitivity, "bootstrap": ci}
     print(
         f"expectancy {ci['expectancy']:.4f} | "
         f"95% CI [{ci['ci_lower']:.4f}, {ci['ci_upper']:.4f}] | "
@@ -235,4 +253,4 @@ def print_research_report(result, candles, symbol) -> None:
         print("CI is entirely <= 0: the sample shows no positive edge.")
     else:
         print("CI straddles zero: more evidence needed before trusting this edge.")
-    return {"baselines": baselines, "bootstrap": ci}
+    return {"baselines": baselines, "sensitivity": sensitivity, "bootstrap": ci}

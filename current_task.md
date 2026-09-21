@@ -33,12 +33,20 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
    `docs/REAL_MONEY_READINESS.md`).
 7. **Python stays the language of the whole stack** (Decisions.md
    2026-09-19). If a hot loop is slow, vectorize it in numpy/pandas — do
-   not propose language rewrites.
+   not propose language rewrites. Research sweeps additionally use the
+   numba-JIT kernel in `backtesting/fast_sweep.py` (equivalence-proved
+   against the reference engine; ~10× faster warm, fallback is pure
+   NumPy with identical results).
 8. **Money math is per-symbol lot size** (BTC 0.001, ETH 0.01 from
    `config/instruments.py` — single source of truth; never duplicate maps).
 
-## State as of 2026-09-20 (late)
+## State as of 2026-09-21 (night)
 
+- **Research imports shipped**: correlation tax (decide-time dampen),
+  intraday volume periodicity (nightly profile + ML feature), and the
+  equivalence-proved fast sweep kernel. First 2500-cell sensitivity map
+  produced (stability 3.0%). Pending verdicts from the 22:00 round:
+  fee wall, new ports' first trades, timing hotspot.
 - **Demo smoke test PASSED end to end** (IP whitelist off): automated demo
   trade lands in the learning feeds with verified money math (quantity =
   lots × lot size, fees netted, source=DEMO). Four execution-layer bugs

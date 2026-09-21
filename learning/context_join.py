@@ -103,6 +103,9 @@ def extract_market_state(context):
         "ema50": _number(indicators.get("ema50")),
         "macd": _number(indicators.get("macd")),
         "confidence": decision.get("confidence"),
+        "volume_bucket_ratio": _number(
+            decision.get("volume_bucket_ratio")
+        ),
         "risk_score": decision.get("risk_score") or risk.get("risk_score"),
         "spread": spread,
         "bid_depth": bid_depth,

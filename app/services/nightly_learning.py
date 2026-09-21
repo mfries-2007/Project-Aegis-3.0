@@ -145,6 +145,36 @@ def run_nightly_learning(database=None, log_path=LOG_FILE, train=True):
         except Exception as error:  # noqa: BLE001 - decay is best-effort
             result["decay_error"] = str(error)
 
+        # Intraday volume periodicity profile (Chen/Kalman applied):
+        # 24 UTC-hour buckets of typical volume per symbol from stored
+        # candles. Consumed as a decision-context feature
+        # (volume_bucket_ratio) and for session research. Best-effort.
+        try:
+            from learning.periodicity import (
+                build_volume_profile,
+                save_volume_profile,
+            )
+            from market_data.candle_service import CandleService
+
+            candle_service = CandleService()
+            profiles = {}
+            for symbol in ("BTCUSD", "ETHUSD"):
+                try:
+                    profiles[symbol] = candle_service.load(
+                        symbol=symbol, resolution="1m"
+                    )
+                except Exception:  # noqa: BLE001 - one symbol failing must not kill the profile
+                    profiles[symbol] = []
+            profile = build_volume_profile(profiles)
+            if profile:
+                save_volume_profile(profile)
+                result["volume_profile"] = {
+                    symbol: data.get("buckets_filled")
+                    for symbol, data in profile.items()
+                }
+        except Exception as error:  # noqa: BLE001 - profile is best-effort
+            result["volume_profile_error"] = str(error)
+
         result["ok"] = True
     except Exception as error:  # noqa: BLE001 - see above
         result["error"] = str(error)

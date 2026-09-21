@@ -1,5 +1,25 @@
 # AEGIS Decision Log
 
+## 2026-09-21 (night) — Correlation tax is dampen-only; fast sweeps ship with equivalence proofs
+
+1. **The Markowitz correlation tax damps, it never blocks.** A new
+   signal on a symbol already exposed on the same side via a correlated
+   symbol gets confidence ×0.85 (one constant in
+   `decision/risk/correlation_tax.py`). Rationale: BTC/ETH are ~0.8
+   correlated — the second position adds ~2% variance reduction while
+   doubling directional risk, so its *confidence* (not its validity)
+   must reflect the portfolio context. Opposite-side signals are
+   untouched (that is the hedge Markowitz would want). Consistent with
+   every other learning layer: no code path can veto a trade on it.
+2. **The fast sweep ships only with an equivalence proof.** vectorbt's
+   lesson (arrays over per-candle objects, JIT-compile the hot loop)
+   was copied for research sweeps only — the decision engine keeps its
+   layer structure. The kernel (`backtesting/fast_sweep.py`) must match
+   the reference engine exactly on real candles (identical trades,
+   max PnL delta 0.000000) before any launcher reports delegate to it;
+   the proof lives in `tests/test_fast_sweep_equivalence.py` and runs
+   under both the NumPy fallback and the numba path.
+
 ## 2026-09-21 — Decay verdicts are advisory dampeners, not execution gates; probes are permanent tooling
 
 1. **Decay monitoring compares within a cell, not across rounds.** The
