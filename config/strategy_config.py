@@ -24,9 +24,14 @@ from learning.memory import load_memory
 # 2026-09-20 evidence pass: Trend Following and ATR Squeeze retired
 # (decision/strategy_gates.py verdicts); MACD Momentum (freqtrade port)
 # and Donchian Breakout (turtle port) added as replacements.
+# 2026-09-21: Squeeze Breakout (Bollinger compression port) and ADX
+# Pullback (Wilder ADX continuation port) added as research candidates;
+# the legacy roster is unchanged.
 DEFAULT_ENABLED_STRATEGIES = [
     "MACD Momentum",
     "Donchian Breakout",
+    "Squeeze Breakout",
+    "ADX Pullback",
     "Breakout",
     "Range",
     "Liquidity Sweep",
@@ -44,6 +49,8 @@ STRATEGY_CONFIG = {
         "min_confidence": {
             "MACD Momentum": 70,
             "Donchian Breakout": 75,
+            "Squeeze Breakout": 75,
+            "ADX Pullback": 70,
             "Breakout": 75,
             "Range": 72,
             "Liquidity Sweep": 70,
@@ -59,6 +66,8 @@ STRATEGY_CONFIG = {
         "min_confidence": {
             "MACD Momentum": 70,
             "Donchian Breakout": 75,
+            "Squeeze Breakout": 75,
+            "ADX Pullback": 70,
             "Breakout": 75,
             "Range": 72,
             "Liquidity Sweep": 70,
@@ -83,6 +92,8 @@ REGIME_MULTIPLIERS = {
         # until their own trades exist.
         "MACD Momentum": 1.00,
         "Donchian Breakout": 1.00,
+        "Squeeze Breakout": 0.85,
+        "ADX Pullback": 0.90,
         "Pullback": 0.90,
         "Order Block": 0.90,
         "CHOCH": 0.90,
@@ -95,6 +106,8 @@ REGIME_MULTIPLIERS = {
     "TRENDING_BULL": {
         "MACD Momentum": 1.10,
         "Donchian Breakout": 1.08,
+        "Squeeze Breakout": 1.04,
+        "ADX Pullback": 1.08,
         "Pullback": 1.08,
         "Order Block": 1.06,
         "CHOCH": 1.05,
@@ -107,7 +120,8 @@ REGIME_MULTIPLIERS = {
     "TRENDING_BEAR": {
         "MACD Momentum": 1.10,
         "Donchian Breakout": 1.08,
-        "Pullback": 1.08,
+        "Squeeze Breakout": 1.04,
+        "ADX Pullback": 1.08,
         "Pullback": 1.08,
         "Order Block": 1.06,
         "CHOCH": 1.05,
@@ -122,6 +136,8 @@ REGIME_MULTIPLIERS = {
         "FVG": 1.04,
         "Breakout": 0.95,
         "MACD Momentum": 0.85,
+        "Squeeze Breakout": 0.95,
+        "ADX Pullback": 0.90,
         "Pullback": 0.90,
         "Order Block": 1.00,
         "CHOCH": 1.00,

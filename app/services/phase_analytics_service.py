@@ -191,6 +191,40 @@ def _model_health_report():
     report["evidence_cells"] = len(groups)
     report["evidence_dampening"] = cells_dampening
 
+    # --- Strategy decay (rolling per-cell edge health) --------------
+    fading = []
+    watch = []
+    decay_cells = 0
+    try:
+        decay = _json.loads(
+            (DATA_DIR / "learning" / "decay_report.json").read_text(
+                encoding="utf-8"
+            )
+        ).get("latest") or {}
+        decay_cells = int((decay.get("summary") or {}).get("cells") or 0)
+        fading = decay.get("fading") or []
+        watch = decay.get("watch") or []
+        lines.append("")
+        lines.append("STRATEGY DECAY (rolling per-cell)")
+        if decay_cells:
+            lines.append(
+                "  cells: {} | FADING: {} | WATCH: {}".format(
+                    decay_cells, len(fading), len(watch)
+                )
+            )
+            for cell in fading[:4]:
+                lines.append(f"    FADING: {cell}")
+            for cell in watch[:4]:
+                lines.append(f"    WATCH:  {cell}")
+            if not fading and not watch:
+                lines.append("  no fading edges detected")
+        else:
+            lines.append("  no decay report yet (nightly has not run)")
+    except (OSError, ValueError, TypeError):
+        decay_cells = 0
+    report["decay_fading"] = fading
+    report["decay_watch"] = watch
+
     # --- Data accrual projection -----------------------------------
     lines.append("")
     lines.append("DATA ACCRUAL (labeled learning rows)")

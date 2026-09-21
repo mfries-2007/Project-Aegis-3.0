@@ -214,6 +214,11 @@ by trade id:
   (`learning/drift_monitor.py`): per-feature PSI, `verdict`,
   `confidence_multiplier`, persisted `reference_stats` for the next
   run's reference profile. Its multiplier caps the ML dampen factor.
+- `data/learning/decay_report.json` — nightly strategy-decay scan
+  (`learning/decay_monitor.py`): rolling per-cell expectancy
+  comparison with `verdict` per strategy|regime cell. Its FADING
+  verdict damps new candidates in that cell via
+  `decision/decay_gate.py` (dampen-only, floor-guarded).
 - `data/learning/evidence.json` — per strategy|regime evidence table with
   reliability/validation gates and the model out-of-sample section
   (`learning/evidence.py`), for review only.
@@ -260,6 +265,12 @@ explicitly instead of presenting in-sample fit as validation.
   PSI with sample-size-calibrated verdicts, drifted feature names, and
   the confidence multiplier (1.0/0.9/0.75). Review artefact only — the
   multiplier is not wired into the live decision path.
+- `data/learning/decay_report.json` — `{latest, history}` decay scans
+  from `learning/decay_monitor.py` (90-run history): per-cell verdicts
+  FADING (recent expectancy <= 0 vs positive reference), WATCH (recent
+  halved), IMPROVED, STABLE, LOW SAMPLE (< 12 records). Consumed by
+  `decision/decay_gate.py` (FADING 0.85 / WATCH 0.95, dampen-only; the
+  engine's halving guardrail bounds the three-layer stack).
 
 ## Exchange economics — `config/instruments.py`
 

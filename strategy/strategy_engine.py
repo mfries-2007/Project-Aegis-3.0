@@ -8,6 +8,8 @@ from strategy.choch import CHOCHStrategy
 from strategy.vwap_reversion import VWAPReversionStrategy
 from strategy.macd_momentum import MACDMomentumStrategy
 from strategy.donchian_breakout import DonchianBreakoutStrategy
+from strategy.squeeze_breakout import SqueezeBreakoutStrategy
+from strategy.adx_pullback import ADXPullbackStrategy
 
 from config.strategy_config import (
     get_min_confidence,
@@ -35,6 +37,9 @@ class StrategyEngine:
         # ATR Squeeze (PF ~0.1 over 42 trades) retired on pre-registered
         # gate violations; MACD Momentum (freqtrade port) and Donchian
         # Breakout (turtle-system port) added as replacements.
+        # Squeeze Breakout (Bollinger compression port) and ADX Pullback
+        # (Wilder ADX continuation port) added 2026-09-21 as research
+        # candidates; they answer to the same pre-registered gates.
         self.strategies = [
             MACDMomentumStrategy(),
             DonchianBreakoutStrategy(),
@@ -46,7 +51,27 @@ class StrategyEngine:
             OrderBlockStrategy(),
             CHOCHStrategy(),
             VWAPReversionStrategy(),
+            SqueezeBreakoutStrategy(),
+            ADXPullbackStrategy(),
         ]
+
+    @staticmethod
+    def _apply_dampen(normalized, label, multiplier, tag):
+        """Record + apply one dampen-only learning-layer multiplier.
+
+        Single owner of the clamp/rescale/reason-tag pattern shared by
+        the ML, regime-evidence, and decay layers. Multipliers < 1.0
+        lower confidence (clamped to the roster's 95 ceiling) and append
+        `tag` to the reason; 1.0 records an audit no-op.
+        """
+        normalized[f"{label}_multiplier"] = multiplier
+        if multiplier is not None and multiplier < 1.0:
+            normalized["confidence"] = max(
+                0,
+                min(int(round(normalized["confidence"] * multiplier)), 95),
+            )
+            normalized["reason"] = f"{normalized['reason']} | {tag}"
+        return normalized
 
     def evaluate(self, analysis):
 
@@ -179,23 +204,10 @@ class StrategyEngine:
                          "side": normalized["side"],
                          "confidence": normalized["confidence"]}
                     )
-                    normalized["ml_multiplier"] = ml_multiplier
-                    if ml_multiplier < 1.0:
-                        normalized["confidence"] = max(
-                            0,
-                            min(
-                                int(
-                                    round(
-                                        normalized["confidence"]
-                                        * ml_multiplier
-                                    )
-                                ),
-                                95,
-                            ),
-                        )
-                        normalized["reason"] = (
-                            f"{normalized['reason']} | ML x{ml_multiplier:.2f}"
-                        )
+                    self._apply_dampen(
+                        normalized, "ml", ml_multiplier,
+                        f"ML x{ml_multiplier:.2f}",
+                    )
                 except Exception:  # noqa: BLE001 - ML never blocks a trade
                     normalized["ml_multiplier"] = 1.0
 
@@ -216,26 +228,36 @@ class StrategyEngine:
                     evidence_multiplier, evidence_reason = evaluate(
                         name, regime or "unknown"
                     )
-                    normalized["evidence_multiplier"] = evidence_multiplier
-                    if evidence_multiplier < 1.0:
-                        normalized["confidence"] = max(
-                            0,
-                            min(
-                                int(
-                                    round(
-                                        normalized["confidence"]
-                                        * evidence_multiplier
-                                    )
-                                ),
-                                95,
-                            ),
-                        )
-                        normalized["reason"] = (
-                            f"{normalized['reason']} | EV x"
-                            f"{evidence_multiplier:.2f} ({evidence_reason})"
-                        )
+                    self._apply_dampen(
+                        normalized, "evidence", evidence_multiplier,
+                        f"EV x{evidence_multiplier:.2f} ({evidence_reason})",
+                    )
                 except Exception:  # noqa: BLE001 - evidence never blocks
                     normalized["evidence_multiplier"] = 1.0
+
+            # -------------------------------------------------
+            # STRATEGY DECAY (dampen-only)
+            #
+            # The decay monitor's rolling per-cell verdicts: a cell
+            # whose recent slice lost money while its older slice won
+            # (FADING) or whose recent expectancy halved (WATCH)
+            # lowers new candidates in that cell. Same philosophy as
+            # the layers above; see decision/decay_gate.py.
+            # -------------------------------------------------
+
+            if normalized["valid"]:
+                try:
+                    from decision.decay_gate import evaluate as decay_evaluate
+
+                    decay_multiplier, decay_reason = decay_evaluate(
+                        name, regime or "unknown"
+                    )
+                    self._apply_dampen(
+                        normalized, "decay", decay_multiplier,
+                        f"DECAY x{decay_multiplier:.2f} ({decay_reason})",
+                    )
+                except Exception:  # noqa: BLE001 - decay never blocks
+                    normalized["decay_multiplier"] = 1.0
 
             # Combined learning-layer floor (see guardrail above).
             floor = int(round(pre_learning_confidence * 0.5))

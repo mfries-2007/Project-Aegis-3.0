@@ -120,6 +120,31 @@ def run_nightly_learning(database=None, log_path=LOG_FILE, train=True):
         except Exception as error:  # noqa: BLE001 - drift is best-effort
             result["drift_error"] = str(error)
 
+        # Strategy-decay scan: rolling per-cell expectancy comparison.
+        # Flags edges that are fading BETWEEN rounds (the evidence table
+        # is a lifetime average and cannot see a dying edge). Persists
+        # {latest, history} for the decision layer's decay gate
+        # (decision/decay_gate.py) and the model-health panel. Best-effort.
+        try:
+            from learning.decay_monitor import (
+                check_records,
+                save_decay_report,
+            )
+
+            decay = check_records(db.load_all())
+            save_decay_report(decay)
+            result["decay_verdicts"] = {
+                "fading": decay.get("fading"),
+                "watch": decay.get("watch"),
+                "improved": decay.get("improved"),
+                "cells": (decay.get("summary") or {}).get("cells"),
+            }
+            fading = decay.get("fading") or []
+            if fading:
+                result["decay_alert"] = f"FADING: {', '.join(fading)}"
+        except Exception as error:  # noqa: BLE001 - decay is best-effort
+            result["decay_error"] = str(error)
+
         result["ok"] = True
     except Exception as error:  # noqa: BLE001 - see above
         result["error"] = str(error)
@@ -151,6 +176,9 @@ def run_nightly_learning(database=None, log_path=LOG_FILE, train=True):
             trends = result.get("trend_summary") or []
             if trends:
                 message += " | " + "; ".join(trends)
+            decay_alert = result.get("decay_alert")
+            if decay_alert:
+                message += f" | DECAY: {decay_alert}"
             notification_service.notify(
                 "NIGHTLY LEARNING",
                 message,

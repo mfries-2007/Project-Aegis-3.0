@@ -4,6 +4,52 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-21 (later) — Strategy decay monitoring, per-strategy probe, two research-candidate ports
+
+- **Strategy decay monitoring** (Phases.md Phase C item 4,
+  `learning/decay_monitor.py`): each strategy|regime cell's records are
+  split chronologically (older reference vs recent 35%, floors 12/5
+  records) and their net-PnL expectancies compared — FADING (recent <= 0
+  vs positive reference), WATCH (recent halved), IMPROVED (informational
+  only), STABLE, LOW SAMPLE. Persisted `{latest, history}` nightly
+  (90-run cap). First real scan independently flagged
+  **Trend Following|TRENDING_BULL as FADING** (ref +0.152 -> recent
+  -0.024) — the exact cell that drove the 2026-09-20 retirement, now
+  detected automatically between rounds.
+- **Third dampen-only decision layer** (`decision/decay_gate.py`):
+  FADING 0.85, WATCH 0.95, everything else fails open to 1.0. The
+  engine now records `decay_multiplier` on every candidate; the
+  pre-existing halving guardrail (`pre_learning_confidence` floor)
+  bounds the three-layer stack (ML x evidence x decay). The engine's
+  triplicated clamp/rescale/reason pattern was extracted into
+  `StrategyEngine._apply_dampen` — one owner, all three layers use it.
+- **Per-strategy census probe** (`tools/strategy_probe.py`): walks a
+  candle slice through the real `analyze()` path, hooks
+  `StrategyEngine.evaluate`, prints valid/invalid counts + top blocking
+  reasons per strategy. This makes the earlier one-off census permanent
+  and fills the audit gap (verdicts were read from exports, never
+  probed). Real 400-candle BTC scalp slice: FVG fires on 45% of
+  candles (the next fee-wall test case), the two new ports are
+  quality-gated rare (0 fires in-window — correct-by-design low
+  frequency).
+- **Two research-candidate ports** (legacy roster untouched):
+  **Squeeze Breakout** (`strategy/squeeze_breakout.py`, Bollinger/TTM
+  squeeze family — first consumer of the previously-orphaned
+  `bollinger` indicator payload; 20-candle coil <= 4x ATR, expansion
+  close, Bollinger-band + ADX confirmation, fee-wall floor) and
+  **ADX Pullback** (`strategy/adx_pullback.py`, Wilder ADX family —
+  in-house Wilder ADX(14) + DI direction gate + EMA20 pullback touch;
+  trend-strength gating no other roster strategy uses). Both registered
+  in the engine/config (min confidence 75/70, regime multipliers
+  filled, including the TRENDING_BEAR duplicate-key fix), both answer
+  to the same pre-registered gates, both INSUFFICIENT_EVIDENCE by
+  design until real rounds accrue.
+- **Model-health panel**: STRATEGY DECAY section added to phase 14
+  (cells / FADING / WATCH counts + named cells), verified against the
+  real report file.
+- Tests: 28 new (decay core, decay gate fail-open, engine integration,
+  both ports, helper ownership). All suites green.
+
 ## 2026-09-21 — Regime-evidence multiplier, model-health panel (phase 14), data-accrual plan, round scheduled
 
 - **Regime-conditioned evidence multiplier** (new

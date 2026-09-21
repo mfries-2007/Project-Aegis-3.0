@@ -1,5 +1,26 @@
 # AEGIS Decision Log
 
+## 2026-09-21 — Decay verdicts are advisory dampeners, not execution gates; probes are permanent tooling
+
+1. **Decay monitoring compares within a cell, not across rounds.** The
+   rolling split (older reference vs recent 35%) is scale-free — a
+   BTC cell and an ETH cell are comparable in verdict, not in rupees.
+   Thresholds (FADING at sign-flip, WATCH at halving) were registered
+   before any cell was scored, same discipline as the 2026-09-20
+   gates. The first real scan flagged Trend Following|TRENDING_BULL —
+   a retired strategy — which is exactly what a no-peeking monitor
+   should do: nothing was tuned to produce that answer.
+2. **The decay layer dampens; it never pauses.** The nightly memory's
+   pause gate and the pre-registered gates remain the only mechanisms
+   that can stop a strategy from trading. Decay (like ML and regime
+   evidence) lowers confidence under the halving guardrail — the
+   operator retires, statistics advise.
+3. **Rare-by-design ports are acceptable roster additions.** Squeeze
+   Breakout and ADX Pullback are quality-gated (coil/score floors +
+   fee wall) and may fire rarely on some windows; a zero census on a
+   400-candle slice is a data point, not a defect. Their verdicts come
+   from the same gates after real rounds, not from fire-rate optics.
+
 ## 2026-09-20 — Kill criteria are pre-registered; retirements are permanent until re-registration
 
 The strategy roster pass locked in three process rules:

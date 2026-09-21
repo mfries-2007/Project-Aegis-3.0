@@ -23,6 +23,8 @@ from strategy.macd_momentum import MACDMomentumStrategy
 from strategy.order_block import OrderBlockStrategy
 from strategy.pullback import PullbackStrategy
 from strategy.range import RangeStrategy
+from strategy.squeeze_breakout import SqueezeBreakoutStrategy
+from strategy.adx_pullback import ADXPullbackStrategy
 from strategy.strategy_engine import StrategyEngine
 
 
@@ -37,5 +39,7 @@ __all__ = [
     "OrderBlockStrategy",
     "PullbackStrategy",
     "RangeStrategy",
+    "SqueezeBreakoutStrategy",
+    "ADXPullbackStrategy",
     "StrategyEngine",
 ]

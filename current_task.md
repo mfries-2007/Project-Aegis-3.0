@@ -122,6 +122,22 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
 
 ## Next steps, in priority order
 
+0. **Decay + roster research stage complete 2026-09-21 (later):**
+   `learning/decay_monitor.py` tracks rolling per-cell edge health
+   nightly (FADING/WATCH verdicts, `{latest, history}`) and
+   `decision/decay_gate.py` damps fading cells (third dampen-only
+   layer under the halving guardrail; engine rescale extracted into
+   `StrategyEngine._apply_dampen`). First real scan flagged
+   Trend Following|TRENDING_BULL FADING — validates the monitor.
+   Two research-candidate ports added (Squeeze Breakout — first
+   consumer of the orphaned bollinger payload; ADX Pullback — Wilder
+   ADX+DI trend-strength gate); legacy roster untouched; both
+   INSUFFICIENT_EVIDENCE by design. `tools/strategy_probe.py` is the
+   permanent per-strategy census. **Next:** the scheduled round is
+   now ALSO the first data for the new ports and the first chance for
+   decay to act on live-produced rows; run the probe on the round's
+   windows for per-strategy census context before verdicts.
+
 0. **Stage complete 2026-09-21:** regime-evidence multiplier wired
    (dampen-only, combined ML+evidence floor = never below half),
    Model Health panel live (phase 14), accrual plan measured

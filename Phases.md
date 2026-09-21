@@ -191,14 +191,22 @@ Monte Carlo trade-order analysis.
 multiple-testing warnings, deflated Sharpe ratio, strategy decay monitoring,
 and external publication comparison.
 
-**Phase C status (2026-09-20):** items 1–3 delivered and wired — parameter
+**Phase C status (2026-09-21):** items 1–3 delivered and wired — parameter
 sensitivity maps (`backtesting/sensitivity.py`, stability share + best-cell
 DSR), deflated Sharpe (`backtesting/deflated_sharpe.py`, per-trade PSR/DSR),
 multiple-testing audit (`backtesting/multiple_testing.py`, BH + Bonferroni
 over the registry family; every run auto-registers its
-`net_expectancy_positive` claim via `save_run_export`). Remaining: strategy
-decay monitoring and external publication comparison. Every launcher now
-also prints baselines + bootstrap CI via `print_research_report`.
+`net_expectancy_positive` claim via `save_run_export`). **Item 4 (strategy
+decay monitoring) delivered 2026-09-21**: `learning/decay_monitor.py`
+(rolling per-cell expectancy comparison, FADING/WATCH/IMPROVED verdicts,
+`{latest, history}` persistence) + `decision/decay_gate.py` (dampen-only
+multiplier, third learning layer under the engine's halving guardrail) +
+nightly wiring + model-health panel section. First real finding: the
+decay scan independently flags Trend Following|TRENDING_BULL as FADING
+(ref +0.152 -> recent -0.024) — the same cell that drove the 2026-09-20
+retirement, detected post-hoc-free. Remaining: external publication
+comparison. Every launcher now also prints baselines + bootstrap CI via
+`print_research_report`.
 
 No Phase C result may be reported until the experiment registry records all
 tested strategies, parameters, data manifests, costs, and OOS periods.
