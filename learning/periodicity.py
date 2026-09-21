@@ -37,18 +37,18 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from core.paths import DATA_DIR
+from learning.artifact_cache import MtimeJsonCache
 
 VOLUME_PROFILE_PATH = DATA_DIR / "learning" / "volume_profile.json"
 PROFILE_DAYS = 30
 BUCKETS = 24
 
-_cache = {"mtime": None, "profiles": None}
+_CACHE = MtimeJsonCache()
 
 
 def _reset_cache():
     """Test hook: forget the cached profile table."""
-    _cache["mtime"] = None
-    _cache["profiles"] = None
+    _CACHE.reset()
 
 
 def _utc_hour(candle_time):
@@ -130,22 +130,7 @@ def save_volume_profile(profiles, path=None):
 
 def _load_profiles(path=None):
     """Profiles cached on file mtime; None-safe."""
-    path = Path(path) if path else VOLUME_PROFILE_PATH
-    try:
-        mtime = path.stat().st_mtime_ns
-    except OSError:
-        return None
-    if _cache["mtime"] == mtime and _cache["profiles"] is not None:
-        return _cache["profiles"]
-    try:
-        profiles = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        _cache["mtime"] = mtime
-        _cache["profiles"] = None
-        return None
-    _cache["mtime"] = mtime
-    _cache["profiles"] = profiles
-    return profiles
+    return _CACHE.load(path or VOLUME_PROFILE_PATH)
 
 
 def bucket_ratio(symbol, candle_time=None, path=None):

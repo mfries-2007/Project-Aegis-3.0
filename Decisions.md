@@ -1,5 +1,19 @@
 # AEGIS Decision Log
 
+## 2026-09-22 (early) — One owner for the mtime-cached artifact read
+
+**`learning/artifact_cache.MtimeJsonCache`** replaces the three
+hand-rolled `{mtime, value}` readers (regime_evidence, decay_gate,
+periodicity). Keyed on (path, mtime_ns) — not mtime alone, a boundary
+the adversarial pass substantiated: two files written within the same
+tick served each other's content under an mtime-only key. Path binds
+dynamically per call, so tests keep monkeypatching module PATH
+constants; every consumer suite passed unchanged. `confidence_ai`
+stays load-once by design (an ML artefact never changes under a
+running process), and a test-isolation defect it exposed (its suite
+read the machine's real DRIFTED report) was fixed in the test, not
+production.
+
 ## 2026-09-21 (late night) — The correlation tax binds pre-verdict, on real exposure
 
 1. **The original wiring was recorded-but-not-enforced.** The 2026-09-21

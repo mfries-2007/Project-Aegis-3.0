@@ -4,6 +4,25 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-22 (early) — Shared artifact cache; consolidation debt paid down
+
+- **`learning/artifact_cache.py`** — one `MtimeJsonCache` now owns the
+  stat-cache-parse-fail-open pattern that regime_evidence,
+  decay_gate, and periodicity each hand-rolled (the fifth learning
+  layer would have been the fourth copy). Keyed on (path, mtime_ns);
+  dynamic path binding keeps the monkeypatch-PATH test seam working
+  — all three consumer suites passed with zero edits. One real
+  boundary bug found and fixed in the abstraction itself: mtime-only
+  keying served file A's content for file B when both were written
+  in the same tick.
+- `tests/test_confidence_ai.py` isolation fixed: the suite asserted
+  the MODEL layer but read the machine's real drift report (currently
+  DRIFTED, ×0.75); drift is now pinned neutral in that file's autouse
+  fixture. Production code untouched.
+- 72 tests across the touched + adjacent suites; real-data probe
+  confirms the decay gate still returns the live FADING verdict
+  through the shared cache.
+
 ## 2026-09-21 (late night) — Correlation tax made real (adversarial pass)
 
 An adversarial exercise of commit `9818826` through the real `decide()`

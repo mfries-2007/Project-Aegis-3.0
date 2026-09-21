@@ -28,10 +28,8 @@ vetoed, by the learning layers.
 
 from __future__ import annotations
 
-import json
-import os
-
 from core.paths import DATA_DIR
+from learning.artifact_cache import MtimeJsonCache
 
 EVIDENCE_PATH = DATA_DIR / "learning" / "evidence.json"
 
@@ -42,33 +40,17 @@ MIN_CELL_TRADES = 30
 MULT_BORDERLINE = 0.90
 MULT_ABSENT = 0.85
 
-_cache = {"mtime": None, "cells": None}
+_CACHE = MtimeJsonCache()
 
 
 def _reset_cache():
     """Test hook: forget the cached evidence table."""
-    _cache["mtime"] = None
-    _cache["cells"] = None
+    _CACHE.reset()
 
 
 def _load_cells():
     """The strategy|regime cells, cached on file mtime; None-safe."""
-    try:
-        mtime = os.path.getmtime(EVIDENCE_PATH)
-    except OSError:
-        return None
-    if _cache["mtime"] == mtime and _cache["cells"] is not None:
-        return _cache["cells"]
-    try:
-        data = json.loads(EVIDENCE_PATH.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        _cache["mtime"] = mtime
-        _cache["cells"] = None
-        return None
-    cells = data.get("groups") or {}
-    _cache["mtime"] = mtime
-    _cache["cells"] = cells
-    return cells
+    return _CACHE.load(EVIDENCE_PATH, lambda data: data.get("groups") or {})
 
 
 def evaluate(strategy, regime):

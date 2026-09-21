@@ -13,40 +13,25 @@ compound below the halving guardrail, and the floor enforces the bound.
 
 from __future__ import annotations
 
-import json
-import os
-
 from core.paths import DATA_DIR
+from learning.artifact_cache import MtimeJsonCache
 
 DECAY_REPORT_PATH = DATA_DIR / "learning" / "decay_report.json"
 
-_cache = {"mtime": None, "cells": None}
+_CACHE = MtimeJsonCache()
 
 
 def _reset_cache():
     """Test hook: forget the cached decay table."""
-    _cache["mtime"] = None
-    _cache["cells"] = None
+    _CACHE.reset()
 
 
 def _load_cells():
     """The strategy|regime decay cells, cached on file mtime; None-safe."""
-    try:
-        mtime = os.path.getmtime(DECAY_REPORT_PATH)
-    except OSError:
-        return None
-    if _cache["mtime"] == mtime and _cache["cells"] is not None:
-        return _cache["cells"]
-    try:
-        data = json.loads(DECAY_REPORT_PATH.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        _cache["mtime"] = mtime
-        _cache["cells"] = None
-        return None
-    cells = (data.get("latest") or {}).get("cells") or {}
-    _cache["mtime"] = mtime
-    _cache["cells"] = cells
-    return cells
+    return _CACHE.load(
+        DECAY_REPORT_PATH,
+        lambda data: (data.get("latest") or {}).get("cells") or {},
+    )
 
 
 def evaluate(strategy, regime):

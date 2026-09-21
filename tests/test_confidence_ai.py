@@ -13,8 +13,13 @@ from decision.confidence_ai import (
 
 
 @pytest.fixture(autouse=True)
-def _clean_cache():
+def _clean_cache(monkeypatch):
     confidence_ai._reset_cache()
+    # Isolate the drift factor: evaluate_confidence stacks a real
+    # drift-report read, and this machine's report can legitimately be
+    # DRIFTED on any given day (multiplier 0.75). These tests assert the
+    # MODEL layer; the drift layer has its own suite.
+    monkeypatch.setattr(confidence_ai, "_drift_multiplier", lambda: 1.0)
     yield
     confidence_ai._reset_cache()
 
