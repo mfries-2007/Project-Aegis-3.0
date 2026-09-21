@@ -1,7 +1,9 @@
 # Data Accrual Plan — labeled learning rows
 
-Generated 2026-09-21 from the measured accrual rate (phase 14
-"Model Health" panel computes this live on every refresh).
+Measured 2026-09-21 (phase 14 panel computes the headline live).
+**Re-audited 2026-09-21 22:05 with the per-day histogram — see the
+section at the bottom; the 9.1/week average is misleading and the
+recent true rate is ~6x lower.**
 
 ## Where we stand
 
@@ -63,3 +65,59 @@ quality**. The levers, in impact order:
 
 - Re-measure after the next round (row count, per-cell concentration).
 - If the ingestion fix lands, regenerate this table — all ETAs halve.
+
+## Re-audit (2026-09-21 22:05) — the per-day histogram rewrites the plan
+
+Rows by close date (all 41):
+
+```
+2026-08-19: 27   <- one-day bulk import (legacy SIGNAL backfill)
+2026-08-20:  3
+2026-08-21:  2
+2026-08-26:  2
+2026-08-27:  1
+2026-09-18:  4   <- first demo-loop day
+2026-09-20:  2
+```
+
+Findings the 9.1/week average hides:
+
+1. **33 of 41 rows (80%) are one day** — the Aug 19 legacy SIGNAL
+   backfill. The pipeline does not "produce 9.1/week"; it imported a
+   backlog once and has produced almost nothing since.
+2. **Zero rows Aug 27 -> Sep 18** — a 22-day production gap with the
+   paper loop not generating closes.
+3. **The demo loop has produced 2 rows ever** (both Sep 18-20). The
+   "only source of real decision-context rows" is effectively at
+   startup, not running.
+4. **Recent true rate: 6 rows in the last 33 days ≈ 1.3/week.**
+5. **80% of rows belong to Trend Following — retired 2026-09-20.**
+   The only cell approaching n=30 is a strategy that no longer
+   trades. Usable rows for the current roster: ~11.
+6. **2 rows are SMOKE_TEST pollution** and should be excluded or
+   purged from any verdict input.
+
+Corrected projections at the honest recent rate (1.3/week): 100 rows
+~mid-2028; the ML ship gate on hundreds of rows is **not reachable on
+the current architecture at all**. The plan's lever list is therefore
+now ordered by urgency:
+
+1. **Fix demo-loop throughput and uptime FIRST** — it produced 2 rows
+   in a month. Two sub-levers: (a) the loop only ran one day — make
+   it a scheduled, monitored job with a health check; (b) closes per
+   running hour — the strategy selection, fee wall, and confidence
+   stack decide how often candidates become trades; measure
+   candidates-per-hour on demo before changing anything.
+2. **Purge SMOKE_TEST rows** from the learning store (and stop the
+   smoke fixtures from writing there).
+3. **SQLite legacy migration** (~92 rows outside the pipeline) — a
+   one-time check worth ~10 weeks at the OLD rate, ~70 weeks at the
+   true one; do it, but it is not the fix.
+4. **Second symbol on the demo loop** doubles throughput only after
+   lever 1 makes throughput nonzero.
+5. **Unchanged: do NOT relax ship gates or train on backtest rows.**
+
+The honest one-line conclusion: **the pipeline was never starved by a
+slow model — it is starved by a demo loop that has barely run.** Every
+ETA in this file before this re-audit was a projection from a one-day
+import masquerading as a rate.
