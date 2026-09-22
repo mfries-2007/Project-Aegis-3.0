@@ -56,7 +56,7 @@ def test_all_indicators_match_pandas_on_random_history():
     assert abs(fast["ema50"] - ema(candles, 50)) < 1e-9
     assert abs(fast["rsi14"] - rsi(candles, 14)) < 1e-9
     fast_macd, pandas_macd = fast["macd"], macd(candles)
-    for key in ("macd", "signal", "histogram"):
+    for key in ("macd", "signal", "histogram", "histogram_prev"):
         assert abs(fast_macd[key] - pandas_macd[key]) < 1e-9
     assert abs(fast["atr14"] - atr(candles, 14)) < 1e-9
     assert abs(fast["adx14"] - adx(candles, 14)) < 1e-9

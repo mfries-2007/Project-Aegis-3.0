@@ -31,4 +31,5 @@ def macd(candles):
         "macd": float(macd_line.iloc[-1]),
         "signal": float(signal.iloc[-1]),
         "histogram": float(histogram.iloc[-1]),
+        "histogram_prev": float(histogram.iloc[-2]),
     }

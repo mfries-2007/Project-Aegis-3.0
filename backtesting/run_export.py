@@ -119,6 +119,8 @@ def save_run_export(
     if ci.get("trades"):
         export["expectancy_ci"] = ci
 
+    destination = destination or _default_path(export)
+
     manifest = build_dataset_manifest(
         candles or [],
         export.get("symbol"),

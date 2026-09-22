@@ -273,6 +273,27 @@ def test_save_run_export_writes_json(tmp_path):
     assert "net_pnl" in path.read_text(encoding="utf-8")
 
 
+def test_save_run_export_default_destination(tmp_path, monkeypatch):
+    """Regression 2026-09-22: the four launchers pass no destination; the
+    registry integration dropped the ``_default_path`` fallback, so every
+    overnight round burned its full compute then died on
+    ``destination.parent`` with destination None. destination=None must
+    resolve to data/backtests/{SYMBOL}_{MODE}_latest.json."""
+    import backtesting.run_export as run_export_module
+
+    monkeypatch.setattr(run_export_module, "DATA_DIR", tmp_path)
+    result = _run_result([_trade(1, "BUY", 1.0)])
+    result["report"] = {
+        "symbol": "BTCUSD",
+        "mode": "SCALP",
+        "net_pnl": 1.0,
+        "total_trades": 1,
+    }
+    path = save_run_export(result)
+    assert path == tmp_path / "backtests" / "BTCUSD_SCALP_latest.json"
+    assert path.exists()
+
+
 def test_excel_columns_include_regime_and_mode():
     assert "regime" in TRADE_COLUMNS
     assert "mode" in TRADE_COLUMNS

@@ -11,8 +11,24 @@ missing after the Trend Following retirement.
 AEGIS adaptations (documented deviations from the reference):
 - The engine manages exits (stop/target from structural levels), so the
   strategy supplies entry + geometry only, like every strategy here.
-- The trend filter uses AEGIS's own regime/trend labels instead of a
-  slow EMA, so regime gating stays consistent across the roster.
+- The trend filter uses AEGIS's own regime labels instead of the
+  reference's slow EMA, so regime gating stays consistent across the
+  roster.
+- CROSS-AS-EVENT (2026-09-22 repair): the first port tested the cross
+  as "macd above signal AND histogram > 0" — but histogram = macd -
+  signal, so that is one condition written twice: a persistent STATE
+  that stayed true for hours after the real cross. Entries chased
+  extended moves (ETH scalp: 87 trades, PF 0.72; BTC shorts fired into
+  oversold at RSI 25/36 and went 9.5% WR). The reference's cross_over
+  semantics are restored via histogram_prev (sign flip this candle).
+- ZERO-LINE CONTINUATION (reference restored): longs require macd > 0,
+  shorts macd < 0, exactly the reference's own trend filter — the
+  first port dropped it.
+- SHORT RSI FLOOR (evidence-driven adaptation, reference has no
+  equivalent): a fresh bearish cross is not taken while RSI14 < 35 —
+  shorting into climactic oversold is where the ledger bled. The long
+  side (59% WR on the same data) is untouched by design; the next
+  round separates this floor's effect from the event fix.
 - Confidence follows the standard additive pattern (base + confirmations,
   clamped), so it competes fairly under the per-strategy min_confidence
   config.
@@ -54,6 +70,7 @@ class MACDMomentumStrategy(BaseStrategy):
         macd_line = num(macd_payload.get("macd"))
         signal_line = num(macd_payload.get("signal"))
         histogram = num(macd_payload.get("histogram"))
+        histogram_prev = num(macd_payload.get("histogram_prev"))
         if macd_line is None or signal_line is None:
             return make_result(self.name, reason="Incomplete MACD")
 
@@ -62,24 +79,67 @@ class MACDMomentumStrategy(BaseStrategy):
             return make_result(self.name, reason="Missing ATR")
 
         # -------------------------------------------------
-        # CROSS STATE — the freqtrade reference's core rule
+        # CROSS STATE — EVENT, not state.
+        #
+        # A fresh bullish cross happened THIS candle: histogram
+        # flipped from <= 0 to > 0 (equivalently macd crossed above
+        # signal). histogram = macd - signal, so the old
+        # "above and histogram > 0" check was the same fact twice
+        # and fired for the whole life of the separation.
+        # Fail closed when the previous value is unavailable.
         # -------------------------------------------------
-        above = macd_line > signal_line
-        below = macd_line < signal_line
-        fresh_bull = above and histogram > 0
-        fresh_bear = below and histogram < 0
+        if histogram is None or histogram_prev is None:
+            return make_result(
+                self.name,
+                reason="Histogram history unavailable — cross event unknowable",
+            )
+
+        fresh_bull = histogram > 0 and histogram_prev <= 0
+        fresh_bear = histogram < 0 and histogram_prev >= 0
 
         if not (fresh_bull or fresh_bear):
             return make_result(
                 self.name,
-                side="BUY" if above else ("SELL" if below else None),
-                reason=(
-                    "No fresh MACD cross — histogram not confirming the "
-                    "signal-line position"
+                side="BUY" if macd_line > signal_line else (
+                    "SELL" if macd_line < signal_line else None
                 ),
+                reason="No fresh MACD cross — histogram flipped sign on an "
+                "earlier candle",
             )
 
         side = "BUY" if fresh_bull else "SELL"
+
+        # -------------------------------------------------
+        # ZERO-LINE CONTINUATION — the reference's own filter.
+        # Momentum continuation longs are taken above zero only;
+        # below-zero longs are bear-market bounces and the short
+        # mirror is symmetric.
+        # -------------------------------------------------
+        if (side == "BUY" and macd_line <= 0) or (
+            side == "SELL" and macd_line >= 0
+        ):
+            return make_result(
+                self.name,
+                side=side,
+                reason="MACD not beyond zero — continuation filter rejects "
+                "cross inside the old trend's territory",
+            )
+
+        # -------------------------------------------------
+        # SHORT RSI FLOOR — never short climactic oversold.
+        # The round ledger's losing shorts entered at RSI 25-36.
+        # Longs have no mirror ceiling: MACD bullish crosses at high
+        # RSI are breakout continuations, which the regime gate
+        # already conditions.
+        # -------------------------------------------------
+        rsi = num(indicators.get("rsi14"))
+        if side == "SELL" and rsi is not None and rsi < 35:
+            return make_result(
+                self.name,
+                side=side,
+                reason=f"RSI {rsi:.1f} oversold — short floor rejects "
+                "knife-catch entry",
+            )
 
         # -------------------------------------------------
         # TREND FILTER — AEGIS regime labels instead of a

@@ -17,7 +17,13 @@ def _analysis(**overrides):
         "indicators": {
             "atr14": 1.0,
             "adx14": 25.0,
-            "macd": {"macd": 0.5, "signal": 0.2, "histogram": 0.3},
+            "rsi14": 55.0,
+            # histogram flipped positive THIS candle (prev <= 0):
+            # a fresh bullish cross event.
+            "macd": {
+                "macd": 0.5, "signal": 0.2, "histogram": 0.3,
+                "histogram_prev": -0.05,
+            },
         },
         "candles": [
             {"open": 100.0, "high": 100.5, "low": 99.5, "close": 100.0}
@@ -35,6 +41,21 @@ def test_macd_needs_fresh_cross():
     analysis = _analysis()
     analysis["indicators"]["macd"] = {
         "macd": 0.5, "signal": 0.2, "histogram": -0.1,
+    }
+    result = MACDMomentumStrategy().evaluate(analysis)
+    assert result["valid"] is False
+    assert "cross" in result["reason"].lower()
+
+
+def test_macd_no_event_when_cross_is_old():
+    """The original defect: "above AND histogram > 0" was one fact
+    twice (histogram = macd - signal) and fired for the whole life of
+    the separation. A still-positive histogram with a positive previous
+    value is NOT a fresh cross."""
+    analysis = _analysis()
+    analysis["indicators"]["macd"] = {
+        "macd": 0.5, "signal": 0.2, "histogram": 0.3,
+        "histogram_prev": 0.1,
     }
     result = MACDMomentumStrategy().evaluate(analysis)
     assert result["valid"] is False
@@ -64,7 +85,11 @@ def test_macd_short_mirrors():
         indicators={
             "atr14": 1.0,
             "adx14": 25.0,
-            "macd": {"macd": -0.5, "signal": -0.2, "histogram": -0.3},
+            "rsi14": 45.0,
+            "macd": {
+                "macd": -0.5, "signal": -0.2, "histogram": -0.3,
+                "histogram_prev": 0.1,
+            },
         },
     )
     result = MACDMomentumStrategy().evaluate(analysis)
@@ -73,17 +98,65 @@ def test_macd_short_mirrors():
     assert result["structural_sl"] > 100.0 > result["structural_tp"]
 
 
+def test_macd_rejects_cross_on_wrong_side_of_zero():
+    """Reference zero-line continuation filter: a bullish cross while
+    the MACD line is still below zero is a bear-market bounce, not
+    momentum continuation."""
+    analysis = _analysis()
+    analysis["indicators"]["macd"] = {
+        "macd": -0.5, "signal": -0.6, "histogram": 0.1,
+        "histogram_prev": -0.1,
+    }
+    result = MACDMomentumStrategy().evaluate(analysis)
+    assert result["valid"] is False
+    assert "zero" in result["reason"].lower()
+
+
+def test_macd_short_rejects_oversold():
+    """Evidence-driven short floor: the round ledger's losing shorts
+    entered at RSI 25-36 (knife-catch). A fresh bearish cross into
+    climactic oversold is declined; the same setup at neutral RSI is
+    taken."""
+    base = {
+        "atr14": 1.0,
+        "adx14": 25.0,
+        "macd": {
+            "macd": -0.5, "signal": -0.2, "histogram": -0.3,
+            "histogram_prev": 0.1,
+        },
+    }
+    oversold = _analysis(
+        regime="TRENDING_BEAR",
+        trend="BEARISH",
+        momentum="BEARISH",
+        indicators={**base, "rsi14": 25.0},
+    )
+    result = MACDMomentumStrategy().evaluate(oversold)
+    assert result["valid"] is False
+    assert "rsi" in result["reason"].lower()
+
+    neutral = _analysis(
+        regime="TRENDING_BEAR",
+        trend="BEARISH",
+        momentum="BEARISH",
+        indicators={**base, "rsi14": 50.0},
+    )
+    assert MACDMomentumStrategy().evaluate(neutral)["valid"] is True
+
+
 def test_macd_confidence_scales_with_confirmations():
     # Strong: aligned regime + trend + real separation.
     analysis = _analysis()
     analysis["indicators"]["macd"] = {
         "macd": 0.8, "signal": 0.2, "histogram": 0.6,
+        "histogram_prev": -0.1,
     }
     strong_result = MACDMomentumStrategy().evaluate(analysis)
     # Weak: no trend label, tiny separation.
     weak_analysis = _analysis(trend="SIDEWAYS")
     weak_analysis["indicators"]["macd"] = {
         "macd": 0.11, "signal": 0.10, "histogram": 0.01,
+        "histogram_prev": -0.05,
     }
     weak_result = MACDMomentumStrategy().evaluate(weak_analysis)
     assert strong_result["confidence"] > weak_result["confidence"]

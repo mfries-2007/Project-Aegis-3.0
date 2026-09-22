@@ -208,10 +208,16 @@ class SeriesCalculator:
         if 34 <= i < self.n:
             line = float(self.macd_line[i])
             signal = float(self.macd_sig[i])
+            # Previous candle's histogram: inside this branch i >= 34,
+            # so i - 1 >= 0 and the prior arrays always exist — same
+            # value the per-window kernel reads at iloc[-2] (len >= 35
+            # there guarantees index -2 is real).
+            prev = float(self.macd_line[i - 1] - self.macd_sig[i - 1])
             macd = {
                 "macd": line,
                 "signal": signal,
                 "histogram": float(line - signal),
+                "histogram_prev": prev,
             }
 
         bollinger = None

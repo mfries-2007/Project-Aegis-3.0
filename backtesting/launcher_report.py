@@ -167,17 +167,50 @@ def print_strategy_report(result) -> None:
         )
 
 
+def _regime_adjusted_expectancy(baselines, ci):
+    """Sharpe 1964 applied: alpha/trade = strategy expectancy net of what
+    the market window itself gave. Buy-and-hold pnl is amortized over the
+    strategy's own trade count, so both numbers are per-trade and the
+    difference answers "did the signal add anything the window didn't?".
+    Insufficiency propagates: no honest BH, no honest alpha.
+    """
+    if not (isinstance(baselines, dict) and isinstance(ci, dict)):
+        return None
+    bh = baselines.get("buy_and_hold") or {}
+    if not bh.get("sufficient"):
+        return None
+    bh_pnl = bh.get("pnl")
+    expectancy = ci.get("expectancy")
+    if not isinstance(bh_pnl, (int, float)) or not isinstance(
+        expectancy, (int, float)
+    ):
+        return None
+    trades = ci.get("trades") or 0
+    if trades <= 0:
+        return None
+    alpha = expectancy - bh_pnl / trades
+    return {
+        "alpha_per_trade": round(alpha, 6),
+        "bh_per_trade": round(bh_pnl / trades, 6),
+        "strategy_expectancy": round(expectancy, 6),
+        "strategy_trades": trades,
+    }
+
+
 def print_research_report(result, candles, symbol) -> None:
-    """Baselines + bootstrap CI for the SAME window the strategy ran.
+    """Baselines + regime-adjusted expectancy + bootstrap CI for the SAME
+    window the strategy ran.
 
     Research-only context: a strategy number without a yardstick is not
-    interpretable. Prints five baselines computed on the same candle
-    tail (last BASELINE_WINDOW_CANDLES), then the bootstrap CI for the
-    strategy's own per-trade expectancy. Insufficiency is printed, not
-    hidden. Never mutates `result` or changes execution. Returns
-    {"baselines", "sensitivity", "bootstrap"} so save_run_export can
-    persist all three in the run export (and the registry claim joins
-    the BH family).
+    interpretable. Prints the baselines computed on the same candle tail
+    (last BASELINE_WINDOW_CANDLES), the strategy's alpha/trade vs
+    buy-and-hold on the same window (a bull-window strategy's expectancy
+    stops looking like skill), then the bootstrap CI for the strategy's
+    own per-trade expectancy. Insufficiency is printed, not hidden.
+    Never mutates `result` or changes execution. Returns
+    {"baselines", "sensitivity", "bootstrap", "regime_adjusted"} so
+    save_run_export can persist all four in the run export (and the
+    registry claim joins the BH family).
     """
     if not candles:
         print()
@@ -232,8 +265,15 @@ def print_research_report(result, candles, symbol) -> None:
             "baselines": baselines,
             "sensitivity": sensitivity,
             "bootstrap": None,
+            "regime_adjusted": None,
         }
     ci = bootstrap_expectancy(trade_summaries)
+
+    # Sharpe 1964: expectancy net of the window's own drift. Computed
+    # from the insufficient CI too — a point estimate still carries the
+    # alpha question even when n < MIN_TRADES.
+    regime_adjusted = _regime_adjusted_expectancy(baselines, ci)
+
     print()
     print("========== STRATEGY EXPECTANCY (bootstrap 95% CI) ==========")
     if not ci.get("sufficient"):
@@ -242,16 +282,43 @@ def print_research_report(result, candles, symbol) -> None:
             f"(< {MIN_TRADES}); point estimate {ci.get('expectancy', 0):.4f} "
             "but no honest CI at this size."
         )
-        return {"baselines": baselines, "sensitivity": sensitivity, "bootstrap": ci}
+        return {
+            "baselines": baselines,
+            "sensitivity": sensitivity,
+            "bootstrap": ci,
+            "regime_adjusted": regime_adjusted,
+        }
     print(
         f"expectancy {ci['expectancy']:.4f} | "
         f"95% CI [{ci['ci_lower']:.4f}, {ci['ci_upper']:.4f}] | "
         f"P(exp <= 0) = {ci['prob_expectancy_leq_zero']}"
     )
+    if regime_adjusted:
+        print(
+            f"alpha/trade {regime_adjusted['alpha_per_trade']:.4f} = "
+            f"expectancy {regime_adjusted['strategy_expectancy']:.4f} "
+            f"- B&H {regime_adjusted['bh_per_trade']:.4f} (amortized over "
+            f"{regime_adjusted['strategy_trades']} trades)"
+        )
+        if regime_adjusted["alpha_per_trade"] > 0:
+            print(
+                "Alpha positive: the signal adds beyond the window's own "
+                "drift ON THIS SAMPLE."
+            )
+        else:
+            print(
+                "Alpha non-positive: expectancy is the window's drift, not "
+                "skill."
+            )
     if ci["ci_lower"] > 0:
         print("CI clears zero: edge is distinguishable from fee drag ON THIS SAMPLE.")
     elif ci["ci_upper"] <= 0:
         print("CI is entirely <= 0: the sample shows no positive edge.")
     else:
         print("CI straddles zero: more evidence needed before trusting this edge.")
-    return {"baselines": baselines, "sensitivity": sensitivity, "bootstrap": ci}
+    return {
+        "baselines": baselines,
+        "sensitivity": sensitivity,
+        "bootstrap": ci,
+        "regime_adjusted": regime_adjusted,
+    }

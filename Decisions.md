@@ -1,5 +1,35 @@
 # AEGIS Decision Log
 
+## 2026-09-22 — Strategy repairs are event/level fixes, not parameter tuning
+
+1. **The Sep 20/21 ledger's two worst offenders were repaired at the
+   root, each fix traceable to ledger evidence:** MACD Momentum's
+   cross test was one condition written twice (histogram ≡ macd −
+   signal), so "fresh cross" fired for the whole life of the
+   separation — 87 ETH trades chasing extended moves, shorts at
+   RSI 25–36 going 9.5% WR. FVG fired at DETECTION instead of at the
+   LEVEL (PF 0.29–0.65, below the random-entry baseline).
+2. **MACD: cross-as-event + zero-line filter + short-only RSI floor.**
+   The event fix and zero-line filter restore the freqtrade reference
+   the first port dropped; the RSI-35 floor is evidence-driven and
+   deliberately asymmetric — the long side's 59% WR is the only
+   gross-positive signal in the roster and is untouched. Fail-closed
+   when `histogram_prev` is absent (state semantics can't silently
+   return).
+3. **FVG: retrace gate at the defended edge.** An FVG's expectancy
+   lives in the retrace into the gap; entries while price is extended
+   past it are buying the impulse, not the zone. Detector scoring is
+   untouched.
+4. **Alternatives rejected:** retiring MACD (its long side is the
+   roster's only profitable sample — you don't retire an asset because
+   its mirror is broken), and parameter sweeps of thresholds (the
+   25-cell sensitivity map shows every cell of the OLD logic loses on
+   this window; the defect is structural, not calibration).
+5. **Polymarket data is advisory-only.** The snapshot job lands JSONL
+   for the learning layers; nothing in the decision path consumes it
+   until the retrain gate sees enough rows. No trading on Polymarket
+   ever (different venue, zero fee-wall synergy).
+
 ## 2026-09-22 — Verdict-band demotion is the correlation tax's intended semantics
 
 1. **The audit of `f82070e` substantiated that "dampen-only, never

@@ -1,3 +1,19 @@
+"""Fair Value Gap strategy — retrace-entry discipline.
+
+The detector (decision/structure/fvg_detector.py) surfaces the most
+recent unfilled gap in the last 30 candles with its edges, midpoint,
+age, and fill state. Sep 20/21 round forensics: this strategy traded
+the DETECTION, not the LEVEL — it fired at market the moment a gap
+existed anywhere in the lookback, usually long after price had
+sprinted away from the zone, and went 9-19% win rate (below the
+random-entry baseline; PF 0.65 BTC / 0.29 ETH).
+
+The 2026-09-22 repair adds one gate: price must be back at the gap's
+defended edge (the near edge the imbalance projects from) before the
+strategy fires. An FVG's expectancy lives in the retrace into the
+zone; entries while price is extended past it are chasing the impulse
+that created the gap. Detector quality/structure scoring is untouched.
+"""
 from strategy.base_strategy import BaseStrategy
 from strategy.helpers import (
     make_result,
@@ -99,6 +115,59 @@ class FVGStrategy(BaseStrategy):
                 "confidence": 0,
                 "reason": "FVG already mitigated",
             }
+
+        # -------------------------------------------------
+        # RETRACE GATE — the gap's edge is the trade.
+        #
+        # Fire only when price has come back to the defended edge:
+        # BUY at/below the gap's upper bound, SELL at/above its
+        # lower bound. Beyond that, the zone has been left behind
+        # and a market entry is chasing.
+        # -------------------------------------------------
+
+        price = resolve_price(analysis)
+
+        if price is None:
+
+            return make_result(
+                self.name,
+                side=side,
+                reason="Price unavailable — retrace gate cannot verify "
+                "zone location",
+            )
+
+        near_edge = (
+            num(fvg.get("upper"))
+            if side == "BUY"
+            else num(fvg.get("lower"))
+        )
+
+        if near_edge is None:
+
+            return make_result(
+                self.name,
+                side=side,
+                reason="FVG edges unavailable — retrace gate cannot "
+                "verify zone location",
+            )
+
+        at_zone = (
+            price <= near_edge
+            if side == "BUY"
+            else price >= near_edge
+        )
+
+        if not at_zone:
+
+            return make_result(
+                self.name,
+                side=side,
+                reason=(
+                    f"Price {price:.2f} beyond the defended edge "
+                    f"({near_edge:.2f}) — waiting for the retrace, "
+                    "not chasing"
+                ),
+            )
 
         # -------------------------------------------------
         # QUALITY

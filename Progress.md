@@ -4,6 +4,53 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-22 (evening) — Round forensics → strategy repairs; research notes #5/#6/#9 landed
+
+The overnight round burned its compute then crashed at the final step:
+every launcher exited `save_run_export` → `AttributeError: 'NoneType'.parent`
+(the registry integration dropped the `_default_path` fallback — fix +
+regression test on disk from the morning session, committed here). The
+full current-roster verdicts survived in the launcher stdout:
+
+- **BTC scalp** gross +2.73 / fees −8.53. MACD Momentum: longs 59% WR
+  (+15.5), **shorts 9.5% WR (−14.0)** — shorts fired at RSI 25/36,
+  knife-catching into oversold. FVG PF 0.65. Everything else ≤ 6 trades.
+- **ETH scalp** gross −6.07. MACD PF 0.72 (87 trades), FVG PF 0.29
+  (26 trades, WR 11.5%) — **below the random-entry baseline**.
+- Root causes found in code: (1) MACD's "fresh cross" test was
+  `macd > signal AND histogram > 0` — but `histogram = macd − signal`,
+  so it was ONE condition written twice: a persistent state, not an
+  event, firing for hours after the real cross. (2) FVG traded the
+  DETECTION, not the LEVEL: it fired at market the moment a gap existed
+  anywhere in the lookback, usually long after price sprinted away from
+  the zone an FVG is supposed to defend.
+
+**Repairs (both evidence-bounded, long side of MACD untouched):**
+- `histogram_prev` added to all three indicator engines (pandas /
+  numpy fast path / series), equivalence-tested; MACD now fires only
+  on a sign flip THIS candle (fail-closed when prev is missing),
+  restores the freqtrade reference's zero-line continuation filter
+  the first port dropped, and adds a short-side RSI-35 floor
+  (longs exempt — their 59% WR is the asset we keep).
+- FVG retraces or it doesn't trade: price must be back at the gap's
+  defended edge (BUY ≤ upper, SELL ≥ lower) before firing.
+- **#5 regime-adjusted expectancy** (Sharpe 1964): every round report
+  now prints `alpha/trade = expectancy − B&H/trade` on the same window,
+  persisted as `research.regime_adjusted` in the export.
+- **#9 HTF close-alignment audit** (backtrader replay idea): proven,
+  not assumed — `_aggregate_candles` equals a membership scan bounded
+  at the decision time (no future leak); the forming HTF bar is
+  deliberate live-path parity, and interior buckets are frozen
+  agg-table objects.
+- **#6 Polymarket snapshot** (`tools/polymarket_snapshot.py`): hourly
+  read-only Gamma-API pull of open crypto events → JSONL; 117 priced
+  records on the first live capture (e.g. "BTC above 86k on Sep 23" =
+  yes 0.5885). The roster's first exogenous feature family; the task
+  `AEGIS_PolymarketSnapshot` is scheduled hourly.
+- Round re-scheduled: `AEGIS_BacktestRound` fires 23:00 tonight —
+  first export ever from the current roster, now with the alpha/trade
+  line and the repaired MACD/FVG.
+
 ## 2026-09-22 (early) — Shared artifact cache; consolidation debt paid down
 
 - **`learning/artifact_cache.py`** — one `MtimeJsonCache` now owns the

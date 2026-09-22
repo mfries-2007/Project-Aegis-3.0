@@ -192,15 +192,21 @@ def bollinger(candles, period=20):
 
 def _macd_last(closes):
     """MACD exactly as the pandas chain: EMA12 - EMA26 on the close
-    series, signal = EMA9 of that line."""
+    series, signal = EMA9 of that line. histogram_prev (previous
+    candle's histogram) supports cross-EVENT detection — with only the
+    current value, "macd above signal and histogram > 0" is one
+    condition written twice (histogram = macd - signal), a persistent
+    STATE that fires entries for hours after the actual cross."""
     e12 = pd.Series(closes).ewm(span=12, adjust=False).mean()
     e26 = pd.Series(closes).ewm(span=26, adjust=False).mean()
     line = e12 - e26
     sig = line.ewm(span=9, adjust=False).mean()
     line_f = float(line.iloc[-1])
     sig_f = float(sig.iloc[-1])
+    hist_prev = float(line.iloc[-2] - sig.iloc[-2])
     return {
         "macd": line_f,
         "signal": sig_f,
         "histogram": float(line_f - sig_f),
+        "histogram_prev": hist_prev,
     }
