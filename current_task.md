@@ -226,3 +226,19 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
 - Sessions/restarts kill in-session long runs (twice). Scheduled tasks only.
 - Decision-equivalence claims need a full-pipeline A/B, not just unit
   equivalence — the A/B caught a real HTF indexing bug unit tests missed.
+
+## Current state (2026-09-22 22:40, commit 88b6724)
+
+- Round `AEGIS_BacktestRound` fires **23:00 tonight** with the repaired
+  MACD (cross-event + zero-line + short RSI floor) and FVG (retrace
+  gate) — its first completed export ever lands in
+  `data/backtests/*_latest.json` and the reports now carry alpha/trade.
+- `AEGIS_PolymarketSnapshot` runs hourly (23:15 onward), appending to
+  `data/signals/polymarket_snapshots.jsonl` (117 priced records from
+  the first live capture). Advisory-only until the retrain gate.
+- Reading the round tomorrow: the four `*_latest.json` exports +
+  `backtest_output/round_log.txt` exit codes. Judge MACD's shorts and
+  FVG's WR against the Sep 20/21 ledger; the alpha/trade line says
+  whether expectancy is skill or window drift.
+- User's own edit: `backtesting/deflated_sharpe.py` (dead constant
+  removed) — left uncommitted, theirs to keep or discard.
