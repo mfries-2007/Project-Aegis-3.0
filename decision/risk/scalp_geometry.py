@@ -41,6 +41,13 @@ def aggregate_5m_candles(candles):
     (fewer than 5 one-minute candles) is still emitted — the ATR over
     many buckets tolerates one short bucket, and the live feed ends at
     "now" more often than not.
+
+    (A numpy reduceat kernel was measured SLOWER than this loop —
+    per-candle field extraction dominates, 0.6x on 2026-09-22 — so the
+    loop stays. The real lever, noted for the next pass: the backtest
+    engine already precomputes per-run 5m/15m agg tables
+    (_aggregate_candles); threading those into scalp_levels instead of
+    re-bucketing the 1m window per decision removes the call entirely.)
     """
     buckets = {}
     for candle in candles or []:

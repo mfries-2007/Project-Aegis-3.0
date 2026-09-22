@@ -59,6 +59,28 @@ def print_strategy_report(result) -> None:
     ) > 50:
         print("FLAG: churn or fee-wall — turnover>20x or fee/move>50%")
 
+    # Survival + fee-wall context (net-of-fees trade series):
+    # max drawdown from the stored equity curve, and break-even win
+    # rate 1/(1+b) from the realized payoff ratio b = avg win / avg
+    # loss. "You ran 29% WR; your payoff ratio needed 34%" is the fee
+    # wall in one sentence.
+    trades = report.get("trade_summaries", [])
+    print(
+        f'max_drawdown {report.get("max_drawdown", 0):.4f} '
+        f'({len(trades)} trades)'
+    )
+    wins = [t.get("pnl", 0) for t in trades if t.get("pnl", 0) > 0]
+    losses = [abs(t.get("pnl", 0)) for t in trades if t.get("pnl", 0) < 0]
+    if wins and losses:
+        payoff = (sum(wins) / len(wins)) / (sum(losses) / len(losses))
+        realized_wr = 100.0 * len(wins) / len(trades)
+        print(
+            f"break-even WR {100.0 / (1.0 + payoff):.1f}% at realized "
+            f"payoff b={payoff:.2f} — actual WR {realized_wr:.1f}% "
+            f"({'above' if realized_wr > 100.0 / (1.0 + payoff) else 'BELOW'} "
+            "break-even)"
+        )
+
     print()
     print("========== STRATEGY RANKING ==========")
     if not ranking:

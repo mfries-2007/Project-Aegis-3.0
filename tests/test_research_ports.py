@@ -10,6 +10,8 @@ from strategy.adx_pullback import (
     _adx_and_atr,
     _di_lines,
     _ema,
+    _wilder_components,
+    _wilders_smoothing,
 )
 from strategy.squeeze_breakout import SqueezeBreakoutStrategy, _coil_extremes
 
@@ -172,3 +174,137 @@ def test_adx_pullback_needs_minimum_candles():
 def test_both_strategies_expose_names():
     assert SqueezeBreakoutStrategy().name == "Squeeze Breakout"
     assert ADXPullbackStrategy().name == "ADX Pullback"
+
+
+# ---------------------------------------------------------------
+# Wilder kernel equivalence (2026-09-22 vectorization)
+#
+# The original per-evaluate Python loops were replaced by numpy + a
+# numba JIT recursion (the 2500-candle profile had _adx_and_atr +
+# _di_lines at ~82s of a ~100s run: two full window walks per candle,
+# 12M scalar coercions). These tests pin the one contract that makes
+# the rewrite safe: the kernels produce the ORIGINAL loop's numbers
+# element-for-element.
+# ---------------------------------------------------------------
+
+
+def _reference_wilder(values, period):
+    """The original loop implementation, verbatim."""
+    if len(values) < period:
+        return None
+    result = [sum(values[:period]) / period]
+    for value in values[period:]:
+        result.append((result[-1] * (period - 1) + value) / period)
+    return result
+
+
+def _random_candles(n, seed=42, base=64000.0):
+    import numpy as np
+
+    rng = np.random.default_rng(seed)
+    price = base
+    candles = []
+    for i in range(n):
+        openp = price
+        close = price + rng.normal(0, 30)
+        high = max(openp, close) + abs(rng.normal(0, 10))
+        low = min(openp, close) - abs(rng.normal(0, 10))
+        candles.append(
+            {
+                "time": 1800000000 + i * 60,
+                "open": openp,
+                "high": high,
+                "low": low,
+                "close": close,
+                "volume": 100.0,
+            }
+        )
+        price = close
+    return candles
+
+
+def test_wilder_smoothing_matches_original_loop():
+    candles = _random_candles(300)
+    highs = [c["high"] for c in candles]
+    lows = [c["low"] for c in candles]
+    closes = [c["close"] for c in candles]
+    trs = [
+        max(
+            highs[i] - lows[i],
+            abs(highs[i] - closes[i - 1]),
+            abs(lows[i] - closes[i - 1]),
+        )
+        for i in range(1, len(candles))
+    ]
+    reference = _reference_wilder(trs, 14)
+    result = _wilders_smoothing(trs, 14)
+    assert isinstance(result, list)
+    assert len(result) == len(reference)
+    for a, b in zip(reference, result):
+        assert abs(a - b) < 1e-9
+
+
+def test_wilder_components_match_original_adx_pipeline():
+    """ADX/ATR/DI from the shared numpy+JIT kernel must equal the
+    original two-pass loop pipeline on random candles."""
+    candles = _random_candles(400, seed=7)
+
+    # Original pipeline, verbatim: DM/TR lists -> Wilder smoothings ->
+    # DX -> ADX.
+    highs = [c["high"] for c in candles]
+    lows = [c["low"] for c in candles]
+    closes = [c["close"] for c in candles]
+    plus_dm, minus_dm, trs = [], [], []
+    for i in range(1, len(candles)):
+        up = highs[i] - highs[i - 1]
+        down = lows[i - 1] - lows[i]
+        plus_dm.append(up if up > down and up > 0 else 0.0)
+        minus_dm.append(down if down > up and down > 0 else 0.0)
+        trs.append(
+            max(
+                highs[i] - lows[i],
+                abs(highs[i] - closes[i - 1]),
+                abs(lows[i] - closes[i - 1]),
+            )
+        )
+    atr_series = _reference_wilder(trs, 14)
+    plus = _reference_wilder(plus_dm, 14)
+    minus = _reference_wilder(minus_dm, 14)
+    dx = []
+    for i, (p_raw, m_raw) in enumerate(zip(plus, minus)):
+        denom = p_raw + m_raw
+        if denom <= 0:
+            dx.append(0.0)
+        else:
+            pdi = 100.0 * p_raw / atr_series[i]
+            mdi = 100.0 * m_raw / atr_series[i]
+            dx.append(100.0 * abs(pdi - mdi) / (pdi + mdi))
+    adx_series = _reference_wilder(dx, 14)
+
+    components = _wilder_components(candles)
+    assert components is not None
+    assert abs(components["adx"] - adx_series[-1]) < 1e-9
+    assert abs(components["atr"] - atr_series[-1]) < 1e-9
+    assert abs(
+        components["plus_di"] - 100.0 * plus[-1] / atr_series[-1]
+    ) < 1e-9
+    assert abs(
+        components["minus_di"] - 100.0 * minus[-1] / atr_series[-1]
+    ) < 1e-9
+
+
+def test_ema_kernel_matches_original_loop():
+    candles = _random_candles(120, seed=11)
+    closes = [c["close"] for c in candles]
+    k = 2.0 / 21
+    ema = sum(closes[:20]) / 20
+    for close in closes[20:]:
+        ema = close * k + ema * (1 - k)
+    assert abs(_ema(candles, 20) - ema) < 1e-9
+
+
+def test_wilder_components_none_paths():
+    # Missing fields -> None components (defensive contract preserved).
+    assert _wilder_components([{"high": 1.0}]) is None
+    # Too-short window -> None.
+    assert _wilder_components(_random_candles(10, seed=3)) is None

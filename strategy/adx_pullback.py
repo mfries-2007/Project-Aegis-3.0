@@ -20,6 +20,23 @@ AEGIS adaptations (documented deviations):
   roster's fee-wall floor.
 """
 
+import numpy as np
+import pandas as pd
+
+try:  # pragma: no cover - exercised only when numba is installed
+    from numba import njit
+
+    NUMBA_AVAILABLE = True
+except ImportError:  # pragma: no cover
+    NUMBA_AVAILABLE = False
+
+    def njit(*args, **kwargs):
+        def wrap(func):
+            return func
+
+        return wrap
+
+
 from strategy.base_strategy import BaseStrategy
 from strategy.helpers import (
     clamp,
@@ -41,90 +58,178 @@ TP_R = 2.0
 MIN_CANDLES = 2 * ADX_PERIOD + 2
 
 
-def _wilders_smoothing(values, period):
-    """Wilder's smoothing (RMA); first value = SMA of the first `period`."""
+# -----------------------------------------------------------------
+# Wilder kernels (numpy).
+#
+# The first port ran the classic Python loops per evaluate() call: the
+# 2026-09-22 2500-candle profile showed _adx_and_atr + _di_lines at
+# ~82s of a ~100s run — both recomputing DM/TR and the recursive
+# smoothings over the whole 1500-candle window, twice, with 12M
+# scalar-coercion calls. The math is unchanged: Wilder's smoothing is
+# SMA-seeded ewm(alpha=1/period) (verified element-for-element against
+# the original loops in tests/test_research_ports.py), and evaluate()
+# now computes DM/TR ONCE and feeds ADX and the DI lines from the same
+# arrays.
+# -----------------------------------------------------------------
+
+
+def _hlc_arrays(candles):
+    """(highs, lows, closes) float arrays; None when any field is
+    missing or non-numeric (the defensive path then never runs — the
+    caller returns its normal 'missing data' result)."""
+    try:
+        highs = np.fromiter(
+            (c["high"] for c in candles), dtype=float, count=len(candles)
+        )
+        lows = np.fromiter(
+            (c["low"] for c in candles), dtype=float, count=len(candles)
+        )
+        closes = np.fromiter(
+            (c["close"] for c in candles), dtype=float, count=len(candles)
+        )
+    except (KeyError, TypeError, ValueError):
+        return None
+    return highs, lows, closes
+
+
+def _wilder_series(values, period):
+    """Full Wilder-smoothed series (SMA-seeded RMA) as an array.
+
+    Identical element-for-element to the original Python loop: seed =
+    SMA of the first `period`, then r = (r*(period-1) + v) / period —
+    which is exactly pandas' adjust=False ewm at alpha=1/period with
+    the SMA prepended (ewm passes its first input through). The numba
+    nopython kernel is the same recursion at C speed (equivalence
+    asserted in tests/test_research_ports.py); pandas remains the
+    fallback when numba is absent.
+    """
     if len(values) < period:
         return None
-    result = [sum(values[:period]) / period]
-    for value in values[period:]:
-        result.append((result[-1] * (period - 1) + value) / period)
-    return result
+    vals = np.asarray(values, dtype=float)
+    seed = vals[:period].mean()
+    ext = np.concatenate(([seed], vals[period:]))
+    if NUMBA_AVAILABLE:
+        return _wilder_ewm_numba(ext, 1.0 / period)
+    return (
+        pd.Series(ext)
+        .ewm(alpha=1.0 / period, adjust=False)
+        .mean()
+        .to_numpy()
+    )
 
 
-def _dm_tr(candles):
-    """Per-bar +/-DM and True Range lists from candle dicts."""
-    highs = [num(c.get("high")) for c in candles]
-    lows = [num(c.get("low")) for c in candles]
-    closes = [num(c.get("close")) for c in candles]
-    if any(v is None for v in highs + lows + closes):
-        return None, None, None
-    plus_dm, minus_dm, trs = [], [], []
-    for i in range(1, len(candles)):
-        up = highs[i] - highs[i - 1]
-        down = lows[i - 1] - lows[i]
-        plus_dm.append(up if up > down and up > 0 else 0.0)
-        minus_dm.append(down if down > up and down > 0 else 0.0)
-        trs.append(
-            max(
-                highs[i] - lows[i],
-                abs(highs[i] - closes[i - 1]),
-                abs(lows[i] - closes[i - 1]),
-            )
+@njit(cache=True)
+def _wilder_ewm_numba(ext, alpha):
+    """adjust=False ewm over a preallocated array — the exact pandas
+    recursion, out=ext[0], out[i] = alpha*x + (1-alpha)*out[i-1]."""
+    out = np.empty_like(ext)
+    out[0] = ext[0]
+    one_minus = 1.0 - alpha
+    for i in range(1, ext.shape[0]):
+        out[i] = alpha * ext[i] + one_minus * out[i - 1]
+    return out
+
+
+def _wilder_components(candles):
+    """One pass over the window: (adx, atr, plus_di, minus_di).
+
+    The single owner of DM/TR + smoothing; _adx_and_atr and _di_lines
+    are views over this. (None, ...) component-wise per the original
+    None-safety contract.
+    """
+    arrays = _hlc_arrays(candles)
+    if arrays is None:
+        return None
+    highs, lows, closes = arrays
+    if len(candles) < 2:
+        return None
+
+    up_move = highs[1:] - highs[:-1]
+    down_move = lows[:-1] - lows[1:]
+    plus_dm = np.where(
+        (up_move > down_move) & (up_move > 0), up_move, 0.0
+    )
+    minus_dm = np.where(
+        (down_move > up_move) & (down_move > 0), down_move, 0.0
+    )
+    trs = np.maximum.reduce(
+        (
+            highs[1:] - lows[1:],
+            np.abs(highs[1:] - closes[:-1]),
+            np.abs(lows[1:] - closes[:-1]),
         )
-    return plus_dm, minus_dm, trs
+    )
+
+    atr_series = _wilder_series(trs, ATR_PERIOD)
+    if atr_series is None or not len(atr_series) or atr_series[-1] <= 0:
+        return None
+    plus = _wilder_series(plus_dm, ADX_PERIOD)
+    minus = _wilder_series(minus_dm, ADX_PERIOD)
+    if plus is None or minus is None:
+        return None
+
+    # DX over the smoothed series, index-aligned with atr_series
+    # (same lengths by construction).
+    denom = plus + minus
+    pdi = np.zeros_like(plus)
+    mdi = np.zeros_like(minus)
+    mask = denom > 0
+    pdi[mask] = 100.0 * plus[mask] / atr_series[mask]
+    mdi[mask] = 100.0 * minus[mask] / atr_series[mask]
+    di_sum = pdi + mdi
+    dx = np.zeros_like(plus)
+    dx[mask] = 100.0 * np.abs(pdi - mdi)[mask] / di_sum[mask]
+    adx_series = _wilder_series(dx, ADX_PERIOD)
+
+    return {
+        "adx": adx_series[-1] if adx_series is not None else None,
+        "atr": atr_series[-1],
+        "plus_di": 100.0 * plus[-1] / atr_series[-1],
+        "minus_di": 100.0 * minus[-1] / atr_series[-1],
+    }
+
+
+def _wilders_smoothing(values, period):
+    """Wilder's smoothing (RMA); first value = SMA of the first `period`.
+    Kept as the public list-shaped helper (tests/other callers); the
+    array form in _wilder_series is the kernel."""
+    series = _wilder_series(values, period)
+    if series is None:
+        return None
+    return series.tolist()
 
 
 def _di_lines(candles):
     """(plus_di, minus_di) latest values, Wilder-smoothed; None-safe."""
-    plus_dm, minus_dm, trs = _dm_tr(candles)
-    if plus_dm is None:
+    components = _wilder_components(candles)
+    if components is None or components["plus_di"] is None:
         return None, None
-    atr = _wilders_smoothing(trs, ATR_PERIOD)
-    if atr is None or not atr or atr[-1] <= 0:
-        return None, None
-    plus = _wilders_smoothing(plus_dm, ADX_PERIOD)
-    minus = _wilders_smoothing(minus_dm, ADX_PERIOD)
-    if plus is None or minus is None:
-        return None, None
-    return 100.0 * plus[-1] / atr[-1], 100.0 * minus[-1] / atr[-1]
+    return components["plus_di"], components["minus_di"]
 
 
 def _adx_and_atr(candles):
     """(adx, atr) via Wilder's method; (None, atr) when ADX lacks depth."""
-    plus_dm, minus_dm, trs = _dm_tr(candles)
-    if plus_dm is None:
+    components = _wilder_components(candles)
+    if components is None:
         return None, None
-    atr_series = _wilders_smoothing(trs, ATR_PERIOD)
-    if atr_series is None or not atr_series or atr_series[-1] <= 0:
-        return None, None
-    atr = atr_series[-1]
-    plus = _wilders_smoothing(plus_dm, ADX_PERIOD)
-    minus = _wilders_smoothing(minus_dm, ADX_PERIOD)
-    if plus is None or minus is None:
-        return None, atr
-    dx = []
-    for pdi_raw, mdi_raw in zip(plus, minus):
-        denom = pdi_raw + mdi_raw
-        if denom <= 0:
-            dx.append(0.0)
-        else:
-            pdi = 100.0 * pdi_raw / atr_series[len(dx)]
-            mdi = 100.0 * mdi_raw / atr_series[len(dx)]
-            dx.append(100.0 * abs(pdi - mdi) / (pdi + mdi))
-    adx = _wilders_smoothing(dx, ADX_PERIOD)
-    return (adx[-1] if adx else None), atr
+    if components["adx"] is None:
+        # Unreachable today (ADX depth == DI depth by construction) but
+        # kept as the documented contract shape.
+        return None, components["atr"]
+    return components["adx"], components["atr"]
 
 
 def _ema(candles, period):
     """Latest EMA value; None when the data is too short."""
-    closes = [num(c.get("close")) for c in candles]
-    if any(v is None for v in closes) or len(closes) < period + 1:
+    arrays = _hlc_arrays(candles)
+    if arrays is None or len(candles) < period + 1:
         return None
+    closes = arrays[2]
     k = 2.0 / (period + 1)
-    ema = sum(closes[:period]) / period
-    for close in closes[period:]:
-        ema = close * k + ema * (1 - k)
-    return ema
+    ext = np.concatenate(([closes[:period].mean()], closes[period:]))
+    return float(
+        pd.Series(ext).ewm(alpha=k, adjust=False).mean().iloc[-1]
+    )
 
 
 class ADXPullbackStrategy(BaseStrategy):
@@ -147,9 +252,13 @@ class ADXPullbackStrategy(BaseStrategy):
             )
 
         # -------------------------------------------------
-        # TREND STRENGTH — in-house Wilder ADX
+        # TREND STRENGTH — in-house Wilder ADX (one numpy pass also
+        # feeding the DI lines below)
         # -------------------------------------------------
-        adx, atr = _adx_and_atr(candles)
+        components = _wilder_components(candles)
+        if components is None:
+            return make_result(self.name, reason="Missing ATR")
+        adx, atr = components["adx"], components["atr"]
         if atr is None or atr <= 0:
             return make_result(self.name, reason="Missing ATR")
         if adx is None:
@@ -171,9 +280,10 @@ class ADXPullbackStrategy(BaseStrategy):
         side = "BUY" if close >= ema else "SELL"
 
         # -------------------------------------------------
-        # DIRECTION — the DI lines define the trend side
+        # DIRECTION — the DI lines define the trend side (from the
+        # same components pass; no second DM/TR walk)
         # -------------------------------------------------
-        plus_di, minus_di = _di_lines(candles)
+        plus_di, minus_di = components["plus_di"], components["minus_di"]
         if plus_di is None or minus_di is None:
             return make_result(self.name, reason="No DI lines")
         trend_side = "BUY" if plus_di > minus_di else "SELL"

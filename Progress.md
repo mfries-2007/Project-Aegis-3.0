@@ -4,6 +4,33 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-22 (late) — Wilder kernel vectorization; report metrics; honest timing math
+
+- **MDD + break-even WR in the COST HEADLINE** (from the trading-formulas
+  infographic): max_drawdown was computed but never printed; break-even
+  win rate 1/(1+b) from the realized payoff ratio is new — "you ran
+  29% WR; your payoff needed 34%" is the fee wall in one sentence.
+- **ADX Pullback vectorized** (the profile's #1 hotspot: `_adx_and_atr`
+  + `_di_lines` each walked the full 1500-candle window with Python
+  recursion loops per candle — 12M `num()` coercions per run, ~82s of
+  a ~100s cProfile run). DM/TR computed once per evaluate; Wilder
+  smoothing = SMA-seeded `ewm(alpha=1/period)` in numpy with a numba
+  JIT kernel (numba already pinned for fast_sweep; pandas fallback
+  kept). **Equivalence proven element-for-element against the original
+  loops** (1e-9), pinned in tests/test_research_ports.py along with
+  None-path contracts. Kernel: ~32ms×2 → 1.2ms.
+- **Measured honestly**: wall-clock 28.3s → 26.8s on the 2500-candle
+  slice (~16 min/86k launcher); cProfile had inflated the hotspot's
+  share (call-heavy code distorts). A reduceat rewrite of
+  `aggregate_5m_candles` measured SLOWER (0.6x — per-candle field
+  extraction dominates) and was reverted; the docstring records the
+  real lever instead (the engine's precomputed 5m/15m agg tables
+  feeding scalp_levels directly).
+- Timing truth for the 86k-candle archive: ~38-41 min/launcher compute;
+  the 86–110 min rounds spent the rest in launcher pre/post passes
+  (load, walk-forward, research report, export). The round (01:00) is
+  the first with the repaired roster AND the faster kernels.
+
 ## 2026-09-22 (evening) — Round forensics → strategy repairs; research notes #5/#6/#9 landed
 
 The overnight round burned its compute then crashed at the final step:

@@ -227,15 +227,16 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
 - Decision-equivalence claims need a full-pipeline A/B, not just unit
   equivalence — the A/B caught a real HTF indexing bug unit tests missed.
 
-## Current state (2026-09-22 22:40, commit 88b6724)
+## Current state (2026-09-22 23:05, post 88b6724)
 
-- Round `AEGIS_BacktestRound` fires **23:00 tonight** with the repaired
-  MACD (cross-event + zero-line + short RSI floor) and FVG (retrace
-  gate) — its first completed export ever lands in
-  `data/backtests/*_latest.json` and the reports now carry alpha/trade.
-- `AEGIS_PolymarketSnapshot` runs hourly (23:15 onward), appending to
-  `data/signals/polymarket_snapshots.jsonl` (117 priced records from
-  the first live capture). Advisory-only until the retrain gate.
+- Round `AEGIS_BacktestRound` moved to **01:00 Sep 23** (23:00 was too
+  close to the vectorization work); `AEGIS_PolymarketSnapshot` hourly.
+- Report now prints max_drawdown + break-even WR in the COST HEADLINE.
+- ADX Pullback Wilder kernels vectorized (numba JIT, equivalence-proven
+  vs the original loops, pinned in test_research_ports.py); ~16 min
+  saved per 86k launcher. aggregate_5m reduceat attempt measured slower
+  and reverted (docstring records the real lever: engine agg tables →
+  scalp_levels).
 - Reading the round tomorrow: the four `*_latest.json` exports +
   `backtest_output/round_log.txt` exit codes. Judge MACD's shorts and
   FVG's WR against the Sep 20/21 ledger; the alpha/trade line says
