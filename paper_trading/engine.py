@@ -266,6 +266,30 @@ class PaperTradingEngine:
             target_win_rate,
         )
 
+    def strategy_efficiency(self) -> Dict[str, Dict[str, object]]:
+        """Per strategy x session (SCALP/SWING) closed-trade stats.
+
+        Feeds the terminal's strategy efficiency tracker: which strategy
+        took how many trades in each mode, at what PnL and win rate.
+        Session comes from the trade metadata the terminal stamps on
+        every paper open (`session=` in open_candidate metadata).
+        """
+        trades = self.storage.load_latest()
+        by_strategy = group_by(trades, "strategy")
+        report: Dict[str, Dict[str, object]] = {}
+        for strategy, strategy_metrics in by_strategy.items():
+            session_rows = [
+                trade
+                for trade in trades
+                if str(trade.get("strategy") or "unknown") == strategy
+            ]
+            by_session = group_by_session(session_rows)
+            report[strategy] = {
+                "total": strategy_metrics,
+                "sessions": by_session,
+            }
+        return report
+
     def validation_report(
         self, minimum_trades: int = 30, target_win_rate: float = 75.0
     ) -> Dict[str, object]:

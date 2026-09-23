@@ -87,75 +87,23 @@ class Terminal(QWidget):
         )
 
         # =======================
-        # Left Column
+        # Left Column — money + tracking
         # =======================
-
-        self.module.ai_pulse.update_pulse(
-            state.market
-        )
 
         self.module.portfolio.update_portfolio(
             state.portfolio,
             state.funding_goal,
         )
 
-        self.module.risk.update_risk(
-            state.ai
-        )
-
-        self.module.trade_quality.update_panel(
-            state.ai
+        self.module.strategy_efficiency.update_report(
+            state.strategy_research
         )
 
         # =======================
-        # Center
+        # Right Column — trading + positions
         # =======================
-
-        self.module.positions.update_positions(
-            state.positions
-        )
-
-        self.module.ai_metrics.update_metrics(
-            state.ai
-        )
 
         self.module.ai_decision.update_panel(
-            state.ai
-        )
-
-        self.module.trade_explanation.update_explanation(
-            state.ai
-        )
-
-        self.module.signal_history.update_panel(
-            state.ai
-        )
-
-        # =======================
-        # Right
-        # =======================
-
-        self.module.probability.update_probability(
-            state.ai
-        )
-
-        self.module.market_bias.update_panel(
-            state.ai
-        )
-
-        self.module.market_state.update_panel(
-            state.ai
-        )
-
-        self.module.position_intelligence.update_position(
-            state.ai
-        )
-
-        self.module.entry_quality.update_panel(
-            state.ai
-        )
-
-        self.module.exit_signal.update_panel(
             state.ai
         )
 
@@ -163,32 +111,13 @@ class Terminal(QWidget):
             state.ai
         )
 
-        self.module.signal_history.update_panel(
+        self.module.trade_explanation.update_explanation(
             state.ai
         )
 
-        # =======================
-        # Indicators
-        # =======================
-
-        indicators = state.ai.analysis.get(
-            "indicators",
-            {}
+        self.module.positions.update_positions(
+            state.positions
         )
-
-        self.module.indicators.update_data(
-            indicators
-        )
-
-        # =======================
-        # Orderbook (future)
-        # =======================
-
-        if state.orderbook is not None:
-
-            self.module.orderbook.update_orderbook(
-                state.orderbook
-            )
 
     def on_kill_switch_engaged(self, note):
         """Operator-facing confirmation of the hard stop."""

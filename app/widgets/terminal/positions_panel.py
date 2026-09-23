@@ -1,3 +1,4 @@
+from PySide6.QtGui import QColor
 from ui import theme as ui_theme
 from PySide6.QtWidgets import (
     QWidget,
@@ -95,12 +96,14 @@ class PositionsPanel(QWidget):
 
             side_text = str(side).upper()
             side_item = QTableWidgetItem(str(side))
+            # theme().color() returns a hex string (QSS-oriented); the
+            # Qt foreground brush needs a real QColor.
             side_item.setForeground(
-                ui_theme.theme().color(
+                QColor(ui_theme.theme().color(
                     "win" if side_text in ("BUY", "LONG")
                     else "loss" if side_text in ("SELL", "SHORT")
                     else "neutral"
-                )
+                ))
             )
             self.table.setItem(row, 1, side_item)
 
@@ -120,10 +123,10 @@ class PositionsPanel(QWidget):
                 f"{'+' if pnl >= 0 else ''}{pnl:,.2f}"
             )
             pnl_item.setForeground(
-                ui_theme.theme().color(
+                QColor(ui_theme.theme().color(
                     "win" if pnl > 0
                     else "loss" if pnl < 0
                     else "neutral"
-                )
+                ))
             )
             self.table.setItem(row, 4, pnl_item)

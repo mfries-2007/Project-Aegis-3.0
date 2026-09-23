@@ -38,7 +38,13 @@ class DeltaService:
 
     def get_wallet(self):
 
-        response = self.client.get(
+        # Same mode routing as get_positions(): in DEMO mode the wallet
+        # must come from the testnet demo account the demo orders land
+        # on, not the live account — otherwise the portfolio panel
+        # shows live balance/PnL while positions show demo ones.
+        client = self._client_for_current_mode()
+
+        response = client.get(
             BALANCES,
         )
 

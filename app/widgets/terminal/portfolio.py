@@ -16,7 +16,7 @@ from app.widgets.terminal.funding_goal import FundingGoalWidget
 
 class Portfolio(QFrame):
 
-    def __init__(self, title):
+    def __init__(self, title, size=16):
 
         super().__init__()
 
@@ -33,10 +33,11 @@ class Portfolio(QFrame):
         self.value.setAlignment(Qt.AlignCenter)
 
         self.value.setStyleSheet(
-            "color:%s;font-size:16px;font-weight:bold;"
+            "color:%s;font-size:%dpx;font-weight:bold;"
             "font-family:%s;"
             % (
                 ui_theme.theme().color("text"),
+                size,
                 ui_theme.NUMERIC_FONT_FAMILY,
             )
         )
@@ -84,23 +85,32 @@ class PortfolioWidget(QWidget):
         self.funding_goal = FundingGoalWidget()
         root.addWidget(self.funding_goal)
 
+        # Hero row: the three numbers the operator actually watches.
+        # Enlarged (40px) so balance and live PnL read at a glance.
+        hero = QGridLayout()
+        hero.setSpacing(6)
+
+        self.balance = Portfolio("Wallet Balance", size=40)
+        self.unrealized = Portfolio("Unrealized PnL", size=40)
+        self.realized = Portfolio("Realized PnL", size=40)
+
+        hero.addWidget(self.balance, 0, 0)
+        hero.addWidget(self.unrealized, 0, 1)
+        hero.addWidget(self.realized, 0, 2)
+
+        root.addLayout(hero)
+
         grid = QGridLayout()
 
-        self.balance = Portfolio("Wallet Balance")
         self.equity = Portfolio("Net Equity")
         self.margin = Portfolio("Available Margin")
-        self.realized = Portfolio("Realized PnL")
-        self.unrealized = Portfolio("Unrealized PnL")
         self.win_rate = Portfolio("Paper Win Rate")
         self.trades = Portfolio("Closed Trades")
 
-        grid.addWidget(self.balance,0,0)
-        grid.addWidget(self.equity,0,1)
-        grid.addWidget(self.margin,1,0)
-        grid.addWidget(self.realized,1,1)
-        grid.addWidget(self.unrealized,2,0,1,2)
-        grid.addWidget(self.win_rate,3,0)
-        grid.addWidget(self.trades,3,1)
+        grid.addWidget(self.equity, 0, 0)
+        grid.addWidget(self.margin, 0, 1)
+        grid.addWidget(self.win_rate, 1, 0)
+        grid.addWidget(self.trades, 1, 1)
 
         root.addLayout(grid)
 

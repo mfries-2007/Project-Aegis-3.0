@@ -1,5 +1,12 @@
 """
 AEGIS Layout Manager
+
+Simplified 2026-09-23 per operator request — two columns:
+
+LEFT  : portfolio (enlarged balance + live PnL), strategy efficiency
+        table, phase analytics tracker.
+RIGHT : the trade-taking section (AI decision + action panel) with the
+        decision reasons beneath it, and open positions.
 """
 
 from PySide6.QtWidgets import (
@@ -38,84 +45,35 @@ class TerminalLayout(QWidget):
         self.root.addLayout(body)
 
         # ==========================
-        # LEFT COLUMN
+        # LEFT COLUMN — money + tracking
         # ==========================
 
         left = QVBoxLayout()
         left.setSpacing(6)
 
         left.addWidget(
-            m.ai_pulse
-        )
-
-        left.addWidget(
             m.portfolio
         )
 
         left.addWidget(
-            m.risk
+            m.strategy_efficiency,
+            1,
         )
 
         left.addWidget(
-            m.trade_quality
+            m.analytics,
+            1,
         )
 
         # ==========================
-        # CENTER COLUMN
-        # ==========================
-
-        center = QVBoxLayout()
-        center.setSpacing(6)
-
-        center.addWidget(
-            m.ai_metrics
-        )
-
-        center.addWidget(
-            m.positions
-        )
-
-        center.addWidget(
-            m.ai_decision
-        )
-
-        center.addWidget(
-            m.trade_explanation
-        )
-
-        center.addWidget(
-            m.signal_history
-        )
-
-        # ==========================
-        # RIGHT COLUMN
+        # RIGHT COLUMN — trading + positions
         # ==========================
 
         right = QVBoxLayout()
         right.setSpacing(6)
 
         right.addWidget(
-            m.probability
-        )
-
-        right.addWidget(
-            m.market_bias
-        )
-
-        right.addWidget(
-            m.market_state
-        )
-
-        right.addWidget(
-            m.position_intelligence
-        )
-
-        right.addWidget(
-            m.entry_quality
-        )
-
-        right.addWidget(
-            m.exit_signal
+            m.ai_decision
         )
 
         right.addWidget(
@@ -123,22 +81,18 @@ class TerminalLayout(QWidget):
         )
 
         right.addWidget(
-            m.indicators
+            m.trade_explanation,
+            1,
         )
 
         right.addWidget(
-            m.analytics,
-            2,
+            m.positions,
+            1,
         )
 
         body.addLayout(
             left,
             2,
-        )
-
-        body.addLayout(
-            center,
-            4,
         )
 
         body.addLayout(

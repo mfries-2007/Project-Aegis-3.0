@@ -3,6 +3,60 @@ import json
 import pytest
 
 from paper_trading.engine import PaperTradingEngine
+from paper_trading.storage import PaperTradeStorage
+
+
+def test_strategy_efficiency_groups_by_strategy_and_session(tmp_path):
+    """The efficiency tracker's aggregation: strategy x session closed
+    stats, from the metadata the terminal stamps on opens. Storage is
+    tmp_path-scoped — never the production paper store."""
+    engine = PaperTradingEngine(
+        initial_balance=10_000,
+        fee_rate=0.0,
+        storage=PaperTradeStorage(tmp_path / "trades.jsonl"),
+    )
+
+    def open_and_close(symbol, strategy, session, entry, exit_price):
+        engine.open_position(
+            symbol=symbol,
+            side="BUY",
+            quantity=1,
+            entry_price=entry,
+            stop_loss=entry * 0.99,
+            take_profit=entry * 1.01,
+            strategy=strategy,
+            metadata={"session": session},
+        )
+        engine.close_position(symbol, exit_price, "TP")
+
+    open_and_close("BTCUSD", "FVG", "SCALP", 100.0, 110.0)
+    open_and_close("ETHUSD", "FVG", "SCALP", 100.0, 90.0)
+    open_and_close("BTCUSD", "FVG", "SWING", 100.0, 105.0)
+    open_and_close("ETHUSD", "MACD Momentum", "SWING", 100.0, 120.0)
+
+    report = engine.strategy_efficiency()
+
+    fvg = report["FVG"]
+    assert fvg["total"]["trades"] == 3
+    assert fvg["sessions"]["SCALP"]["trades"] == 2
+    assert fvg["sessions"]["SCALP"]["net_pnl"] == pytest.approx(0.0)
+    assert fvg["sessions"]["SWING"]["trades"] == 1
+    assert fvg["sessions"]["SWING"]["net_pnl"] == pytest.approx(5.0)
+    macd = report["MACD Momentum"]
+    assert macd["sessions"]["SWING"]["win_rate"] == 100.0
+    # A strategy with no session metadata falls into the default bucket.
+    engine.open_position(
+        symbol="SOLUSD",
+        side="SELL",
+        quantity=1,
+        entry_price=100.0,
+        stop_loss=101.0,
+        take_profit=95.0,
+        strategy="Range",
+    )
+    engine.close_position("SOLUSD", 98.0, "TP")
+    report = engine.strategy_efficiency()
+    assert report["Range"]["total"]["trades"] == 1
 from paper_trading.models import TradeDirection
 from paper_trading.storage import PaperTradeStorage
 

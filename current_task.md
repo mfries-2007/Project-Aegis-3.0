@@ -40,6 +40,27 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
 8. **Money math is per-symbol lot size** (BTC 0.001, ETH 0.01 from
    `config/instruments.py` — single source of truth; never duplicate maps).
 
+## State as of 2026-09-23 (evening)
+
+- **Demo tracking fixed + terminal simplified** (see Progress.md
+  2026-09-23 entry): wallet mode-routing + fail-soft portfolio build
+  (regression-tested), positions-panel QColor crash found before it
+  ever fired, hero portfolio row (40px), strategy efficiency tracker
+  panel wired via `PaperTradingEngine.strategy_efficiency()`, 12
+  analysis panels unmounted from the terminal (files kept), two-column
+  layout. docs/INDIA_MARKET_PLAN.md written (SOL→DOGE→Nifty50
+  analyser-first plan, profit-triggered).
+- **Test hygiene lesson**: the first draft of the efficiency test used
+  the engine's default storage and polluted the production paper store
+  with 18 toy rows (entry=100.0 flat, strategy FVG/MACD Momentum,
+  2026-09-23T16:08/16:16Z timestamps) — store had no prior real rows,
+  so it was truncated clean and the test rewritten to tmp_path storage.
+  Never construct `PaperTradingEngine()` without `PaperTradeStorage(
+  tmp_path / ...)` in tests.
+- **Round exports landed overnight** (first complete round ever saved:
+  BTC/ETH SCALP `*_latest.json` updated 2026-09-23) — verdict reading
+  is the next open item.
+
 ## State as of 2026-09-21 (night)
 
 - **Research imports shipped**: correlation tax (bound pre-verdict on

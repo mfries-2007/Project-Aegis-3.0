@@ -29,11 +29,21 @@ class PortfolioService:
                 max_drawdown=float(metrics["max_drawdown"]),
             )
 
-        wallet = self.delta.get_wallet()
-
-        print("\n========== WALLET ==========")
-        print(wallet)
-        print("============================\n")
+        # Fail-soft: a wallet fetch failure (network, credentials, no
+        # USD/USDT row) must not kill the whole terminal refresh — the
+        # worker's build() emits nothing on an exception, so every
+        # panel (positions, PnL, analytics) froze on one bad call.
+        try:
+            wallet = self.delta.get_wallet()
+        except Exception as error:  # noqa: BLE001
+            print("PortfolioService:", error)
+            return PortfolioState(
+                balance=0.0,
+                equity=0.0,
+                margin=0.0,
+                unrealized_pnl=0.0,
+                realized_pnl=0.0,
+            )
 
         return PortfolioState(
             balance=float(wallet.get("balance", 0)),

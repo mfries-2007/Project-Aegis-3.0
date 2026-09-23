@@ -4,6 +4,45 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-23 — Demo tracking fix; simplified terminal; strategy efficiency tracker
+
+- **Demo position/profit tracking fixed at the root** (operator report:
+  "in demo account nothing is working"). Two defects, both pinned with
+  regression tests: (1) `DeltaService.get_wallet()` read the LIVE
+  account unconditionally while `get_positions()` correctly routed to
+  the testnet client in DEMO mode — balance/PnL showed the wrong
+  account (or a live 401) while positions showed demo ones;
+  (2) `PortfolioService.build()` raised on wallet failure, and the
+  terminal worker emits nothing on an exception — so one bad fetch
+  froze every panel until restart. The wallet now follows the same
+  mode routing as positions, and build() fails soft to a zeroed state.
+- **Latent positions-panel crash fixed**: `setForeground(` was fed a
+  theme hex string (not a QColor) — it could never fire because demo
+  positions were always empty (the very bug above); the moment the fix
+  delivered its first position row, the refresh would have crashed.
+  Same pattern fixed in the new efficiency panel.
+- **Terminal simplified per operator request**: two columns — LEFT:
+  portfolio (40px hero row: balance, unrealized PnL, realized PnL),
+  strategy efficiency table, phase analytics tracker; RIGHT: AI
+  decision + action panel (trade-taking + reasons) and open positions.
+  Removed from the terminal: AI pulse, risk gauge, trade quality,
+  AI metrics, probability, market bias, market state, position
+  intelligence, entry quality, exit signal, indicator panel, signal
+  history, chart/orderbook duplicates (chart/orderbook remain on the
+  Market page). Widget files kept on disk (only unmounted) so any can
+  be restored by re-adding one line in module_manager/layout.
+- **Strategy efficiency tracker added**: new
+  `app/widgets/terminal/strategy_efficiency.py` fed by
+  `PaperTradingEngine.strategy_efficiency()` (strategy x
+  SCALP/SWING session closed-trade stats: trades, WR, PnL, expectancy,
+  max DD) — the operator's "which strategy took how many trades in
+  scalp, in swing, at what PnL and win rate" panel.
+- **docs/INDIA_MARKET_PLAN.md** written: SOL→DOGE expansion phases
+  (spec + capture → analyser → paper → gated demo) and the India
+  (Nifty50) analyser-first plan with its structural differences
+  (hours, NSE data, STT/brokerage cost model, no naked shorting) —
+  trigger: sustained real profits, not a date.
+
 ## 2026-09-22 (late) — Wilder kernel vectorization; report metrics; honest timing math
 
 - **MDD + break-even WR in the COST HEADLINE** (from the trading-formulas

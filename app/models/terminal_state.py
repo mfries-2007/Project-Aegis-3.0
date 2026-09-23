@@ -20,4 +20,5 @@ class TerminalState:
     paper_account: object | None = None
     paper_report: dict | None = None
     strategy_research: dict | None = None
+    strategy_efficiency: dict | None = None
     funding_goal: dict | None = None

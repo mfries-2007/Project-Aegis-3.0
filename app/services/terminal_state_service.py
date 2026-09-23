@@ -284,6 +284,7 @@ class TerminalStateService:
             paper_account=self.paper.snapshot(),
             paper_report=self.paper.performance_report(),
             strategy_research=self.paper.strategy_research(),
+            strategy_efficiency=self.paper.strategy_efficiency(),
             funding_goal=funding_goal_service.progress(
                 portfolio.realized_pnl + portfolio.unrealized_pnl
             ),

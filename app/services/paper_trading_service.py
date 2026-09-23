@@ -111,6 +111,9 @@ class PaperTradingService:
     def strategy_research(self) -> Dict:
         return self.engine.strategy_research()
 
+    def strategy_efficiency(self) -> Dict:
+        return self.engine.strategy_efficiency()
+
     def validation_report(self) -> Dict:
         return self.engine.validation_report()
 
