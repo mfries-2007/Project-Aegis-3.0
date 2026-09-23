@@ -42,6 +42,11 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
 
 ## State as of 2026-09-23 (evening)
 
+- **Round scheduled TONIGHT 22:30** on the fully vectorized data path
+  (commit 866e690): projected ~11–12 min/launcher, ~1 h total (was
+  37–52 min each). First SWING exports since Sep 20 expected by ~23:30 —
+  read all four verdicts tomorrow morning. Laptop must stay awake
+  until then (SCHEDULED_TASKS.md rules).
 - **Demo tracking fixed + terminal simplified** (see Progress.md
   2026-09-23 entry): wallet mode-routing + fail-soft portfolio build
   (regression-tested), positions-panel QColor crash found before it
