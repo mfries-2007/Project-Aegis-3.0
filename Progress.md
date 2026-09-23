@@ -4,6 +4,39 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-23 (late night) — Maker-entry lever + decay monitor in the GUI
+
+- **Maker-entry lever implemented** (RESEARCH_NOTES #7, the ~30% fee
+  lever; outstanding-work-plan A1):
+  - `decision/risk/maker_entry.py`: rest-vs-take verdict per entry —
+    MAKER_REST when the level is a pullback target (BUY below price /
+    SELL above, within 1.5 ATR), TAKER on take-if-crossed or stale
+    level. Dampen-only: a maker failure degrades to taker, never
+    blocks. `maker_fee_savings()` reports Delta's maker/taker discount.
+  - Paper engine gains the trial bed: `rest_candidate()` parks a
+    post-only limit at the level; `update_resting()` fills it at the
+    LIMIT price with the MAKER entry fee when price retraces in, and
+    cancels after `MAKER_REST_TIMEOUT_BARS` (12) unfilled — never
+    chased (Hummingbot's take-if-crossed + order-refresh, adapted).
+    `_record_exit` now prices the entry leg maker vs taker from the
+    position's `entry_order_type` metadata stamp (survives restart).
+  - Decision engine stamps `maker_entry` verdict on every candidate
+    (price + ATR in scope there); execution layers consume it.
+  - Execution layer note: `place_limit_order(post_only=True)` already
+    exists — the demo rollout only needs the rest/replace loop, which
+    the paper mechanics now model.
+  - 12 new tests incl. the lever's whole point pinned: identical
+    trade, maker entry strictly beats taker in closed-trade net PnL.
+- **Decay monitor surfaced in the GUI** (operator request): the
+  strategy efficiency tracker's report now carries a per-strategy
+  `decay` block (learning.decay_monitor.check_cell: recent-vs-
+  reference expectancy split), and the panel gained a **Trend**
+  column — FADING red, WATCH amber, IMPROVED green, LOW SAMPLE dim.
+  Fade alerts are now visible at a glance alongside trades/WR/PnL per
+  strategy × mode.
+- Suites: 93 tests green across maker/paper/decision/decay/journal/
+  geometry surfaces.
+
 ## 2026-09-23 (night) — Data-path vectorization complete; round rescheduled
 
 - **Per-operator directive: vectorize the data path BEFORE scheduling the

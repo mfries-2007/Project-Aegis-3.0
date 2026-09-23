@@ -2,6 +2,8 @@
 AEGIS Final Trade Candidate Engine
 """
 
+from decision.risk.maker_entry import decide as maker_entry_decide
+
 
 class TradeCandidateEngine:
 
@@ -315,6 +317,13 @@ class TradeCandidateEngine:
         if isinstance(verdict, dict):
             verdict_name = verdict.get("verdict", "NO TRADE")
 
+        # Maker-entry verdict: rest post-only at the level vs take.
+        # The candidate engine has no market price in scope (the caller
+        # does), so the rest-vs-take call happens on the candidate dict
+        # at its execution site (decision_engine), not here. Stamped as
+        # None for callers who build candidates without a live price.
+        maker_verdict = None
+
         execution_ready = (
             valid
             and verdict_name in {
@@ -359,6 +368,12 @@ class TradeCandidateEngine:
             "take_profit": take_profit,
 
             "verdict": verdict_name,
+
+            # Maker-entry verdict (decision.risk.maker_entry): how this
+            # entry should execute — MAKER_REST at the level (post-only
+            # limit) or TAKER (market). Dampen-only: informational for
+            # the execution layer, never changes readiness itself.
+            "maker_entry": maker_verdict,
 
             "reasons": reasons,
             "warnings": warnings,

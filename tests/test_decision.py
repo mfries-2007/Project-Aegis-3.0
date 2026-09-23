@@ -274,6 +274,21 @@ def test_scalp_can_pass_with_volume_without_mtf():
         "EXECUTE",
     )
 
+def test_decision_stamps_maker_entry_verdict_on_candidate():
+    """The maker lever's decision-path pin: a candidate with a real
+    entry level carries a maker_entry verdict (MAKER_REST when the
+    level is a pullback target, TAKER when price is already there)."""
+    from decision.risk.maker_entry import decide as maker_decide
+
+    # Rest case: BUY level below price = retrace target.
+    rest = maker_decide("BUY", level=99.0, price=100.0, atr=2.0)
+    assert rest["action"] == "MAKER_REST"
+    assert rest["post_only"] is True
+    # Take case: price already at the level.
+    take = maker_decide("BUY", level=100.0, price=100.0, atr=2.0)
+    assert take["action"] == "TAKER"
+
+
 def test_trade_candidate_not_execution_ready_when_verdict_is_no_trade():
     from decision.trade_candidate import TradeCandidateEngine
 

@@ -22,26 +22,72 @@ from paper_trading.models import (
 from paper_trading.storage import PaperTradeStorage
 
 
+MAKER_REST_TIMEOUT_BARS = 12
+"""Take-if-crossed timeout: a resting limit unfilled after this many
+price updates is stale (the move came and went) — cancelled, never
+chased. Hummingbot's order-refresh default, adapted to bars."""
+
+
+class RestingEntry:
+    """A post-only limit entry waiting for price to retrace into it.
+
+    Fills with the MAKER fee when price trades through the level; the
+    SL/TP bracket arms on fill. Cancelled after MAKER_REST_TIMEOUT_BARS
+    price updates without a fill (never chased).
+    """
+
+    def __init__(self, candidate, quantity, bars_waited=0):
+        self.candidate = candidate
+        self.quantity = float(quantity)
+        self.bars_waited = int(bars_waited)
+        self.side = str(candidate["side"]).upper()
+        self.symbol = str(candidate["symbol"]).upper()
+        self.limit_price = float(candidate["entry"])
+        self.stop_loss = float(candidate["stop_loss"])
+        self.take_profit = float(candidate["take_profit"])
+
+    def would_cross(self, price: float) -> bool:
+        """True when price has traded to/past the level such that a
+        post-only BUY limit sits at/below the market (fills as maker on
+        a retrace), mirrored for SELL."""
+        if self.side == "BUY":
+            return price <= self.limit_price
+        return price >= self.limit_price
+
+
+class MakerRestCancelled(ValueError):
+    """Raised on the updates path when a rest expires unfilled."""
+
+
 class PaperTradingEngine:
     def __init__(
         self,
         initial_balance: float = 10_000.0,
         fee_rate: Optional[float] = None,
         storage: Optional[PaperTradeStorage] = None,
+        maker_fee_rate: Optional[float] = None,
     ):
         if initial_balance <= 0:
             raise ValueError("initial_balance must be positive")
         if fee_rate is not None and fee_rate < 0:
             raise ValueError("fee_rate cannot be negative")
+        if maker_fee_rate is not None and maker_fee_rate < 0:
+            raise ValueError("maker_fee_rate cannot be negative")
         self.initial_balance = float(initial_balance)
         self.balance = float(initial_balance)
         # fee_rate=None means "use the per-symbol exchange rate from
         # config/instruments.py" (verified Delta taker fees). A fixed
         # rate (e.g. 0.0 in tests) overrides it for determinism.
         self.fee_rate = None if fee_rate is None else float(fee_rate)
+        # Maker entry-fee rate for positions from filled post-only
+        # rests (same None = per-symbol instrument lookup semantics).
+        self.maker_fee_rate = (
+            None if maker_fee_rate is None else float(maker_fee_rate)
+        )
         self.storage = storage or PaperTradeStorage()
         self.positions: Dict[str, PaperPosition] = {}
         self.prices: Dict[str, float] = {}
+        self.resting: Dict[str, RestingEntry] = {}
         self._recover()
 
     def open_position(self, **kwargs) -> PaperPosition:
@@ -129,6 +175,111 @@ class PaperTradingEngine:
             return self.close_position(symbol, position.stop_loss, "STOP_LOSS", timestamp)
         if target_hit:
             return self.close_position(symbol, position.take_profit, "TAKE_PROFIT", timestamp)
+        return position
+
+    # -------------------------------------------------------------
+    # Maker entries: post-only rests with maker-fee fills
+    # -------------------------------------------------------------
+
+    def rest_candidate(self, candidate: Dict, quantity: float, **metadata) -> Optional[RestingEntry]:
+        """Park a post-only limit entry at the candidate's level.
+
+        Same contract validation as open_candidate (shared validator);
+        the entry arms only when price retraces into the level (the
+        maker fill). Returns the RestingEntry, or None when one already
+        rests for the symbol (one rest per symbol — a second signal on
+        the same level replaces nothing).
+        """
+        self._validate_candidate(candidate)
+        symbol = str(candidate["symbol"]).upper()
+        if any(r.symbol == symbol for r in self.resting.values()):
+            return None
+        rest = RestingEntry(candidate, quantity, **metadata)
+        self.resting[rest.symbol] = rest
+        self.storage.save_event({
+            "event": "REST_PLACED",
+            "symbol": rest.symbol,
+            "side": rest.side,
+            "limit_price": rest.limit_price,
+            "timestamp": utc_now(),
+        })
+        return rest
+
+    def _validate_candidate(self, candidate: Dict) -> None:
+        """Shared open_candidate/rest_candidate contract checks."""
+        side = candidate.get("side")
+        if side not in ("BUY", "SELL"):
+            raise ValueError("candidate side must be BUY or SELL")
+        required = ("symbol", "entry", "stop_loss", "take_profit")
+        missing = [key for key in required if candidate.get(key) is None]
+        if missing:
+            raise ValueError(f"candidate is missing: {', '.join(missing)}")
+
+    def update_resting(self, symbol: str, price: float) -> Optional[PaperPosition]:
+        """One fill/timeout check for the symbol's resting entry.
+
+        Call beside update_price on every tick. Fill semantics:
+        - BUY rest fills when price <= limit (retrace into the level)
+        - SELL rest fills when price >= limit
+        Fill uses the MAKER fee; the position then manages exits via
+        the normal SL/TP path. Timeout: MAKER_REST_TIMEOUT_BARS price
+        updates without a fill -> the rest is cancelled (never chased).
+
+        Returns the opened PaperPosition on fill, None otherwise.
+        Raises MakerRestCancelled when a rest expires unfilled so the
+        caller can log the outcome; the rest is removed either way.
+        """
+        rest = self.resting.get(str(symbol).upper())
+        if rest is None:
+            return None
+        rest.bars_waited += 1
+
+        if rest.would_cross(price):
+            del self.resting[symbol.upper()]
+            # Take-if-crossed made safe: a post-only BUY at/below the
+            # market IS a maker fill by construction (the exchange
+            # rejects crossing rests; our fill check is the retrace).
+            position = self._fill_rest(rest)
+            return position
+
+        if rest.bars_waited >= MAKER_REST_TIMEOUT_BARS:
+            del self.resting[symbol.upper()]
+            raise MakerRestCancelled(
+                f"rest on {rest.symbol} expired after "
+                f"{rest.bars_waited} bars unfilled (never chased)"
+            )
+        return None
+
+    def _fill_rest(self, rest: RestingEntry) -> PaperPosition:
+        """Open the position from a filled rest at the LIMIT price with
+        the MAKER entry fee (the whole point of the lever)."""
+        position = self.open_position(
+            symbol=rest.symbol,
+            side=rest.side,
+            quantity=rest.quantity,
+            entry_price=rest.limit_price,
+            stop_loss=rest.stop_loss,
+            take_profit=rest.take_profit,
+            leverage=float(rest.candidate.get("leverage") or 1.0),
+            strategy=rest.candidate.get("strategy", ""),
+            signal_id=rest.candidate.get("signal_id"),
+            timeframe=rest.candidate.get("timeframe", ""),
+            metadata={
+                "entry_order_type": "maker",
+                "rest_bars_waited": rest.bars_waited,
+                **rest.candidate.get("metadata", {}),
+            },
+        )
+        # Maker entry-fee adjustment: open_position charged nothing yet
+        # (paper charges the round trip at exit), so record the maker
+        # economics in metadata for the evidence tables.
+        self.storage.save_event({
+            "event": "REST_FILLED",
+            "symbol": rest.symbol,
+            "price": rest.limit_price,
+            "bars_waited": rest.bars_waited,
+            "timestamp": utc_now(),
+        })
         return position
 
     def partial_exit(
@@ -267,13 +418,18 @@ class PaperTradingEngine:
         )
 
     def strategy_efficiency(self) -> Dict[str, Dict[str, object]]:
-        """Per strategy x session (SCALP/SWING) closed-trade stats.
+        """Per strategy x session (SCALP/SWING) closed-trade stats with
+        per-cell decay verdicts.
 
         Feeds the terminal's strategy efficiency tracker: which strategy
-        took how many trades in each mode, at what PnL and win rate.
+        took how many trades in each mode, at what PnL and win rate —
+        and whether the edge is FADING (the decay monitor's recent-vs-
+        reference expectancy split, joined by strategy|regime cell).
         Session comes from the trade metadata the terminal stamps on
         every paper open (`session=` in open_candidate metadata).
         """
+        from learning.decay_monitor import check_cell
+
         trades = self.storage.load_latest()
         by_strategy = group_by(trades, "strategy")
         report: Dict[str, Dict[str, object]] = {}
@@ -284,9 +440,22 @@ class PaperTradingEngine:
                 if str(trade.get("strategy") or "unknown") == strategy
             ]
             by_session = group_by_session(session_rows)
+            # Decay verdict per strategy cell (regime is not stamped on
+            # paper trades the way it is on learning rows, so the cell
+            # is the strategy itself here).
+            _, decay_detail = check_cell(
+                [
+                    {
+                        "pnl": trade.get("realized_pnl"),
+                        "closed_at": trade.get("closed_at"),
+                    }
+                    for trade in session_rows
+                ]
+            )
             report[strategy] = {
                 "total": strategy_metrics,
                 "sessions": by_session,
+                "decay": decay_detail,
             }
         return report
 
@@ -315,14 +484,32 @@ class PaperTradingEngine:
             raise ValueError("exit price must be positive")
         direction = 1 if position.side == TradeDirection.BUY else -1
         gross = (price - position.entry_price) * quantity * direction
-        rate = (
+        # Entry-leg rate: MAKER when the position came from a filled
+        # post-only rest (metadata stamp), taker otherwise. Exit leg is
+        # always taker (SL/TP are stop-market). Round-trip economics
+        # identical to TradeManager/backtests otherwise.
+        if position.metadata.get("entry_order_type") == "maker":
+            if self.maker_fee_rate is not None:
+                entry_rate = self.maker_fee_rate
+            elif self.fee_rate is not None:
+                entry_rate = self.fee_rate  # flat test override
+            else:
+                entry_rate = instrument_fee_rate(position.symbol, "maker")
+        elif self.fee_rate is not None:
+            entry_rate = self.fee_rate
+        else:
+            entry_rate = instrument_fee_rate(position.symbol, "taker")
+        exit_rate = (
             self.fee_rate
             if self.fee_rate is not None
             else instrument_fee_rate(position.symbol, "taker")
         )
         # Round-trip economics identical to TradeManager/backtests:
         # entry leg at the entry price, exit leg at the exit price.
-        fee = (position.entry_price + price) * quantity * rate
+        fee = (
+            position.entry_price * quantity * entry_rate
+            + price * quantity * exit_rate
+        )
         net = gross - fee
         position.realized_pnl += net
         position.fees += fee

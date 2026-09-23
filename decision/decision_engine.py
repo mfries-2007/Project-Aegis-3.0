@@ -49,6 +49,7 @@ from decision.risk.adaptive_stop import adaptive_stop_loss
 from decision.risk.adaptive_target import adaptive_take_profit
 from decision.risk.risk_reward import risk_reward
 from decision.risk.scalp_geometry import scalp_levels
+from decision.risk.maker_entry import decide as maker_entry_decide
 from decision.risk.swing_geometry import swing_levels
 from decision.risk.fee_wall import clears_fee_wall
 
@@ -868,6 +869,20 @@ class DecisionEngine:
         )
 
         candidate["symbol"] = analysis.get("symbol")
+
+        # Maker-entry verdict (decision.risk.maker_entry): with the
+        # geometry set above (candidate entry level), decide whether
+        # this entry rests post-only at the level (maker fee) or takes
+        # (market). Dampen-only: informational for the execution layer
+        # — it never changes execution_ready or the verdict itself.
+        # Only meaningful when there is a real entry level.
+        if candidate.get("entry"):
+            candidate["maker_entry"] = maker_entry_decide(
+                candidate.get("side") or "",
+                level=candidate["entry"],
+                price=current_price,
+                atr=(analysis.get("indicators") or {}).get("atr14"),
+            )
 
         # -------------------------------------------------
         # VOLUME PERIODICITY CONTEXT (Chen/Kalman applied)
