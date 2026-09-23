@@ -67,12 +67,15 @@ def aggregate_15m_candles(candles):
     return [buckets[key] for key in sorted(buckets)]
 
 
-def atr_15m(candles):
+def atr_15m(candles, precomputed=None):
     """
     ATR14 of the 15m aggregate of a 1m candle window; None when the
     window is too short for a meaningful 15m ATR.
+
+    `precomputed`: engine-built 15m buckets (see scalp_geometry.atr_5m
+    for the measured rationale — same double-build disease, 15m side).
     """
-    buckets = aggregate_15m_candles(candles)
+    buckets = precomputed if precomputed is not None else aggregate_15m_candles(candles)
     if len(buckets) < 15:
         return None
     return atr14(buckets, 14)
@@ -98,15 +101,18 @@ def swing_take_profit(side, entry, stop):
     return entry - risk * SWING_TP_R
 
 
-def swing_levels(side, entry, candles):
+def swing_levels(side, entry, candles, precomputed_15m=None):
     """
     Full swing SL/TP pair from a 1m candle window.
 
     Returns (stop_loss, take_profit, atr_15m). (None, None, None) when
     the window is too short for 15m ATR14 — the caller falls back to the
     1m adaptive path in backtests and refuses the trade live.
+
+    `precomputed_15m` skips re-aggregating the 1m window when the
+    caller already holds the 15m buckets (backtest engine hot path).
     """
-    value = atr_15m(candles)
+    value = atr_15m(candles, precomputed=precomputed_15m)
     if value is None:
         return None, None, None
     stop = swing_stop_loss(side, entry, value)

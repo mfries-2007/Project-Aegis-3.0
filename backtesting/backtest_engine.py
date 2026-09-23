@@ -1007,6 +1007,14 @@ class BacktestEngine:
 
                 backtest=True,
 
+                # The 5m/15m aggregates built above for the HTF
+                # summaries are the exact buckets scalp/swing geometry
+                # needs — hand them down so the decision layer stops
+                # re-bucketing the 1m window per candle (measured 2026-
+                # 09-23: ~9s of a 44s 2500-candle SCALP profile).
+                precomputed_5m=candles_5m,
+                precomputed_15m=candles_15m,
+
                 series=series,
 
                 # Archive index of the current candle: the series is

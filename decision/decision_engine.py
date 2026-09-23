@@ -172,6 +172,8 @@ class DecisionEngine:
         higher_timeframe=None,
         trade_mode="SCALP",
         backtest=False,
+        precomputed_5m=None,
+        precomputed_15m=None,
     ):
 
         # -------------------------------------------------
@@ -257,6 +259,7 @@ class DecisionEngine:
                     side,
                     current_price,
                     candles,
+                    precomputed_5m=precomputed_5m,
                 )
                 if sl is None and not backtest:
                     side = "WAIT"
@@ -275,6 +278,7 @@ class DecisionEngine:
                     side,
                     current_price,
                     candles,
+                    precomputed_15m=precomputed_15m,
                 )
                 if sl is None and not backtest:
                     side = "WAIT"

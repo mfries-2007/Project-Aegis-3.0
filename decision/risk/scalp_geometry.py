@@ -75,12 +75,19 @@ def aggregate_5m_candles(candles):
     return [buckets[key] for key in sorted(buckets)]
 
 
-def atr_5m(candles):
+def atr_5m(candles, precomputed=None):
     """
     ATR14 of the 5m aggregate of a 1m candle window; None when the
     window is too short for a meaningful 5m ATR.
+
+    `precomputed`: an already-aggregated 5m bucket list (the backtest
+    engine builds one per candle for its HTF summaries). When given,
+    the per-decision re-bucketing of the 1m window is skipped — it was
+    5.5s of the 2026-09-23 profile (~13% of the run) rebuilding the
+    exact same buckets. Callers who don't have one pass nothing and
+    get the original behavior.
     """
-    buckets = aggregate_5m_candles(candles)
+    buckets = precomputed if precomputed is not None else aggregate_5m_candles(candles)
     if len(buckets) < 15:
         return None
     return atr14(buckets, 14)
@@ -106,15 +113,18 @@ def scalp_take_profit(side, entry, stop):
     return entry - risk * SCALP_TP_R
 
 
-def scalp_levels(side, entry, candles):
+def scalp_levels(side, entry, candles, precomputed_5m=None):
     """
     Full scalp SL/TP pair from a 1m candle window.
 
     Returns (stop_loss, take_profit, atr_5m). (None, None, None) when
     the window is too short for 5m ATR14 — the caller falls back to the
     1m adaptive path instead of refusing to trade.
+
+    `precomputed_5m` skips re-aggregating the 1m window when the caller
+    already holds the 5m buckets (backtest engine hot path).
     """
-    value = atr_5m(candles)
+    value = atr_5m(candles, precomputed=precomputed_5m)
     if value is None:
         return None, None, None
     stop = scalp_stop_loss(side, entry, value)

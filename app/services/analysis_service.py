@@ -148,6 +148,8 @@ class AnalysisService:
         backtest=False,
         series=None,
         series_index=None,
+        precomputed_5m=None,
+        precomputed_15m=None,
     ):
         if not candles:
             raise ValueError(
@@ -412,6 +414,8 @@ class AnalysisService:
             None,
             trade_mode,
             backtest,
+            precomputed_5m,
+            precomputed_15m,
         )
 
         # -----------------------------------------------------

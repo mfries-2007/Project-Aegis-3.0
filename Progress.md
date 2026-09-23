@@ -4,6 +4,33 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-23 (night) — Data-path vectorization complete; round rescheduled
+
+- **Per-operator directive: vectorize the data path BEFORE scheduling the
+  next round.** Done: the backtest engine already precomputes per-run
+  5m/15m aggregation tables, but scalp/swing geometry re-bucketed the
+  1m window on every decision (~9s of a 44s profiled 2500-candle slice).
+  The engine's aggregates are now threaded through analyze() → decide()
+  → scalp_levels/swing_levels (`precomputed_5m/15m` params); equivalence
+  engine-bucketing vs geometry-bucketing pinned element-for-element in
+  tests/test_precomputed_aggregates.py, None-safety preserved.
+- **indicators/atr.py rewritten as a numpy kernel** (was a pandas
+  DataFrame build per call — 731+ calls/run on the 5m/15m buckets);
+  SMA-of-last-14-TRs semantics identical, covered by the indicator
+  equivalence suites. ADX Pullback `_ema` switched from a pandas Series
+  roundtrip per evaluate to the existing JIT ewm kernel.
+- **Measured, unprofiled**: SCALP 2500-candle slice 43.8s (profiled)
+  → 19.1s wall; 7.6 ms/candle; **projected 86k-candle launcher ~11 min**
+  (last real rounds: 37–52 min/launcher). SWING 18.7s → also ~11 min
+  projected. Full 4-launcher round projected ~50–60 min including
+  one-time report blocks (was 3+ hours).
+- **Scheduling state corrected**: the round_log's last entries are Sep 22
+  night — swing launchers that night had imported the broken exporter
+  before the fix landed (crashed at exit, scalp exit=0 with the fix).
+  The Sep 23 13:30 scheduled firing never reached the bat (no log, no
+  new export). Round rescheduled for tonight with the vectorized engine;
+  swing modes get their first completed export since Sep 20.
+
 ## 2026-09-23 — Demo tracking fix; simplified terminal; strategy efficiency tracker
 
 - **Demo position/profit tracking fixed at the root** (operator report:

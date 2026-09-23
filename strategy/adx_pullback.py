@@ -227,7 +227,9 @@ def _ema(candles, period):
     closes = arrays[2]
     k = 2.0 / (period + 1)
     ext = np.concatenate(([closes[:period].mean()], closes[period:]))
-    return float(
+    # Same recursion the pandas ewm(adjust=False) call made — via the
+    # JIT kernel instead of a Series roundtrip per evaluate().
+    return float(_wilder_ewm_numba(ext, k)[-1]) if NUMBA_AVAILABLE else float(
         pd.Series(ext).ewm(alpha=k, adjust=False).mean().iloc[-1]
     )
 
