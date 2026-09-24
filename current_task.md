@@ -3,7 +3,8 @@
 **Read order for any agent starting here:** this file → `Progress.md` (what
 shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) →
 `docs/SCHEDULED_TASKS.md` (long-job protocol) → `docs/REAL_MONEY_READINESS.md`
-(evidence gates) → `docs/ML_PIPELINE.md` (Phase 9 ML design).
+(evidence gates) → `docs/ML_PIPELINE.md` (Phase 9 ML design) →
+`docs/MAKER_ENTRY_EXPERIMENT.md` (the fee lever's pre-registered trial).
 
 ---
 
@@ -61,11 +62,19 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
   `docs/RESEARCH_NOTES_2026-09-21.txt` (inline approvals/requests) and
   `docs/INDIA_MARKET_PLAN.md`, plus their
   `backtesting/deflated_sharpe.py` dead-constant removal.
-- **Open from the operator's list:** maker-entry experiment rollout
-  (rest/replace loop in `demo_trading_service` + fill-rate/adverse-
-  selection reporting), P0 full-suite test environment (C7), the
-  intelligence-model accuracy pass (Wilson/Monte Carlo/naive-Bayes
-  upgrades).
+- **Intelligence accuracy:** Phase 10 verdicts now carry an
+  `evidence_power` block (`c30f944`) — at 41 trades this store can only
+  prove win-rate edges of ~22 points, which is why the raw 53% WR cell
+  reads UNCERTAIN in the Bayesian layer.
+- **Maker-entry experiment designed** (`docs/MAKER_ENTRY_EXPERIMENT.md`):
+  measurement definitions (fill rate, adverse selection in ATR units,
+  fee saving, missed-opportunity cost), three stages with stop rules,
+  and pre-registered promote/revert/drop verdicts. Stage 1 needs the
+  rest/replace loop in `demo_trading_service` + `intended_entry_price`
+  logging (also outstanding item A5).
+- **Open from the operator's list:** P0 full-suite test environment
+  (C7 — collection works; the full RUN cannot be validated while a
+  round holds the CPU, per the RAM rule), maker Stage 1 rollout.
 
 ## State as of 2026-09-23 (evening)
 

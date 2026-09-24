@@ -44,6 +44,21 @@ the real engine:
   per-chunk evidence. They go to stderr → the launcher log.
 - 52 tests green across the touched surfaces (strategy ports, quiet mode,
   trade context/report, precomputed aggregates).
+- **The question closed, end to end:** the restarted round finished BTC
+  SWING in **1,709 s (28.5 min)** for 93,189 candles — 81 trades, export
+  written to `data/backtests/BTCUSD_SWING_latest.json` at 20:24 — against
+  the same archive that previously "took 12 hours". ETH SWING followed in
+  the same round on the fixed code.
+- **Evidence power added to the verdicts** (`c30f944`): the Phase 10
+  report now states what the sample could prove — at 41 trades, only
+  win-rate edges of ~22 points or ~0.44/trade are detectable, so the
+  flagship cell's 53% win rate and positive expectancy are formally
+  indistinguishable from luck. Advisory only; never gates execution.
+- **Maker-entry experiment pre-registered**
+  (`docs/MAKER_ENTRY_EXPERIMENT.md`): fill rate, adverse selection in ATR
+  units, realized fee saving and missed-opportunity cost, three stages
+  with stop rules at 25%/50% fill rate, and promote/revert/drop verdicts
+  at ≥30 filled rests per strategy.
 
 ## 2026-09-23 (late night) — Maker-entry lever + decay monitor in the GUI
 

@@ -28,6 +28,9 @@ Each item: what it is → implementation plan → what it improves → source.
   `maker_probability` per strategy in the backtest cost model once the
   demo fill rate is known. No verdict is claimable from paper fills
   alone — the whole question is adverse selection on REAL books.
+  **The experiment itself is now pre-registered** in
+  `docs/MAKER_ENTRY_EXPERIMENT.md`: metrics, stages, stop rules and the
+  promote/revert/ drop decision table.
 - **Improves:** expectancy directly (~0.04%/side); converts the fee
   wall from a wall into a discount for patient entries.
 - **Source:** RESEARCH_NOTES #7 (Hummingbot), Tier 1 list, Part 3 meta-lesson (b).
