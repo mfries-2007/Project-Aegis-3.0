@@ -59,6 +59,21 @@ the real engine:
   units, realized fee saving and missed-opportunity cost, three stages
   with stop rules at 25%/50% fill rate, and promote/revert/drop verdicts
   at ≥30 filled rests per strategy.
+- **Maker Stage 1 shipped (evening):** `app/services/maker_rest_service.py`
+  — the rest/replace loop on the demo testnet behind `AEGIS_MAKER_ENTRY=1`:
+  post-only rest at the verdict's level (risk-gated), fill detection from
+  the demo recorder's position poll, take-if-crossed at 0.25R past the
+  level (cancel → taker fallback), 12-tick timeout (cancel, never chase),
+  one rest per symbol. Every transition writes
+  `data/execution/maker_events.jsonl`; `tools/maker_trial_report.py`
+  prints per-strategy fill rates and (with `--with-candles`) adverse
+  selection in ATR units against the pre-registered PROMOTE rule.
+- **Latent demo bug fixed en route:** `demo_trading_service` registered
+  automated entries with `demo_trade_recorder`, a singleton that does not
+  exist (the module exports `demo_recorder`) — the import always failed,
+  so automated demo positions were never recorder-tracked and their
+  closes could not reach the learning feed. Now registers with the real
+  singleton. 53 tests green across maker/demo/safety surfaces.
 
 ## 2026-09-23 (late night) — Maker-entry lever + decay monitor in the GUI
 

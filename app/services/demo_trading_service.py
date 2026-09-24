@@ -148,11 +148,14 @@ class DemoTradingService:
         One automation pass. Returns a note dict or None. Every path
         is exception-safe: a demo problem must never break analysis.
         Also drives the close recorder (execution.demo_recorder) so
-        fills — manual and automated alike — land in the learning feed.
+        fills — manual and automated alike — land in the learning feed,
+        and the maker rest/replace loop when the experiment is on
+        (AEGIS_MAKER_ENTRY=1; docs/MAKER_ENTRY_EXPERIMENT.md Stage 1).
         """
         self._poll_recorder()
+        maker_note = self._maker_tick(decision)
         if not self._enabled:
-            return None
+            return maker_note
         if not execution_safety_service.is_armed():
             self._enabled = False
             return {"status": "disabled", "reason": "layer disarmed"}
@@ -243,11 +246,9 @@ class DemoTradingService:
         # The recorder tracks this position so its close (fill or
         # manual) lands in the learning feed with corrected money math.
         try:
-            from execution.demo_recorder import (
-                demo_trade_recorder,
-            )
+            from execution.demo_recorder import demo_recorder
 
-            demo_trade_recorder.register_entry(
+            demo_recorder.register_entry(
                 manager._product_id(symbol),
                 symbol,
                 side,
@@ -317,6 +318,19 @@ class DemoTradingService:
             demo_recorder.poll()
         except Exception as error:  # noqa: BLE001
             print("[DEMO RECORDER]", error)
+
+    def _maker_tick(self, decision):
+        """Maker rest/replace lifecycle (Stage 1 trial). Off unless
+        AEGIS_MAKER_ENTRY=1; a failure never breaks the demo tick."""
+        try:
+            from app.services.maker_rest_service import (
+                maker_rest_service,
+            )
+
+            return maker_rest_service.on_decision(decision)
+        except Exception as error:  # noqa: BLE001
+            print("[MAKER REST]", error)
+            return None
 
     def recorder_state(self):
         """Tracked demo positions for UI panels (read-only facade over

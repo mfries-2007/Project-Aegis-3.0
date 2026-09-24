@@ -1,0 +1,215 @@
+"""Maker rest service (Stage 1): lifecycle through a fake manager.
+
+Covers: feature gate off by default, rest placement with post_only,
+fill detection via the recorder, take-if-crossed fallback, timeout
+cancel, and the event records each transition writes.
+"""
+
+import json
+
+from app.services import maker_rest_service as module
+from app.services.maker_rest_service import (
+    MAKER_REST_TIMEOUT_TICKS,
+    MakerRestService,
+)
+
+
+class FakeManager:
+    def __init__(self):
+        self.limit_orders = []
+        self.cancels = []
+
+    def place_limit_order(self, symbol, side, lots, limit_price, **kwargs):
+        self.limit_orders.append(
+            (symbol, side, lots, limit_price, kwargs)
+        )
+        return {"order_id": 777, "state": "open"}
+
+    def cancel_order(self, symbol, order_id):
+        self.cancels.append((symbol, order_id))
+        return {"state": "cancelled"}
+
+
+def make_service(monkeypatch, tmp_path, enabled=True, open_position=False):
+    import app.services.demo_trading_service as demo_module
+
+    monkeypatch.setenv("AEGIS_MAKER_ENTRY", "1" if enabled else "0")
+    manager = FakeManager()
+    service = MakerRestService()
+    monkeypatch.setattr(service, "_get_manager", lambda: manager)
+    monkeypatch.setattr(
+        service, "_position_open", lambda symbol: open_position
+    )
+    monkeypatch.setattr(service, "_register_fill", lambda s, r: None)
+    monkeypatch.setattr(
+        module, "MAKER_EVENTS_PATH", tmp_path / "maker_events.jsonl"
+    )
+    monkeypatch.setattr(
+        demo_module, "DEMO_TRADES_PATH", tmp_path / "demo_trades.jsonl"
+    )
+    return service, manager
+
+
+def _decision(**overrides):
+    decision = {
+        "symbol": "BTCUSD",
+        "execution_ready": True,
+        "strategy": "FVG",
+        "side": "BUY",
+        "entry": 99_500.0,
+        "stop_loss": 99_000.0,
+        "take_profit": 101_000.0,
+        "price": 99_800.0,
+        "maker_entry": {
+            "action": "MAKER_REST",
+            "post_only": True,
+            "limit_price": 99_500.0,
+            "reason": "level below price: rest post-only",
+        },
+    }
+    decision.update(overrides)
+    return decision
+
+
+def _events(tmp_path):
+    path = tmp_path / "maker_events.jsonl"
+    if not path.exists():
+        return []
+    return [
+        json.loads(line)
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+
+
+def test_disabled_without_env_flag(monkeypatch, tmp_path):
+    monkeypatch.delenv("AEGIS_MAKER_ENTRY", raising=False)
+    assert MakerRestService.enabled() is False
+    service, _ = make_service(monkeypatch, tmp_path, enabled=False)
+    assert service.on_decision(_decision()) is None
+    assert service.resting_state() == {}
+
+
+def test_taker_verdict_never_rests(monkeypatch, tmp_path):
+    service, manager = make_service(monkeypatch, tmp_path)
+    decision = _decision(
+        maker_entry={"action": "TAKER", "post_only": False,
+                     "limit_price": None, "reason": "crossed"},
+    )
+    assert service.on_decision(decision) is None
+    assert manager.limit_orders == []
+
+
+def test_rest_places_post_only_limit_and_records(monkeypatch, tmp_path):
+    service, manager = make_service(monkeypatch, tmp_path)
+    note = service.on_decision(_decision())
+    assert note == {"status": "resting", "symbol": "BTCUSD"}
+    symbol, side, lots, price, kwargs = manager.limit_orders[0]
+    assert (symbol, side, lots) == ("BTCUSD", "BUY", 1)
+    assert price == 99_500.0
+    assert kwargs["post_only"] is True
+    placed = _events(tmp_path)
+    assert placed[0]["event"] == "REST_PLACED"
+    assert placed[0]["post_only"] is True
+
+
+def test_second_decision_does_not_replace_the_rest(monkeypatch, tmp_path):
+    service, manager = make_service(monkeypatch, tmp_path)
+    service.on_decision(_decision())
+    service.on_decision(
+        _decision(maker_entry={"action": "MAKER_REST", "post_only": True,
+                               "limit_price": 99_400.0, "reason": "r"})
+    )
+    assert len(manager.limit_orders) == 1
+    assert service.resting_state()["BTCUSD"]["limit_price"] == 99_500.0
+
+
+def test_fill_detected_via_recorder(monkeypatch, tmp_path):
+    service, manager = make_service(monkeypatch, tmp_path)
+    service.on_decision(_decision())
+    # The fill poll now sees size > 0 on the tracked product.
+    monkeypatch.setattr(
+        service, "_position_open", lambda symbol: True
+    )
+    note = service.on_decision(_decision(price=99_500.0))
+    assert note == {"status": "filled", "symbol": "BTCUSD"}
+    assert service.resting_state() == {}
+    events = _events(tmp_path)
+    assert events[-1]["event"] == "REST_FILLED"
+    assert events[-1]["intended_entry_price"] == 99_500.0
+
+
+def test_crossed_level_cancels_and_falls_back_to_taker(monkeypatch, tmp_path):
+    service, manager = make_service(monkeypatch, tmp_path)
+    service.on_decision(_decision())
+    # BUY rest at 99_500 with stop 99_000: 0.25R below the level is
+    # 99_375. Price there means the level is being violated.
+    note = service.on_decision(_decision(price=99_300.0))
+    assert note["status"] == "crossed"
+    assert note["action"] == "taker_fallback"
+    assert manager.cancels == [("BTCUSD", 777)]
+    events = _events(tmp_path)
+    assert any(e["event"] == "REST_CANCELLED_CROSSED" for e in events)
+    assert any(e["event"] == "TAKER_FALLBACK" for e in events)
+    assert service.resting_state() == {}
+
+
+def test_timeout_cancels_without_chasing(monkeypatch, tmp_path):
+    service, manager = make_service(monkeypatch, tmp_path)
+    service.on_decision(_decision())
+    note = None
+    for _ in range(MAKER_REST_TIMEOUT_TICKS):
+        note = service.on_decision(_decision(price=99_800.0))
+    assert note == {"status": "timeout", "symbol": "BTCUSD"}
+    assert len(manager.cancels) == 1
+    events = _events(tmp_path)
+    assert any(e["event"] == "REST_CANCELLED_TIMEOUT" for e in events)
+    assert any(e["event"] == "MISSED_OPPORTUNITY" for e in events)
+
+
+def test_open_position_blocks_a_new_rest(monkeypatch, tmp_path):
+    service, manager = make_service(
+        monkeypatch, tmp_path, open_position=True
+    )
+    note = service.on_decision(_decision())
+    assert note == {"status": "skipped", "reason": "position open"}
+    assert manager.limit_orders == []
+
+
+def test_exception_never_breaks_the_tick(monkeypatch, tmp_path):
+    service, manager = make_service(monkeypatch, tmp_path)
+
+    def boom():
+        raise RuntimeError("risk gate offline")
+
+    monkeypatch.setattr(service, "_get_manager", boom)
+    note = service.on_decision(_decision())
+    assert note["status"] == "error"
+    assert "risk gate offline" in note["reason"]
+
+
+def test_demo_tick_wires_the_service(monkeypatch, tmp_path):
+    from app.services.demo_trading_service import DemoTradingService
+
+    service = DemoTradingService()
+    service._enabled = False
+
+    calls = []
+
+    class FakeMaker:
+        def on_decision(self, decision):
+            calls.append(decision)
+            return {"status": "resting", "symbol": "BTCUSD"}
+
+    import app.services.demo_trading_service as demo_module
+
+    fake = FakeMaker()
+    monkeypatch.setattr(
+        demo_module, "maker_rest_service", fake, raising=False
+    )
+    monkeypatch.setattr(
+        "app.services.maker_rest_service.maker_rest_service", fake
+    )
+    note = service.tick({"symbol": "BTCUSD"})
+    assert calls == [{"symbol": "BTCUSD"}]
+    assert note == {"status": "resting", "symbol": "BTCUSD"}

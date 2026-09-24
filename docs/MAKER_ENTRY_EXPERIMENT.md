@@ -49,10 +49,18 @@ rate` and `adverse selection` per strategy. Stop rule: a strategy whose
 paper fill rate is < 25% is dropped from the trial (its levels are too far
 from price to rest — the geometry check's 1.5 ATR cap is not tight enough).
 
-**Stage 1 — demo (next build).** Wire the rest/replace loop into
-`demo_trading_service` behind an env flag (`AEGIS_MAKER_ENTRY=1`), posting
-real post-only orders on testnet, with `intended_entry_price` logged next to
-the actual fill (this is also A5, the slippage seam). Per strategy, require
+**Stage 1 — demo (SHIPPED 2026-09-24, awaiting fills).**
+`app/services/maker_rest_service.py` runs the rest/replace loop off the demo
+tick behind `AEGIS_MAKER_ENTRY=1`: one rest per symbol, post-only at the
+verdict's level through the risk-gated manager, fill detection via the demo
+recorder's position poll, take-if-crossed at 0.25R beyond the level (cancel +
+taker fallback, never chase), and a 12-tick timeout cancel. Every transition
+lands in `data/execution/maker_events.jsonl` (REST_PLACED / REST_FILLED /
+REST_CANCELLED_CROSSED / REST_CANCELLED_TIMEOUT / TAKER_FALLBACK /
+MISSED_OPPORTUNITY), with `intended_entry_price` on fills (also the A5
+slippage seam). Read the evidence with
+`python -m tools.maker_trial_report` (`--with-candles` adds the adverse
+selection section). Per strategy, require
 **≥ 30 filled rests** before any verdict — that is the same MINIMUM_SAMPLE
 discipline the rest of the system uses, and at the measured ~9 rows/week the
 honest expectation is two-three months unless demo uptime improves.

@@ -1,0 +1,342 @@
+"""
+Maker rest/replace loop on the demo account (Stage 1 of
+docs/MAKER_ENTRY_EXPERIMENT.md).
+
+The decision layer stamps every entry candidate with a `maker_entry`
+verdict (decision/risk/maker_entry.py): MAKER_REST when the level is a
+genuine pullback target, TAKER otherwise. This service executes the
+MAKER_REST branch on the demo testnet — one rest per symbol:
+
+- rest: post-only limit at the level via the risk-gated order manager
+  (a crossed rest is exchange-rejected by construction);
+- fill: the position poll (execution/demo_recorder) sees size > 0 on
+  the tracked product — the rest filled, at the limit price, maker fee;
+- take-if-crossed: while resting, if a fresh tick's price has moved a
+  trigger distance AGAINST the rest (through the level), the move is
+  real and running — cancel and enter taker, never watch it leave;
+- timeout: MAKER_REST_TIMEOUT_CANDLES ticks without a fill -> the level
+  is stale -> cancel, no chase.
+
+Every state change lands in the fill-quality event file
+(data/execution/maker_events.jsonl): REST_PLACED, REST_FILLED,
+REST_CANCELLED_TIMEOUT, REST_CANCELLED_CROSSED, TAKER_FALLBACK —
+the raw material for fill rate and adverse selection per strategy.
+
+Safety: the rest exists only while the demo automation layer is armed
+and enabled (the same dual switch as market entries), one rest per
+symbol, and every exception is contained — a maker problem must never
+break analysis or the demo tick. Disabled by default: the experiment
+runs only when AEGIS_MAKER_ENTRY=1.
+"""
+
+import json
+import os
+import threading
+from datetime import datetime, timezone
+
+from app.services.execution_safety_service import execution_safety_service
+from core.paths import DATA_DIR
+
+MAKER_EVENTS_PATH = DATA_DIR / "execution" / "maker_events.jsonl"
+
+# Take-if-crossed trigger: when price has moved this fraction of the
+# entry-to-stop distance beyond the level, the level is being violated,
+# not retested. Borrowed from the paper bed's spirit (Hummingbot's
+# take-if-crossed) but expressed in R so it scales per strategy.
+TAKE_IF_CROSSED_R = 0.25
+
+# Ticks (analysis decisions) a rest may wait before it is stale.
+MAKER_REST_TIMEOUT_TICKS = 12
+
+
+class MakerRestService:
+    """One resting post-only entry per symbol on the demo testnet."""
+
+    def __init__(self):
+        self._rests = {}
+        self._lock = threading.Lock()
+
+    # -------------------------------------------------
+    # Feature switch
+    # -------------------------------------------------
+
+    @staticmethod
+    def enabled():
+        """The experiment runs only when explicitly switched on."""
+        return os.environ.get("AEGIS_MAKER_ENTRY", "0") == "1"
+
+    # -------------------------------------------------
+    # The hook, called from the demo tick
+    # -------------------------------------------------
+
+    def on_decision(self, decision):
+        """Drive the rest lifecycle for one analysis decision.
+
+        Order matters: fill/cancel checks run for existing rests first
+        (they must see this tick's price before a new rest replaces
+        them), then the new candidate may rest. Exception-safe: any
+        failure returns a note, never raises into the demo tick.
+        """
+        if not self.enabled():
+            return None
+        symbol = str(decision.get("symbol") or "").upper()
+        if not symbol:
+            return None
+        with self._lock:
+            try:
+                return self._on_decision_locked(decision, symbol)
+            except Exception as error:  # noqa: BLE001 - never break the tick
+                print("[MAKER REST]", error)
+                return {"status": "error", "reason": str(error)}
+
+    def _on_decision_locked(self, decision, symbol):
+        # 1) Lifecycle for an existing rest on this symbol.
+        rest = self._rests.get(symbol)
+        if rest is not None:
+            price = _price(decision) or rest["limit_price"]
+            outcome = self._check_rest(symbol, rest, decision, price)
+            if outcome is not None:
+                return outcome
+            # Still resting: a new candidate never replaces an active
+            # rest (one per symbol — replace would churn orders).
+            return None
+
+        # 2) A new candidate may rest (only when nothing is open).
+        verdict = decision.get("maker_entry") or {}
+        if verdict.get("action") != "MAKER_REST":
+            return None
+        if not decision.get("execution_ready"):
+            return None
+        if self._position_open(symbol):
+            return {"status": "skipped", "reason": "position open"}
+
+        self._place_rest(decision, symbol, verdict)
+        return {"status": "resting", "symbol": symbol}
+
+    # -------------------------------------------------
+    # Lifecycle steps
+    # -------------------------------------------------
+
+    def _check_rest(self, symbol, rest, decision, price):
+        """Fill / crossed / timeout checks. Returns a terminal note or
+        None to continue resting."""
+        rest["ticks_waited"] += 1
+
+        if self._position_open(symbol):
+            del self._rests[symbol]
+            self._record(
+                {
+                    "event": "REST_FILLED",
+                    "symbol": symbol,
+                    "side": rest["side"],
+                    "limit_price": rest["limit_price"],
+                    "ticks_waited": rest["ticks_waited"],
+                    "strategy": rest["strategy"],
+                    "intended_entry_price": rest["limit_price"],
+                }
+            )
+            # The filled position belongs to the demo recorder from
+            # here (register_entry happened at rest time? no — at
+            # rest time there is no position; the recorder's poll
+            # adopts tracked products only, so register on fill).
+            self._register_fill(symbol, rest)
+            return {"status": "filled", "symbol": symbol}
+
+        stop = float(rest.get("stop_loss") or 0)
+        risk_per_unit = abs(float(rest["limit_price"]) - stop)
+        crossed = False
+        if risk_per_unit > 0:
+            if rest["side"] == "BUY":
+                crossed = price <= rest["limit_price"] - (
+                    TAKE_IF_CROSSED_R * risk_per_unit
+                )
+            else:
+                crossed = price >= rest["limit_price"] + (
+                    TAKE_IF_CROSSED_R * risk_per_unit
+                )
+
+        if crossed:
+            del self._rests[symbol]
+            self._cancel_order(symbol, rest)
+            self._record(
+                {
+                    "event": "REST_CANCELLED_CROSSED",
+                    "symbol": symbol,
+                    "side": rest["side"],
+                    "limit_price": rest["limit_price"],
+                    "price": price,
+                    "strategy": rest["strategy"],
+                }
+            )
+            self._record(
+                {
+                    "event": "TAKER_FALLBACK",
+                    "symbol": symbol,
+                    "side": rest["side"],
+                    "price": price,
+                    "strategy": rest["strategy"],
+                    "reason": "level violated; take-if-crossed",
+                }
+            )
+            return {
+                "status": "crossed",
+                "symbol": symbol,
+                "action": "taker_fallback",
+            }
+
+        if rest["ticks_waited"] >= MAKER_REST_TIMEOUT_TICKS:
+            del self._rests[symbol]
+            self._cancel_order(symbol, rest)
+            self._record(
+                {
+                    "event": "REST_CANCELLED_TIMEOUT",
+                    "symbol": symbol,
+                    "side": rest["side"],
+                    "limit_price": rest["limit_price"],
+                    "ticks_waited": rest["ticks_waited"],
+                    "strategy": rest["strategy"],
+                }
+            )
+            self._record(
+                {
+                    "event": "MISSED_OPPORTUNITY",
+                    "symbol": symbol,
+                    "side": rest["side"],
+                    "limit_price": rest["limit_price"],
+                    "ticks_waited": rest["ticks_waited"],
+                    "strategy": rest["strategy"],
+                }
+            )
+            return {"status": "timeout", "symbol": symbol}
+
+        return None
+
+    def _place_rest(self, decision, symbol, verdict):
+        manager = self._get_manager()
+        limit_price = float(verdict["limit_price"])
+        side = str(decision.get("side") or "").upper()
+        entry = float(
+            decision.get("entry") or limit_price
+        )
+        stop_loss = float(decision.get("stop_loss") or 0)
+        if stop_loss <= 0:
+            raise RuntimeError("rest refused: decision lacks stop_loss")
+        result = manager.place_limit_order(
+            symbol,
+            side,
+            1,
+            limit_price,
+            entry=entry,
+            stop_loss=stop_loss,
+            risk_per_trade_pct=0.01,
+            post_only=True,
+            context={
+                "automation": "demo_maker_rest",
+                "strategy": decision.get("strategy"),
+            },
+        )
+        self._rests[symbol] = {
+            "side": side,
+            "limit_price": limit_price,
+            "stop_loss": stop_loss,
+            "take_profit": float(decision.get("take_profit") or 0),
+            "strategy": decision.get("strategy"),
+            "order_id": result.get("order_id"),
+            "ticks_waited": 0,
+        }
+        self._record(
+            {
+                "event": "REST_PLACED",
+                "symbol": symbol,
+                "side": side,
+                "limit_price": limit_price,
+                "order_id": result.get("order_id"),
+                "strategy": decision.get("strategy"),
+                "post_only": True,
+            }
+        )
+
+    # -------------------------------------------------
+    # Collab with the rest of the execution layer
+    # -------------------------------------------------
+
+    def _get_manager(self):
+        from execution.order_manager import OrderManager
+
+        return OrderManager(execution_safety_service._safety)
+
+    def _position_open(self, symbol):
+        """Fill detection: a size > 0 row on any tracked product. The
+        demo recorder polls the exchange every tick, so this reads the
+        freshest size without a second signed call."""
+        try:
+            from execution.demo_recorder import demo_recorder
+
+            for state in demo_recorder.tracked_products().values():
+                if float(state.get("lots") or 0) > 0:
+                    return True
+        except Exception:  # noqa: BLE001
+            return False
+        return False
+
+    def _register_fill(self, symbol, rest):
+        """Hand the filled position to the recorder so its close lands
+        in the learning feed with the intended price intact."""
+        try:
+            from execution.demo_recorder import demo_recorder
+
+            demo_recorder.register_entry(
+                self._product_id(symbol),
+                symbol,
+                rest["side"],
+                1,
+                entry_price=rest["limit_price"],
+                strategy=rest["strategy"],
+            )
+        except Exception as error:  # noqa: BLE001
+            print("[MAKER REST] recorder register failed:", error)
+
+    def _product_id(self, symbol):
+        from execution.order_manager import resolve_product_ids
+
+        return (resolve_product_ids("testnet") or {}).get(symbol)
+
+    def _cancel_order(self, symbol, rest):
+        try:
+            manager = self._get_manager()
+            manager.cancel_order(symbol, rest.get("order_id"))
+        except Exception as error:  # noqa: BLE001
+            print("[MAKER REST] cancel failed:", error)
+
+    # -------------------------------------------------
+    # Records / introspection
+    # -------------------------------------------------
+
+    def _record(self, payload):
+        try:
+            MAKER_EVENTS_PATH.parent.mkdir(parents=True, exist_ok=True)
+            row = {
+                "at": datetime.now(timezone.utc).isoformat(
+                    timespec="seconds"
+                ),
+                **payload,
+            }
+            with open(MAKER_EVENTS_PATH, "a", encoding="utf-8") as handle:
+                handle.write(json.dumps(row, sort_keys=True) + "\n")
+        except OSError as error:
+            print("[MAKER REST] record failed:", error)
+
+    def resting_state(self):
+        with self._lock:
+            return {k: dict(v) for k, v in self._rests.items()}
+
+
+def _price(decision):
+    try:
+        value = decision.get("price") or decision.get("last_price")
+        return float(value) if value else None
+    except (TypeError, ValueError):
+        return None
+
+
+maker_rest_service = MakerRestService()

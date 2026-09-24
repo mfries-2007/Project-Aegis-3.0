@@ -66,15 +66,20 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
   `evidence_power` block (`c30f944`) — at 41 trades this store can only
   prove win-rate edges of ~22 points, which is why the raw 53% WR cell
   reads UNCERTAIN in the Bayesian layer.
-- **Maker-entry experiment designed** (`docs/MAKER_ENTRY_EXPERIMENT.md`):
-  measurement definitions (fill rate, adverse selection in ATR units,
-  fee saving, missed-opportunity cost), three stages with stop rules,
-  and pre-registered promote/revert/drop verdicts. Stage 1 needs the
-  rest/replace loop in `demo_trading_service` + `intended_entry_price`
-  logging (also outstanding item A5).
+- **Maker Stage 1 SHIPPED:** `app/services/maker_rest_service.py` runs
+  the rest/replace loop off the demo tick behind `AEGIS_MAKER_ENTRY=1`
+  (post-only rest → fill detect via the recorder poll → take-if-crossed
+  at 0.25R → 12-tick timeout), every transition recorded to
+  `data/execution/maker_events.jsonl`; `tools/maker_trial_report.py`
+  prints fill rate + adverse selection per strategy. Also fixed en
+  route: `demo_trading_service` registered entries with a
+  non-existent `demo_trade_recorder` singleton — automated demo
+  positions were never recorder-tracked; the correct `demo_recorder`
+  is now used.
 - **Open from the operator's list:** P0 full-suite test environment
   (C7 — collection works; the full RUN cannot be validated while a
-  round holds the CPU, per the RAM rule), maker Stage 1 rollout.
+  round holds the CPU, per the RAM rule), maker Stage 2 cost-model
+  encoding once demo fills accrue.
 
 ## State as of 2026-09-23 (evening)
 

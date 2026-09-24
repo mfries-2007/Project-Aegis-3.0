@@ -81,10 +81,14 @@ Each item: what it is → implementation plan → what it improves → source.
   per-entry instead of a fixed constant.
 - **Source:** Tier 2 list, decision_context.jsonl design.
 
-### A5. Slippage measurement (intended vs fill)
-- **What:** the Phase 10 slippage column is still None (verified:
-  demo_recorder has no intended_price). True execution quality needs
-  intended-vs-fill per entry.
+### A5. Slippage measurement (intended vs fill) — recorder HALF SHIPPED
+- **Update 2026-09-24:** the recorder DOES persist `intended_entry_price`
+  at registration and computes `entry_slippage_bps` on close (the
+  A2-session claim "no intended_price" was stale). Maker Stage 1 fills
+  also register with the intended price. **Still open:** steps (3)–(4) —
+  aggregating measured slippage per strategy×session into the evidence
+  tables and feeding distributions (not flat estimates) into the cost
+  model.
 - **Plan:** (1) recorder already knows mark at registration — persist
   `intended_price` on entry; (2) compute slippage bps on close;
   (3) aggregate per strategy×session into the evidence tables;
