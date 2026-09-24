@@ -139,6 +139,78 @@ def test_break_even_result_label(tmp_path):
     assert closed["result"] == "BREAK EVEN"
 
 
+def test_lifecycle_writes_upsert_instead_of_inserting_twins(tmp_path):
+    """A2 regression: open once, mutate, close — the table must end
+    with exactly ONE row carrying the final exit fields, not a new row
+    per stop-move/close (the INSERT-only bug that bred 53 phantoms)."""
+    manager = make_manager(tmp_path)
+    open_long(manager)
+
+    # The open must have stamped a database id onto the active trade.
+    assert manager.active_trade.get("id") is not None
+
+    manager.move_break_even()
+    manager.trail(60500)
+    manager.close_trade(70000, "TAKE PROFIT")
+
+    conn = sqlite3.connect(tmp_path / "aegis.db")
+    rows = conn.execute("SELECT * FROM trades").fetchall()
+    columns = [d[1] for d in conn.execute("PRAGMA table_info(trades)")]
+    conn.close()
+
+    assert len(rows) == 1, "each real trade must be exactly one row"
+    record = dict(zip(columns, rows[0]))
+    assert record["exit_price"] == 70000
+    assert record["reason"] == "TAKE PROFIT"
+    assert record["result"] == "WIN"
+    assert record["quantity"] == 0.001  # identity preserved through updates
+
+
+def test_close_updates_the_open_row_not_a_new_one(tmp_path):
+    """update_trade targets the stamped id; save() stays INSERT-only for
+    direct callers (demo_recorder) which have no lifecycle id."""
+    database = MemoryDatabase(tmp_path)
+    database.save(
+        {
+            "symbol": "ETHUSD",
+            "side": "SELL",
+            "entry": 3000,
+            "stop_loss": 3050,
+            "take_profit": 2900,
+            "quantity": 0.1,
+            "regime": "TRENDING_BEAR",
+            "confidence": 72,
+        }
+    )
+    row_id = database.connection.execute(
+        "SELECT last_insert_rowid()"
+    ).fetchone()[0]
+
+    changed = database.update_trade(
+        row_id,
+        {
+            "exit": 2900,
+            "reason": "TAKE PROFIT",
+            "result": "WIN",
+            "pnl": 9.0,
+            "pnl_per_unit": 100.0,
+            "r": 2.0,
+        },
+    )
+
+    assert changed == 1
+    row = database.all()[0]
+    assert row["exit_price"] == 2900
+    assert row["result"] == "WIN"
+    assert row["reason"] == "TAKE PROFIT"  # reason now round-trips
+    assert row["confidence"] == 72  # untouched (not in the update dict)
+    assert row["regime"] == "TRENDING_BEAR"  # untouched
+
+    # Identity columns are immutable through update_trade.
+    changed = database.update_trade(row_id, {"entry": 1.0, "symbol": "X"})
+    assert changed == 0
+
+
 def test_database_roundtrip_persists_size_fields(tmp_path):
     database = MemoryDatabase(tmp_path)
     database.save_trade(

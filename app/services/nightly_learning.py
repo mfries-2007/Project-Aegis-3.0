@@ -145,6 +145,28 @@ def run_nightly_learning(database=None, log_path=LOG_FILE, train=True):
         except Exception as error:  # noqa: BLE001 - decay is best-effort
             result["decay_error"] = str(error)
 
+        # Bayesian expectancy posteriors (research-notes Tier B):
+        # Beta(1,1)-updated win-rate credible intervals per
+        # strategy|regime cell — honest uncertainty where raw win-rate
+        # counts lie. Persisted for evidence joins and the analytics
+        # panel; best-effort, never fatal.
+        try:
+            from learning.bayesian_expectancy import (
+                build_posteriors,
+                save_report as save_bayesian_report,
+            )
+
+            posteriors = build_posteriors(db.load_all())
+            save_bayesian_report(posteriors)
+            result["bayesian_cells"] = len(posteriors)
+            result["bayesian_credible_edge"] = sorted(
+                key
+                for key, cell in posteriors.items()
+                if cell.get("credible_edge")
+            )
+        except Exception as error:  # noqa: BLE001 - posteriors are best-effort
+            result["bayesian_error"] = str(error)
+
         # Intraday volume periodicity profile (Chen/Kalman applied):
         # 24 UTC-hour buckets of typical volume per symbol from stored
         # candles. Consumed as a decision-context feature

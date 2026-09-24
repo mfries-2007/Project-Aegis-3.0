@@ -116,6 +116,9 @@ class TradeDatabase:
             "intended_entry": "REAL",
             "entry_fill_price": "REAL",
             "entry_slippage_bps": "REAL",
+            # Close reason (TAKE PROFIT / STOP / MANUAL). Legacy tables
+            # built before the column existed get it here.
+            "reason": "TEXT",
         }
 
         for column, column_type in additions.items():
@@ -152,6 +155,7 @@ class TradeDatabase:
             r_multiple,
             confidence,
             result,
+            reason,
             timestamp,
             quantity,
             leverage,
@@ -168,7 +172,7 @@ class TradeDatabase:
 
             VALUES
 
-            (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 
             """,
 
@@ -195,6 +199,7 @@ class TradeDatabase:
             trade.get("confidence"),
 
             trade.get("result"),
+            trade.get("reason") or (datetime.now().isoformat() if trade.get("exit") is None else None),
             datetime.now().isoformat(),            trade.get("quantity"),
 
             trade.get("leverage"),
@@ -233,6 +238,97 @@ class TradeDatabase:
 
         self.save(trade)
 
+    # -----------------------------
+    # Lifecycle writes (A2 fix):
+    # open_trade used to INSERT and every stop-move/close INSERTED AGAIN,
+    # so each real trade left phantom twin rows (result=NULL, no exit)
+    # that polluted the learning ingest. Lifecycle writes now upsert:
+    # one row per trade, mutated in place.
+    # -----------------------------
+
+    OPEN_UPDATE_FIELDS = (
+        "stop_loss",
+        "take_profit",
+        "regime",
+        "confidence",
+        "strategy",
+        "trade_mode",
+        "mode",
+        "source",
+        "intended_entry",
+        "entry_fill_price",
+        "entry_slippage_bps",
+        "quantity",
+        "leverage",
+        "fees",
+    )
+
+    CLOSE_UPDATE_FIELDS = (
+        "exit",
+        "reason",
+        "result",
+        "fees",
+        "pnl",
+        "pnl_per_unit",
+        "r",
+        "stop_loss",
+        "regime",
+        "confidence",
+        "quantity",
+        "leverage",
+    )
+
+    COLUMN_FOR_FIELD = {
+        "exit": "exit_price",
+        "r": "r_multiple",
+        "mode": "trade_mode",
+    }
+
+    def save_open(self, trade: dict):
+        """
+        Insert an open trade row and stamp its database id back onto the
+        dict (key `id`). TradeManager mutations then target this row.
+        """
+
+        self.save(trade)
+
+        row_id = self.connection.execute(
+            "SELECT last_insert_rowid()"
+        ).fetchone()[0]
+        trade["id"] = row_id
+
+        return row_id
+
+    def update_trade(self, trade_id, trade: dict):
+        """
+        Update the lifecycle-mutable columns of one trade row in place.
+        Immutable identity columns (symbol, side, entry, timestamp, id)
+        and unknown keys are ignored. No-op when nothing mutable changed.
+        """
+
+        assignments = []
+        values = []
+        # dict.fromkeys dedupes while preserving order (several fields
+        # are mutable both mid-trade and at close).
+        for field in dict.fromkeys(self.CLOSE_UPDATE_FIELDS + self.OPEN_UPDATE_FIELDS):
+            if field not in trade:
+                continue
+            column = self.COLUMN_FOR_FIELD.get(field, field)
+            assignments.append(f"{column} = ?")
+            values.append(trade.get(field))
+
+        if not assignments or trade_id is None:
+            return 0
+
+        values.append(trade_id)
+        cursor = self.connection.execute(
+            f"UPDATE trades SET {', '.join(assignments)} WHERE id = ?",
+            values,
+        )
+        self.connection.commit()
+
+        return cursor.rowcount
+
 
 
     def all(self):
@@ -255,6 +351,7 @@ class TradeDatabase:
             r_multiple,
             confidence,
             result,
+            reason,
             timestamp,
             quantity,
             leverage,

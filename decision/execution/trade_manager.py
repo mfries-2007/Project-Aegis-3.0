@@ -61,7 +61,10 @@ class TradeManager:
 
             self.active_trade = trade
 
-            self.trade_db.save_trade(trade)
+            # A2 lifecycle write: INSERT once and stamp the database id,
+            # so later mutations UPDATE this row instead of inserting
+            # phantom twins.
+            self.trade_db.save_open(trade)
 
     # -----------------------------
     # Active Trade
@@ -109,7 +112,8 @@ class TradeManager:
 
         self.active_trade = None
 
-        self.trade_db.save_trade(trade)
+        # A2 lifecycle write: UPDATE the row opened by save_open().
+        self.trade_db.update_trade(trade.get("id"), trade)
 
         return trade
 
@@ -239,7 +243,7 @@ class TradeManager:
 
         self.active_trade["break_even"] = True
 
-        self.trade_db.save_trade(self.active_trade)
+        self.trade_db.update_trade(self.active_trade.get("id"), self.active_trade)
 
     # -----------------------------
     # Trailing Stop
@@ -271,7 +275,7 @@ class TradeManager:
 
                 self.active_trade["stop_loss"] = new_stop
 
-        self.trade_db.save_trade(self.active_trade)
+        self.trade_db.update_trade(self.active_trade.get("id"), self.active_trade)
 
     # -----------------------------
     # Manager
