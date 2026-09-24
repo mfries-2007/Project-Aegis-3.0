@@ -40,6 +40,33 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
 8. **Money math is per-symbol lot size** (BTC 0.001, ETH 0.01 from
    `config/instruments.py` — single source of truth; never duplicate maps).
 
+## State as of 2026-09-24 (evening)
+
+- **Two commits this session:** `ecaa50b` (trade-DB lifecycle: phantom
+  twins stop being inserted, `reason` column persists, reconciled store,
+  Bayesian Beta-posterior expectancy wired into the nightly chain) and
+  `2ee3f75` (numba banned from the per-candle decision path + quiet-mode
+  discard sink — the retention that killed a 93k-candle round at 95.9%).
+- **Answer to "why do rounds take forever":** they don't. Live sampling
+  of the running round: 4,200 candles in 75 s (18 ms/candle), BTC SWING
+  ≈ 27 min end to end; per-candle cost flat from 3,000 to 6,000 candles;
+  gc is 13%. The 12 h figure was wall clock with the laptop asleep. See
+  Progress.md 2026-09-24 and Decisions.md for the two traps to avoid.
+- **Round:** `AEGIS_BacktestRound` self-restarted at 19:55:31 after the
+  07:35 run died at 95.9%; BTC SWING first, then ETH SWING (its
+  `*_latest.json` is still 2026-09-20 and in the OLD export shape — the
+  four exports are what to read next), then the two scalp launchers.
+  Engine timing checkpoints now reach the launcher log.
+- **Left uncommitted on purpose:** the operator's own edits in
+  `docs/RESEARCH_NOTES_2026-09-21.txt` (inline approvals/requests) and
+  `docs/INDIA_MARKET_PLAN.md`, plus their
+  `backtesting/deflated_sharpe.py` dead-constant removal.
+- **Open from the operator's list:** maker-entry experiment rollout
+  (rest/replace loop in `demo_trading_service` + fill-rate/adverse-
+  selection reporting), P0 full-suite test environment (C7), the
+  intelligence-model accuracy pass (Wilson/Monte Carlo/naive-Bayes
+  upgrades).
+
 ## State as of 2026-09-23 (evening)
 
 - **Round scheduled TONIGHT 22:30** on the fully vectorized data path

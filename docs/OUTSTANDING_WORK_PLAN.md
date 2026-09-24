@@ -1,6 +1,7 @@
 # AEGIS Outstanding Work Plan — everything promised in the docs, not yet applied
 
-**Compiled 2026-09-23 (post-vectorization).** Every item below exists in a
+**Compiled 2026-09-23 (post-vectorization); corrected 2026-09-24.** Every
+item below exists in a
 guidance doc (UPGRADE_ROADMAP, RESEARCH_NOTES_2026-09-21, the Tier 1–4
 research list, DATA_ACCRUAL_PLAN, REAL_MONEY_READINESS, Phases.md,
 INDIA_MARKET_PLAN) but is **not yet in the code** — verified against the
@@ -16,18 +17,17 @@ Each item: what it is → implementation plan → what it improves → source.
 
 ## TIER A — Highest leverage, build next
 
-### A1. Maker-entry experiment (the ~30% fee lever)
-- **What:** post-only limit entries at FVG/Pullback/Order-Block levels
-  with a take-if-crossed timeout; maker fee (~0.02%) vs taker (~0.118%
-  round trip) is the single biggest expectancy lever the rounds have
-  measured. Borrow Hummingbot's take-if-crossed and stale-limit
-  replacement defaults.
-- **Plan:** (1) add maker order support to the execution layer
-  (`post_only=true`, on-fill detection); (2) new `decision/risk/
-  maker_entry.py` deciding limit-vs-market per signal (level distance,
-  expected fill time vs timeout); (3) demo-only trial first: log
-  intended-vs-fill price and fill-rate per strategy; (4) promote to
-  backtest cost model as `maker_probability` per strategy.
+### A1. Maker-entry experiment (the ~30% fee lever) — lever SHIPPED, measurement open
+- **Shipped 2026-09-23** (commit 760914f): `decision/risk/maker_entry.py`
+  verdicts per candidate, paper-engine resting fills at the limit price
+  with the maker fee (`rest_candidate`/`update_resting`, 12-bar timeout),
+  `entry_order_type` stamped on positions, maker-vs-taker PnL pinned by
+  test. **Still open:** the experiment itself — (3) the rest/replace loop
+  in `demo_trading_service` so real post-only fills accrue, with
+  intended-vs-fill price and fill-rate logged per strategy; (4) the
+  `maker_probability` per strategy in the backtest cost model once the
+  demo fill rate is known. No verdict is claimable from paper fills
+  alone — the whole question is adverse selection on REAL books.
 - **Improves:** expectancy directly (~0.04%/side); converts the fee
   wall from a wall into a discount for patient entries.
 - **Source:** RESEARCH_NOTES #7 (Hummingbot), Tier 1 list, Part 3 meta-lesson (b).
@@ -35,13 +35,18 @@ Each item: what it is → implementation plan → what it improves → source.
 ### A2. Demo-loop throughput: SQLite backlog migration + uptime
 - **What:** DATA_ACCRUAL_PLAN names row production as THE bottleneck
   (~9.1/week average, recent true rate ~6× lower). Two concrete
-  levers: (a) the SQLite `trades` table holds ~92 rows NOT wired into
-  the learning pipeline (a one-time backlog worth ~10 weeks at the
-  measured rate); (b) demo automation uptime maps ~linearly to rows.
-- **Plan:** (1) audit `storage/database.py` rows for decision context;
-  write `learning/enrich_legacy.py` migration for the eligible ones;
-  (2) schedule demo automation hours (it only accrues while the app
-  runs and is armed); (3) re-run the accrual histogram after.
+  levers: (a) the SQLite `trades` table backlog — **resolved 2026-09-24
+  (ecaa50b), and the premise was wrong:** the 94 rows were 41 real
+  trades already ingested plus 53 phantom twins created by an
+  INSERT-only `save()` on every stop-move/close, plus 2 smoke tests.
+  The writer is now lifecycle-correct (`save_open`/`update_trade`, ids
+  stamped, `reason` column persisted) and the twins are archived with
+  provenance; (b) demo automation uptime maps ~linearly to rows — still
+  the true bottleneck.
+- **Plan:** (1) ~~migrate legacy rows~~ done — the learning index
+  ingests the 41 rows idempotently; (2) schedule demo automation hours
+  (it only accrues while the app runs and is armed); (3) re-run the
+  accrual histogram after.
 - **Improves:** every learning-layer ETA halves or better; the trainer
   ship gate (needs hundreds of rows) becomes reachable this quarter
   instead of next year.
@@ -132,7 +137,15 @@ Each item: what it is → implementation plan → what it improves → source.
   auditable.
 - **Source:** Tier 1 list, memory.py design notes.
 
-### B5. Bayesian expectancy tracking (Beta posterior)
+### B5. Bayesian expectancy tracking (Beta posterior) — SHIPPED 2026-09-24
+
+Built as `learning/bayesian_expectancy.py` (ecaa50b), wired into the
+nightly chain, 12 tests. First real report: the flagship cell
+(Trend Following|TRENDING_BULL, n=30, raw WR 53%) has a 95% credible
+interval of [0.387, 0.674] → UNCERTAIN, which is the honest answer at
+41 rows and the reason the raw counts were misleading.
+
+_Original entry follows._
 - **What:** raw win-rate counts everywhere; no credible intervals per
   strategy×regime cell.
 - **Plan:** Beta(α,β) posterior per cell updated nightly (prior from

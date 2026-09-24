@@ -4,6 +4,47 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-24 (evening) — Why rounds "took forever": retention, not speed
+
+Operator question: the last big round ran 12+ hours for an 86k-candle
+launcher after the vectorization work. Measured answer, all of it from
+the real engine:
+
+- **The engine is not slow.** The round that restarted at 19:55 did
+  4,200 candles in 75 s of live sampling (18 ms/candle) and reached
+  57.9% in 933 s with a 677 s ETA — a full BTC SWING run is **~27 min**.
+  Per-candle cost is *flat*, not growing: 15–20 ms/candle at 3,000 and
+  at 6,000 candles, with GC accounting for only 13% (35.1 s → 30.7 s
+  with gc disabled).
+- **The 12-hour figure was wall clock, not compute.** The 07:35 run's
+  progress heartbeat froze overnight and its `elapsed_seconds` kept
+  counting: the laptop slept with the run suspended. The prior night's
+  same-archive SWING run exited in 39 min.
+- **The projection habit bit again.** "7.6 ms/candle → ~11 min/launcher"
+  averaged in the warm-up blocks (0.2 ms before the 5m/15m tables
+  saturate, ~8 ms in the ramp) — the saturated steady state is ~16–18
+  ms. The honest projection from a slice must use its LAST block.
+- **The run died at 95.9% (1.77 GB) — that part is a real defect, and
+  it is retention:**
+  - `strategy/adx_pullback.py`'s numba Wilder kernel re-ran its typing
+    machinery per decision: 45 new dispatchers, ~1,300 classes and
+    ~7,500 functions retained over 535 decisions (~14 KB/decision,
+    ~1.2 GB over 93k candles). Removing it is free: 10.3 s vs 10.9 s on
+    the same 1,400-candle slice, and pandas ewm matches its output to
+    1e-16. It now uses the pre-JIT, equivalence-pinned pandas path, and
+    `test_adx_evaluate_creates_no_jit_dispatchers` pins the contract.
+  - `core/quiet.py` "suppressed" stdout by buffering every per-candle
+    diagnostic into a `StringIO` that nothing reads — a second, uncapped
+    sink. Now a `NullStream` that keeps nothing, pinned by
+    `test_quiet_backtest_sink_keeps_nothing` (20k writes, <1 MB retained).
+  - Net effect measured on the same slice: retention halved
+    (84k tracked objects / 12.6 MB → 18k / 5.1 MB per 535 decisions).
+- **Engine timing checkpoints are now visible:** they printed to stdout,
+  which quiet mode discards, so no round could ever carry its own
+  per-chunk evidence. They go to stderr → the launcher log.
+- 52 tests green across the touched surfaces (strategy ports, quiet mode,
+  trade context/report, precomputed aggregates).
+
 ## 2026-09-23 (late night) — Maker-entry lever + decay monitor in the GUI
 
 - **Maker-entry lever implemented** (RESEARCH_NOTES #7, the ~30% fee

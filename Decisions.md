@@ -1,5 +1,33 @@
 # AEGIS Decision Log
 
+## 2026-09-24 — Numba is banned from the per-candle decision path
+
+1. **The measurement that forced it:** ADX Pullback's `@njit(cache=True)`
+   Wilder kernel re-ran numba's typing machinery per decision — 45 new
+   dispatchers, ~1,300 dynamic classes and ~7,500 functions retained over
+   535 decisions (~14 KB/decision, ~1.2 GB across a 93k-candle run) — and
+   that retention is what took the overnight BTC SWING round's working set
+   to 1.77 GB and killed it at 95.9%.
+2. **What it bought:** nothing measurable. Same 1,400-candle slice: 10.9 s
+   with the JIT kernel, 10.3 s without; per-call 7 us vs 229 us looks like
+   a 30x kernel win, but it is ~0.7 ms of an 18 ms candle. A 7 us kernel
+   is not worth a run that cannot finish. The pandas `ewm` path (numerically
+   identical to 1e-16, and the pre-JIT implementation this repo already had)
+   is now the only path, and `test_adx_evaluate_creates_no_jit_dispatchers`
+   pins the ban. Numba stays allowed for research-only batch tools
+   (`backtesting/fast_sweep.py`) where whole-array work dominates.
+3. **Suppression must never buffer.** `quiet_backtest()` used a `StringIO`
+   as a discard sink; nothing ever read it, so every per-candle diagnostic
+   line stayed resident for the whole run. It is a `NullStream` now, with a
+   regression test asserting 20k writes retain <1 MB.
+4. **Two recurring self-inflicted traps, both hit again today:**
+   projecting a full run's cost from a short slice that includes the cheap
+   warm-up (the slice average understated the saturated steady state by
+   ~2x — project from the LAST block), and reading `elapsed_seconds` from a
+   progress heartbeat as compute time when the laptop was asleep (wall
+   clock keeps counting while the process is suspended; the prior night's
+   identical run took 39 min).
+
 ## 2026-09-22 — Strategy repairs are event/level fixes, not parameter tuning
 
 1. **The Sep 20/21 ledger's two worst offenders were repaired at the
