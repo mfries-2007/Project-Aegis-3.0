@@ -40,6 +40,9 @@ CONFIDENCE_Z = 1.96          # 95% two-sided normal quantile
 CHANCE_FLOOR = 55.0          # OOS accuracy must clear this to count
 MIN_OOS_FOLDS = 2
 
+# Power arithmetic quantiles: 95% two-sided alpha, 80% power.
+POWER_Z = 0.8416212335729143
+
 
 def wilson_lower_bound(wins: int, total: int, z: float = CONFIDENCE_Z) -> float:
     """
@@ -57,6 +60,88 @@ def wilson_lower_bound(wins: int, total: int, z: float = CONFIDENCE_Z) -> float:
         (p * (1 - p) + z * z / (4 * total)) / total
     )
     return round(max(0.0, (center - margin) / denominator) * 100, 2)
+
+
+def minimum_detectable_win_rate(
+    trades: int,
+    baseline: float = 0.5,
+    z_alpha: float = CONFIDENCE_Z,
+    z_power: float = POWER_Z,
+) -> float | None:
+    """Win-rate difference (percentage points) this sample could prove.
+
+    The question every verdict should answer first: at this sample size,
+    how big a departure from `baseline` would a test reject at 95%
+    confidence with 80% power? For a one-sample proportion the detectable
+    difference is (z_alpha + z_power) * sqrt(p(1-p)/n) — at 41 trades and
+    a coin-flip baseline that is ~22 points, i.e. a 53% win rate is
+    indistinguishable from luck. Reporting the number prevents the exact
+    mistake small-sample ledgers invite (reading noise as edge).
+    """
+    if trades <= 0:
+        return None
+    spread = baseline * (1.0 - baseline)
+    if spread <= 0:
+        return None
+    return round((z_alpha + z_power) * math.sqrt(spread / trades) * 100, 2)
+
+
+def minimum_detectable_expectancy(
+    pnls,
+    z_alpha: float = CONFIDENCE_Z,
+    z_power: float = POWER_Z,
+) -> float | None:
+    """PnL-per-trade (same units as pnls) this sample could prove.
+
+    Same arithmetic on the mean: (z + z) * stdev / sqrt(n). Uses the
+    observed spread of outcomes, so it answers "how much money per trade
+    is this sample able to distinguish from zero" rather than assuming a
+    win-rate model.
+    """
+    values = [float(value) for value in pnls if value is not None]
+    if len(values) < 2:
+        return None
+    mean = sum(values) / len(values)
+    variance = sum((value - mean) ** 2 for value in values) / (
+        len(values) - 1
+    )
+    if variance <= 0:
+        return None
+    stdev = math.sqrt(variance)
+    return round(
+        (z_alpha + z_power) * stdev / math.sqrt(len(values)), 6
+    )
+
+
+def evidence_power(records) -> dict:
+    """What the current record set can and cannot prove.
+
+    One block for the whole store (the gates above already answer the
+    per-group question): sample size, plus the smallest win-rate and
+    PnL-per-trade effects a sample this size could detect. Advisory — it
+    never gates execution, it just stops a verdict from claiming more
+    certainty than the data carries.
+    """
+    rows = [record for record in records if record is not None]
+    trades = len(rows)
+    pnls = [row.get("pnl") for row in rows]
+    win_rate = minimum_detectable_win_rate(trades)
+    expectancy = minimum_detectable_expectancy(pnls)
+    return {
+        "trades": trades,
+        "detectable_win_rate_points": win_rate,
+        "detectable_expectancy": expectancy,
+        "note": (
+            "no labelled trades yet"
+            if not trades
+            else (
+                f"at {trades} trades this store can only prove a win-rate "
+                f"edge of ~{win_rate} points and a per-trade edge of "
+                f"~{expectancy} — anything smaller is indistinguishable "
+                "from noise"
+            )
+        ),
+    }
 
 
 def _oos_verdict(model_oos: dict) -> dict:
@@ -325,6 +410,7 @@ def build_statistical_validation(
             "min_oos_folds": MIN_OOS_FOLDS,
         },
         "out_of_sample": oos,
+        "evidence_power": evidence_power(records),
         "groups": report_groups,
         "cuts": cuts,
         "summary": {
@@ -371,6 +457,13 @@ def print_validation(report, _print=None) -> None:
         f"per-group gates: >= {gates['minimum_sample']} trades, "
         f"95% Wilson lower bound >= {gates['target_win_rate']}% win rate"
     )
+    power = report.get("evidence_power") or {}
+    if power.get("trades"):
+        emit(
+            f"evidence power: {power['trades']} trades can only prove a "
+            f"~{power['detectable_win_rate_points']}-point win-rate edge "
+            f"or ~{power['detectable_expectancy']} per trade"
+        )
     emit("")
     for name, group in report["groups"].items():
         verdict = "TRUSTED" if group["trusted"] else "not trusted"

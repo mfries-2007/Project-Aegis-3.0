@@ -1,7 +1,15 @@
 """Phase 10 statistical validation: Wilson bounds, gates, grouping."""
 
+import math
+import statistics
+
 from learning.statistical_validation import (
+    CONFIDENCE_Z,
+    POWER_Z,
     build_statistical_validation,
+    evidence_power,
+    minimum_detectable_expectancy,
+    minimum_detectable_win_rate,
     wilson_lower_bound,
 )
 
@@ -166,3 +174,60 @@ def test_report_includes_symbol_timeframe_session_cuts():
     assert cuts["by_timeframe"]["5m"]["win_rate"] == 0.0
     assert cuts["by_session"]["SCALP"]["sample_progress"] == "1/30"
     assert "planned_rr" in cuts["by_symbol"]["BTCUSD"]
+
+
+# ---------------------------------------------------------------
+# Evidence power: what the sample can actually prove
+# ---------------------------------------------------------------
+
+
+def test_detectable_win_rate_shrinks_with_sample():
+    """Power arithmetic: ~22 points at 41 trades, ~7 at 400. This is the
+    number that stops a 53% win-rate ledger from reading as an edge."""
+    assert 21.0 < minimum_detectable_win_rate(41) < 23.0
+    assert 13.0 < minimum_detectable_win_rate(100) < 15.0
+    assert 6.0 < minimum_detectable_win_rate(400) < 8.0
+    assert minimum_detectable_win_rate(400) < minimum_detectable_win_rate(41)
+
+
+def test_detectable_win_rate_matches_closed_form():
+    expected = (CONFIDENCE_Z + POWER_Z) * math.sqrt(0.25 / 64) * 100
+    assert abs(
+        minimum_detectable_win_rate(64) - expected
+    ) < 0.01
+
+
+def test_detectable_expectancy_uses_observed_spread():
+    pnls = [1.0] * 20 + [-1.0] * 21
+    # Independent reference: z-sum x sample stdev / sqrt(n), stdlib stdev.
+    expected = (
+        (CONFIDENCE_Z + POWER_Z)
+        * statistics.stdev(pnls)
+        / math.sqrt(len(pnls))
+    )
+    assert abs(minimum_detectable_expectancy(pnls) - expected) < 1e-6
+    # A flat ledger cannot prove anything about its mean.
+    assert minimum_detectable_expectancy([2.0, 2.0, 2.0]) is None
+
+
+def test_power_helpers_fail_open_on_empty_input():
+    assert minimum_detectable_win_rate(0) is None
+    assert minimum_detectable_expectancy([]) is None
+    assert evidence_power([])["trades"] == 0
+
+
+def test_report_carries_evidence_power_for_every_run():
+    records = [
+        _full_record(10.0, 100.0, 90.0, 120.0, 120.0,
+                     "2026-09-01T10:00:00"),
+        dict(
+            _full_record(-5.0, 100.0, 90.0, 120.0, 90.0,
+                         "2026-09-02T10:00:00"),
+            symbol="ETHUSD",
+        ),
+    ]
+    report = build_statistical_validation(records)
+    power = report["evidence_power"]
+    assert power["trades"] == 2
+    assert power["detectable_win_rate_points"] is not None
+    assert "only prove" in power["note"]
