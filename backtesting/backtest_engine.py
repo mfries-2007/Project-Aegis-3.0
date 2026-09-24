@@ -5,6 +5,7 @@ AEGIS Historical Backtesting Engine
 from copy import deepcopy
 
 import numpy as np
+import sys
 import time
 
 from config.instruments import (
@@ -846,11 +847,15 @@ class BacktestEngine:
             if index % 10000 == 0:
                 now = time.perf_counter()
                 chunk = index - last_checkpoint_index
+                # stderr on purpose: quiet_backtest() discards stdout, and
+                # this is the only evidence a round carries about where
+                # its wall clock went. A launcher sends both to its log.
                 print(
                     f"[timing] candle {index}/{len(candles)}: "
                     f"chunk {1000.0 * (now - last_checkpoint_time) / max(chunk, 1):.1f} ms/candle, "
                     f"cumulative {now - run_started:.0f}s, "
-                    f"trades {len(completed_trades)}"
+                    f"trades {len(completed_trades)}",
+                    file=sys.stderr,
                 )
                 last_checkpoint_time = now
                 last_checkpoint_index = index

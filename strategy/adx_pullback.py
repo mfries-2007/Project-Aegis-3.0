@@ -23,20 +23,6 @@ AEGIS adaptations (documented deviations):
 import numpy as np
 import pandas as pd
 
-try:  # pragma: no cover - exercised only when numba is installed
-    from numba import njit
-
-    NUMBA_AVAILABLE = True
-except ImportError:  # pragma: no cover
-    NUMBA_AVAILABLE = False
-
-    def njit(*args, **kwargs):
-        def wrap(func):
-            return func
-
-        return wrap
-
-
 from strategy.base_strategy import BaseStrategy
 from strategy.helpers import (
     clamp,
@@ -98,36 +84,28 @@ def _wilder_series(values, period):
     Identical element-for-element to the original Python loop: seed =
     SMA of the first `period`, then r = (r*(period-1) + v) / period —
     which is exactly pandas' adjust=False ewm at alpha=1/period with
-    the SMA prepended (ewm passes its first input through). The numba
-    nopython kernel is the same recursion at C speed (equivalence
-    asserted in tests/test_research_ports.py); pandas remains the
-    fallback when numba is absent.
+    the SMA prepended (ewm passes its first input through).
+
+    The equality is asserted against pandas' ewm in
+    tests/test_research_ports.py. Numba is deliberately NOT used here:
+    its per-decision typing machinery retained ~1.2 GB over a 93k-candle
+    run (2026-09-24 — the round's working set died at 1.77 GB) while
+    buying nothing measurable end to end (1400 candles: 10.9s with the
+    JIT kernel, 10.8s without; ~0.7 ms/candle of 18 ms). Its 7 us
+    kernel is not worth a run that cannot finish; the no-JIT contract is
+    pinned by test_adx_evaluate_creates_no_jit_dispatchers.
     """
     if len(values) < period:
         return None
     vals = np.asarray(values, dtype=float)
     seed = vals[:period].mean()
     ext = np.concatenate(([seed], vals[period:]))
-    if NUMBA_AVAILABLE:
-        return _wilder_ewm_numba(ext, 1.0 / period)
     return (
         pd.Series(ext)
         .ewm(alpha=1.0 / period, adjust=False)
         .mean()
         .to_numpy()
     )
-
-
-@njit(cache=True)
-def _wilder_ewm_numba(ext, alpha):
-    """adjust=False ewm over a preallocated array — the exact pandas
-    recursion, out=ext[0], out[i] = alpha*x + (1-alpha)*out[i-1]."""
-    out = np.empty_like(ext)
-    out[0] = ext[0]
-    one_minus = 1.0 - alpha
-    for i in range(1, ext.shape[0]):
-        out[i] = alpha * ext[i] + one_minus * out[i - 1]
-    return out
 
 
 def _wilder_components(candles):
@@ -227,9 +205,7 @@ def _ema(candles, period):
     closes = arrays[2]
     k = 2.0 / (period + 1)
     ext = np.concatenate(([closes[:period].mean()], closes[period:]))
-    # Same recursion the pandas ewm(adjust=False) call made — via the
-    # JIT kernel instead of a Series roundtrip per evaluate().
-    return float(_wilder_ewm_numba(ext, k)[-1]) if NUMBA_AVAILABLE else float(
+    return float(
         pd.Series(ext).ewm(alpha=k, adjust=False).mean().iloc[-1]
     )
 

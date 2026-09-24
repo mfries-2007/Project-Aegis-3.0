@@ -3,6 +3,8 @@
 Fixtures are hand-built payload dicts matching the real analyze() shape
 (same pattern as tests/test_ported_strategies.py).
 """
+import gc
+
 import pytest
 
 from strategy.adx_pullback import (
@@ -245,8 +247,8 @@ def test_wilder_smoothing_matches_original_loop():
 
 
 def test_wilder_components_match_original_adx_pipeline():
-    """ADX/ATR/DI from the shared numpy+JIT kernel must equal the
-    original two-pass loop pipeline on random candles."""
+    """ADX/ATR/DI from the shared numpy kernel must equal the original
+    two-pass loop pipeline on random candles."""
     candles = _random_candles(400, seed=7)
 
     # Original pipeline, verbatim: DM/TR lists -> Wilder smoothings ->
@@ -301,6 +303,26 @@ def test_ema_kernel_matches_original_loop():
     for close in closes[20:]:
         ema = close * k + ema * (1 - k)
     assert abs(_ema(candles, 20) - ema) < 1e-9
+
+
+def test_adx_evaluate_creates_no_jit_dispatchers():
+    """Regression: numba's per-decision typing storm retained ~1.2 GB
+    over a 93k-candle run (2026-09-24 — the round died at 1.77 GB), so
+    evaluating the strategy must not build new JIT dispatchers."""
+    pytest.importorskip("numba")
+    import numba  # noqa: F401 - force the typing layer to be resident
+
+    def dispatchers():
+        return sum(
+            1 for obj in gc.get_objects() if type(obj).__name__ == "CPUDispatcher"
+        )
+
+    candles = _random_candles(320, seed=17)
+    before = dispatchers()
+    for _ in range(5):
+        _wilder_components(candles)
+        _ema(candles, 20)
+    assert dispatchers() <= before
 
 
 def test_wilder_components_none_paths():

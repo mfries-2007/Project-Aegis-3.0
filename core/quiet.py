@@ -3,8 +3,9 @@ Stdout suppression for backtest runs.
 
 The GUI prints per-analysis diagnostics (regime, indicators, confidence
 debug, ...) on every decision call. During a backtest that fires once per
-candle, so an 80k-candle run produced tens of MB of captured stdout while
-the useful report is only a few KB.
+candle, so an 80k-candle run produced tens of MB of output while the
+useful report is only a few KB. The suppression discards those writes
+outright (NullStream) instead of buffering them.
 
 Backtest runners wrap execution in ``quiet_backtest()``: the launcher's
 curated report still prints (it runs outside the wrapper). Set
@@ -12,9 +13,39 @@ AEGIS_BACKTEST_QUIET=0 for a verbatim console run.
 """
 
 import contextlib
-import io
 import os
 import sys
+
+
+class NullStream:
+    """Discards writes without keeping them.
+
+    The wrapper used to install an ``io.StringIO`` here, and nothing ever
+    read it — so a 93k-candle run accumulated every per-candle diagnostic
+    line in memory for the whole run (hundreds of MB, on top of the
+    engine's own retention; the 2026-09-24 round's working set reached
+    1.77 GB and died at 95.9%). A sink that keeps nothing is what the
+    call site always meant.
+    """
+
+    def write(self, text):
+        return len(text)
+
+    def writelines(self, lines):
+        for _ in lines:
+            pass
+
+    def flush(self):
+        pass
+
+    def isatty(self):
+        return False
+
+    def fileno(self):  # pragma: no cover - callers must not depend on it
+        raise OSError("quiet_backtest() stdout has no fileno")
+
+
+_NULL_STREAM = NullStream()
 
 
 def backtest_quiet() -> bool:
@@ -34,7 +65,7 @@ def quiet_backtest(enabled=None):
         yield
         return
     stdout = sys.stdout
-    sys.stdout = io.StringIO()
+    sys.stdout = _NULL_STREAM
     swapped = _swap_indicator_engine(numpy=True)
     try:
         yield

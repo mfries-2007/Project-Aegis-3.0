@@ -314,6 +314,28 @@ def test_quiet_backtest_suppresses_stdout():
     assert sys.stdout is original
 
 
+def test_quiet_backtest_sink_keeps_nothing():
+    """Regression: the suppressed stdout used to be a growing StringIO
+    (hundreds of MB over a 93k-candle run, which is what pushed the
+    2026-09-24 round's working set to 1.77 GB). It must discard writes."""
+    import sys
+    import tracemalloc
+
+    tracemalloc.start()
+    try:
+        with quiet_backtest(enabled=True):
+            for _ in range(20000):
+                print("per-candle diagnostic line " + "x" * 120)
+            sink = sys.stdout
+            before, _ = tracemalloc.get_traced_memory()
+        after, _ = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert not hasattr(sink, "getvalue")  # nothing buffered to read back
+    assert after - before < 1_000_000  # ~2.6 MB of writes retained nothing
+
+
 def test_backtest_quiet_env_override(monkeypatch):
     monkeypatch.setenv("AEGIS_BACKTEST_QUIET", "0")
     assert backtest_quiet() is False
