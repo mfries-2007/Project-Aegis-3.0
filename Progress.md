@@ -4,6 +4,44 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-25 (late night) — readiness in the GUI + the symbol dimension
+
+**The operator's ask:** render the readiness scorecard in the
+analytics panel (ETA to micro-live updating every refresh), then read
+the fresh round, find where the system lacks, and fill those spots
+precisely — future-proof, not just this round's mistakes.
+
+- **Phase 15 — Real-Money Readiness panel:**
+  `build_scorecard()` split from `print_scorecard()` in
+  `tools/readiness_scorecard.py` (one owner of the gate math; the CLI
+  prints, the GUI renders — verified the GUI path prints nothing).
+  Registered as a PhaseReport and rendered with per-gate MET/OPEN
+  color and the computed ETA line. `tests/test_readiness_panel.py`
+  pins snapshot shape, no-stdout, and the render contract.
+- **The  round completed on the repaired roster** (first repaired-code
+  round): BTC SCALP **+12.52** (n=35), BTC SWING **+3.72** (n=47),
+  ETH SWING **−8.90** (n=76), ETH SCALP **−9.76** (n=78). Donchian
+  +4.02 on BTC swing vs −4.81 on ETH swing, identical rules — symbol
+  is the discriminating dimension.
+- **The systemic fix — symbol as a first-class cell dimension:**
+  `learning/evidence.py` groups strategy|regime|symbol;
+  `decision/regime_evidence.py` and `decision/decay_gate.py` look up
+  with the symbol (fail-open unchanged); `learning/decay_monitor.py`
+  reports per-symbol cells; `StrategyEngine` passes its symbol; and
+  `tools/strategy_verdicts.py` cell breakdown gained the symbol
+  column. Fresh verdicts: MACD|EXPANSION|ETHUSD (n=55, PF 0.45) and
+  Donchian|EXPANSION|ETHUSD (n=73, PF 0.58) → RETIRE; their BTC twins
+  (PF 1.35 / 1.50) → KEEP. ETHUSD per-symbol retirement is now a
+  registered future lever instead of an invisible bleed.
+  (Correction: the earlier draft said ETH SCALP −12.76; the export
+  reads **−9.76**.)
+- **Honest repair:** two stale engine fixtures in
+  `test_regime_evidence.py` fail on pristine HEAD too (pre-existing,
+  from earlier strategy-condition changes); their synthetic
+  TRENDING_BULL ADX no longer reaches any trend strategy — replaced
+  with the RANGING shape that still produces a candidate, comment
+  explains why. 54 tests green across the touched suites.
+
 ## 2026-09-25 (night) — keepalive: the app now runs whenever the laptop is on
 
 **The operator's ask:** the app should keep itself alive all day —

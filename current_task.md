@@ -41,6 +41,24 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
 8. **Money math is per-symbol lot size** (BTC 0.001, ETH 0.01 from
    `config/instruments.py` — single source of truth; never duplicate maps).
 
+## State as of 2026-09-25 (late night)
+
+Round verdict + systemic fix. Phase 15 readiness scorecard now renders
+in the analytics panel (build_scorecard split from print_scorecard so
+the GUI never prints; test_readiness_panel.py pins the contract). The
+nightly round COMPLETED on the repaired roster: BTC legs net-positive
+(scalp +12.52, swing +3.72), ETH legs negative (swing −8.90, scalp
+−9.76) — same strategies win on BTC and lose on ETH, so SYMBOL is the discriminating dimension the
+evidence stack was missing. Fixed end to end: evidence table,
+regime-evidence layer, decay monitor, and the verdict tool now key
+cells strategy|regime|symbol; StrategyEngine passes its symbol. Cell
+verdicts on the fresh exports name MACD|EXPANSION|ETHUSD (n=55,
+PF 0.45) and Donchian|EXPANSION|ETHUSD (n=73, PF 0.58) RETIRE while
+their BTC twins KEEP — the per-symbol split is exactly the futures
+work. Pre-existing stale engine fixtures in test_regime_evidence.py
+repaired (fails on pristine HEAD too). 54 tests green across the
+touched suites. Next run of the round: 2026-09-26 19:55 (verified).
+
 ## State as of 2026-09-25 (night)
 
 Keepalive layer live: heartbeat file (60 s, verified pid 5812),

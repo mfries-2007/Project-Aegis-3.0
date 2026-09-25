@@ -128,8 +128,8 @@ def test_evidence_groups_by_strategy_and_regime_with_gates(tmp_path):
 
     evidence = build_evidence(records, minimum_trades=30, target_win_rate=75.0)
 
-    bull = evidence["groups"]["Trend Following|TRENDING_BULL"]
-    bear = evidence["groups"]["Trend Following|TRENDING_BEAR"]
+    bull = evidence["groups"]["Trend Following|TRENDING_BULL|BTCUSD"]
+    bear = evidence["groups"]["Trend Following|TRENDING_BEAR|BTCUSD"]
     assert bull["trades"] == 2
     assert bull["reliable"] is False
     assert bull["validated"] is False
@@ -146,7 +146,7 @@ def test_evidence_flags_validated_group_when_gates_pass():
 
     evidence = build_evidence(records, minimum_trades=30, target_win_rate=75.0)
 
-    group = evidence["groups"]["S|R"]
+    group = evidence["groups"]["S|R|BTCUSD"]
     assert group["reliable"] is True
     assert group["validated"] is True
     assert evidence["summary"]["any_group_validated"] is True

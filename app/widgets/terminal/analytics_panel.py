@@ -123,6 +123,8 @@ class AnalyticsPanel(QWidget):
             body = self._render_phase10(report)
         elif phase == 13:
             body = self._render_phase13(report)
+        elif phase == 15:
+            body = self._render_phase15(report)
         elif report.get("text") is not None:
             body = f"<pre>{self._escape(report['text'])}</pre>"
         else:
@@ -261,6 +263,115 @@ class AnalyticsPanel(QWidget):
         return (
             "<table width='100%' cellpadding='3'>"
             + "".join(rows) + "</table>"
+        )
+
+    def _render_phase15(self, report) -> str:
+        """Real-money readiness scorecard: gate table + ETA verdict.
+
+        The scorecard's print_scorecard() returns its snapshot dict;
+        this renders the gates with pass/fail color and the ETA line
+        as the verdict. Recomputed on every refresh.
+        """
+        rows = []
+
+        def _gate_row(name, observed, gate_text, passed):
+            color = (
+                ui_theme.theme().color("win")
+                if passed
+                else ui_theme.theme().color("loss")
+            )
+            rows.append(
+                f"<tr><td>{self._escape(name)}</td>"
+                f"<td>{self._escape(observed)}</td>"
+                f"<td>{self._escape(gate_text)}</td>"
+                f"<td style='color:{color};font-weight:bold;'>"
+                f"{'MET' if passed else 'OPEN'}</td></tr>"
+            )
+
+        rows_total = report.get("rows") or 0
+        _gate_row(
+            "Learning rows", rows_total, "200+ for the trainer gate",
+            rows_total >= 200,
+        )
+
+        rate = report.get("rate")
+        _gate_row(
+            "Accrual rate",
+            f"{rate:.1f}/week" if rate is not None else "unknown",
+            "50+/week with uptime + 4 symbols",
+            bool(rate is not None and rate >= 50.0),
+        )
+
+        cells = report.get("cells") or {}
+        at_bar = cells.get("at_bar") or 0
+        groups = cells.get("groups") or 0
+        _gate_row(
+            "Evidence cells at bar",
+            f"{at_bar}/{groups}",
+            f"n>={cells.get('min_trades', 50)} per cell",
+            at_bar > 0,
+        )
+
+        model = report.get("model") or {}
+        auc = model.get("oos_auc")
+        _gate_row(
+            "Trainer ship gate",
+            (
+                f"AUC {auc:.3f}, rows {model.get('eligible_rows')}"
+                if isinstance(auc, (int, float))
+                else str(model.get("ship"))
+            ),
+            "OOS AUC > 0.55 + null-beating",
+            bool(model.get("ship")),
+        )
+
+        uptime = report.get("uptime") or {}
+        uptime_days = uptime.get("days") or 0
+        _gate_row(
+            "App uptime",
+            f"{uptime_days} active day(s)",
+            "daily 08:00-22:00 (keepalive)",
+            uptime_days >= 5,
+        )
+
+        rounds = report.get("rounds") or {}
+        age = rounds.get("age_days")
+        _gate_row(
+            "Round freshness",
+            (
+                f"{rounds.get('file')} ({age}d)"
+                if age is not None
+                else "none"
+            ),
+            "nightly round + re-verdict",
+            age is not None and age <= 1.5,
+        )
+
+        eta_weeks = report.get("eta_weeks")
+        if rows_total >= 200:
+            eta_html = (
+                "ROW GATE MET — binding constraint is now the paper "
+                "phase (30 trades/setup at 80% OOS WR)"
+            )
+            eta_color = ui_theme.theme().color("win")
+        elif eta_weeks is not None:
+            eta_html = (
+                f"~{eta_weeks:.0f} weeks to 200 rows at the measured "
+                "rate (levers: uptime, symbol coverage)"
+            )
+            eta_color = ui_theme.theme().color("text")
+        else:
+            eta_html = "cannot compute: no measured accrual rate"
+            eta_color = ui_theme.theme().color("loss")
+
+        return (
+            "<table width='100%' cellpadding='3'>"
+            "<tr><td><b>Gate</b></td><td><b>Now</b></td>"
+            "<td><b>Requirement</b></td><td><b>Status</b></td></tr>"
+            + "".join(rows)
+            + "</table>"
+            f"<p style='color:{eta_color};font-weight:bold;'>"
+            f"ETA TO MICRO-LIVE: {eta_html}</p>"
         )
 
     def _render_phase13(self, report) -> str:

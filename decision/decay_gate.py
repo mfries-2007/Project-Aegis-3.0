@@ -27,20 +27,20 @@ def _reset_cache():
 
 
 def _load_cells():
-    """The strategy|regime decay cells, cached on file mtime; None-safe."""
+    """The strategy|regime|symbol decay cells, cached on mtime; None-safe."""
     return _CACHE.load(
         DECAY_REPORT_PATH,
         lambda data: (data.get("latest") or {}).get("cells") or {},
     )
 
 
-def evaluate(strategy, regime):
-    """(multiplier, reason) for one strategy x regime cell.
+def evaluate(strategy, regime, symbol=None):
+    """(multiplier, reason) for one strategy x regime x symbol cell.
 
     Fail-open everywhere: no report, no cell, small sample, or malformed
     detail all return (1.0, reason). Never raises.
     """
-    key = f"{strategy}|{regime}"
+    key = f"{strategy}|{regime}|{symbol or 'unknown'}"
     try:
         cells = _load_cells()
         if not cells:

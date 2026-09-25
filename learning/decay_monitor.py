@@ -131,7 +131,7 @@ def check_cell(records):
 
 
 def check_records(records):
-    """Decay report across every strategy|regime cell in the store."""
+    """Decay report across every strategy|regime|symbol cell in the store."""
     report = {
         "generated_at": _utc_now_iso(),
         "evaluated": False,
@@ -146,7 +146,10 @@ def check_records(records):
         for record in records:
             strategy = str(record.get("strategy") or "unknown")
             regime = str(record.get("regime") or "unknown")
-            groups.setdefault(f"{strategy}|{regime}", []).append(record)
+            symbol = str(record.get("symbol") or "unknown")
+            groups.setdefault(
+                f"{strategy}|{regime}|{symbol}", []
+            ).append(record)
 
         counts = {}
         for key, cell_records in sorted(groups.items()):

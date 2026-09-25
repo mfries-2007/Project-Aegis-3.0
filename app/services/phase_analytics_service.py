@@ -279,6 +279,23 @@ def _model_health_report():
     return report
 
 
+def _readiness_report():
+    """Real-money readiness scorecard (tools/readiness_scorecard.py's
+    own functions — one owner of the gate math): rows, accrual rate,
+    cell progress, trainer ship gate, uptime, and the computed ETA to
+    micro-live. Read-only; re-computed on every panel refresh."""
+    try:
+        from tools.readiness_scorecard import build_scorecard
+
+        return build_scorecard()
+    except Exception as error:  # noqa: BLE001 - display only
+        return {
+            "error": str(error),
+            "phase": 15,
+            "note": "scorecard build failed; see logs",
+        }
+
+
 def _phase_memory_report():
     """Nightly strategy memory: verdicts, trends, paused list.
 
@@ -623,6 +640,16 @@ PHASE_REPORTS: Dict[int, PhaseReport] = {
                 "and the labeled-data accrual projection"
             ),
             builder=_model_health_report,
+        ),
+        PhaseReport(
+            phase=15,
+            title="Real-Money Readiness",
+            description=(
+                "Every gate between here and micro-live: rows, accrual "
+                "rate, evidence cells, trainer ship gate, uptime, and "
+                "the computed ETA"
+            ),
+            builder=_readiness_report,
         ),
     ]
 }

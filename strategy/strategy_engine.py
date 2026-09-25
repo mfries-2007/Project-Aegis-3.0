@@ -232,7 +232,7 @@ class StrategyEngine:
                     from decision.regime_evidence import evaluate
 
                     evidence_multiplier, evidence_reason = evaluate(
-                        name, regime or "unknown"
+                        name, regime or "unknown", symbol or "unknown"
                     )
                     self._apply_dampen(
                         normalized, "evidence", evidence_multiplier,
@@ -256,7 +256,7 @@ class StrategyEngine:
                     from decision.decay_gate import evaluate as decay_evaluate
 
                     decay_multiplier, decay_reason = decay_evaluate(
-                        name, regime or "unknown"
+                        name, regime or "unknown", symbol or "unknown"
                     )
                     self._apply_dampen(
                         normalized, "decay", decay_multiplier,

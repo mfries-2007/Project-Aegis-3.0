@@ -72,11 +72,14 @@ def test_check_records_groups_cells_and_counts():
     ]
     report = check_records(records)
     assert report["evaluated"] is True
-    assert set(report["cells"]) == {"FVG|RANGING", "Breakout|TRENDING_BULL"}
+    assert set(report["cells"]) == {
+        "FVG|RANGING|unknown",
+        "Breakout|TRENDING_BULL|unknown",
+    }
     assert report["summary"]["cells"] == 2
     assert len(report["fading"]) == 2
     # Cell entries carry the multiplier for the gate layer.
-    assert report["cells"]["FVG|RANGING"]["multiplier"] == 0.85
+    assert report["cells"]["FVG|RANGING|unknown"]["multiplier"] == 0.85
 
 
 def test_save_and_load_roundtrip(tmp_path):

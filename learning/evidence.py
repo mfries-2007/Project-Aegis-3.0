@@ -51,20 +51,25 @@ def build_evidence(
     target_win_rate=TARGET_WIN_RATE,
 ):
     """
-    Build the per strategy|regime evidence table from learning records.
+    Build the per strategy|regime|symbol evidence table.
 
-    Records missing strategy or regime are grouped under "unknown" so no
-    observation is silently dropped.
+    Symbol is a first-class dimension (the 2026-09-25 round proved it
+    discriminating: Donchian +4.02 net on BTC swing vs -4.81 on ETH
+    swing, identical rules). Records missing strategy or regime are
+    grouped under "unknown" so no observation is silently dropped.
     """
     groups = {}
     for record in records:
         strategy = str(record.get("strategy") or "unknown")
         regime = str(record.get("regime") or "unknown")
+        symbol = str(record.get("symbol") or "unknown")
         source = str(record.get("source") or "unknown")
-        groups.setdefault((strategy, regime), []).append((record, source))
+        groups.setdefault((strategy, regime, symbol), []).append(
+            (record, source)
+        )
 
     report_groups = {}
-    for (strategy, regime), entries in sorted(groups.items()):
+    for (strategy, regime, symbol), entries in sorted(groups.items()):
         records_in_group = [record for record, _ in entries]
         metrics = _metrics(records_in_group)
         reliable = metrics["trades"] >= minimum_trades
@@ -76,9 +81,10 @@ def build_evidence(
         source_counts = {}
         for _, source in entries:
             source_counts[source] = source_counts.get(source, 0) + 1
-        report_groups[f"{strategy}|{regime}"] = {
+        report_groups[f"{strategy}|{regime}|{symbol}"] = {
             "strategy": strategy,
             "regime": regime,
+            "symbol": symbol,
             **metrics,
             "sources": source_counts,
             "minimum_trades": minimum_trades,
@@ -153,7 +159,7 @@ def print_evidence(evidence, _print=None):
     summary = evidence["summary"]
     emit(
         f"Strategy evidence: {summary['records']} records in "
-        f"{summary['groups']} strategy|regime groups"
+        f"{summary['groups']} strategy|regime|symbol groups"
     )
     emit(
         f"  reliable groups : {summary['reliable_groups']} "

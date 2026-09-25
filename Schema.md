@@ -216,7 +216,7 @@ by trade id:
   run's reference profile. Its multiplier caps the ML dampen factor.
 - `data/learning/decay_report.json` — nightly strategy-decay scan
   (`learning/decay_monitor.py`): rolling per-cell expectancy
-  comparison with `verdict` per strategy|regime cell. Its FADING
+  comparison with `verdict` per strategy|regime|symbol cell. Its FADING
   verdict damps new candidates in that cell via
   `decision/decay_gate.py` (dampen-only, floor-guarded).
 - `data/learning/volume_profile.json` — nightly intraday volume
@@ -228,9 +228,13 @@ by trade id:
   features and the drift monitor's watch list via the candidate
   context; missing hours or symbols leave the feature absent (trainer
   NaN) — it is never invented, so it never creates signal.
-- `data/learning/evidence.json` — per strategy|regime evidence table with
-  reliability/validation gates and the model out-of-sample section
-  (`learning/evidence.py`), for review only.
+- `data/learning/evidence.json` — per strategy|regime|symbol evidence table
+  (symbol added 2026-09-25 after the round proved it discriminating:
+  Donchian +4.02 net on BTC swing vs −4.81 on ETH swing, identical rules)
+  with reliability/validation gates and the model out-of-sample section
+  (`learning/evidence.py`), for review only. The regime-evidence and decay
+  decision layers look cells up with the symbol included; rows missing a
+  symbol group under `unknown`.
 - `data/learning/backtest_paper_comparison.json` — backtest-vs-paper
   agreement table (`backtesting/evidence_comparison.py`), for review only.
 

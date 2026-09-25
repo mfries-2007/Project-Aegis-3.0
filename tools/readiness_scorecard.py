@@ -182,7 +182,12 @@ def eta_to_micro_live(rows, rate):
     return round(remaining / rate, 1)
 
 
-def print_scorecard():
+def build_scorecard():
+    """Compute the scorecard snapshot. Pure: no printing, no I/O writes.
+
+    The one owner of the readiness math — the CLI report prints it and
+    the analytics panel renders it (Phase 15), both from this snapshot.
+    """
     rows = learning_rows()
     rate = accrual_rate(rows)
     cells = cell_concentration()
@@ -190,6 +195,28 @@ def print_scorecard():
     uptime = uptime_days()
     rounds = round_freshness()
     eta = eta_to_micro_live(rows, rate)
+
+    return {
+        "rows": rows,
+        "rate": rate,
+        "cells": cells,
+        "model": model,
+        "uptime": uptime,
+        "rounds": rounds,
+        "eta_weeks": eta,
+    }
+
+
+def print_scorecard():
+    """Print the human-readable scorecard; return the snapshot dict."""
+    snapshot = build_scorecard()
+    rows = snapshot["rows"]
+    rate = snapshot["rate"]
+    cells = snapshot["cells"] or {}
+    model = snapshot["model"] or {}
+    uptime = snapshot["uptime"] or {}
+    rounds = snapshot["rounds"] or {}
+    eta = snapshot["eta_weeks"]
 
     print("=" * 62)
     print("AEGIS READINESS SCORECARD —", datetime.now().strftime("%Y-%m-%d"))
@@ -247,15 +274,7 @@ def print_scorecard():
                 " coverage are the levers (docs/DATA_ACCRUAL_PLAN.md)"
             )
     print()
-    return {
-        "rows": rows,
-        "rate": rate,
-        "cells": cells,
-        "model": model,
-        "uptime": uptime,
-        "rounds": rounds,
-        "eta_weeks": eta,
-    }
+    return snapshot
 
 
 def main(argv=None):

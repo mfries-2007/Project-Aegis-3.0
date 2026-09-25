@@ -70,14 +70,22 @@ def stats_from_bucket(bucket):
 
 
 def aggregate_by_cell(exports):
-    """Per strategy x regime cell aggregates (the losing-cell finder)."""
+    """Per strategy x regime x symbol cell aggregates.
+
+    Symbol is a first-class dimension: the 2026-09-25 round proved it
+    discriminating (Donchian +4.02 net on BTC swing vs -4.81 on ETH
+    swing, identical rules), and the SOL/DOGE expansion makes
+    symbol-conditioned evidence mandatory. Backward compatible: rows
+    without a symbol fall under "-".
+    """
     buckets = {}
     for export in exports:
         for trade in export.get("trade_summaries") or []:
             name = str(trade.get("strategy") or "UNKNOWN")
             regime = str(trade.get("regime") or "UNKNOWN")
+            symbol = str(trade.get("symbol") or "-")
             bucket = buckets.setdefault(
-                (name, regime),
+                (name, regime, symbol),
                 {"trades": 0, "wins": 0, "gross_win": 0.0, "gross_loss": 0.0,
                  "pnl": 0.0, "gross": 0.0, "fees": 0.0, "r_sum": 0.0},
             )
@@ -102,16 +110,16 @@ def aggregate_by_cell(exports):
 def run_cell_breakdown(exports):
     """Per-cell verdicts, sorted worst-first (the losing-cell report)."""
     buckets = aggregate_by_cell(exports)
-    print("\n=== CELLS (strategy x regime), worst net first ===")
+    print("\n=== CELLS (strategy x regime x symbol), worst net first ===")
     ranked = sorted(
         buckets.items(), key=lambda item: item[1]["pnl"]
     )
-    for (name, regime), bucket in ranked:
+    for (name, regime, symbol), bucket in ranked:
         stats = stats_from_bucket(bucket)
         report = evaluate_gates(stats)
         verdict = report["verdict"]
         print(
-            f"{name:<22}{regime:<16} n={stats['trades']:<4} "
+            f"{name:<22}{regime:<16}{symbol:<10} n={stats['trades']:<4} "
             f"WR={stats['win_rate_pct']:<6}% PF={stats['profit_factor']} "
             f"net={stats['total_pnl']:<10} fees={stats['total_fees']:<8} "
             f"-> {verdict}"

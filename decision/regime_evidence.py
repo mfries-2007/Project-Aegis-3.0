@@ -1,10 +1,13 @@
-"""Regime-conditioned evidence multiplier (per strategy x regime cells).
+"""Evidence multiplier per strategy x regime x symbol cells.
 
 The nightly evidence table (learning/evidence.py, persisted to
-data/learning/evidence.json) groups closed trades into strategy|regime
-cells with n / win rate / expectancy / profit factor. This module turns
-those cells into a decision-time confidence multiplier — the
-"the model knows Trend Following loses in RANGING" layer.
+data/learning/evidence.json) groups closed trades into
+strategy|regime|symbol cells with n / win rate / expectancy / profit
+factor. This module turns those cells into a decision-time confidence
+multiplier — the "the model knows Trend Following loses in RANGING"
+layer. Symbol is part of the key: the 2026-09-25 round proved it
+discriminating (Donchian +4.02 net on BTC swing vs -4.81 on ETH
+swing, identical rules).
 
 Design rule, mirroring decision/confidence_ai.py: **dampen-only**.
 Evidence with enough sample can LOWER a candidate's confidence in its
@@ -49,24 +52,27 @@ def _reset_cache():
 
 
 def _load_cells():
-    """The strategy|regime cells, cached on file mtime; None-safe."""
+    """The strategy|regime|symbol cells, cached on mtime; None-safe."""
     return _CACHE.load(EVIDENCE_PATH, lambda data: data.get("groups") or {})
 
 
-def evaluate(strategy, regime):
-    """(multiplier, reason) for one strategy x regime cell.
+def evaluate(strategy, regime, symbol=None):
+    """(multiplier, reason) for one strategy x regime x symbol cell.
 
     Fail-open everywhere: no file, no cell, small sample, or malformed
-    metrics all return (1.0, reason). Never raises.
+    metrics all return (1.0, reason). Never raises. With symbol=None
+    the symbol dimension is ignored and the exact strategy|regime
+    triple key never matches — callers pass their symbol so per-symbol
+    cells can dampen.
     """
-    key = f"{strategy}|{regime}"
+    key = f"{strategy}|{regime}|{symbol or 'unknown'}"
     try:
         cells = _load_cells()
         if not cells:
             return 1.0, "no evidence table"
         cell = cells.get(key)
         if not isinstance(cell, dict):
-            return 1.0, "no cell for this strategy|regime"
+            return 1.0, "no cell for this strategy|regime|symbol"
         metrics = cell.get("metrics") or cell
         trades = int(metrics.get("trades") or 0)
         if trades < MIN_CELL_TRADES:

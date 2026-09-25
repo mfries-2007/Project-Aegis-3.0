@@ -30,46 +30,46 @@ def _write_table(groups):
 
 
 def test_no_file_is_a_noop():
-    assert evaluate("FVG", "RANGING") == (1.0, "no evidence table")
+    assert evaluate("FVG", "RANGING", "BTCUSD") == (1.0, "no evidence table")
 
 
 def test_missing_cell_is_a_noop():
-    _write_table({"FVG|RANGING": {"trades": 50}})
-    assert evaluate("FVG", "TRENDING_BULL")[0] == 1.0
+    _write_table({"FVG|RANGING|BTCUSD": {"trades": 50}})
+    assert evaluate("FVG", "TRENDING_BULL", "BTCUSD")[0] == 1.0
 
 
 def test_small_cell_earns_no_multiplier():
     _write_table(
-        {"FVG|RANGING": {"trades": MIN_CELL_TRADES - 1, "expectancy": -1.0}}
+        {"FVG|RANGING|BTCUSD": {"trades": MIN_CELL_TRADES - 1, "expectancy": -1.0}}
     )
-    multiplier, reason = evaluate("FVG", "RANGING")
+    multiplier, reason = evaluate("FVG", "RANGING", "BTCUSD")
     assert multiplier == 1.0
     assert "sample" in reason
 
 
 def test_positive_cell_is_never_penalized():
     _write_table(
-        {"FVG|RANGING": {"trades": 60, "expectancy": 0.5, "profit_factor": 1.4}}
+        {"FVG|RANGING|BTCUSD": {"trades": 60, "expectancy": 0.5, "profit_factor": 1.4}}
     )
-    assert evaluate("FVG", "RANGING") == (1.0, "cell expectancy positive")
+    assert evaluate("FVG", "RANGING", "BTCUSD") == (1.0, "cell expectancy positive")
 
 
 def test_negative_cell_dampens_borderline():
     _write_table(
-        {"FVG|RANGING": {"trades": 60, "expectancy": -0.1,
+        {"FVG|RANGING|BTCUSD": {"trades": 60, "expectancy": -0.1,
                          "profit_factor": 0.8}}
     )
-    multiplier, reason = evaluate("FVG", "RANGING")
+    multiplier, reason = evaluate("FVG", "RANGING", "BTCUSD")
     assert multiplier == MULT_BORDERLINE
     assert "n=60" in reason
 
 
 def test_negative_cell_with_broken_pf_dampens_harder():
     _write_table(
-        {"FVG|RANGING": {"trades": 60, "expectancy": -0.1,
+        {"FVG|RANGING|BTCUSD": {"trades": 60, "expectancy": -0.1,
                          "profit_factor": 0.3}}
     )
-    assert evaluate("FVG", "RANGING")[0] == MULT_ABSENT
+    assert evaluate("FVG", "RANGING", "BTCUSD")[0] == MULT_ABSENT
 
 
 def test_engine_records_and_applies_evidence_multiplier(monkeypatch):
@@ -106,18 +106,18 @@ def test_engine_learning_floor_holds_under_combined_dampening(monkeypatch):
         "decision.confidence_ai.evaluate_confidence",
         lambda analysis: 0.75,  # ML worst case
     )
+    # RANGING shape: the engine's current entry conditions produce a
+    # valid candidate here (VWAP Reversion), unlike the stale
+    # TRENDING_BULL fixture whose synthetic ADX no longer reaches the
+    # trend strategies.
     analysis = {
-        "regime": "TRENDING_BULL",
-        "trend": "BULLISH",
-        "momentum": "BULLISH",
-        "strength": "MODERATE",
-        "volatility": "NORMAL",
-        "price": 100.0,
-        "indicators": {
-            "atr14": 1.0,
-            "adx14": 25.0,
-            "macd": {"macd": 0.5, "signal": 0.2, "histogram": 0.3},
-        },
+        "regime": "RANGING",
+        "trend": "SIDEWAYS",
+        "momentum": "NEUTRAL",
+        "strength": "WEAK",
+        "volatility": "LOW",
+        "price": 103.0,
+        "indicators": {"vwap": 100.0, "atr14": 1.0, "rsi14": 72.0},
         "candles": [
             {"open": 100.0, "high": 100.5, "low": 99.5, "close": 100.0}
         ] * 45,
@@ -141,18 +141,18 @@ def test_pre_learning_confidence_recorded(monkeypatch):
     from strategy.strategy_engine import StrategyEngine
 
     monkeypatch.setattr(se, "get_min_confidence", lambda *a, **k: 0)
+    # RANGING shape: the engine's current entry conditions produce a
+    # valid candidate here (VWAP Reversion), unlike the stale
+    # TRENDING_BULL fixture whose synthetic ADX no longer reaches the
+    # trend strategies.
     analysis = {
-        "regime": "TRENDING_BULL",
-        "trend": "BULLISH",
-        "momentum": "BULLISH",
-        "strength": "MODERATE",
-        "volatility": "NORMAL",
-        "price": 100.0,
-        "indicators": {
-            "atr14": 1.0,
-            "adx14": 25.0,
-            "macd": {"macd": 0.5, "signal": 0.2, "histogram": 0.3},
-        },
+        "regime": "RANGING",
+        "trend": "SIDEWAYS",
+        "momentum": "NEUTRAL",
+        "strength": "WEAK",
+        "volatility": "LOW",
+        "price": 103.0,
+        "indicators": {"vwap": 100.0, "atr14": 1.0, "rsi14": 72.0},
         "candles": [
             {"open": 100.0, "high": 100.5, "low": 99.5, "close": 100.0}
         ] * 45,
