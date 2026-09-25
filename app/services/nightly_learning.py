@@ -14,7 +14,7 @@ import json
 import sys
 from datetime import datetime, timezone
 
-from core.paths import LOG_DIR
+from core.paths import DATA_DIR, LOG_DIR
 
 LOG_FILE = LOG_DIR / "learning_nightly.log"
 
@@ -167,6 +167,31 @@ def run_nightly_learning(database=None, log_path=LOG_FILE, train=True):
         except Exception as error:  # noqa: BLE001 - posteriors are best-effort
             result["bayesian_error"] = str(error)
 
+        # Bayesian win-rate tracking + Kelly recommendations (the
+        # parallel-session module: Jeffreys-prior posteriors with a
+        # quarter-Kelly sizing suggestion per strategy|regime).
+        # Distinct from bayesian_expectancy's cell report: this one
+        # carries the SIZE recommendation. Persists to
+        # data/learning/bayes.json for the risk layer's review.
+        # Best-effort, never fatal.
+        try:
+            from learning.bayesian_tracker import (
+                group_recommendations,
+                save_recommendations,
+            )
+
+            recommendations = group_recommendations(db.load_all())
+            if recommendations:
+                save_recommendations(recommendations)
+            result["bayes_kelly_cells"] = len(recommendations)
+            result["bayes_kelly_sized"] = sorted(
+                key
+                for key, cell in recommendations.items()
+                if (cell.get("kelly") or {}).get("fraction", 0) > 0
+            )
+        except Exception as error:  # noqa: BLE001 - best-effort
+            result["bayes_kelly_error"] = str(error)
+
         # Intraday volume periodicity profile (Chen/Kalman applied):
         # 24 UTC-hour buckets of typical volume per symbol from stored
         # candles. Consumed as a decision-context feature
@@ -196,6 +221,55 @@ def run_nightly_learning(database=None, log_path=LOG_FILE, train=True):
                 }
         except Exception as error:  # noqa: BLE001 - profile is best-effort
             result["volume_profile_error"] = str(error)
+
+        # Barrier-touch probability profile (first-passage applied):
+        # for each symbol's recent candle window, P(TP before SL) for a
+        # representative 1R:2R geometry — the decision layer's quality
+        # prior for how tradeable the current regime is. Persisted to
+        # data/learning/touch_profile.json. Best-effort, never fatal.
+        try:
+            from decision.risk.touch_probability import (
+                touch_probability_from_window,
+            )
+
+            touch_profile = {}
+            for symbol in ("BTCUSD", "ETHUSD"):
+                candles = profiles.get(symbol) or []
+                window = candles[-240:]  # last 4h of 1m candles
+                if len(window) < 12:
+                    continue
+                close = float(window[-1]["close"])
+                atr = max(
+                    (
+                        float(c["high"]) - float(c["low"])
+                        for c in window[-14:]
+                    ),
+                    default=0.0,
+                )
+                if close <= 0 or atr <= 0:
+                    continue
+                target, stop = close + atr, close - atr
+                touch_profile[symbol] = {
+                    "p_tp_first_long": round(
+                        touch_probability_from_window(
+                            "BUY", close, target, stop, window
+                        ),
+                        4,
+                    ),
+                    "sampled_at": datetime.now(
+                        timezone.utc
+                    ).isoformat(timespec="seconds"),
+                }
+            if touch_profile:
+                path = DATA_DIR / "learning" / "touch_profile.json"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(
+                    json.dumps(touch_profile, indent=2, sort_keys=True),
+                    encoding="utf-8",
+                )
+                result["touch_profile"] = touch_profile
+        except Exception as error:  # noqa: BLE001 - best-effort
+            result["touch_profile_error"] = str(error)
 
         result["ok"] = True
     except Exception as error:  # noqa: BLE001 - see above

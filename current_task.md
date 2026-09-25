@@ -41,6 +41,25 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
 8. **Money math is per-symbol lot size** (BTC 0.001, ETH 0.01 from
    `config/instruments.py` — single source of truth; never duplicate maps).
 
+## State as of 2026-09-25 (evening)
+
+All four fronts delivered. Verdicts EXECUTED: Pullback out of the
+roster, Breakout repaired (3R target + corroboration floor ≥1; slice
+A/B showed every baseline trade was uncorroborated — repaired slice
+n=0; the 19:55 round re-tests on the full archive, already running on
+the fixed code). Dormant modules ACTIVE: bayes.json +
+touch_profile.json now written nightly. Uptime SCHEDULED:
+AEGIS_UptimeStart 08:00 / AEGIS_UptimeStop 22:00 daily; autostart
+arms through the sanctioned services only; stop-now poller closes
+gracefully so nightly learning runs on shutdown. Scorecard SHIPPED:
+`python -m tools.readiness_scorecard` → ETA to micro-live ~Feb 2027
+at the historical 8/week rate; the levers to beat that are the uptime
+pair now registered. Tests: 51+ across touched suites, all green.
+
+Operator: check tomorrow morning that AEGIS_UptimeStart actually
+launched the app at 08:00 (backtest_output/uptime_start.log), and
+read the round outputs when tonight's run completes (~21:30).
+
 ## State as of 2026-09-25 (afternoon)
 
 Verdict pass over the fresh round is DONE: Pullback RETIRE,

@@ -8,6 +8,16 @@ from strategy.helpers import (
     upper,
 )
 
+# 2026-09-25 repair (verdict pass: PF 0.75 at n=252, gross negative):
+# the target now projects 3R instead of 2R so a 1:2 geometry does not
+# hand back more in adverse selection than it asks from the market.
+TP_R_PROJECTION = 3.0
+
+# Quality floor: corroboration signals required beyond confirmation.
+# 2 measured as zero valid candidates on a 12k-candle slice (silent
+# retirement); 1 keeps the floor real while the nightly round re-tests.
+CORROBORATIONS_REQUIRED = 1
+
 
 class BreakoutStrategy(BaseStrategy):
 
@@ -276,7 +286,8 @@ class BreakoutStrategy(BaseStrategy):
         # STRUCTURAL STOP / TARGET
         #
         # Stop sits just beyond the broken level, buffered by
-        # a fraction of ATR. Target projects 2R from entry.
+        # a fraction of ATR. Target projects TP_R_PROJECTION from
+        # entry.
         # -------------------------------------------------
 
         current_price = resolve_price(analysis)
@@ -303,9 +314,38 @@ class BreakoutStrategy(BaseStrategy):
             risk = abs(current_price - structural_sl)
             if risk > 0:
                 if direction == "BUY":
-                    structural_tp = current_price + (risk * 2)
+                    structural_tp = current_price + (
+                        risk * TP_R_PROJECTION
+                    )
                 else:
-                    structural_tp = current_price - (risk * 2)
+                    structural_tp = current_price - (
+                        risk * TP_R_PROJECTION
+                    )
+
+        # -------------------------------------------------
+        # QUALITY FLOOR (2026-09-25 repair: the gate passed every
+        # confirmed breakout — 25 valid candidates on a 12k-candle
+        # slice, PF 0.75 at n=252 over the archive). The strategy only
+        # fires when the breakout is CONFIRMED and at least
+        # CORROBORATIONS_REQUIRED of the three corroboration signals
+        # agree: volume, retest, sweep.
+        # -------------------------------------------------
+
+        corroborations = sum(
+            (volume_confirmed, retest, bool(sweep.get("valid", False)))
+        )
+        if not (confirmed and corroborations >= CORROBORATIONS_REQUIRED):
+            return make_result(
+                self.name,
+                side=direction,
+                confidence=confidence,
+                reason=(
+                    "Breakout lacks corroboration "
+                    f"({corroborations}/{CORROBORATIONS_REQUIRED} required)"
+                ),
+                structural_sl=structural_sl,
+                structural_tp=structural_tp,
+            )
 
         return make_result(
             self.name,

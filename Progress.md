@@ -4,6 +4,49 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-25 (evening) — verdicts executed, learning modules activated, uptime scheduled, scorecard
+
+**Verdicts executed before the 19:55 round:** Pullback removed from
+`DEFAULT_ENABLED_STRATEGIES` (RETIRE: PF 0.47, WR 17.5%, n=57 — stays
+in the research tree). Breakout repaired on both verdict levers:
+TP projects 3R instead of 2R (`TP_R_PROJECTION`), and a quality floor
+(`CORROBORATIONS_REQUIRED`) now demands confirmation plus ≥1
+corroboration signal (volume/retest/sweep) — slice A/B on 12k BTC
+scalc candles: baseline n=6 all losers (net −2.36), repaired n=0 on
+that slice (every baseline trade was an uncorroborated breakout —
+exactly the losing pattern); the full-archive re-test is tonight's
+round, which launched on the repaired roster.
+
+**Dormant learning modules activated:** `bayesian_tracker`
+(Jeffreys-prior posteriors + quarter-Kelly size recommendations per
+strategy|regime) now runs nightly → `data/learning/bayes.json`
+(5 cells day one; Kelly recommends nothing until a cell holds
+p > break-even at n≥10 — the honest answer at n=41).
+`touch_probability` now produces a nightly P(TP-before-SL) profile →
+`data/learning/touch_profile.json` (BTC 0.454 / ETH 0.497 for a 1:1
+geometry — near coin-flip, which is what this regime deserves). Both
+best-effort in `nightly_learning`, same pattern as the existing
+layers.
+
+**Scheduled daily uptime (the accrual plan's lever 1):**
+`AEGIS_UptimeStart` (08:00) launches the app with
+`AEGIS_AUTOSTART=1`+`AEGIS_EXEC_ARMED=1`+`AEGIS_MAKER_ENTRY=1` set in
+the .bat's env — the app then arms and enables demo through the SAME
+sanctioned services the toolbar buttons use (`try_arm` →
+`set_enabled`); kill switch still overrides; a human-run app never
+sees the env var and behaves exactly as before. `AEGIS_UptimeStop`
+(22:00) touches `STOP_NOW`; a 30 s poller closes the app GRACEFULLY,
+which fires the nightly-learning shutdown pass — so every scheduled
+session ends with fresh evidence. Stale stop files are consumed at
+startup so yesterday's stop never kills today's launch.
+
+**Readiness scorecard** (`tools/readiness_scorecard.py`, `--json`):
+rows, accrual rate, cells-at-bar, trainer ship gate, uptime days,
+round freshness, and the computed ETA to micro-live from the measured
+rate. Day-one read: 41 rows, 8.0/week, 0/5 cells at bar, KEEP,
+**ETA ~Feb 2027 at the historical rate — behind the 6-week plan**;
+uptime + symbol coverage are the named levers.
+
 ## 2026-09-25 — Verdicts, dead seams, maker panel, slippage distributions
 
 **Fresh-round verdicts (4 exports, pre-registered gates, per cell):**

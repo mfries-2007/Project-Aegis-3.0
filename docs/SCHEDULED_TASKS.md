@@ -21,9 +21,12 @@ wasted nights.
 |---|---|---|---|
 | `AEGIS_BacktestRound` | 4-launcher backtest round, sequential (ETH swing → BTC scalp → BTC swing → ETH scalp) | **~1 h total (~11–12 min each; full data-path vectorization 2026-09-23: precomputed 5m/15m aggregates threaded into geometry, numpy ATR kernel — measured 7.6 ms/candle)** | `tools\check_round.bat` · stop: `schtasks /End /TN AEGIS_BacktestRound` |
 | `AEGIS_RoundSummary` | dumps round evidence to `backtest_output\round_summary.txt` | seconds | runs 01:45 after a round; one-shot |
+| `AEGIS_UptimeStart` | launches AEGIS daily with `AEGIS_AUTOSTART=1` + `AEGIS_EXEC_ARMED=1` + `AEGIS_MAKER_ENTRY=1` in its env; the app arms and enables demo automation through the sanctioned services (`app/services/autostart_service.py`) | seconds (app then runs ~14 h) | `schtasks /Run /TN AEGIS_UptimeStart` (manual test) · disable: `schtasks /Change /TN AEGIS_UptimeStart /DISABLE` |
+| `AEGIS_UptimeStop` | touches `data\execution\STOP_NOW`; the running app polls it every 30 s and closes GRACEFULLY — which fires the nightly-learning shutdown pass | seconds | `schtasks /Run /TN AEGIS_UptimeStop` · the app consumes the file on next start too |
 
-Both are ONCE-tasks created on demand — they don't recur and can be
-deleted afterwards: `schtasks /Delete /TN <name> /F`.
+`AEGIS_BacktestRound` is DAILY (repaired 2026-09-25); the uptime pair
+is DAILY 08:00→22:00 (≈14 h window, the accrual plan's 12 h/day
+target). All are deletable with `schtasks /Delete /TN <name> /F`.
 
 **2026-09-25 repair:** `AEGIS_BacktestRound` was still One-Time-Only
 (Next Run: N/A) after the Sep 24 round — the nightly rounds would have

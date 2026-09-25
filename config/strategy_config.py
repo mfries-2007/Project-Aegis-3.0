@@ -27,6 +27,9 @@ from learning.memory import load_memory
 # 2026-09-21: Squeeze Breakout (Bollinger compression port) and ADX
 # Pullback (Wilder ADX continuation port) added as research candidates;
 # the legacy roster is unchanged.
+# 2026-09-25 verdict pass (fresh round, decision/strategy_gates.py):
+# Pullback RETIRED (PF 0.47, WR 17.5%, n=57 — edge absent on sample;
+# stays in the research tree, excluded from live candidates).
 DEFAULT_ENABLED_STRATEGIES = [
     "MACD Momentum",
     "Donchian Breakout",
@@ -36,7 +39,6 @@ DEFAULT_ENABLED_STRATEGIES = [
     "Range",
     "Liquidity Sweep",
     "FVG",
-    "Pullback",
     "Order Block",
     "CHOCH",
     "VWAP Reversion",
@@ -55,7 +57,6 @@ STRATEGY_CONFIG = {
             "Range": 72,
             "Liquidity Sweep": 70,
             "FVG": 75,
-            "Pullback": 70,
             "Order Block": 70,
             "CHOCH": 70,
             "VWAP Reversion": 70,
@@ -72,7 +73,6 @@ STRATEGY_CONFIG = {
             "Range": 72,
             "Liquidity Sweep": 70,
             "FVG": 75,
-            "Pullback": 70,
             "Order Block": 70,
             "CHOCH": 70,
             "VWAP Reversion": 70,

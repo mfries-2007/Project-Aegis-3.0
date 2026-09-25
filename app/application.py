@@ -59,6 +59,26 @@ def run():
 
     window.showMaximized()
 
+    # Scheduled-uptime autostart (docs/DATA_ACCRUAL_PLAN.md lever 1):
+    # only when the LAUNCHER's environment carried AEGIS_AUTOSTART=1
+    # (set by the operator's .bat alongside AEGIS_EXEC_ARMED=1 — the
+    # app never arms itself). Drives the same sanctioned gates as the
+    # toolbar buttons; without the env var this is a no-op. Also
+    # installs the stop-now poller for the scheduled STOP task.
+    from app.services.autostart_service import (
+        autostart_requested,
+        consume_stop_now,
+        install_stop_poller,
+        run_autostart,
+    )
+
+    # A stale STOP_NOW from a previous evening must never close a
+    # freshly launched app: consume it before the poller exists.
+    consume_stop_now()
+    if autostart_requested():
+        run_autostart()
+    install_stop_poller(window)
+
     # Nightly learning maintenance: ingest + stats + train + evidence
     # save when the app closes, so the evidence table is always
     # current regardless of which session collected the trades.
