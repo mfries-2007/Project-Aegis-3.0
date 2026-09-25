@@ -21,6 +21,7 @@ from decision.trade_candidate import TradeCandidateEngine
 
 from decision.decision_engine import DecisionEngine
 from decision.market_snapshot import MarketSnapshot
+from decision.automation_payload import automation_decision
 
 from decision.structure.order_block import OrderBlock
 from decision.structure.fvg_detector import FVGDetector
@@ -570,33 +571,9 @@ class AnalysisService:
 
         if not backtest:
 
-            decision_for_automation = {
-                "symbol": analysis.get("symbol"),
-                "price": price,
-                "execution_ready": bool(
-                    trade_candidate.get("execution_ready", False)
-                ),
-                "side": trade_candidate.get("side"),
-                "entry": trade_candidate.get("entry"),
-                "stop_loss": trade_candidate.get("stop_loss"),
-                "take_profit": trade_candidate.get("take_profit"),
-                "position_size": decision.get("position_size"),
-                "recommended_leverage": decision.get("recommended_leverage"),
-                "leverage": decision.get("leverage"),
-                "strategy": decision.get("strategy"),
-                "confidence": decision.get("confidence"),
-                "timeframe": analysis.get("timeframe"),
-                "trade_mode": analysis.get("trade_mode"),
-                "market_state": decision.get("market_state"),
-                "risk": decision.get("risk"),
-                "risk_score": decision.get("risk_score"),
-                "indicators": {},
-                "candles": [],
-                "break_even": decision.get("break_even"),
-                "trailing_stop": decision.get("trailing_stop"),
-                "partial_exit": decision.get("partial_exit"),
-                "trade_management": decision.get("trade_management"),
-            }
+            decision_for_automation = automation_decision(
+                analysis, decision, trade_candidate, price
+            )
 
             try:
 

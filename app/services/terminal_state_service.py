@@ -29,6 +29,7 @@ from app.models.terminal_state import TerminalState
 from app.services.funding_goal_service import funding_goal_service
 from app.services.history_service import HistoryService
 from app.services.decision_contract import validate_decision_payload
+from decision import maker_evidence
 
 
 class TerminalStateService:
@@ -285,6 +286,9 @@ class TerminalStateService:
             paper_report=self.paper.performance_report(),
             strategy_research=self.paper.strategy_research(),
             strategy_efficiency=self.paper.strategy_efficiency(),
+            maker_trial=maker_evidence.summarize(
+                maker_evidence.load_events()
+            ),
             funding_goal=funding_goal_service.progress(
                 portfolio.realized_pnl + portfolio.unrealized_pnl
             ),

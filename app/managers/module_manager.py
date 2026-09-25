@@ -19,6 +19,7 @@ from app.widgets.terminal.positions_panel import PositionsPanel
 from app.widgets.terminal.action_panel import ActionPanel
 from app.widgets.terminal.trade_explanation import TradeExplanation
 from app.widgets.terminal.strategy_efficiency import StrategyEfficiencyPanel
+from app.widgets.terminal.maker_panel import MakerTrialPanel
 from app.widgets.terminal.analytics_panel import AnalyticsPanel
 
 
@@ -37,5 +38,7 @@ class ModuleManager:
         self.trade_explanation = TradeExplanation()
 
         self.strategy_efficiency = StrategyEfficiencyPanel()
+
+        self.maker_trial = MakerTrialPanel()
 
         self.analytics = AnalyticsPanel()

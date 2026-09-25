@@ -61,6 +61,10 @@ class TerminalLayout(QWidget):
         )
 
         left.addWidget(
+            m.maker_trial,
+        )
+
+        left.addWidget(
             m.analytics,
             1,
         )

@@ -95,8 +95,15 @@ class Terminal(QWidget):
             state.funding_goal,
         )
 
+        # Decay-carrying report: strategy_efficiency() is the per-cell
+        # stats + Trend verdict feed this panel renders (the decay
+        # monitor's FADING/WATCH/IMPROVED column lights from here).
         self.module.strategy_efficiency.update_report(
-            state.strategy_research
+            state.strategy_efficiency
+        )
+
+        self.module.maker_trial.update_report(
+            state.maker_trial
         )
 
         # =======================

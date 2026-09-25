@@ -4,6 +4,57 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-25 — Verdicts, dead seams, maker panel, slippage distributions
+
+**Fresh-round verdicts (4 exports, pre-registered gates, per cell):**
+Pullback **RETIRE** (PF 0.47, WR 17.5%, n=57, edge absent); Breakout
+**REPAIR** (PF 0.75, n=252, worst loser −25.6 net); MACD Momentum
+**REPAIR** (fees 102% of gross — the broker is the edge); Donchian
+Breakout **KEEP** (PF 1.23, n=27); ADX Pullback promising but
+INSUFFICIENT (PF 3.4 at n=13). Every losing cell sits in EXPANSION —
+consistent with the regime detector, since the whole round ran in a
+strong-trend state. `tools/strategy_verdicts.py` now prints the
+strategy × regime cell table worst-net-first.
+
+**Audit dead seams closed (the "tests pass, live seam dead" class):**
+- `decision_for_automation` whitelisted `maker_entry` into a new pure
+  builder, `decision/automation_payload.py` — the maker verdict now
+  actually reaches the demo tick; pinned by the integration test the
+  audit demanded (test_automation_payload.py).
+- Maker fill detection now scopes to the rest's OWN product — a manual
+  position on any other symbol can no longer fabricate a REST_FILLED.
+- Rests are gated on the demo layer being armed AND enabled; a
+  disarmed layer cancels live rests (REST_CANCELLED_DISARMED) instead
+  of spinning them into timeouts.
+
+**Maker trial panel in the terminal** (`MakerTrialPanel`, left
+column): fill rate per strategy with the ≥50% gate verdict
+(PASS/FAIL/COLLECTING), fed from `decision/maker_evidence.py` — the
+one aggregation shared with the report tool, so panel and report
+cannot disagree. Also fixed: the decay Trend column now actually
+lights (terminal was feeding the panel `strategy_research` while the
+decay-carrying `strategy_efficiency` report had no consumer).
+
+**Measured slippage distributions** (`learning/entry_slippage.py`):
+per strategy × session stats from the demo records' intended-vs-fill
+prices (both stores read; pre-A5 rows skipped and counted).
+`build_aegis_thresholds` now uses the measured worst-cell rate in
+place of the flat 0.02% when ≥5 measured rows exist (floored at
+0.02%, capped at 0.05%). Currently 0 measured rows — the layer is
+armed and waiting.
+
+**Demo accrual diagnosed** (docs/DATA_ACCRUAL_PLAN.md): the app has
+produced ZERO journal rows since Sep 20 — uptime, not throughput, is
+the binding constraint (3–4 active h/day when it ran). Doubling plan:
+scheduled uptime (≈3–4x), SOL/DOGE symbol coverage (≈2x, specs
+verified against Delta India's product API), keep the 5m cadence.
+
+**Precision survey** (docs/OUTSTANDING_WORK_PLAN.md): five methods
+not yet in tree, ranked — conformal intervals, meta-labeling,
+quantile hold-time regression, HMM regimes, purged K-fold. Deliberately
+disjoint from the parallel session's touch-probability/Bayesian/
+triple-barrier work.
+
 ## 2026-09-24 (evening) — Why rounds "took forever": retention, not speed
 
 Operator question: the last big round ran 12+ hours for an 86k-candle

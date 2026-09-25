@@ -297,3 +297,60 @@ _Original entry follows._
 - **Tier C** items C4/C5/C6/C7 are the "trustworthy release" floor the
   roadmap demands before any capital-bearing path; C8 runs on its own
   calendar.
+
+## Precision-methods survey (2026-09-25) — what would sharpen prediction next
+
+Scope note: touch-probability (first-passage), Beta-Binomial/Kelly
+tracking, and triple-barrier labeling are already built by the parallel
+session (touch_probability.py, bayesian_tracker.py, triple_barrier.py).
+This survey lists the complementary methods NOT yet in the tree, ranked
+by expected precision gain per unit of implementation effort on an
+8 GB laptop with ~50-500 labeled rows.
+
+### P1. Conformal prediction intervals (Tier B, days) — the missing honesty layer
+Every AEGIS number is a point estimate with a loose band. Conformal
+prediction (Vovk; Angelopoulos & Bates 2023 tutorial) turns any
+trained model's scores into distribution-free prediction intervals
+with guaranteed coverage (e.g. "90% of intervals contain the true
+outcome") using ONLY exchangeability + a calibration split — no
+distributional assumptions, works at n=100. Apply to: the ML trainer's
+P(profitable) -> P | interval; touch_probability's barrier estimate ->
+distance band; slippage distribution -> next-trade cost band. This is
+the cheapest route to "ahead of normal traders": not better point
+guesses, but estimates that KNOW their own width.
+
+### P2. Meta-labeling (Tier B, days, López de Prado AFML Ch. 3)
+The primary signal (strategy candidate) says LONG/SHORT; a secondary
+model predicts only WHETHER THAT SIGNAL WILL PROFIT, gating size or
+fire. This is precisely AEGIS's confidence stack done right: rather
+than one model learning strategy+regime+session jointly (n-starved),
+train the meta-model on the triple_barrier labels the parallel session
+is already producing, with features the tree already logs (regime,
+session, spread, periodicity ratio, evidence verdicts). Expected: the
+fee-wall-passing candidates get sized by their own learned
+reliability instead of a global confidence scale.
+
+### P3. Quantile regression of hold time (Tier B, ~2 days)
+Profitability at fixed TP/SL ignores TIME risk: a scalp held 6 hours
+crosses funding and eats fee-carry. Quantile regression (LightGBM
+objective='quantile') on duration given entry features gives P(hold
+> q) per candidate; gate or de-size candidates whose predicted
+duration distribution reaches funding timestamps. Cheap: same frame,
+same folds as the trainer, one new objective.
+
+### P4. HMM regime refinement (Tier C, week)
+The regime labels are threshold rules on ADX/strength/volatility. A
+2-3 state Gaussian HMM fit on 1h returns (hmmlearn, pure numpy
+fallback possible) yields PROBABILISTIC regime membership — the
+evidence tables and confidence layers get p(state) instead of a hard
+label, dissolving the boundary-candle misclassification that the
+TRANSITION ban was built around. At current data volumes this trains
+in seconds; it is the principled version of the vol-regime layer the
+research notes' Tier 2 asks for.
+
+### P5. Purged K-fold with embargo upgrade (Tier B, 1 day)
+The trainer's expanding folds + embargo are right for contiguous
+folds; López de Prado's purged K-fold adds PER-FOLD purge+embargo with
+label-overlap accounting (uses the triple-barrier vertical barrier to
+compute exact overlap). Combines with P2: meta-label training sets are
+where leakage bites hardest.

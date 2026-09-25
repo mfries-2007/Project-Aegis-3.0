@@ -37,8 +37,13 @@ def make_service(monkeypatch, tmp_path, enabled=True, open_position=False):
     manager = FakeManager()
     service = MakerRestService()
     monkeypatch.setattr(service, "_get_manager", lambda: manager)
+    # Lifecycle tests run with the demo layer armed + enabled; the
+    # safety gate itself has its own tests below.
     monkeypatch.setattr(
-        service, "_position_open", lambda symbol: open_position
+        service, "_demo_automation_active", lambda: True
+    )
+    monkeypatch.setattr(
+        service, "_position_open", lambda product_id: open_position
     )
     monkeypatch.setattr(service, "_register_fill", lambda s, r: None)
     monkeypatch.setattr(
@@ -186,6 +191,51 @@ def test_exception_never_breaks_the_tick(monkeypatch, tmp_path):
     note = service.on_decision(_decision())
     assert note["status"] == "error"
     assert "risk gate offline" in note["reason"]
+
+
+def test_disarmed_layer_cancels_live_rests(monkeypatch, tmp_path):
+    """Safety: with the demo layer disarmed mid-rest, the rest must be
+    cancelled and dropped — never spin out to a timeout."""
+    service, manager = make_service(monkeypatch, tmp_path)
+    service.on_decision(_decision())
+    assert service.resting_state()
+    monkeypatch.setattr(service, "_demo_automation_active", lambda: False)
+    assert service.on_decision(_decision()) is None
+    assert service.resting_state() == {}
+    assert manager.cancels == [("BTCUSD", 777)]
+    events = _events(tmp_path)
+    assert any(e["event"] == "REST_CANCELLED_DISARMED" for e in events)
+
+
+def test_fill_detection_scopes_to_the_rests_product(monkeypatch, tmp_path):
+    """A manual position on any other product must never read as this
+    rest's fill (the recorder adopts manual positions too)."""
+    import execution.demo_recorder as recorder_module
+
+    service = MakerRestService()  # bare: probe _position_open directly
+
+    class FakeRecorder:
+        def __init__(self, tracked):
+            self._tracked = tracked
+
+        def tracked_products(self):
+            return dict(self._tracked)
+
+    monkeypatch.setattr(
+        recorder_module,
+        "demo_recorder",
+        FakeRecorder(
+            {
+                1: {"lots": 1.0},
+                2: {"lots": 0.0},
+            }
+        ),
+    )
+    # Rest's product (2) flat while another product (1) has size:
+    # not a fill. Product 2 with size: a fill. No product id: never.
+    assert service._position_open(2) is False
+    assert service._position_open(1) is True
+    assert service._position_open(None) is False
 
 
 def test_demo_tick_wires_the_service(monkeypatch, tmp_path):

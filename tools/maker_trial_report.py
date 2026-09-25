@@ -24,13 +24,15 @@ Advisory only — it never gates execution.
 """
 
 import argparse
-import json
 import math
 import sys
-from collections import defaultdict
 from pathlib import Path
 
 from core.paths import DATA_DIR
+from decision.maker_evidence import (  # canonical loader + counter
+    count_outcomes,
+    load_events,
+)
 
 MAKER_EVENTS_PATH = DATA_DIR / "execution" / "maker_events.jsonl"
 
@@ -39,48 +41,16 @@ MAKER_EVENTS_PATH = DATA_DIR / "execution" / "maker_events.jsonl"
 # cover a scalp's typical hold.
 ADVERSE_WINDOW = 5
 
-TERMINAL = {
-    "REST_FILLED": "filled",
-    "REST_CANCELLED_TIMEOUT": "timeout",
-    "REST_CANCELLED_CROSSED": "crossed",
-}
-
-
-def load_events(path):
-    rows = []
-    if not path.exists():
-        return rows
-    with open(path, encoding="utf-8") as handle:
-        for line in handle:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                rows.append(json.loads(line))
-            except json.JSONDecodeError:
-                # A torn trailing line (writer killed mid-write) is
-                # data loss of one row, never a reason to refuse the
-                # report.
-                continue
-    return rows
-
 
 def fill_rate(events):
     """Rest outcomes per strategy|side cell."""
-    cells = defaultdict(lambda: {"placed": 0, "filled": 0,
-                                 "timeout": 0, "crossed": 0})
-    for row in events:
-        event = row.get("event")
-        if event != "REST_PLACED":
-            continue
-        key = _cell_key(row)
-        cells[key]["placed"] += 1
-    for row in events:
-        status = TERMINAL.get(row.get("event"))
-        if status is None or status not in ("filled", "timeout", "crossed"):
-            continue
-        cells[_cell_key(row)][status] += 1
-    return cells
+    return count_outcomes(
+        events,
+        key=lambda row: (
+            str(row.get("strategy") or "unknown"),
+            str(row.get("side") or "?").upper(),
+        ),
+    )
 
 
 def _cell_key(row):

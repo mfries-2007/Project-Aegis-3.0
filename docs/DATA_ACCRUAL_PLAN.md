@@ -121,3 +121,44 @@ The honest one-line conclusion: **the pipeline was never starved by a
 slow model — it is starved by a demo loop that has barely run.** Every
 ETA in this file before this re-audit was a projection from a one-day
 import masquerading as a rate.
+
+## Re-audit (2026-09-25) — uptime is the whole story, with numbers
+
+The execution journal now answers the "why" precisely:
+
+| Day | App-active hours | Journal rows |
+|---|---|---|
+| 2026-09-18 | 4 h (13:00-16:59) | 244 |
+| 2026-09-19 | 3 h (06:00-19:59, sparse) | 108 |
+| 2026-09-20 | 3 h (04:00-06:59) | 99 |
+| 2026-09-21 → 09-25 | **0** | **0** |
+
+The demo automation layer has produced nothing since Sep 20 because the
+app has not run since Sep 20. Rows accrue only while the terminal is
+open; 3-4 h/day is the measured ceiling so far.
+
+### The doubling plan (concrete, in order of leverage)
+
+1. **Scheduled uptime (≈3-4x):** mirror the `AEGIS_BacktestRound`
+   pattern — a Windows Task Scheduler job that starts AEGIS daily at a
+   fixed hour with the DEMO toggle default-on behind ARM, plus a
+   heartbeat health-check row per hour. Target: 12 h/day
+   (covers EU + US sessions) this week; 24/7 when the laptop is
+   dedicated. Each additional active hour is the ONLY source of new
+   labeled rows today.
+2. **Symbol coverage (≈2x):** add SOLUSD and DOGEUSD to
+   `config/instruments.py` + `symbol_service.available()` — both
+   verified against Delta India's product API on 2026-09-25
+   (SOLUSD: 1 SOL/lot, tick 0.0001; DOGEUSD: 100 DOGE/lot, tick
+   0.000001). Four symbols double candidate density per active hour
+   AND double the maker-trial rest population.
+3. **Fill-poll cadence (small):** keep the 5m decision cadence (label
+   quality depends on it); the recorder's 5s position poll is already
+   fast enough for fill detection — no change needed. Do NOT chase
+   1m decisions: they triple rows but each row is worth less, and the
+   fee wall punishes frequency harder than any gate.
+
+Combined potential ≈ 6-8x the historical rate (~60 rows/week
+equivalent), gated by how many candidates actually clear the fee wall
+per hour. The trainer ship gate (hundreds of rows) remains the long
+pole — weeks at 60/week, not years at 9.

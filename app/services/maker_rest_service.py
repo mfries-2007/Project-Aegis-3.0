@@ -10,7 +10,8 @@ MAKER_REST branch on the demo testnet — one rest per symbol:
 - rest: post-only limit at the level via the risk-gated order manager
   (a crossed rest is exchange-rejected by construction);
 - fill: the position poll (execution/demo_recorder) sees size > 0 on
-  the tracked product — the rest filled, at the limit price, maker fee;
+  THIS rest's product — the rest filled, at the limit price, maker fee
+  (a manual position on any other symbol is never a fill);
 - take-if-crossed: while resting, if a fresh tick's price has moved a
   trigger distance AGAINST the rest (through the level), the move is
   real and running — cancel and enter taker, never watch it leave;
@@ -23,10 +24,11 @@ REST_CANCELLED_TIMEOUT, REST_CANCELLED_CROSSED, TAKER_FALLBACK —
 the raw material for fill rate and adverse selection per strategy.
 
 Safety: the rest exists only while the demo automation layer is armed
-and enabled (the same dual switch as market entries), one rest per
-symbol, and every exception is contained — a maker problem must never
-break analysis or the demo tick. Disabled by default: the experiment
-runs only when AEGIS_MAKER_ENTRY=1.
+and enabled (is_active() — the same dual switch as market entries),
+one rest per symbol, and every exception is contained — a maker
+problem must never break analysis or the demo tick. Disabled by
+default: the experiment runs only when AEGIS_MAKER_ENTRY=1, and a
+disarmed layer cancels any live rest (REST_CANCELLED_DISARMED).
 """
 
 import json
@@ -90,6 +92,13 @@ class MakerRestService:
                 return {"status": "error", "reason": str(error)}
 
     def _on_decision_locked(self, decision, symbol):
+        # Safety: the rest exists only while the demo automation layer
+        # is armed AND enabled (same dual gate as market entries). A
+        # disarmed layer must not spin rests into timeouts.
+        if not self._demo_automation_active():
+            self._drop_all("demo automation not active")
+            return None
+
         # 1) Lifecycle for an existing rest on this symbol.
         rest = self._rests.get(symbol)
         if rest is not None:
@@ -122,7 +131,7 @@ class MakerRestService:
         None to continue resting."""
         rest["ticks_waited"] += 1
 
-        if self._position_open(symbol):
+        if self._position_open(rest.get("product_id")):
             del self._rests[symbol]
             self._record(
                 {
@@ -133,6 +142,7 @@ class MakerRestService:
                     "ticks_waited": rest["ticks_waited"],
                     "strategy": rest["strategy"],
                     "intended_entry_price": rest["limit_price"],
+                    "filled_by": rest.get("product_id"),
                 }
             )
             # The filled position belongs to the demo recorder from
@@ -242,6 +252,7 @@ class MakerRestService:
             "take_profit": float(decision.get("take_profit") or 0),
             "strategy": decision.get("strategy"),
             "order_id": result.get("order_id"),
+            "product_id": self._product_id(symbol),
             "ticks_waited": 0,
         }
         self._record(
@@ -260,24 +271,67 @@ class MakerRestService:
     # Collab with the rest of the execution layer
     # -------------------------------------------------
 
+    def _demo_automation_active(self):
+        """True only when the demo automation layer is armed and the
+        user has the DEMO toggle on — the same dual gate that gates
+        market entries. Rests must not exist while the layer is off."""
+        try:
+            from app.services.demo_trading_service import (
+                demo_trading_service,
+            )
+
+            from app.services.execution_safety_service import (
+                execution_safety_service,
+            )
+
+            return (
+                demo_trading_service.is_enabled()
+                and execution_safety_service.is_armed()
+            )
+        except Exception:  # noqa: BLE001 - fail closed, never rest
+            return False
+
+    def _drop_all(self, reason):
+        """Cancel and forget every rest (layer disarmed mid-rest)."""
+        for symbol, rest in list(self._rests.items()):
+            del self._rests[symbol]
+            self._cancel_order(symbol, rest)
+            self._record(
+                {
+                    "event": "REST_CANCELLED_DISARMED",
+                    "symbol": symbol,
+                    "side": rest["side"],
+                    "limit_price": rest["limit_price"],
+                    "strategy": rest["strategy"],
+                    "reason": reason,
+                }
+            )
+
     def _get_manager(self):
         from execution.order_manager import OrderManager
 
         return OrderManager(execution_safety_service._safety)
 
-    def _position_open(self, symbol):
-        """Fill detection: a size > 0 row on any tracked product. The
-        demo recorder polls the exchange every tick, so this reads the
-        freshest size without a second signed call."""
+    def _position_open(self, product_id):
+        """Fill detection: size > 0 on THIS rest's product only.
+
+        The demo recorder polls the exchange every tick, so this reads
+        the freshest size without a second signed call. Scoping to the
+        rest's own product is the point: the recorder also adopts the
+        user's manual positions (origin=MANUAL), and a manual position
+        on any other symbol must never be mistaken for this rest's
+        fill."""
+        if product_id is None:
+            return False
         try:
             from execution.demo_recorder import demo_recorder
 
-            for state in demo_recorder.tracked_products().values():
-                if float(state.get("lots") or 0) > 0:
-                    return True
+            state = demo_recorder.tracked_products().get(
+                int(product_id)
+            )
+            return bool(state) and float(state.get("lots") or 0) > 0
         except Exception:  # noqa: BLE001
             return False
-        return False
 
     def _register_fill(self, symbol, rest):
         """Hand the filled position to the recorder so its close lands
@@ -286,7 +340,7 @@ class MakerRestService:
             from execution.demo_recorder import demo_recorder
 
             demo_recorder.register_entry(
-                self._product_id(symbol),
+                rest["product_id"],
                 symbol,
                 rest["side"],
                 1,

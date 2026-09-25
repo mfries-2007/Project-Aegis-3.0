@@ -41,6 +41,29 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
 8. **Money math is per-symbol lot size** (BTC 0.001, ETH 0.01 from
    `config/instruments.py` — single source of truth; never duplicate maps).
 
+## State as of 2026-09-25 (afternoon)
+
+Verdict pass over the fresh round is DONE: Pullback RETIRE,
+Breakout/MACD REPAIR, Donchian KEEP, ADX Pullback promising-but-small
+(all losing cells in EXPANSION — real regime, detector verified).
+Audit dead seams closed: `decision/automation_payload.py` now carries
+`maker_entry` into the demo tick (integration-pinned), maker fill
+detection is product-scoped, rests cancel on disarm. New GUI panel:
+MAKER TRIAL (fill rate + gate verdict per strategy), fed from the
+shared `decision/maker_evidence.py`. New layer: measured entry-
+slippage distributions (`learning/entry_slippage.py`) wired into
+`build_aegis_thresholds` (0 measured rows yet — waiting on demo
+uptime). Demo accrual root cause: ZERO app activity since Sep 20;
+doubling plan in docs/DATA_ACCRUAL_PLAN.md (scheduled uptime +
+SOL/DOGE, specs verified vs Delta India API). Precision survey added
+to docs/OUTSTANDING_WORK_PLAN.md (conformal, meta-labeling, quantile
+hold-time, HMM regimes, purged K-fold).
+
+Operator actions that only they can do: (1) actually run the app
+daily — nothing accrues otherwise; (2) decide Pullback's retirement
+and Breakout's repair; (3) set AEGIS_MAKER_ENTRY=1 when arming demo
+for the trial.
+
 ## State as of 2026-09-24 (evening)
 
 - **Two commits this session:** `ecaa50b` (trade-DB lifecycle: phantom

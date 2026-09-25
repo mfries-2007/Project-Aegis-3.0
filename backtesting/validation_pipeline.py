@@ -115,6 +115,16 @@ def build_aegis_thresholds(
         "fee_rate": 0.0005,
         "slippage_rate": 0.0002,
     }
+    # Measured slippage beats the flat guess: when the demo records have
+    # produced a distribution (learning.entry_slippage), its conservative
+    # worst-cell rate replaces the 0.0002 default. Unmeasured -> the
+    # hook returns None and the flat default stands.
+    if "slippage_rate" not in overrides:
+        from learning.entry_slippage import default_slippage_rate
+
+        measured = default_slippage_rate()
+        if measured is not None:
+            defaults["slippage_rate"] = measured
     defaults.update(overrides)
     return ValidationThresholds(**defaults)
 

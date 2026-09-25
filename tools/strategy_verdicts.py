@@ -69,6 +69,58 @@ def stats_from_bucket(bucket):
     }
 
 
+def aggregate_by_cell(exports):
+    """Per strategy x regime cell aggregates (the losing-cell finder)."""
+    buckets = {}
+    for export in exports:
+        for trade in export.get("trade_summaries") or []:
+            name = str(trade.get("strategy") or "UNKNOWN")
+            regime = str(trade.get("regime") or "UNKNOWN")
+            bucket = buckets.setdefault(
+                (name, regime),
+                {"trades": 0, "wins": 0, "gross_win": 0.0, "gross_loss": 0.0,
+                 "pnl": 0.0, "gross": 0.0, "fees": 0.0, "r_sum": 0.0},
+            )
+            pnl = float(trade.get("pnl") or 0.0)
+            gross = float(trade.get("gross_pnl") or pnl)
+            fees = float(trade.get("total_fees") or 0.0)
+            r = trade.get("r_multiple")
+            bucket["trades"] += 1
+            bucket["pnl"] += pnl
+            bucket["gross"] += gross
+            bucket["fees"] += fees
+            if r is not None:
+                bucket["r_sum"] += float(r)
+            if pnl > 0:
+                bucket["wins"] += 1
+                bucket["gross_win"] += pnl
+            elif pnl < 0:
+                bucket["gross_loss"] += -pnl
+    return buckets
+
+
+def run_cell_breakdown(exports):
+    """Per-cell verdicts, sorted worst-first (the losing-cell report)."""
+    buckets = aggregate_by_cell(exports)
+    print("\n=== CELLS (strategy x regime), worst net first ===")
+    ranked = sorted(
+        buckets.items(), key=lambda item: item[1]["pnl"]
+    )
+    for (name, regime), bucket in ranked:
+        stats = stats_from_bucket(bucket)
+        report = evaluate_gates(stats)
+        verdict = report["verdict"]
+        print(
+            f"{name:<22}{regime:<16} n={stats['trades']:<4} "
+            f"WR={stats['win_rate_pct']:<6}% PF={stats['profit_factor']} "
+            f"net={stats['total_pnl']:<10} fees={stats['total_fees']:<8} "
+            f"-> {verdict}"
+        )
+        for violation in report["violated"]:
+            print(f"    VIOLATED: {violation}")
+    return ranked
+
+
 def run(paths=None):
     files = paths or sorted(glob.glob(DEFAULT_GLOB))
     exports = [load_export(path) for path in files if os.path.exists(path)]
@@ -96,6 +148,7 @@ def run(paths=None):
             f"net={stats['total_pnl']} fees={stats['total_fees']}"
         )
         print()
+    run_cell_breakdown(exports)
     return verdicts
 
 
