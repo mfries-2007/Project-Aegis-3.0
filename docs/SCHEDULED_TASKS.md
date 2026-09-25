@@ -23,10 +23,25 @@ wasted nights.
 | `AEGIS_RoundSummary` | dumps round evidence to `backtest_output\round_summary.txt` | seconds | runs 01:45 after a round; one-shot |
 | `AEGIS_UptimeStart` | launches AEGIS daily with `AEGIS_AUTOSTART=1` + `AEGIS_EXEC_ARMED=1` + `AEGIS_MAKER_ENTRY=1` in its env; the app arms and enables demo automation through the sanctioned services (`app/services/autostart_service.py`) | seconds (app then runs ~14 h) | `schtasks /Run /TN AEGIS_UptimeStart` (manual test) · disable: `schtasks /Change /TN AEGIS_UptimeStart /DISABLE` |
 | `AEGIS_UptimeStop` | touches `data\execution\STOP_NOW`; the running app polls it every 30 s and closes GRACEFULLY — which fires the nightly-learning shutdown pass | seconds | `schtasks /Run /TN AEGIS_UptimeStop` · the app consumes the file on next start too |
+| `AEGIS_Watchdog` | keepalive loop (backtest_output\keepalive_watchdog.bat): every 5 min from 06:00 for 16 h, relaunches the app when `data\execution\app_heartbeat.json` is >10 min stale (heartbeat written by the app every 60 s), with the AUTOSTART + ARMED + MAKER + ALWAYS_ON env set | continuous 06:00–22:00 | log: `backtest_output\watchdog.log` · stop: `schtasks /End /TN AEGIS_Watchdog` |
 
 `AEGIS_BacktestRound` is DAILY (repaired 2026-09-25); the uptime pair
 is DAILY 08:00→22:00 (≈14 h window, the accrual plan's 12 h/day
 target). All are deletable with `schtasks /Delete /TN <name> /F`.
+
+**Keepalive layer (2026-09-25 evening, the operator's "run whenever
+the laptop is on"):** the watchdog task re-runs every 5 minutes
+between 06:00 and 22:00 and relaunches a dead app within minutes of a
+crash. The app writes `data/execution/app_heartbeat.json` (pid +
+timestamp) every 60 s. With `AEGIS_ALWAYS_ON=1` (set by the watchdog
+and uptime_start.bat), a launch also enters PAPER execution mode with
+paper automation on — via the sanctioned services only; the kill
+switch still overrides everything. An in-app daily maintenance pass
+(01:45 local, once per day) runs the nightly-learning chain when the
+app runs past midnight, so evidence stays fresh without relying on a
+shutdown. ONLOGON registration needs admin rights (denied 2026-09-25);
+the DAILY+repeat pattern achieves the same window without elevation —
+revisit if the operator wants true logon starts.
 
 **2026-09-25 repair:** `AEGIS_BacktestRound` was still One-Time-Only
 (Next Run: N/A) after the Sep 24 round — the nightly rounds would have

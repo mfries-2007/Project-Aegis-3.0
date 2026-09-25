@@ -4,6 +4,36 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-25 (night) — keepalive: the app now runs whenever the laptop is on
+
+**The operator's ask:** the app should keep itself alive all day —
+crashes self-heal — so paper trades accrue whenever the machine is on,
+not only when a human starts something.
+
+- **Heartbeat:** the app writes `data/execution/app_heartbeat.json`
+  (pid + UTC timestamp) every 60 s from the same timer that polls
+  STOP_NOW. Verified live: pid 5812 stamping on schedule.
+- **Watchdog:** `AEGIS_Watchdog` re-runs
+  `keepalive_watchdog.bat` every 5 minutes from 06:00 for 16 h; it
+  relaunches the app (with AUTOSTART+ARMED+MAKER+ALWAYS_ON env) when
+  the heartbeat is >10 min stale, and stands down 23:00–06:00 so the
+  nightly STOP semantics stay intact. Verified live: killed-window
+  relaunch produced a fresh heartbeat within 60 s. ONLOGON triggers
+  need admin (denied); DAILY+repeat achieves the same window.
+- **ALWAYS-ON mode:** a launch carrying `AEGIS_ALWAYS_ON=1` also puts
+  execution mode in PAPER and enables paper automation — via the same
+  sanctioned services (`execution_mode_service.set`,
+  `paper_trading_service.set_automation`) whose per-tick guards (mode
+  check, loss-streak, fee budget) still police every entry. A human
+  launch without the env var never enters this mode.
+- **In-app daily maintenance:** with the app living for days, the
+  evidence chain can't depend on shutdown. At 01:45 local, once per
+  day (state file dedup), the poller runs the full nightly-learning
+  chain in-process.
+- **Safety unchanged:** kill switch overrides, demo still refuses
+  while disarmed, STOP_NOW still closes gracefully, standing rule #6
+  untouched (no real-money path).
+
 ## 2026-09-25 (evening) — verdicts executed, learning modules activated, uptime scheduled, scorecard
 
 **Verdicts executed before the 19:55 round:** Pullback removed from

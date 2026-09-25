@@ -8,6 +8,11 @@ toolbar buttons use:
 
     try_arm()  ->  demo_trading_service.set_enabled(True)
 
+With AEGIS_ALWAYS_ON=1 (the keepalive layer, 2026-09-25) the same
+launch also puts the app in PAPER execution mode with paper automation
+enabled — more paper-trade accrual, per the operator's standing
+request — and writes the heartbeat file the keepalive watchdog reads.
+
 The safety model is unchanged: the kill switch overrides everything,
 set_enabled() refuses while disarmed, and every attempt is notified.
 Without AEGIS_AUTOSTART nothing happens — a human-run app behaves
@@ -20,14 +25,22 @@ nightly-learning shutdown hook, so evidence stays current. The file
 is consumed on read.
 """
 
+import json
 import os
+from datetime import datetime, timezone
 
 from app.services.execution_safety_service import execution_safety_service
 from core.paths import DATA_DIR
 
 AUTOSTART_ENV = "AEGIS_AUTOSTART"
+ALWAYS_ON_ENV = "AEGIS_ALWAYS_ON"
+HEARTBEAT_PATH = DATA_DIR / "execution" / "app_heartbeat.json"
+HEARTBEAT_INTERVAL_MS = 60_000
 STOP_NOW_PATH = DATA_DIR / "execution" / "STOP_NOW"
 STOP_POLL_MS = 30_000
+MAINTENANCE_HOUR = 1  # 01:45 local: the old AEGIS_RoundSummary slot
+MAINTENANCE_MINUTE = 45
+MAINTENANCE_STATE = DATA_DIR / "learning" / "last_maintenance_date.txt"
 
 
 def autostart_requested():
@@ -38,7 +51,9 @@ def autostart_requested():
 def run_autostart():
     """Arm + enable demo automation via the sanctioned services.
 
-    Returns a human-readable note for the notification; never raises.
+    With AEGIS_ALWAYS_ON=1 also switches execution mode to PAPER and
+    enables paper automation — the keepalive layer's paper-accrual
+    mode. Returns a human-readable note; never raises.
     """
     from app.services.notification_service import notification_service
 
@@ -61,7 +76,15 @@ def run_autostart():
         from app.services.demo_trading_service import demo_trading_service
 
         demo_note = demo_trading_service.set_enabled(True)
-        note = f"armed ok; demo: {demo_note.splitlines()[0] if demo_note else 'on'}"
+        notes = [
+            f"armed ok; demo: {demo_note.splitlines()[0] if demo_note else 'on'}"
+        ]
+
+        if always_on_requested():
+            paper_note = _enable_paper_automation()
+            notes.append(paper_note)
+
+        note = "; ".join(notes)
         notification_service.notify("AEGIS AUTOSTART", note, "info")
         return note
     except Exception as error:  # noqa: BLE001 - startup must not die
@@ -73,6 +96,30 @@ def run_autostart():
         except Exception:  # noqa: BLE001
             pass
         return note
+
+
+def always_on_requested():
+    """True when the launcher asked for the keepalive paper-accrual mode."""
+    return os.environ.get(ALWAYS_ON_ENV, "").strip() == "1"
+
+
+def _enable_paper_automation():
+    """PAPER mode + paper automation, via the sanctioned services.
+
+    Same gates the toolbar drives: execution_mode_service.set('PAPER')
+    then paper_trading_service.set_automation(True). Paper automation
+    itself re-checks the mode and the loss-streak/fee-budget guards on
+    every tick, so this only opens the gate the guards already police.
+    """
+    from app.services.trade_mode_service import execution_mode_service
+    from app.services.paper_trading_service import paper_trading_service
+
+    if execution_mode_service.current() != "PAPER":
+        execution_mode_service.set("PAPER")
+    if not paper_trading_service.automation_enabled():
+        paper_trading_service.set_automation(True)
+        return "paper automation ON"
+    return "paper automation already on"
 
 
 def consume_stop_now():
@@ -99,14 +146,71 @@ def check_stop_now(window):
             pass
 
 
+def maybe_daily_maintenance():
+    """Run the nightly-learning pass once per local day, in-app.
+
+    With the keepalive layer the app can run for days without a
+    graceful stop, and the evidence chain (ingest, train, drift,
+    decay, bayes) only ran on shutdown. Once past 01:45 each day —
+    and not already run today — it fires in-process. Best-effort.
+    """
+    try:
+        now = datetime.now()
+        today = now.date().isoformat()
+        if (now.hour, now.minute) < (MAINTENANCE_HOUR, MAINTENANCE_MINUTE):
+            return None
+        try:
+            if MAINTENANCE_STATE.read_text(encoding="utf-8").strip() == today:
+                return None  # already ran today
+        except OSError:
+            pass
+        from app.services.nightly_learning import run_nightly_learning
+
+        summary = run_nightly_learning()
+        MAINTENANCE_STATE.parent.mkdir(parents=True, exist_ok=True)
+        MAINTENANCE_STATE.write_text(today, encoding="utf-8")
+        return summary
+    except Exception as error:  # noqa: BLE001 - never break the tick
+        print("[MAINTENANCE]", error)
+        return None
+
+
+def write_heartbeat():
+    """Stamp the keepalive heartbeat file (the watchdog's liveness
+    signal). Best-effort: a failed write must never touch the tick."""
+    try:
+        HEARTBEAT_PATH.parent.mkdir(parents=True, exist_ok=True)
+        HEARTBEAT_PATH.write_text(
+            json.dumps(
+                {
+                    "at": datetime.now(timezone.utc).isoformat(
+                        timespec="seconds"
+                    ),
+                    "pid": os.getpid(),
+                }
+            ),
+            encoding="utf-8",
+        )
+    except OSError:
+        pass
+
+
 def install_stop_poller(window):
-    """Start the stop-now poller on the GUI thread. Best-effort."""
+    """Start the stop-now poller + heartbeat writer on the GUI thread.
+
+    One timer owns both: the heartbeat (60 s) tells the keepalive
+    watchdog the app is alive; the stop check (30 s) honors the
+    scheduled stop. Best-effort throughout.
+    """
     try:
         from PySide6.QtCore import QTimer
 
+        write_heartbeat()
         timer = QTimer(window)
         timer.setInterval(STOP_POLL_MS)
         timer.timeout.connect(lambda: check_stop_now(window))
+        timer.timeout.connect(write_heartbeat)
+        timer.timeout.connect(maybe_daily_maintenance)
         timer.start()
         return timer
     except Exception:  # noqa: BLE001 - headless contexts have no timer

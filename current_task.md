@@ -41,6 +41,18 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
 8. **Money math is per-symbol lot size** (BTC 0.001, ETH 0.01 from
    `config/instruments.py` — single source of truth; never duplicate maps).
 
+## State as of 2026-09-25 (night)
+
+Keepalive layer live: heartbeat file (60 s, verified pid 5812),
+watchdog task every 5 min 06:00–22:00 (verified relaunch),
+AEGIS_ALWAYS_ON puts scheduled launches in PAPER mode with paper
+automation through the sanctioned services, and an in-app 01:45 daily
+maintenance pass keeps the evidence chain fresh without a shutdown.
+Watchdog standing down 23:00–06:00 preserves the nightly STOP
+semantics. ONLOGON needs admin (denied) — DAILY+repeat substitutes;
+if the operator approves elevation, register AEGIS_Watchdog with
+/SC ONLOGON for true logon starts.
+
 ## State as of 2026-09-25 (evening)
 
 All four fronts delivered. Verdicts EXECUTED: Pullback out of the
