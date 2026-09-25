@@ -25,6 +25,13 @@ wasted nights.
 Both are ONCE-tasks created on demand — they don't recur and can be
 deleted afterwards: `schtasks /Delete /TN <name> /F`.
 
+**2026-09-25 repair:** `AEGIS_BacktestRound` was still One-Time-Only
+(Next Run: N/A) after the Sep 24 round — the nightly rounds would have
+silently stopped. Recreated DAILY at 19:55 with the same action
+(`run_round.bat`), verified Next Run = same day 19:55. The summary
+task (`AEGIS_RoundSummary`, 01:45) is a separate once-task: recreate it
+after each round or fold it into `run_round.sh` to end this chore.
+
 ## Rules for the laptop
 
 - **ON** = no sleep/shutdown while a task's ETA window is open.
