@@ -20,7 +20,7 @@ def main():
 
     symbol = "SOLUSD"
     mode = "SCALP"
-    balance = 25
+    balance = 50
 
     print()
     print("========================================")

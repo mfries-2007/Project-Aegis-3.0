@@ -1,5 +1,6 @@
 """Safe, deterministic paper-trading account and position lifecycle."""
 
+import time
 from typing import Dict, Optional
 
 from config.instruments import fee_rate as instrument_fee_rate
@@ -27,24 +28,43 @@ MAKER_REST_TIMEOUT_BARS = 12
 price updates is stale (the move came and went) — cancelled, never
 chased. Hummingbot's order-refresh default, adapted to bars."""
 
+# Wall-clock twin of MAKER_REST_TIMEOUT_BARS. The paper tick's "bar"
+# is one price update whose cadence is whatever drives the GUI/scanner
+# (never exactly 1m), so bar counts are not comparable with Stage 1's
+# decision ticks and neither is comparable with real wall time. Every
+# terminal rest outcome records rest_seconds (makers of the trial's
+# fill-rate denominators); the timeout itself now ALSO honours the
+# same clock: 12 minutes either way, whichever elapses first. That is
+# the docs/MAKER_ENTRY_EXPERIMENT.md alignment: both stages cancel a
+# stale rest after the same wall-clock budget.
+MAKER_REST_TIMEOUT_SECONDS = 12 * 60
+
 
 class RestingEntry:
     """A post-only limit entry waiting for price to retrace into it.
 
     Fills with the MAKER fee when price trades through the level; the
     SL/TP bracket arms on fill. Cancelled after MAKER_REST_TIMEOUT_BARS
-    price updates without a fill (never chased).
+    price updates or MAKER_REST_TIMEOUT_SECONDS of wall clock,
+    whichever first (never chased).
     """
 
-    def __init__(self, candidate, quantity, bars_waited=0):
+    def __init__(self, candidate, quantity, bars_waited=0, placed_at=None):
         self.candidate = candidate
         self.quantity = float(quantity)
         self.bars_waited = int(bars_waited)
+        self.placed_at = (
+            float(placed_at) if placed_at is not None else time.time()
+        )
         self.side = str(candidate["side"]).upper()
         self.symbol = str(candidate["symbol"]).upper()
         self.limit_price = float(candidate["entry"])
         self.stop_loss = float(candidate["stop_loss"])
         self.take_profit = float(candidate["take_profit"])
+
+    def rest_seconds(self):
+        """Wall-clock seconds this rest has been live."""
+        return round(time.time() - self.placed_at, 1)
 
     def would_cross(self, price: float) -> bool:
         """True when price has traded to/past the level such that a
@@ -194,13 +214,22 @@ class PaperTradingEngine:
         symbol = str(candidate["symbol"]).upper()
         if any(r.symbol == symbol for r in self.resting.values()):
             return None
-        rest = RestingEntry(candidate, quantity, **metadata)
+        # Session metadata rides the candidate (mirroring
+        # open_candidate, where **metadata merges into the position's
+        # metadata dict) so the rest's eventual position carries it.
+        candidate = dict(candidate)
+        candidate_metadata = dict(candidate.get("metadata", {}))
+        candidate_metadata.update(metadata)
+        candidate["metadata"] = candidate_metadata
+        rest = RestingEntry(candidate, quantity)
         self.resting[rest.symbol] = rest
         self.storage.save_event({
             "event": "REST_PLACED",
             "symbol": rest.symbol,
             "side": rest.side,
             "limit_price": rest.limit_price,
+            "strategy": rest.candidate.get("strategy", ""),
+            "rest_seconds": 0.0,
             "timestamp": utc_now(),
         })
         return rest
@@ -223,7 +252,8 @@ class PaperTradingEngine:
         - SELL rest fills when price >= limit
         Fill uses the MAKER fee; the position then manages exits via
         the normal SL/TP path. Timeout: MAKER_REST_TIMEOUT_BARS price
-        updates without a fill -> the rest is cancelled (never chased).
+        updates or MAKER_REST_TIMEOUT_SECONDS of wall clock, whichever
+        first -> the rest is cancelled (never chased).
 
         Returns the opened PaperPosition on fill, None otherwise.
         Raises MakerRestCancelled when a rest expires unfilled so the
@@ -242,11 +272,15 @@ class PaperTradingEngine:
             position = self._fill_rest(rest)
             return position
 
-        if rest.bars_waited >= MAKER_REST_TIMEOUT_BARS:
+        if (
+            rest.bars_waited >= MAKER_REST_TIMEOUT_BARS
+            or rest.rest_seconds() >= MAKER_REST_TIMEOUT_SECONDS
+        ):
             del self.resting[symbol.upper()]
             raise MakerRestCancelled(
                 f"rest on {rest.symbol} expired after "
-                f"{rest.bars_waited} bars unfilled (never chased)"
+                f"{rest.bars_waited} bars / "
+                f"{rest.rest_seconds():.0f}s unfilled (never chased)"
             )
         return None
 
@@ -276,8 +310,12 @@ class PaperTradingEngine:
         self.storage.save_event({
             "event": "REST_FILLED",
             "symbol": rest.symbol,
+            "strategy": rest.candidate.get("strategy", ""),
             "price": rest.limit_price,
+            "intended_entry_price": rest.limit_price,
+            "fill_price": rest.limit_price,
             "bars_waited": rest.bars_waited,
+            "rest_seconds": rest.rest_seconds(),
             "timestamp": utc_now(),
         })
         return position

@@ -65,8 +65,16 @@ STRATEGY_CONFIG = {
     "ETHUSD": {
         "enabled": list(DEFAULT_ENABLED_STRATEGIES),
         "min_confidence": {
-            "MACD Momentum": 70,
-            "Donchian Breakout": 75,
+            # 2026-09-26 verdict pass (round exports in
+            # data/backtests/output/26-09-2026_*): the moulded ETH cells
+            # still bleed — MACD n=25 PF 0.592 (RETIRE-band), Donchian
+            # n=54 PF 0.602 with WR 24% (REPAIR-band, on the 0.60
+            # floor); 76% of exits are STOP LOSS. Geometry stays as
+            # moulded; the frequency lever pushes the cells out of
+            # firing range. If they still bleed at n>15 above these
+            # floors, the next pass disables both on ETH.
+            "MACD Momentum": 78,
+            "Donchian Breakout": 80,
             "Squeeze Breakout": 75,
             "ADX Pullback": 70,
             "Breakout": 75,

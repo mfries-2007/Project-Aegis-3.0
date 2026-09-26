@@ -29,6 +29,14 @@ from decision.automation_payload import automation_decision
 
 INTERVAL_SECONDS = 30
 ROTATION_MODES = ("SCALP", "SWING")
+# Opposite-mode assignment (operator request, 2026-09-26): when both
+# active symbols hold paper positions simultaneously, they must be in
+# OPPOSITE modes — ETH on SWING means BTC is on SCALP and vice versa.
+# Each symbol keeps its own open position in its assigned mode while
+# the rotation tick still visits both; the assignment is stable for
+# the process's life (swapping it would orphan open positions' mode
+# semantics) and alternates across restarts by index parity.
+OPPOSITE_MODES = {"BTCUSD": 0, "ETHUSD": 1}
 # Symbols held out of the rotation until the operator re-enables them:
 # BTC/ETH carry the paper-accrual load first (the 2026-09-26 operator
 # decision); SOL/DOGE stay fully wired — config, instruments, launchers,
@@ -62,7 +70,16 @@ def _pairs():
         active = tuple(
             s for s in symbols if s.upper() not in DORMANT_SYMBOLS
         ) or ("BTCUSD", "ETHUSD")
-        _pairs_cache = [(s, m) for s in active for m in ROTATION_MODES]
+        # Opposite modes across symbols: symbol i gets ROTATION_MODES
+        #[(i + parity) % 2]; with two active symbols that is exactly
+        # one on SCALP and one on SWING. The parity seed alternates
+        # the assignment across process restarts so neither symbol is
+        # permanently stuck with one mode.
+        parity = int(now // 86400) % 2
+        _pairs_cache = [
+            (s, ROTATION_MODES[(OPPOSITE_MODES.get(s.upper(), i) + parity) % 2])
+            for i, s in enumerate(active)
+        ]
         _pairs_cache_at = now
     return _pairs_cache
 
@@ -178,7 +195,9 @@ def scan_once(services=None):
         result = _analysis.analyze(
             candles_1m,
             balance=portfolio.balance,
-            position=positions,
+            # The decision engines want THIS symbol's position (one
+            # dict or None), not the cross-symbol panel list.
+            position=terminal.positions.for_symbol(positions, symbol),
             timeframe="1m",
             symbol=symbol,
             higher_timeframes=higher,

@@ -38,7 +38,7 @@ class MakerTrialPanel(QWidget):
 
         self.table = QTableWidget()
 
-        self.table.setColumnCount(6)
+        self.table.setColumnCount(8)
 
         self.table.setHorizontalHeaderLabels([
             "Strategy",
@@ -46,6 +46,8 @@ class MakerTrialPanel(QWidget):
             "Fills",
             "Timeout",
             "Fill Rate",
+            "Slippage",
+            "Rest s",
             "Gate",
         ])
 
@@ -71,6 +73,8 @@ class MakerTrialPanel(QWidget):
 
         for r, row in enumerate(rows):
 
+            slip = row.get("mean_slippage")
+            rest_s = row.get("mean_rest_seconds")
             values = [
                 str(row.get("strategy", "unknown")),
                 str(row.get("placed", 0)),
@@ -81,6 +85,12 @@ class MakerTrialPanel(QWidget):
                     if row.get("fill_rate_pct") is not None
                     else "--"
                 ),
+                (
+                    f"{slip:+.4f}" if slip is not None else "--"
+                ),
+                (
+                    f"{rest_s:,.0f}" if rest_s is not None else "--"
+                ),
                 str(row.get("verdict", "--")),
             ]
 
@@ -88,7 +98,7 @@ class MakerTrialPanel(QWidget):
 
                 item = QTableWidgetItem(text)
 
-                if c == 5:
+                if c == 7:
                     # Gate verdict: PASS green, FAIL red, COLLECTING
                     # dim (sample too small to judge).
                     item.setTextAlignment(Qt.AlignCenter)
@@ -102,7 +112,7 @@ class MakerTrialPanel(QWidget):
                     item.setForeground(
                         QColor(ui_theme.theme().color(token))
                     )
-                elif c == 4 and row.get("fill_rate_pct") is not None:
+                elif c in (4, 5, 6):
                     item.setTextAlignment(Qt.AlignCenter)
 
                 self.table.setItem(r, c, item)

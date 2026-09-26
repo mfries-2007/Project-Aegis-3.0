@@ -103,6 +103,24 @@ class DeltaService:
 
         return response.get("result", {})
 
+    def get_all_positions(self):
+        """Positions across ALL symbols in one signed call.
+
+        Delta's positions endpoint accepts `underlying_asset_symbol`
+        as a batch filter (verified on testnet 2026-09-26); the
+        per-product query the old positions panel used needed one
+        signed request per symbol and only ever showed the GUI's
+        selected one. The demo service's per-product adoption path
+        still uses get_positions(); this is the cross-symbol view
+        for the panel.
+        """
+        client = self._client_for_current_mode()
+        response = client.get(
+            POSITIONS,
+            params={"underlying_asset_symbol": "USDT"},
+        )
+        return response.get("result", [])
+
     def get_products(self):
 
         return self.client.public_get(

@@ -1,38 +1,49 @@
 """
 Position Service — one owner of "what is an open position" for the GUI.
 
-Two sources, selected by the operator's execution mode:
+The operator's execution mode selects the SOURCE (2026-09-26 spec):
 
-- PAPER positions (the PAPER_SYSTEM virtual account): shown in EVERY
-  mode. They are the background accrual layer's output; hiding them
-  behind the mode dropdown is what made "open trades invisible"
-  (2026-09-26). Paper money is virtual — there is nothing to protect.
-- EXCHANGE positions (live or Delta testnet demo, per DeltaService's
-  mode routing): shown when the mode is DEMO — the mode the operator
-  selects to place and watch real testnet demo orders. In ANALYSIS and
-  PAPER modes the exchange view stays out of the way, and the demo
-  broker zeroes closed positions (size=0 rows), so the size filter is
-  load-bearing.
+- PAPER   : the PAPER_SYSTEM virtual account's positions.
+- DEMO    : the Delta TESTNET demo account (where demo orders land;
+            DeltaService routes the client).
+- ANALYSIS: the real-money Delta account, read-only — the operator
+            watches actual exposure while the app only analyses.
 
-Every row is tagged with a "source" field so the GUI can show where it
-comes from.
+Every source reports ALL symbols in one call (the exchange endpoint
+returns every USDT product at once; paper positions are a dict keyed
+by symbol) — the old GUI-symbol filter is why positions on symbols
+other than the selected one were invisible. Each row carries a
+"source" tag (PAPER / DEMO / LIVE) so the panel shows where it came
+from.
 """
 
 from app.services.delta_service import DeltaService
-from app.services.symbol_service import symbol_service
 
 
 class PositionService:
 
     def __init__(self):
         self.delta = DeltaService()
-        self.symbol = symbol_service
 
     def build(self):
-        rows = self._paper_rows()
-        if self._execution_mode() == "DEMO":
-            rows.extend(self._exchange_rows())
-        return rows
+        mode = self._execution_mode()
+        if mode == "PAPER":
+            return self._paper_rows()
+        return self._exchange_rows(mode)
+
+    @staticmethod
+    def for_symbol(rows, symbol):
+        """Rows for ONE symbol — the decision pipeline's contract
+        (position = the operator's position on the analyzed symbol,
+        not a cross-symbol list)."""
+        want = str(symbol or "").upper()
+        if not want:
+            return []
+        return [
+            row
+            for row in (rows or [])
+            if str(row.get("symbol", "")).upper() == want
+        ]
 
     # -------------------------------------------------
     # PAPER_SYSTEM positions (virtual account)
@@ -63,36 +74,35 @@ class PositionService:
             return []
 
     # -------------------------------------------------
-    # Exchange positions (live or demo, per DeltaService routing)
+    # Exchange positions (demo testnet or real money, per mode)
     # -------------------------------------------------
 
-    def _exchange_rows(self):
+    def _exchange_rows(self, mode):
         try:
-            positions = self.delta.get_positions()
-            current = self.symbol.current()
+            positions = self.delta.get_all_positions()
             if not positions:
                 return []
             if isinstance(positions, dict):
                 positions = [positions]
+            source = "DEMO" if mode == "DEMO" else "LIVE"
             rows = []
             for pos in positions:
-                product = (
-                    pos.get("product_symbol")
-                    or pos.get("symbol")
-                    or ""
-                )
-                if product != current:
+                if not isinstance(pos, dict):
                     continue
                 size = float(pos.get("size", 0) or 0)
                 if size == 0:
+                    # The broker keeps zero-size rows for closed
+                    # positions; only real exposure renders.
                     continue
                 rows.append({
-                    "symbol": product,
+                    "symbol": pos.get("product_symbol")
+                    or pos.get("symbol")
+                    or "?",
                     "side": pos.get("side", "-"),
-                    "qty": size,
+                    "qty": abs(size),
                     "entry": pos.get("entry_price", 0),
                     "pnl": pos.get("unrealized_pnl", 0),
-                    "source": "DEMO",
+                    "source": source,
                     "strategy": "",
                 })
             return rows

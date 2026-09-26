@@ -17,6 +17,29 @@ from paper_trading.engine import (
 from paper_trading.storage import PaperTradeStorage
 
 
+def _maker_decision(**over):
+    """An execution-ready decision whose maker verdict is MAKER_REST."""
+    base = {
+        "symbol": "BTCUSD",
+        "side": "BUY",
+        "price": 100.0,
+        "execution_ready": True,
+        "position_size": 1.0,
+        "entry": 100.0,
+        "stop_loss": 99.0,
+        "take_profit": 101.0,
+        "strategy": "FVG",
+        "trade_mode": "SCALP",
+        "maker_entry": {
+            "action": "MAKER_REST",
+            "limit_price": 99.5,
+            "post_only": True,
+        },
+    }
+    base.update(over)
+    return base
+
+
 def _candidate(symbol="BTCUSD", side="BUY", entry=100.0, sl=99.0, tp=101.0, **extra):
     return {
         "symbol": symbol,
@@ -181,3 +204,92 @@ def test_position_from_rest_survives_restart_with_maker_stamp(tmp_path):
     )
     assert "BTCUSD" in recovered.positions
     assert recovered.positions["BTCUSD"].metadata["entry_order_type"] == "maker"
+
+
+# ---------------------------------------------------------------
+# Stage 0 live caller: the automation tick drives the rest bed
+# ---------------------------------------------------------------
+
+
+class _FakeService:
+    def __init__(self, engine):
+        self.engine = engine
+
+
+def _make_automation(tmp_path, tick_seconds=0.0):
+    from paper_trading.automation import PaperAutomation
+
+    engine = PaperTradingEngine(
+        1_000,
+        fee_rate=0.0,
+        storage=PaperTradeStorage(tmp_path / "trades.jsonl"),
+    )
+    return engine, PaperAutomation(
+        _FakeService(engine),
+        rest_cooldown_tick_seconds=tick_seconds,
+    )
+
+
+def test_maker_rest_verdict_parks_rest_not_position(tmp_path):
+    engine, auto = _make_automation(tmp_path)
+    returned = auto.tick(_maker_decision(), "PAPER")
+    assert returned is not None
+    assert "BTCUSD" in engine.resting
+    assert not engine.positions
+
+
+def test_rest_fills_at_limit_through_real_tick(tmp_path):
+    engine, auto = _make_automation(tmp_path)
+    auto.tick(_maker_decision(), "PAPER")
+    position = auto.tick(_maker_decision(price=99.5), "PAPER")
+    assert engine.positions["BTCUSD"].entry_price == 99.5
+    assert engine.positions["BTCUSD"].metadata["entry_order_type"] == "maker"
+    assert engine.positions["BTCUSD"].metadata["session"] == "SCALP"
+    filled = next(
+        e
+        for e in engine.storage.load_events()
+        if e["event"] == "REST_FILLED"
+    )
+    assert filled["fill_price"] == 99.5
+    assert filled["strategy"] == "FVG"
+    assert "rest_seconds" in filled
+
+
+def test_timeout_logs_missed_opportunity_and_cools_down(tmp_path):
+    engine, auto = _make_automation(tmp_path, tick_seconds=30.0)
+    decision = _maker_decision(
+        maker_entry={"action": "MAKER_REST", "limit_price": 98.0}
+    )
+    auto.tick(decision, "PAPER")
+    for _ in range(MAKER_REST_TIMEOUT_BARS + 2):
+        auto.tick(decision, "PAPER")
+    assert not engine.resting  # cooldown blocks re-resting
+    events = engine.storage.load_events()
+    assert [e["event"] for e in events].count("REST_PLACED") == 1
+    missed = next(
+        e for e in events if e["event"] == "MISSED_OPPORTUNITY"
+    )
+    assert missed["strategy"] == "FVG"
+    assert missed["price"] == 100.0
+    assert missed["limit_price"] == 98.0
+    assert "rest_seconds" in missed
+
+
+def test_wall_clock_timeout_alone_cancels(tmp_path):
+    import paper_trading.engine as engine_module
+
+    engine, auto = _make_automation(tmp_path)
+    auto.tick(
+        _maker_decision(
+            maker_entry={"action": "MAKER_REST", "limit_price": 98.0}
+        ),
+        "PAPER",
+    )
+    # Backdate the rest beyond the wall-clock budget: even with bars
+    # remaining, the seconds branch must cancel it.
+    rest = engine.resting["BTCUSD"]
+    rest.placed_at -= (
+        engine_module.MAKER_REST_TIMEOUT_SECONDS + 1
+    )
+    with pytest.raises(MakerRestCancelled):
+        engine.update_resting("BTCUSD", 100.0)

@@ -80,13 +80,85 @@ def _cell_key(row):
     return str(row.get("strategy") or "unknown")
 
 
+def _mean(values):
+    return sum(values) / len(values) if values else None
+
+
+def slippage_stats(events, key=None):
+    """Realized slippage per fill: fill_price vs intended_entry_price.
+
+    Positive = paid more than intended (BUY) / received less (SELL) —
+    the cost of the retrace never being exact. None when no fill in
+    the cell carries both prices (older events predate the field).
+    """
+    if key is None:
+        key = _cell_key
+    cells = defaultdict(list)
+    for row in events:
+        if row.get("event") != "REST_FILLED":
+            continue
+        intended = row.get("intended_entry_price")
+        filled = row.get("fill_price")
+        if intended is None or filled is None:
+            # fall back to the limit-vs-fill pair the Stage 1 service
+            # records (fill_price + limit_price)
+            intended = row.get("limit_price")
+        if intended is None or filled is None:
+            continue
+        try:
+            cells[key(row)].append(float(filled) - float(intended))
+        except (TypeError, ValueError):
+            continue
+    return {
+        cell: {
+            "fills": len(values),
+            "mean_slippage": round(_mean(values), 6),
+            "worst_slippage": round(max(values, key=abs), 6),
+        }
+        for cell, values in cells.items()
+    }
+
+
+def rest_seconds_stats(events, key=None):
+    """Wall-clock rest durations per cell (fills and terminal cancels).
+
+    Both stages now record rest_seconds; the fill-rate denominators
+    and the timeout comparison (Stage 0 vs Stage 1) normalize on this
+    instead of incomparable bar/tick counts.
+    """
+    if key is None:
+        key = _cell_key
+    cells = defaultdict(list)
+    for row in events:
+        if row.get("event") not in TERMINAL:
+            continue
+        value = row.get("rest_seconds")
+        if value is None:
+            continue
+        try:
+            cells[key(row)].append(float(value))
+        except (TypeError, ValueError):
+            continue
+    return {
+        cell: {
+            "rests": len(values),
+            "mean_rest_seconds": round(_mean(values), 1),
+            "max_rest_seconds": round(max(values), 1),
+        }
+        for cell, values in cells.items()
+    }
+
+
 def summarize(events):
     """Panel-ready rows: one per strategy with the gate verdict.
 
     Row shape: {strategy, placed, filled, timeout, crossed,
-    fill_rate_pct, verdict} where verdict applies the pre-registered
-    fill-rate gate (>= 50% to continue, < 50% once >= 10 rests).
+    fill_rate_pct, mean_slippage, mean_rest_seconds, verdict} where
+    verdict applies the pre-registered fill-rate gate (>= 50% to
+    continue, < 50% once >= 10 rests).
     """
+    slip = slippage_stats(events)
+    rests = rest_seconds_stats(events)
     rows = []
     for strategy, cell in sorted(fill_rate(events).items()):
         placed = cell["placed"]
@@ -105,6 +177,12 @@ def summarize(events):
                 "timeout": cell["timeout"],
                 "crossed": cell["crossed"],
                 "fill_rate_pct": round(rate, 1) if rate is not None else None,
+                "mean_slippage": (slip.get(strategy) or {}).get(
+                    "mean_slippage"
+                ),
+                "mean_rest_seconds": (rests.get(strategy) or {}).get(
+                    "mean_rest_seconds"
+                ),
                 "verdict": verdict,
             }
         )

@@ -4,6 +4,45 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-26 (late) — mould verdict, visibility contract, Stage 0 live
+
+- **Mould verdict (docs/ROUND_CHANGES.md):** the ETH mould FAILED its
+  hypothesis — moulded ETH MACD PF 0.592 (n=25, RETIRE-band) and
+  Donchian PF 0.602 (n=54, REPAIR-band, on the floor); 76% of exits
+  STOP LOSS. Repair applied: ETH min-confidence floors MACD 70→78,
+  Donchian 75→80 (frequency lever; geometry unchanged). BTC control
+  cells stay green (scalp net +10.59 PF 1.48).
+- **Positions visibility contract (operator spec):** the execution
+  mode selects the SOURCE — PAPER shows only PAPER_SYSTEM positions,
+  DEMO the testnet demo account, ANALYSIS the real-money account
+  (read-only). Every source reports ALL symbols in one call
+  (DeltaService.get_all_positions via the underlying_asset_symbol
+  batch filter — verified on testnet); the old GUI-symbol filter is
+  gone. Rows carry a Source tag (PAPER/DEMO/LIVE). The decision
+  pipeline gets its own symbol's position via for_symbol() — the
+  list-vs-dict contract bug stays fixed.
+- **Phase-analytics staleness fixed (the "GUI never updates" answer):**
+  the panel only refreshed on click or dropdown change — the worker's
+  3 s tick never reached it. Auto-refresh now runs on the panel's own
+  60 s timer, independent of the market feed.
+- **Opposite-mode rotation:** BTC and ETH paper-trade OPPOSITE modes
+  (ETH on SWING → BTC on SCALP, alternating across restarts by day
+  parity) so simultaneous paper positions diversify mode exposure.
+- **Stage 0 maker rest bed is LIVE:** the paper automation tick now
+  routes MAKER_REST verdicts through the paper engine's rest
+  machinery (rest at the pullback level, fill at the LIMIT with the
+  maker fee, timeout cancels and logs MISSED_OPPORTUNITY with
+  geometry). Timeout semantics aligned across stages: 12 bars OR 12
+  wall-clock minutes, whichever first; a post-timeout cooldown stops
+  the next tick's identical decision from re-resting the same level.
+- **Maker trial evidence visible:** realized slippage
+  (fill_price − intended) and rest_seconds now aggregate in
+  decision/maker_evidence, render in the terminal maker panel
+  (Slippage + Rest s columns) and print in tools/maker_trial_report.
+- **Progress files dated:** data/backtests/progress/ now uses one
+  dd-mm-yyyy_HHMM folder per round (85 existing files migrated by
+  mtime); the loader reads both layouts.
+
 ## 2026-09-26 (late night) — the zero-trades root causes, demo/live routing, close-to-tray
 
 **Operator's survey found five real defects; all root-caused and fixed:**

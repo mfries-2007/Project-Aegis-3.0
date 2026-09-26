@@ -71,6 +71,13 @@ class TerminalStateService:
 
         positions = self.positions.build()
 
+        # The decision engines' contract: position = the operator's
+        # position on the ANALYZED symbol (one dict or None), not the
+        # cross-symbol list the panel shows.
+        symbol_positions = self.positions.for_symbol(
+            positions, self.symbol.current()
+        )
+
         ai = None
 
         try:
@@ -135,7 +142,7 @@ class TerminalStateService:
                 result = self.analysis.analyze(
                     candles_1m,
                     balance=portfolio.balance,
-                    position=positions,
+                    position=symbol_positions,
                     timeframe="1m",
                     symbol=symbol,
                     higher_timeframes=higher_timeframes,

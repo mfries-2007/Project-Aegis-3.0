@@ -11,9 +11,10 @@ every PROGRESS_UPDATE_EVERY candles; `python -m tools.backtest_status`
      "trades": 42, "balance": 51.3, "eta_seconds": 4210.5,
      "updated_at": "2026-09-19T21:04:11"}
 
-The file lives in data/backtests/progress/ named by PID so concurrent
-launchers never clobber each other; stale files (no heartbeat for
-STALE_AFTER_SECONDS) are reported as dead, not running.
+The files live in data/backtests/progress/<dd-mm-yyyy_HHMM>/ named by
+PID so concurrent launchers never clobber each other, one dated folder
+per round (matching data/backtests/output/); stale files (no heartbeat
+for STALE_AFTER_SECONDS) are reported as dead, not running.
 """
 
 import json
@@ -41,13 +42,17 @@ class ProgressTracker:
         self.symbol = symbol
         self.mode = mode
         self.pid = pid if pid is not None else os.getpid()
-        self.path = PROGRESS_DIR / f"{self.pid}.json"
+        # Dated subfolder: one per round start, same stamp format as
+        # backtesting/dated_export.round_dir — the status archive the
+        # operator asked for (2026-09-26).
+        stamp = datetime.now().strftime("%d-%m-%Y_%H%M")
+        self.path = PROGRESS_DIR / stamp / f"{self.pid}.json"
         self._last_write = 0.0
         self._started = time.time()
         self._analyzed = 0
         self._total = total
         self._seq = 0
-        PROGRESS_DIR.mkdir(parents=True, exist_ok=True)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
 
     def update(self, analyzed, total=None, trades=0, balance=None):
         """Called every candle; writes to disk at most once per
@@ -132,7 +137,9 @@ def load_progress_files():
         return []
     entries = []
     now = time.time()
-    for path in PROGRESS_DIR.glob("*.json"):
+    # rglob so both layouts are read: the current dated subfolders and
+    # any pre-migration flat files (also migrated ones keep working).
+    for path in PROGRESS_DIR.rglob("*.json"):
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):

@@ -53,7 +53,16 @@ def test_liveness_fires_once_per_hour_not_per_tick():
     assert len(live) - before == 1
     row = live[-1]
     assert row["interval_s"] == scanner.INTERVAL_SECONDS
-    assert row["pairs"] == 4
+    # Two active symbols x one mode each (opposite-mode rotation):
+    # one pair per symbol, not symbol x mode.
+    assert row["pairs"] == len(_pairs()) == 2
+
+
+def test_pairs_assign_opposite_modes():
+    pairs = _pairs()
+    modes = {s: m for s, m in pairs}
+    assert modes["BTCUSD"] != modes["ETHUSD"]
+    assert set(modes.values()) == {"SCALP", "SWING"}
 
 
 def test_liveness_refires_after_window(monkeypatch):

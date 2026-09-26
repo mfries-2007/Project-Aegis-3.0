@@ -103,7 +103,9 @@ def _load(directory):
     from backtesting.progress import PROGRESS_DIR as _ignored
 
     entries = []
-    for path in directory.glob("*.json"):
+    # Dated subfolder layout (dd-mm-yyyy_HHMM/<pid>.json); rglob also
+    # tolerates legacy flat files.
+    for path in directory.rglob("*.json"):
         data = json.loads(path.read_text(encoding="utf-8"))
         data["path"] = str(path)
         entries.append(data)

@@ -10,7 +10,7 @@ appear here automatically.
 
 from datetime import datetime
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 
 from PySide6.QtWidgets import (
     QComboBox,
@@ -24,6 +24,11 @@ from PySide6.QtWidgets import (
 
 from app.services.phase_analytics_service import phase_analytics_service
 from ui import theme as ui_theme
+
+# Auto-refresh cadence (ms): once a minute, off the widget's own timer
+# — independent of the worker tick so the panel still refreshes when
+# the market feed stalls.
+ANALYTICS_REFRESH_MS = 60_000
 
 
 class AnalyticsPanel(QWidget):
@@ -86,6 +91,18 @@ class AnalyticsPanel(QWidget):
 
         if self.phase_select.count():
             self.refresh()
+
+        # Auto-refresh: the panel used to update only on click or when
+        # the phase dropdown changed — the worker's 3 s tick never
+        # reached it, so every number here read stale until the
+        # operator happened to hit REFRESH (the "GUI never updates"
+        # complaint, 2026-09-26). The report builders are cheap file
+        # reads; ANALYTICS_REFRESH_MS paces the rebuild so the view
+        # tracks its data without a per-tick re-render.
+        self._auto_timer = QTimer(self)
+        self._auto_timer.setInterval(ANALYTICS_REFRESH_MS)
+        self._auto_timer.timeout.connect(self.refresh)
+        self._auto_timer.start()
 
     # -------------------------------------------------
     # Rendering

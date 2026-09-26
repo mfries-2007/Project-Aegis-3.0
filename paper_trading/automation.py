@@ -29,9 +29,20 @@ from config.instruments import (
     lots_for_quantity,
     quantity_for_lots,
 )
+from paper_trading.engine import (
+    MAKER_REST_TIMEOUT_BARS,
+    MakerRestCancelled,
+)
+from paper_trading.models import utc_now
 
 
 MAX_CONSECUTIVE_SYSTEM_LOSSES = 5
+
+# Post-timeout cooldown length expressed in tick seconds: one rest
+# bar-window (12 ticks) at the paper tick's real cadence. The scanner
+# ticks every 30 s, the GUI every 3 s — the value is set from the
+# caller (paper_trading_service), defaulting to the scanner cadence.
+REST_COOLDOWN_TICK_SECONDS = 30
 
 # Daily auto-entry cap (fee-budget guard). History: 5 was sized for the
 # 3-4h/day manual uptime era (set 2026-09-19); always-on keepalive
@@ -78,14 +89,20 @@ class PaperAutomation:
         max_consecutive_losses=MAX_CONSECUTIVE_SYSTEM_LOSSES,
         minimum_lots=1,
         max_entries_per_day=MAX_AUTO_ENTRIES_PER_DAY,
+        rest_cooldown_tick_seconds=REST_COOLDOWN_TICK_SECONDS,
     ):
         self.paper = paper_service
         self.max_consecutive_losses = int(max_consecutive_losses)
         self.minimum_lots = int(minimum_lots)
         self.max_entries_per_day = int(max_entries_per_day)
+        self.rest_cooldown_tick_seconds = float(rest_cooldown_tick_seconds)
         self._loss_streak = 0
         self.last_action = None
         self._day_counts = {}
+        # (symbol, level) -> monotonic deadline after a timeout; one
+        # rest-timeout bar-window (12 ticks) before the same level may
+        # be rested again.
+        self._rest_cooldown = {}
 
     # -------------------------------------------------
     # Risk guard state
@@ -216,15 +233,30 @@ class PaperAutomation:
         return quantity_for_lots(symbol, float(lots))
 
     def enter(self, decision):
-        """Open the PAPER_SYSTEM position for an approved decision."""
+        """Open the PAPER_SYSTEM position for an approved decision.
+
+        Stage 0 of the maker-entry trial (docs/
+        MAKER_ENTRY_EXPERIMENT.md) lives here: the candidate's
+        `maker_entry` verdict routes the entry —
+
+        - MAKER_REST: park a post-only rest at the level via the paper
+          engine instead of opening immediately. The tick's
+          _check_resting fills it at the limit (maker fee) on retrace
+          or cancels on timeout (MISSED_OPPORTUNITY with geometry).
+        - TAKER (price at/beyond the level): enter immediately, the
+          historical behavior.
+
+        The rest still consumes a daily-cap slot (the cap bounds fee
+        churn; a rest that never fills pays nothing but also never
+        becomes a row).
+        """
         from datetime import datetime, timezone
 
         today = datetime.now(timezone.utc).date().isoformat()
         self._day_counts[today] = self._day_counts.get(today, 0) + 1
         symbol = decision["symbol"]
         quantity = self.quantity_for_decision(decision, symbol)
-        position = self.paper.engine.open_candidate(
-            {
+        candidate = {
                 "execution_ready": True,
                 "symbol": symbol,
                 "side": decision["side"],
@@ -245,7 +277,50 @@ class PaperAutomation:
                     "risk_score": decision.get("risk_score"),
                 },
                 "source": "PAPER_SYSTEM",
-            },
+        }
+        verdict = decision.get("maker_entry") or {}
+        if verdict.get("action") == "MAKER_REST" and verdict.get(
+            "limit_price"
+        ):
+            # A rest that just timed out on this symbol must not be
+            # immediately re-placed by the next tick's identical
+            # decision — the timeout verdict already said "the move
+            # came and went". Cooldown blocks re-resting for the rest
+            # of this bar-window; a genuinely fresh MAKER_REST verdict
+            # at a different level still gets through (cooldown keys
+            # on symbol+level).
+            level = float(verdict["limit_price"])
+            cooldown_key = (symbol, round(level, 8))
+            until = self._rest_cooldown.get(cooldown_key)
+            from time import monotonic
+
+            if until is not None and monotonic() < until:
+                self.last_action = (
+                    "rest cooldown after timeout on "
+                    f"{symbol} @ {level}"
+                )
+                return None
+            # Rest at the pullback level; the position opens only on
+            # the retrace (maker fill at the LIMIT price).
+            candidate["entry"] = float(verdict["limit_price"])
+            rest = self.paper.engine.rest_candidate(
+                candidate, quantity, session=decision.get("trade_mode")
+            )
+            if rest is not None:
+                PaperAutomation._rest_owner[rest.symbol] = (
+                    self.paper.engine
+                )
+            if rest is None:
+                # A rest already sits for the symbol — treat this as
+                # the per-symbol lock doing its job.
+                self.last_action = "rest skipped: one already resting"
+                return None
+            self.last_action = (
+                f"maker rest {rest.side} {symbol} @ {rest.limit_price}"
+            )
+            return rest
+        position = self.paper.engine.open_candidate(
+            candidate,
             quantity,
             session=decision.get("trade_mode"),
         )
@@ -266,6 +341,88 @@ class PaperAutomation:
     # -------------------------------------------------
     # Auto management of open positions
     # -------------------------------------------------
+
+    def _check_resting(self, symbol, decision):
+        """Fill/timeout pass for the symbol's Stage 0 rest.
+
+        Called from tick BEFORE manage so a fill arms the bracket on
+        the same price that triggered it. A timeout cancels the rest
+        and logs MISSED_OPPORTUNITY with the geometry the trial's
+        would-have-been-PnL math needs (limit/stop/target + the price
+        that ran away).
+        """
+        if symbol not in self.paper.engine.resting:
+            return None
+        price = decision.get("price")
+        try:
+            price = float(price)
+        except (TypeError, ValueError):
+            return None
+        rest = self.paper.engine.resting.get(symbol)
+        try:
+            position = self.paper.engine.update_resting(symbol, price)
+            if position is not None:
+                self.last_action = (
+                    f"maker rest filled {position.side} {symbol} "
+                    f"@ {position.entry_price}"
+                )
+            return position
+        except MakerRestCancelled as cancelled:
+            # MakerRestCancelled subclasses ValueError, so it IS the
+            # cancellation payload — its str is the timeout note and
+            # the expired rest was already removed from the engine.
+            PaperAutomation._rest_owner[rest.symbol] = self.paper.engine
+            self._log_missed_opportunity(rest, price, str(cancelled))
+            # Cooldown this exact level for one rest-timeout window:
+            # the next tick's identical decision must not re-rest it.
+            from time import monotonic
+
+            self._rest_cooldown[
+                (rest.symbol, round(rest.limit_price, 8))
+            ] = monotonic() + (
+                MAKER_REST_TIMEOUT_BARS * self.rest_cooldown_tick_seconds
+            )
+            self.last_action = f"maker rest timed out on {symbol}"
+            return None
+
+    @staticmethod
+    def _log_missed_opportunity(rest, price, note=""):
+        """MISSED_OPPORTUNITY row for an expired Stage 0 rest.
+
+        Same fields the Stage 1 service writes (symbol/side/geometry/
+        rest_seconds) plus the escape price, so the report computes
+        would-have-been PnL identically across stages. The row goes to
+        the same engine that owned the rest — in tests that is the
+        real storage under test; in the app the singleton's engine.
+        """
+        owner = PaperAutomation._rest_owner.get(rest.symbol)
+        storage = getattr(owner, "storage", None)
+        if storage is None:
+            return
+        try:
+            storage.save_event(
+                {
+                    "event": "MISSED_OPPORTUNITY",
+                    "symbol": rest.symbol,
+                    "side": rest.side,
+                    "limit_price": rest.limit_price,
+                    "price": price,
+                    "strategy": rest.candidate.get("strategy", ""),
+                    "stop_loss": rest.stop_loss,
+                    "take_profit": rest.take_profit,
+                    "bars_waited": rest.bars_waited,
+                    "rest_seconds": rest.rest_seconds(),
+                    "note": note,
+                    "timestamp": utc_now(),
+                }
+            )
+        except Exception:  # noqa: BLE001 - advisory row only
+            pass
+
+    # Rest symbol -> the automation instance whose engine owns it, so
+    # _log_missed_opportunity (a staticmethod: instance state is gone
+    # once the exception path runs) can still find the right storage.
+    _rest_owner = {}
 
     def manage(self, symbol, decision):
         """
@@ -356,6 +513,7 @@ class PaperAutomation:
         if not symbol:
             return None
 
+        self._check_resting(symbol, decision)
         self.manage(symbol, decision)
 
         # Surface the risk guard when it trips (edge-triggered by the

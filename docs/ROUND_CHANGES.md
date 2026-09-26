@@ -1,5 +1,37 @@
 # CHANGES LOG — what each backtest round taught us and what we changed
 
+**Verdict pass 2026-09-26 22:20 IST — the mould verdict (round in flight)**
+**Exports:** data/backtests/output/26-09-2026_2056 (BTC swing),
+26-09-2026_2131 (ETH swing), 26-09-2026_2203 (BTC scalp; export bug —
+trade_summaries empty, numbers below from backtest_output/btc/newscalp1.txt).
+ETH scalp + all 4 SOL/DOGE legs still running at verdict time; SOL/DOGE
+first-evidence cells defer to the next block — nothing to verdict yet.
+**Learned (moulded ETH cells vs pre-registered gates):**
+- ETH swing MACD Momentum (mould: stop 1.6 ATR, TP 2.5R): n=25,
+  WR 24.0%, PF 0.592, avg R −0.16, −3.15. PF < 0.60 → **RETIRE-band**.
+- ETH swing Donchian Breakout (mould: channel 34, stop 2.0 ATR,
+  TP 2.5R): n=54, WR 24.1%, PF 0.602, avg R −0.157, −6.01. PF 0.602
+  sits ON the 0.60 floor with WR and avg R also violated → **REPAIR**
+  band, one step from retirement.
+- Exit anatomy: 76% of moulded ETH exits are STOP LOSS (Donchian 41/54,
+  MACD 19/25) and 100% of the trade mass sits in EXPANSION — the mould
+  widened the stops but ETH's expansion regime still stops both
+  strategies out at the old rate. The mould failed its hypothesis.
+- Control cells (untouched): BTC swing Donchian n=23 PF 1.52 avg R
+  +0.52, MACD n=21 PF 1.07 avg R +0.33 — both inside the repair-free
+  band; BTC scalp net +10.59, PF 1.48, Donchian +5.19 / MACD +4.79.
+  Symbol remains the discriminating dimension; the mould did not
+  transfer the BTC geometry to ETH.
+**Changed:** ETH min_confidence floors raised to push the bleeding cells
+out of firing range — MACD 70→78, Donchian 75→80 (frequency lever, per
+the gates' "reduce frequency" action; geometry stays as moulded). ADX
+Pullback (PF 2.09, n=4) and Squeeze (PF 0.84, n=3) stay on ETH at
+current floors — insufficient sample, no verdict, keep collecting.
+**Hypothesis for next round:** at the higher floors the ETH MACD/Donchian
+cells fire <15 times combined and their per-trade expectancy turns
+≥0; if they still bleed above n=15 at 78/80 confidence, next pass is
+disabling both on ETH and running ETH on ADX/Squeeze/Order-Block only.
+
 **Contract:** every backtest round gets one block here, written AFTER the
 verdict pass, listing what was learned from that round's exports and what
 was changed in the SYSTEM (strategies, config, gates, engine) because of

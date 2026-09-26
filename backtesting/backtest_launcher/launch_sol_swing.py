@@ -20,7 +20,7 @@ def main():
 
     symbol = "SOLUSD"
     mode = "SWING"
-    balance = 25
+    balance = 50
 
     print()
     print("========================================")

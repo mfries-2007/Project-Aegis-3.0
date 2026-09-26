@@ -32,6 +32,8 @@ from core.paths import DATA_DIR
 from decision.maker_evidence import (  # canonical loader + counter
     count_outcomes,
     load_events,
+    rest_seconds_stats,
+    slippage_stats,
 )
 
 MAKER_EVENTS_PATH = DATA_DIR / "execution" / "maker_events.jsonl"
@@ -159,16 +161,35 @@ def print_report(events, adverse, _print=None):
     if not cells:
         emit("no rests placed yet — the trial has produced no evidence")
         return
+    slip = slippage_stats(
+        events,
+        key=lambda row: (
+            str(row.get("strategy") or "unknown"),
+            str(row.get("side") or "?").upper(),
+        ),
+    )
+    rests = rest_seconds_stats(
+        events,
+        key=lambda row: (
+            str(row.get("strategy") or "unknown"),
+            str(row.get("side") or "?").upper(),
+        ),
+    )
     emit(
         f"{'strategy|side':<28}{'placed':>7}{'fill%':>7}"
-        f"{'timeout':>9}{'crossed':>9}"
+        f"{'timeout':>9}{'crossed':>9}{'slip':>10}{'rest_s':>9}"
     )
     for key, stats in sorted(cells.items()):
         placed = stats["placed"]
         rate = 100.0 * stats["filled"] / placed if placed else 0.0
+        s = (slip.get(key) or {}).get("mean_slippage")
+        rs = (rests.get(key) or {}).get("mean_rest_seconds")
+        slip_text = f"{s:+.4f}" if s is not None else "--"
+        rest_text = f"{rs:.0f}" if rs is not None else "--"
         emit(
             f"{key[0] + '|' + key[1]:<28}{placed:>7}{rate:>6.0f}%"
             f"{stats['timeout']:>9}{stats['crossed']:>9}"
+            f"{slip_text:>10}{rest_text:>9}"
         )
     emit("")
     if not adverse:
