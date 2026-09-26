@@ -41,6 +41,7 @@ _analysis = AnalysisService()
 _services = None
 _index = 0
 _busy = False
+_last_liveness_at = 0
 _pairs_cache = None
 _pairs_cache_at = 0.0
 
@@ -82,13 +83,36 @@ def _log(row):
         pass
 
 
+def _liveness(row):
+    """Hourly liveness row in the rotation ledger.
+
+    Quiet ticks are healthy (no candidate, no error) — but silence is
+    indistinguishable from a dead timer, which cost a debugging session
+    on 2026-09-26. Every ~3600 s one tick appends a LIVENESS row so
+    "is the scanner running?" is always answerable from the ledger.
+    """
+    now = int(time.time())
+    global _last_liveness_at
+    if now - _last_liveness_at >= 3600:
+        _last_liveness_at = now
+        _log(
+            {
+                "ts": now,
+                "event": "LIVENESS",
+                "index": _index,
+                "pairs": len(_pairs()),
+                "interval_s": INTERVAL_SECONDS,
+            }
+        )
+
+
 def scan_once(services=None):
     """Analyze the next rotation pair and drive the automation tick.
 
     Returns a short dict describing what happened (for tests/logs):
     {"symbol", "mode", "ready", "side", "strategy"} or {"error": ...}.
     """
-    global _index, _busy
+    global _index, _busy, _last_liveness_at
     if _busy:
         return {"skipped": "busy"}
     if not paper_trading_service.automation_enabled():
@@ -195,11 +219,14 @@ def scan_once(services=None):
         return {"error": repr(error)}
     finally:
         _busy = False
+        _liveness({})
 
 
 def reset_for_tests():
     global _index, _busy, _pairs_cache, _pairs_cache_at
+    global _last_liveness_at
     _index = 0
     _busy = False
+    _last_liveness_at = 0
     _pairs_cache = None
     _pairs_cache_at = 0.0

@@ -41,6 +41,32 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
 8. **Money math is per-symbol lot size** (BTC 0.001, ETH 0.01 from
    `config/instruments.py` — single source of truth; never duplicate maps).
 
+## State as of 2026-09-26 (~20:50) — dual-round collision root-caused + locked out
+
+OPERATOR-REPORTED: round legs ~2x slower (52 min vs ~22), two legs running
+at once. ROOT CAUSE (mine): I kicked a manual round at 18:53 and did NOT
+account for the 19:55 AEGIS_BacktestRound scheduled fire — two full runner
+chains interleaved on one 8 GB laptop (BTC swing measured 56.5 ms/candle
+under contention vs 29.0 solo). FIXES:
+1. Killed the manual chain's leftovers (its ETH swing + BTC scalp legs and
+   runner bash processes); the scheduled round now runs SOLO and continues
+   through all 8 legs (SOL/DOGE included).
+2. run_round.sh now takes backtest_output/round.lock (pid-stamped) before
+   starting; a second starter — scheduled OR manual — logs
+   "round SKIPPED" and exits; stale locks (dead pid) are replaced. Guard
+   proven against live/stale/no-lock states. This failure mode is closed.
+3. Scanner liveness rows: quiet ticks were indistinguishable from a dead
+   timer; every ~1h the rotation ledger now gets a LIVENESS row
+   (tests/test_always_on_scanner.py, 3 green).
+
+Also answered for the operator: app_heartbeat.json is written every 60 s
+(HEARTBEAT_INTERVAL_MS) — the "30 s" shown is its AGE, not an expiry. The
+20:42 app relaunch was the WATCHDOG doing its job (old instance died,
+likely contention RAM pressure); the fresh instance (pid 6344) runs ALL
+c1a8286 fixes: always-on paper automation + PAPER mode + 30s scanner +
+close-to-tray. Docs relocation to docs/ was completed and committed
+(78949ed) earlier tonight.
+
 ## State as of 2026-09-26 (late night, post-restart)
 
 Repo-integrity repair committed as 78949ed: the planning docs now live
