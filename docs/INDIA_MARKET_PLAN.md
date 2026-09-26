@@ -43,7 +43,7 @@ Each phase inherits the pre-registered gates already in place
 (`decision/strategy_gates.py`, paper validation, kill criteria). Expansion
 never bypasses a gate; it just adds columns to the same evidence table.
 
-### Phase E1 — SOLUSD analyser-only (target: ~2 weeks of data)
+### Phase E1 — SOLUSD analyser-only (target: ~12 weeks of data)
 - Add spec + candle capture; run the analysis loop; **no orders**.
 - Deliverable: does any of the 12-strategy roster produce expectancy > 0
   on SOL data after fees? (Backtest round + sensitivity cells.)

@@ -1339,3 +1339,21 @@
 {"at": "2026-09-20T06:13:10+00:00", "candidate_notional": 76.00033, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
 {"at": "2026-09-20T06:13:10+00:00", "candidate_notional": 0.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
 {"at": "2026-09-20T06:13:10+00:00", "candidate_notional": 76.0005, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"at": "2026-09-20T18:23:14+00:00", "component": "app", "event": "ARM_REJECTED", "reason": "AEGIS_EXEC_ARMED != 1"}
+{"at": "2026-09-22T02:45:09+00:00", "component": "app", "event": "ARM_REJECTED", "reason": "AEGIS_EXEC_ARMED != 1"}
+{"at": "2026-09-24T15:11:23+00:00", "component": "app", "event": "ARMED", "reason": "test"}
+{"at": "2026-09-24T15:11:23+00:00", "component": "app", "event": "ARMED", "reason": "test"}
+{"at": "2026-09-24T15:11:23+00:00", "component": "app", "event": "ARM_REJECTED", "reason": "AEGIS_EXEC_ARMED != 1"}
+{"at": "2026-09-25T15:49:05+00:00", "component": "app", "event": "ARMED", "reason": "scheduled autostart"}
+{"at": "2026-09-25T16:45:42+00:00", "component": "app", "event": "ARMED", "reason": "scheduled autostart"}
+{"at": "2026-09-26T03:55:34+00:00", "component": "app", "event": "DISARMED", "reason": "toolbar toggle"}
+{"at": "2026-09-26T03:55:35+00:00", "component": "app", "event": "ARMED", "reason": "toolbar toggle"}
+{"at": "2026-09-26T09:58:07+00:00", "component": "app", "event": "ARMED", "reason": "scheduled autostart"}
+{"at": "2026-09-26T14:51:11+00:00", "component": "app", "event": "ARM_REJECTED", "reason": "AEGIS_EXEC_ARMED != 1"}
+{"at": "2026-09-26T14:51:19+00:00", "component": "app", "event": "ARM_REJECTED", "reason": "AEGIS_EXEC_ARMED != 1"}
+{"at": "2026-09-26T14:51:24+00:00", "component": "app", "event": "ARM_REJECTED", "reason": "AEGIS_EXEC_ARMED != 1"}
+{"at": "2026-09-26T14:51:26+00:00", "component": "app", "event": "ARM_REJECTED", "reason": "AEGIS_EXEC_ARMED != 1"}
+{"at": "2026-09-26T14:51:30+00:00", "component": "app", "event": "ARM_REJECTED", "reason": "AEGIS_EXEC_ARMED != 1"}
+{"at": "2026-09-26T14:51:30+00:00", "component": "app", "event": "ARM_REJECTED", "reason": "AEGIS_EXEC_ARMED != 1"}
+{"at": "2026-09-26T14:51:30+00:00", "component": "app", "event": "ARM_REJECTED", "reason": "AEGIS_EXEC_ARMED != 1"}
+{"at": "2026-09-26T14:51:43+00:00", "component": "app", "event": "ARM_REJECTED", "reason": "AEGIS_EXEC_ARMED != 1"}

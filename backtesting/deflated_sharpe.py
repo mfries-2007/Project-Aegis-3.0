@@ -25,8 +25,6 @@ import statistics
 # Below this many observations the moment estimates are noise.
 MIN_OBSERVATIONS = 20
 
-_SQRT_MAX = 0.0
-
 
 def _moments(values):
     n = len(values)

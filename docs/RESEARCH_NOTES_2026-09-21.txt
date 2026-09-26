@@ -4,16 +4,16 @@ Compiled 2026-09-21 ~22:15 (during the running round; read-only session)
 Sources verified against official docs/repos - all five projects are real
 and active; nothing here is Instagram folklore.
 Priority = expected value for AEGIS RIGHT NOW given: 41 learning rows,
-fee-dominated cost model, 8 GB laptop, solo operator, no real money yet.
+fee-dominated cost model, 12(soon to be 16) GB laptop, solo operator, no real money yet.
 ================================================================================
 
 PART 1 - THE FIVE PROJECTS
 ================================================================================
 
-1) VECTORBT  (github.com/polakowo/vectorbt)  -- PRIORITY: HIGH (research speed)
+1) VECTORBT  (github.com/polakowo/vectorbt)  -- PRIORITY: HIGH (research speed)   i want it anyhow))) no matter what so prepare the system according to this upgrade
 --------------------------------------------------------------------------------
 What it is: vectorized backtesting built entirely on pandas/NumPy,
-accelerated by Numba. Two simulation modes: fully vectorized (signals
+accelerated by Numba(if not available download it ). Two simulation modes: fully vectorized (signals
 as boolean arrays -> Portfolio.from_signals) and event-driven.
 
 Salient features:
@@ -45,32 +45,9 @@ What AEGIS can import (and where we are lacking):
   strategies are stateful, context-aware (regime/confidence/fees) -
   a boolean-entries model would be a downgrade in realism.
 
-2) FINRL  (github.com/ai4finance-foundation/finrl)  -- PRIORITY: LOW now, WATCH
---------------------------------------------------------------------------------
-What it is: deep-RL trading framework (FinRL + FinRL-Meta): market
-environments, DRL agents (PPO/A2C/SAC/DDPG/TD3), benchmark tasks,
-near-real market simulation, multiprocessing training.
 
-Salient features:
-- Environment/agent/pipeline separation; hundreds of market
-  environments (FinRL-Meta); NeurIPS benchmark lineage.
-- Training loop treats trading as an MDP: state = features, action =
-  {buy/sell/hold + size}, reward = PnL-based.
 
-What AEGIS can import:
-- Almost nothing usable at 41 rows. DRL needs millions of environment
-  steps; our store has dozens of trades. FinRL-Meta's synthetic /
-  near-real data generation is the only part worth studying LATER,
-  if we ever need to pretrain something before fine-tuning on real rows.
-- The genuinely importable IDEA (not code): our confidence stack is
-  already a reward-shaped system - gates = hard constraints, learning
-  layers = reward scaling. If we ever go RL, the rule to keep is
-  FinRL-Meta's: simulate near-real (fees, latency, partial fills)
-  or the agent learns to exploit simulator artifacts. Their lesson is
-  our fee-wall lesson with more compute.
-- Where we lack: nothing actionable now. Revisit at 10k+ rows or never.
-
-3) HUMMINGBOT  (github.com/hummingbot/hummingbot)  -- PRIORITY: MEDIUM (later)
+3) HUMMINGBOT  (github.com/hummingbot/hummingbot)  -- PRIORITY: MEDIUM (later) lets see after wards if we really need this )))))
 --------------------------------------------------------------------------------
 What it is: open-source crypto market-making / algorithmic bot
 framework; connectors to many CEX/DEXs; v1 strategies (pure market
@@ -182,7 +159,7 @@ What AEGIS can import:
   we just built.
 
 ================================================================================
-PART 2 - THE SIX PAPERS
+PART 2 - THE SIX PAPERS   edited by me apply only eleigible legit useful points if they are good and excellent for the curretn time basis
 ================================================================================
 
 P1) MARKOWITZ 1952 - "Portfolio Selection"  -- PRIORITY: HIGH (Tier-4 item)
@@ -316,7 +293,7 @@ For AEGIS:
       realized (the vol-regime classifier Tier-2 item becomes
       forward-looking instead of backward).
 
-P6) VOLUME FORECASTING WITH PERIODICITY (Chen, SSRN 3101695, Kalman filter)
+P6) VOLUME FORECASTING WITH PERIODICITY (Chen, SSRN 3101695, Kalman filter) important
 --------------------------------------------------------------------------------
 The idea: intraday volume has a strong DETERMINISTIC periodic
 component (U-shape: heavy at open/close) plus a dynamic component;
@@ -362,7 +339,7 @@ For AEGIS - THE SLEEPER HIT OF THE SIX:
   genuinely new feature family available to us.
 
 ================================================================================
-PART 3 - CONSOLIDATED PRIORITY (what to actually build, in order)
+PART 3 - CONSOLIDATED PRIORITY (what to actually build, in order)  agreed to this framework begin working on it 
 ================================================================================
 
 Given the re-audited data reality (~1.3 rows/week, demo loop at 2 rows

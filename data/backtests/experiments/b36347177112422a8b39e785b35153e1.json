@@ -1,0 +1,68 @@
+{
+  "cost_model": {
+    "fee_instrument_source": "config.instruments",
+    "fee_per_trade": 0.04893247,
+    "slippage_est": null,
+    "total_fees": 4.40392193
+  },
+  "created_at": "2026-09-26T15:07:35+00:00",
+  "dataset_manifest": {
+    "candle_count": 88414,
+    "candle_hash": "2136061e2adb6f3fa01723f48696258b69e68d570491b53290396c65aff34638",
+    "code_revision": "46936dafe467bd2ead7a68f4e5baf5051ed8249b",
+    "exchange": "Delta Exchange",
+    "manifest_hash": "3ccd86ec373e6856c8f68e769858cd824aa9bc6c5c328501cf4aa7d58aafb166",
+    "resolution": "1m",
+    "source_hash": null,
+    "source_path": null,
+    "symbol": "ETHUSD",
+    "timezone": "UTC"
+  },
+  "experiment_id": "b36347177112422a8b39e785b35153e1",
+  "mode": "SWING",
+  "parameters": {
+    "mode": "SWING",
+    "symbol": "ETHUSD"
+  },
+  "result_summary": {
+    "average_duration_minutes": 314.5,
+    "average_r": -0.1056,
+    "breakeven": 0,
+    "ending_balance": 15.69454235,
+    "expectancy": -0.10339397,
+    "fee_per_trade": 0.04893247,
+    "fee_share_of_move": 89.85,
+    "gross_pnl": -4.90153571,
+    "long_losses": 42,
+    "long_pnl": -6.07147086,
+    "long_trades": 58,
+    "long_win_rate": 27.59,
+    "long_wins": 16,
+    "losses": 67,
+    "max_drawdown": 10.70077322,
+    "net_pnl": -9.30545765,
+    "p_values": {
+      "net_expectancy_positive": 0.9752
+    },
+    "profit_factor": 0.6334,
+    "return_percent": -37.2218,
+    "short_losses": 25,
+    "short_pnl": -3.23398679,
+    "short_trades": 32,
+    "short_win_rate": 21.88,
+    "short_wins": 7,
+    "skipped": 87273,
+    "slippage_est": null,
+    "starting_balance": 25.0,
+    "total_decisions": 87535,
+    "total_fees": 4.40392193,
+    "total_notional": 7464.27446429,
+    "total_r": -9.5,
+    "total_trades": 90,
+    "turnover": 298.571,
+    "win_rate": 25.56,
+    "wins": 23
+  },
+  "status": "COMPLETED",
+  "symbol": "ETHUSD"
+}
