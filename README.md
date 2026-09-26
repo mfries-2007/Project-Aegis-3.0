@@ -22,7 +22,7 @@ the user after reviewing the recommendation and risk information.
 | 12 | Optional sandbox automation (explicit approval required) | Not started |
 | 13 | Controlled pilot or manual-only completion | Not started |
 
-`Phases.md` is the **canonical phase definition and status source**; this
+`docs/Phases.md` is the **canonical phase definition and status source**; this
 table only summarizes it.
 
 ## What the terminal provides today
@@ -69,7 +69,7 @@ table only summarizes it.
   threshold buckets, and a per strategy|regime evidence table with validation
   gates (`python -m learning evidence`). Ingestion runs at startup or via
   `python -m learning`; models never alter live decisions (see
-  `Decisions.md`).
+  `docs/Decisions.md`).
 - `python -m paper_trading.validation` renders the Phase 8 exit-criteria
   report: per-source metrics, risk gates (consecutive losses, worst-day PnL),
   and the checklist that Phase 9/10 evidence can rely on.
@@ -88,7 +88,7 @@ table only summarizes it.
 - Run backtests manually after a meaningful paper sample has accumulated and
   after any major strategy or risk-rule change. Do not tune strategy to force
   a win rate; require minimum sample, realistic costs, and out-of-sample
-  results. See `PRD.md` for success criteria and explicit non-goals.
+  results. See `docs/PRD.md` for success criteria and explicit non-goals.
 
 ## Running and building the app
 
@@ -120,17 +120,17 @@ table only summarizes it.
 
 | Document | Contents | Update when… |
 | --- | --- | --- |
-| `PRD.md` | Product requirements, users, success criteria, non-goals | scope, users, or success criteria change |
-| `Architecture.md` | Stack, repository structure, data flow | modules, dependencies, or entry points change |
-| `API-Contracts.md` | Service boundaries and the decision contract | a service request/response contract changes |
-| `Schema.md` | All persisted record shapes and store ownership | any persisted field, file, or table changes (**always check before DB changes**) |
-| `Phases.md` | Canonical phase definitions and status | phase status changes |
-| `Progress.md` | Phase-keyed changelog of delivered work | a phase or milestone is delivered |
-| `Decisions.md` | Decision log (context/decision/alternatives/why) | a significant engineering decision is made |
-| `Bugs.md` | Bug register with regression-test links | a bug is found or fixed |
-| `Testing.md` | Suite facts, gaps, definition of done | tooling or test policy changes |
-| `Design.md` | UI design system (colors, type, spacing) | theme tokens or component conventions change |
-| `Environment.md` | Environment variables, setup, logging, troubleshooting | setup or configuration changes |
-| `Rules.md` | Engineering rules (patterns, errors, security, schema rule) | a standing engineering rule changes |
-| `Memory.md` | Curated cross-cutting facts and gotchas | a non-obvious, durable fact is learned |
+| `docs/PRD.md` | Product requirements, users, success criteria, non-goals | scope, users, or success criteria change |
+| `docs/Architecture.md` | Stack, repository structure, data flow | modules, dependencies, or entry points change |
+| `docs/API-Contracts.md` | Service boundaries and the decision contract | a service request/response contract changes |
+| `docs/Schema.md` | All persisted record shapes and store ownership | any persisted field, file, or table changes (**always check before DB changes**) |
+| `docs/Phases.md` | Canonical phase definitions and status | phase status changes |
+| `docs/Progress.md` | Phase-keyed changelog of delivered work | a phase or milestone is delivered |
+| `docs/Decisions.md` | Decision log (context/decision/alternatives/why) | a significant engineering decision is made |
+| `docs/Bugs.md` | Bug register with regression-test links | a bug is found or fixed |
+| `docs/Testing.md` | Suite facts, gaps, definition of done | tooling or test policy changes |
+| `docs/Design.md` | UI design system (colors, type, spacing) | theme tokens or component conventions change |
+| `docs/Environment.md` | Environment variables, setup, logging, troubleshooting | setup or configuration changes |
+| `docs/Rules.md` | Engineering rules (patterns, errors, security, schema rule) | a standing engineering rule changes |
+| `docs/Memory.md` | Curated cross-cutting facts and gotchas | a non-obvious, durable fact is learned |
 | `README.md` | This overview and doc index | project state changes materially |

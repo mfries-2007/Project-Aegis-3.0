@@ -41,6 +41,29 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
 8. **Money math is per-symbol lot size** (BTC 0.001, ETH 0.01 from
    `config/instruments.py` — single source of truth; never duplicate maps).
 
+## State as of 2026-09-26 (late night, post-restart)
+
+Repo-integrity repair committed as 78949ed: the planning docs now live
+ONLY under docs/ (Progress.md, Decisions.md, current_task.md, Phases.md,
+Rules.md, Schema.md, …) — root copies deleted in git AND on disk; README
+re-pointed. The dormant-module trio (triple_barrier, bayesian_tracker,
+touch_probability) is now tracked with its tests. Fixes from c1a8286
+(zero-paper-trades, demo routing, close-to-tray, scanner dormancy) are
+INTACT — nothing about them regressed; only the docs move was half-landed.
+
+**Operator-visible state:** the running app (pid 3292, boot 18:59) predates
+c1a8286 — it still runs the pre-fix scanner. A restart (any manual relaunch
+or tomorrow's UptimeStart/wake fire) picks up the fixes; paper trades
+should start accruing after that. Polymarket verdict delivered: 1,733
+hourly snapshots since 09-23, ZERO consumers — collection continues (free),
+wire-up as a trainer feature is a queued decision. Round log shows the
+18:53 manual round's ETH swing leg was CUT by the 19:55 scheduled round's
+start (same log file, two rounds interleaved) — the scheduled round is the
+authoritative one and archives to data/backtests/output/.
+NEXT AGENT: verdict the scheduled round's exports when "round complete"
+appears; check whether the app was restarted since 21:00 and whether paper
+positions opened (data/paper_trading/trades.jsonl + rotation_log.jsonl).
+
 ## State as of 2026-09-26 (night)
 
 ONLOGON triggers REGISTERED (UptimeStart logon; Watchdog 5-min
