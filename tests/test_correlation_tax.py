@@ -136,11 +136,18 @@ def test_reader_roundtrip_with_real_paper_engine(tmp_path):
     durable before close returns). Fixtures above prove the reader's
     parsing; this proves the engine↔reader contract end to end.
     """
+    from journal.journal_engine import JournalEngine
+    from paper_trading import journal_bridge
     from paper_trading.engine import PaperTradingEngine
     from paper_trading.storage import PaperTradeStorage
 
     store = tmp_path / "trades.jsonl"
     engine = PaperTradingEngine(storage=PaperTradeStorage(path=store))
+    # The engine's close_position journals through the bridge's
+    # DEFAULT_JOURNAL (falling back to the production journal when
+    # unset) — redirect it to tmp so the test cannot leak rows into
+    # data/journal/trades.jsonl.
+    journal_bridge.set_default_journal(JournalEngine(tmp_path / "journal.jsonl"))
 
     engine.open_position(
         symbol="ETHUSD", side="BUY", quantity=0.01,

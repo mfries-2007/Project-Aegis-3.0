@@ -16,6 +16,7 @@ from pathlib import Path
 
 from config.instruments import get_spec
 from core.paths import DATA_DIR
+from backtesting.dated_export import archive_export, trade_ranking
 from backtesting.bootstrap import bootstrap_expectancy
 from backtesting.dataset_manifest import build_dataset_manifest
 from backtesting.experiment_registry import register_experiment
@@ -143,10 +144,15 @@ def save_run_export(
     )
     export["experiment_id"] = experiment_id
     export["dataset_manifest"] = manifest
+    export["trade_ranking"] = trade_ranking(
+        export.get("trade_summaries") or []
+    )
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(
         json.dumps(export, indent=2, sort_keys=True), encoding="utf-8"
     )
+    # Round archive: same bytes under data/backtests/output/<dd-mm-yyyy_HHMM>/
+    archive_export(export, destination)
     return destination
 
 

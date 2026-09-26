@@ -62,6 +62,13 @@ class DonchianBreakoutStrategy(BaseStrategy):
 
     MIN_SCORE = 60
 
+    # Instance-level parameter defaults (module constants mirrored so
+    # get_symbol_params() can mould them per symbol without forking code).
+    CHANNEL_PERIOD = CHANNEL_PERIOD
+    STOP_ATR_MULT = STOP_ATR_MULT
+    MIN_STOP_FRACTION = MIN_STOP_FRACTION
+    TP_R = TP_R
+
     def evaluate(self, analysis):
         analysis = safe_dict(analysis)
 
@@ -70,7 +77,7 @@ class DonchianBreakoutStrategy(BaseStrategy):
             return make_result(self.name, reason="No price")
 
         candles = analysis.get("candles") or []
-        if len(candles) < CHANNEL_PERIOD + 15:
+        if len(candles) < self.CHANNEL_PERIOD + 15:
             return make_result(self.name, reason="Need more candles")
 
         indicators = safe_dict(analysis.get("indicators"))
@@ -78,7 +85,7 @@ class DonchianBreakoutStrategy(BaseStrategy):
         if atr is None or atr <= 0:
             return make_result(self.name, reason="Missing ATR")
 
-        channel_high, channel_low = _donchian(candles, CHANNEL_PERIOD)
+        channel_high, channel_low = _donchian(candles, self.CHANNEL_PERIOD)
         if channel_high is None or channel_low is None:
             return make_result(self.name, reason="No channel")
 
@@ -105,8 +112,8 @@ class DonchianBreakoutStrategy(BaseStrategy):
         # VOLATILITY / FEE WALL — the stop must clear the
         # same noise bar as the rest of the roster
         # -------------------------------------------------
-        stop_distance = max(STOP_ATR_MULT * atr, 0.75 * (close - breakout_level))
-        if stop_distance < MIN_STOP_FRACTION * close:
+        stop_distance = max(self.STOP_ATR_MULT * atr, 0.75 * (close - breakout_level))
+        if stop_distance < self.MIN_STOP_FRACTION * close:
             return make_result(
                 self.name,
                 side=side,

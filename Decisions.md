@@ -1,5 +1,24 @@
 # AEGIS Decision Log
 
+## 2026-09-26 — Per-symbol moulding via config, not strategy folders
+
+The first per-symbol evidence pass (round 2026-09-25_2257) proved the
+operator's observation: Donchian Breakout (+5.82) and MACD Momentum
+(+6.08) are the flagships on BTC but bleed on ETH (WR 14–24%, −10.1 and
+−9.2 combined), while ETH's edge sits in ADX Pullback (+2.25) and Squeeze
+Breakout (+1.05). Decision: **no strategy-folder forks per symbol** — the
+same strategy code serves every symbol; `config/strategy_config.py`
+carries per-symbol `params` blocks that the StrategyEngine applies as
+instance-level overrides (`get_symbol_params` → `apply_params`). The
+engine re-applies moulding at every `evaluate()` and restores class
+defaults first, so a shared engine rotating symbols (the always-on
+scanner) can never leak one symbol's tuning into another's — pinned by
+`tests/test_symbol_params.py`. ETH's initial mould: MACD stop 1.25→1.6
+ATR with 2.0→2.5R target (ETH chop kills the tight stop before the move
+pays); Donchian channel 20→34 with 1.5→2.0 ATR stop, 2.5R target. Next
+round re-verdicts these cells against the same pre-registered gates.
+
+
 ## 2026-09-24 — Numba is banned from the per-candle decision path
 
 1. **The measurement that forced it:** ADX Pullback's `@njit(cache=True)`

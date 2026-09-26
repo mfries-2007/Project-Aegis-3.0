@@ -4,6 +4,55 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-26 (evening) — per-symbol moulding, dated round folders, crash-loop fix
+
+**The operator's ask:** review per-symbol evidence and decide ETH
+repairs vs disable; mould strategies per symbol; dated backtest
+folders with trade-wise ranking; HOW_AEGIS_THINKS doc; journal
+pollution fix; answer the 8-rows/week + which-symbol/mode questions.
+
+- **ETH verdict from the 2026-09-25 round:** Donchian and MACD are
+  BTC flagships (+5.82 / +6.08) but bleed on ETH (WR 14–24%,
+  −10.1 / −9.2); ETH's edge sits in ADX Pullback (+2.25) and Squeeze
+  (+1.05). Decision: mould, don't fork — per-symbol `params` in
+  config/strategy_config.py applied by StrategyEngine.apply_params
+  with restore-then-apply semantics (a shared engine rotating symbols
+  cannot leak tuning across symbols). ETH: MACD stop 1.25→1.6 ATR,
+  target 2.0→2.5R; Donchian channel 20→34, stop 1.5→2.0, target 2.5R.
+  `tests/test_symbol_params.py` (6 tests) pins apply + rotation-leak +
+  typo-safety. MACD/Donchian geometry constants became instance attrs
+  (defaults unchanged for every other symbol).
+- **Dated round folders:** every export now also lands under
+  `data/backtests/output/<dd-mm-yyyy_HHMM>/` (backtesting/dated_export.py
+  wired into save_run_export) and carries a `trade_ranking` block
+  (best/worst trades by pnl, pnl split by exit reason). Caught and
+  restored the interrupted session's accidental deletion of the
+  dataset_manifest assignment in run_export.py. Verified end-to-end
+  with a temp-dir smoke (latest + archive + ranking + manifest).
+- **App crash-loop fixed:** nightly_learning.py had a SyntaxError
+  (misedit from a parallel session) that killed every boot; the
+  watchdog relaunched a crashing app 3× before the fix. Boot verified,
+  app stable. Also repaired test_decay_engine.py — commit 6a68ca4
+  raised MIN_CELL_TRADES to 12 and keyed cells by symbol but never
+  updated the test (7 records → LOW SAMPLE, no symbol key → gate
+  looked up `...|unknown`): fixture now clears the floor and carries
+  the symbol.
+- **Journal hygiene:** the tax-roundtrip test was writing TEST rows
+  into the shared data/journal/trades.jsonl (default path); test now
+  redirects to a tmp journal and the 5 leaked rows were purged with
+  the hash chain re-linked (851 rows verified).
+- **docs/HOW_AEGIS_THINKS.md:** one-page plain-English architecture —
+  the loop, all 10 judges in order (validity → confidence floor → ML →
+  regime evidence → decay → correlation tax → fee wall → sizing →
+  verdict bands → automation gates), recorders, nightly flywheel,
+  lifecycle, honesty mechanisms.
+- **Operator questions answered:** 8 rows/week = the demo loop's
+  historical learning-row accrual rate (rate of a mostly-dead app);
+  safe doubling = keepalive uptime (shipped) + 4-symbol rotation
+  (shipped) — NOT more entries per symbol. Keep the app on BTC SCALP
+  in paper mode when a choice must be made (deepest evidence, most
+  liquid, flagship strategies); the rotation scanner covers the rest.
+
 ## 2026-09-26 (morning) — watchdog rebuilt, uptime dashboard, SOL/DOGE live
 
 **The operator's ask:** review paper-automation entry rate for the

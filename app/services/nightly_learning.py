@@ -282,7 +282,7 @@ def run_nightly_learning(database=None, log_path=LOG_FILE, train=True):
 
     try:
         from config.constants import DEFAULT_SYMBOLS
-from app.services.notification_service import notification_service
+        from app.services.notification_service import notification_service
 
         if result["ok"]:
             message = (

@@ -51,13 +51,15 @@ def test_default_noop_records_decay_multiplier():
 
 
 def test_decay_layer_dampens_fading_cell(monkeypatch, tmp_path):
-    fading = [{"pnl": 2.0, "closed_at": f"2026-08-{d:02d}"} for d in range(1, 11)]
+    # MIN_CELL_TRADES is 12 (6a68ca4): the fixture must clear the floor
+    # for a FADING verdict to be reachable at all.
+    fading = [{"pnl": 2.0, "closed_at": f"2026-08-{d:02d}"} for d in range(1, 16)]
     fading += [{"pnl": -2.0, "closed_at": f"2026-09-{d:02d}"} for d in range(1, 8)]
     from learning.decay_monitor import check_records, save_decay_report
 
     report = check_records(
         [
-            {**r, "strategy": "VWAP Reversion", "regime": "RANGING"}
+            {**r, "strategy": "VWAP Reversion", "regime": "RANGING", "symbol": "BTCUSD"}
             for r in fading
         ]
     )

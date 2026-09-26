@@ -77,6 +77,27 @@ STRATEGY_CONFIG = {
             "CHOCH": 70,
             "VWAP Reversion": 70,
         },
+        # 2026-09-26 moulding (first per-symbol evidence pass, round
+        # 2026-09-25_2257): Donchian and MACD are the flagships on BTC
+        # (+5.82 / +6.08) but bleed on ETH (WR 14-24%, -10.1 / -9.2);
+        # ETH's edge sits in ADX Pullback (+2.25) and Squeeze (+1.05).
+        # So ETH gets: wider MACD stops with a larger R target (ETH's
+        # chop kills the tight 1.25x ATR stop before the move pays) and
+        # a slower, wider Donchian channel — 34-period entries fire less
+        # often on ETH, dodging the fakeouts. Frequency levers stay the
+        # min_confidence floors above. Next round re-verdicts these
+        # cells against the same gates.
+        "params": {
+            "MACD Momentum": {
+                "STOP_ATR_MULT": 1.6,
+                "TP_R": 2.5,
+            },
+            "Donchian Breakout": {
+                "CHANNEL_PERIOD": 34,
+                "STOP_ATR_MULT": 2.0,
+                "TP_R": 2.5,
+            },
+        },
     },
     # 2026-09-26: SOL/DOGE start with the BTC/ETH roster verbatim —
     # per-symbol evidence cells (strategy|regime|SYMBOL) accumulate from
@@ -202,6 +223,18 @@ def get_symbol_config(symbol):
         "enabled": list(DEFAULT_ENABLED_STRATEGIES),
         "min_confidence": {},
     }
+
+
+def get_symbol_params(symbol):
+    """Per-symbol strategy parameter overrides ("moulding").
+
+    Returns {strategy_name: {param_name: value}}. A strategy whose name
+    is absent trades its defaults. Values override class attributes of
+    the strategy instance (see StrategyEngine.apply_params), so tuning
+    a strategy for one symbol never forks the strategy code.
+    """
+
+    return get_symbol_config(symbol).get("params", {})
 
 
 FORCE_ALL_STRATEGIES_ENV = "AEGIS_FORCE_ALL_STRATEGIES"

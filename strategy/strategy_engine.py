@@ -14,6 +14,7 @@ from strategy.adx_pullback import ADXPullbackStrategy
 from config.strategy_config import (
     get_min_confidence,
     get_regime_multiplier,
+    get_symbol_params,
     is_strategy_enabled,
 )
 
@@ -55,6 +56,34 @@ class StrategyEngine:
             ADXPullbackStrategy(),
         ]
 
+        self.apply_params(symbol)
+
+    def apply_params(self, symbol):
+        """Per-symbol moulding (config/strategy_config.get_symbol_params).
+
+        Instance-level overrides only — the strategy code stays shared,
+        the symbol gets its own tuning. Called at construction (when a
+        symbol is known) and again at evaluate() with the resolved
+        symbol, so one shared engine moulds correctly as the rotation
+        scanner alternates symbols. Only keys that exist as class
+        attributes are applied (a typo changes nothing), and previous
+        overrides are restored to class defaults first so tuning never
+        leaks from one symbol to the next. Idempotent.
+        """
+        for strategy, attr, default in getattr(self, "_moulded", []):
+            setattr(strategy, attr, default)
+        self._moulded = []
+        for strategy in self.strategies:
+            for param, value in (
+                get_symbol_params(symbol).get(strategy.name, {}).items()
+            ):
+                if not hasattr(type(strategy), param):
+                    continue
+                setattr(strategy, param, value)
+                self._moulded.append(
+                    (strategy, param, getattr(type(strategy), param))
+                )
+
     @staticmethod
     def _apply_dampen(normalized, label, multiplier, tag):
         """Record + apply one dampen-only learning-layer multiplier.
@@ -79,6 +108,7 @@ class StrategyEngine:
         candidates = []
         regime = str(analysis.get("regime", "")).upper()
         symbol = self.symbol or analysis.get("symbol")
+        self.apply_params(symbol)
 
         for strategy in self.strategies:
 

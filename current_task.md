@@ -41,25 +41,30 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
 8. **Money math is per-symbol lot size** (BTC 0.001, ETH 0.01 from
    `config/instruments.py` — single source of truth; never duplicate maps).
 
-## State as of 2026-09-26 (morning)
+## State as of 2026-09-26 (evening)
 
-Watchdog rebuilt as a single-shot PowerShell check per 5-min firing
-(watchdog.ps1 + hidden VBS) — the flashing CMD windows were the old
-looping .bat piling up one instance per firing; that mechanism is
-deleted. UPTIME dashboard panel live in the terminal (heartbeat age,
-relaunches today, rows today, session-runtime clock) fed by
-app/services/uptime_snapshot.py; heartbeat now carries started_at.
-Paper automation cap tuned 5→20/day for the longer hours (fee-budget
-guard unchanged; the real bottleneck was uptime, not the cap). SOLUSD
-+ DOGEUSD fully live: instruments (specs verified vs Delta India),
-symbol dropdown, per-symbol strategy config, correlation bucket = all
-four majors, nightly loops generalized, 4 new launchers, run_round.sh
-= 8 legs, 45 days of 1m + 90 days of 5m/15m candles backfilled (SOL
-64,803 / DOGE 64,797 rows). ONLOGON elevation pending operator
-approval — backtest_output/register_onlogon.ps1 is ready; DAILY
-5-min watchdog covers the window meanwhile. Tonight's 19:55 round is
-the first 8-leg round (per-symbol evidence cells start accruing for
-SOL/DOGE).
+Morning's keepalive + roster work shipped (see Progress 2026-09-26).
+Then: the app crash-looped all afternoon — another session's misedit
+left a SyntaxError in nightly_learning.py:285; the 5-min watchdog
+dutifully relaunched a crashing app 3× (09:42–09:50Z log rows) until
+the fix landed; app stable since 10:09Z. **Per-symbol moulding is in**
+(config `params` blocks → StrategyEngine.apply_params, restore-then-
+apply so the rotation scanner never leaks tuning between symbols;
+ETH: MACD 1.6 ATR/2.5R, Donchian 34-channel/2.0/2.5R; pinned by
+tests/test_symbol_params.py). **Dated round folders live:**
+data/backtests/output/<dd-mm-yyyy_HHMM>/ archives every export with a
+trade_ranking block (best/worst by pnl, exit-reason split); the
+dataset_manifest deletion from the interrupted session was caught and
+restored. docs/HOW_AEGIS_THINKS.md written (loop + all 10 judges).
+Journal test pollution fixed: the tax-roundtrip test redirected to a
+tmp journal and 5 TEST rows purged from the shared journal (chain
+re-linked, 851 rows verified). NOTE for next agent: paper entries are
+still 0 under always-on because the 15:39 app instance was launched
+WITHOUT AEGIS_AUTOSTART/EXEC_ARMED (manual launch — the app never
+arms itself by design); toolbar-arm it or let the scheduled/watchdog
+launch carry the env. Test debt from commit 6a68ca4 repaired in
+test_decay_engine.py (fixture below MIN_CELL_TRADES, symbol key
+missing). SOL/DOGE first evidence cells land with tonight's round.
 
 ## State as of 2026-09-25 (late night)
 

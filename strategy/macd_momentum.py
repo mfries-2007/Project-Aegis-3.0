@@ -51,6 +51,11 @@ class MACDMomentumStrategy(BaseStrategy):
 
     MIN_SCORE = 60
 
+    # Instance-level parameter defaults (named from the inline geometry
+    # so get_symbol_params() can mould them per symbol).
+    STOP_ATR_MULT = 1.25
+    TP_R = 2.0
+
     def evaluate(self, analysis):
         analysis = safe_dict(analysis)
 
@@ -181,14 +186,15 @@ class MACDMomentumStrategy(BaseStrategy):
 
         confidence = clamp(score)
 
-        # Geometry: entry at price, stop 1.25x ATR behind, target 2R.
-        stop_distance = 1.25 * atr
+        # Geometry: entry at price, stop STOP_ATR_MULT x ATR behind,
+        # target TP_R (per-symbol mouldable; defaults keep old 1.25/2.0).
+        stop_distance = self.STOP_ATR_MULT * atr
         if side == "BUY":
             structural_sl = price - stop_distance
-            structural_tp = price + 2.0 * stop_distance
+            structural_tp = price + self.TP_R * stop_distance
         else:
             structural_sl = price + stop_distance
-            structural_tp = price - 2.0 * stop_distance
+            structural_tp = price - self.TP_R * stop_distance
 
         return self._valid(
             side,
