@@ -4,6 +4,43 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-26 (night) — ONLOGON done, round kicked early, barrier weights, maker capture
+
+- **ONLOGON registration finally landed** (operator approved elevation):
+  AEGIS_UptimeStart = LogonTrigger (app starts after every reboot),
+  AEGIS_Watchdog = indefinite 5-min repetition + LogonTrigger. Two XML
+  rejections were debugged en route: a past StartBoundary (06:00 today)
+  and TimeSpan.MaxValue's serialization (P99999999...DT is out of
+  range) — the correct indefinite form is interval-with-no-duration.
+  backtest_output/register_onlogon.ps1 updated to the working form.
+- **Tonight's round started manually at 18:53 IST** (operator asked to
+  pull it forward from 19:55): 8 legs, first SOL/DOGE evidence, first
+  round archived under data/backtests/output/. BTC swing was ~52% at
+  19:30. Full results ~22:00; verdict pass follows.
+- **docs/ROUND_CHANGES.md created** (operator's changes-ledger ask):
+  one block per round — Exports (pointing at the dated folder or the
+  latest files), Learned, Changed, Hypothesis for next round. Seeded
+  with rounds 09-20, 09-25, and the running 09-26_1955.
+- **Triple-barrier meta-labeling wired into the trainer** (was dormant):
+  exit_reason -> barrier weight (STOP LOSS/TAKE PROFIT = 1.0, else 0.5)
+  via PROXY_BY_REASON + barrier_weight_series; weights flow through
+  _fit_classifier (sample_weight) and the null baseline; metadata
+  reports barrier_coverage. Required fixing the legacy enrichment join:
+  the signals file's CLOSED LIFECYCLE rows carry the outcome but no
+  key — they close the most recent unmatched OPEN per symbol (57/57
+  verified), so build_signal_index now attaches outcomes during the
+  walk, HEALABLE_FIELDS replaced the strategy-only skip, and 39/41
+  legacy rows healed to 95.1% barrier coverage.
+- **Maker-trial design review + capture fixes:** the event stream could
+  not compute dependent variables 2 and 4 (adverse selection needed
+  post-fill candle windows it had; would-have-been PnL was impossible —
+  MISSED_OPPORTUNITY carried no geometry). REST_FILLED now records
+  fill_price vs intended_entry_price (realized slippage); every
+  terminal event carries stop/TP geometry and wall-clock rest_seconds.
+  Review findings logged in ROUND_CHANGES: Stage 1 tick-timeout vs
+  Stage 0 bar-timeout not comparable; Stage 0 paper bed has no caller;
+  report's ATR is post-fill-window (not a pre-fill baseline).
+
 ## 2026-09-26 (evening) — per-symbol moulding, dated round folders, crash-loop fix
 
 **The operator's ask:** review per-symbol evidence and decide ETH
