@@ -109,13 +109,17 @@ THEMES = {
         "accent_text": "#08060D",
         "qss_selection": "#C77DFF",
     },
-    # Light/day theme for sunlit rooms.
+    # Light/day theme for sunlit rooms — a true LAVENDER field, not
+    # white: base carries the purple cast while cards/inputs step
+    # lighter on top of it, so panels stay visible and the dark ink
+    # text keeps ~12:1 contrast. (Flat #B9A7FF everywhere was tried
+    # and failed: zero layer separation = unreadable.)
     "paper_lavender": {
         "display_name": "Paper Lavender",
-        "base": "#F4F2FB",
-        "panel": "#FFFFFF",
-        "raised": "#ECE8F8",
-        "border": "#D8D2EC",
+        "base": "#E4DEF8",
+        "panel": "#EFEAFB",
+        "raised": "#F7F4FE",
+        "border": "#C9BEE8",
         "text": "#241E3A",
         "text_dim": "#6B6390",
         "accent": "#7C6FD9",

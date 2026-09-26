@@ -46,6 +46,19 @@ pollution fix; answer the 8-rows/week + which-symbol/mode questions.
   regime evidence → decay → correlation tax → fee wall → sizing →
   verdict bands → automation gates), recorders, nightly flywheel,
   lifecycle, honesty mechanisms.
+- **Theme repair (operator's hand edit):** paper_lavender had all
+  three surface tokens flattened to #B9A7FF (zero layer separation —
+  the unreadable mess); restored as a TRUE lavender ramp — #E4DEF8
+  window, #EFEAFB cards, #F7F4FE inputs — so the background reads
+  lavender (not whitish) while layers stay separable and dark-ink
+  text keeps ~12:1 contrast. Dusk primary text restored to
+  #E8E3F5 (an accidental edit had put lavender text on purple
+  surfaces). Pixel-probe verified the QSS actually paints the new
+  values; tests/test_theme.py + panel suites green.
+- **Round status 18:30 IST:** the 09-25 round completed 4/4 legs
+  (before the dated-folder feature existed, so no output/ dirs for
+  it). Tonight's 19:55 IST round is the first into
+  data/backtests/output/<dd-mm-yyyy_HHMM>/.
 - **Operator questions answered:** 8 rows/week = the demo loop's
   historical learning-row accrual rate (rate of a mostly-dead app);
   safe doubling = keepalive uptime (shipped) + 4-symbol rotation
