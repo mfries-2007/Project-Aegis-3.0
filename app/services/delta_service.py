@@ -23,16 +23,24 @@ class DeltaService:
     def _client_for_current_mode(self):
         """Signed client for the execution mode's environment.
 
-        DEMO mode reads the Delta TESTNET demo account (same place the
-        demo orders go), so the positions panel shows demo positions;
+        The user-facing EXECUTION MODE selection (toolbar combo:
+        ANALYSIS/PAPER/DEMO) is the source of truth for READ routing —
+        not the demo-automation toggle. Routing on the toggle was the
+        bug: a manual demo order with automation off made the portfolio
+        and positions panels read the LIVE account. DEMO mode reads the
+        Delta TESTNET demo account (same place the demo orders land);
         every other mode reads the live credentials. The demo service
         owns testnet access; without testnet credentials its client
         still works for public endpoints, so we return it and let the
         signed call fail soft upstream if keys are truly absent.
         """
         from app.services.demo_trading_service import demo_trading_service
+        from app.services.trade_mode_service import execution_mode_service
 
-        if demo_trading_service.is_enabled():
+        if (
+            str(execution_mode_service.current()).upper() == "DEMO"
+            or demo_trading_service.is_enabled()
+        ):
             return demo_trading_service.testnet_client()
         return self.client
 

@@ -117,6 +117,10 @@ def normalize_paper_trade(record):
         "r_multiple": None,
         "confidence": metadata.get("confidence"),
         "result": record.get("close_reason") or _result_from_pnl(pnl),
+        # The barrier-exit reason ("STOP_LOSS"/"TAKE_PROFIT") travels
+        # under its own name: the trainer's triple-barrier weights key
+        # off exit_reason, not the result label.
+        "exit_reason": record.get("close_reason"),
         "regime": (metadata.get("regime") or "")
         if isinstance(metadata.get("regime"), str)
         else "",

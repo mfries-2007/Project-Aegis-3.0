@@ -1,0 +1,205 @@
+"""Always-on rotation scanner (docs/DATA_ACCRUAL_PLAN.md lever 2).
+
+Problem it fixes: the automation tick only ever saw the GUI-selected
+symbol and trade mode, so in always-on mode accrual depended on whatever
+the operator happened to leave on screen. This scanner rotates through
+every symbol x trade_mode pair on a background timer and drives the SAME
+automation tick the GUI path uses — the automation's own gates (cap,
+mode arming, kill switch, open-position lock) stay the single owners of
+what actually trades.
+
+Thread model: the timer lives on the Qt main thread (started from the
+application), so scans never overlap the GUI's own refresh — same
+thread, serialized by the event loop. A scan is skipped while the
+previous one is still flagged busy.
+
+Fail-open everywhere: a failed pair is logged and skipped; the rotation
+continues. Ledger rows are written only for execution-ready candidates
+and errors (the full firehose would be megabytes per day).
+"""
+
+import json
+import time
+import traceback
+
+from app.services.analysis_service import AnalysisService
+from app.services.decision_contract import validate_decision_payload
+from app.services.paper_trading_service import paper_trading_service
+from decision.automation_payload import automation_decision
+
+INTERVAL_SECONDS = 30
+ROTATION_MODES = ("SCALP", "SWING")
+# Symbols held out of the rotation until the operator re-enables them:
+# BTC/ETH carry the paper-accrual load first (the 2026-09-26 operator
+# decision); SOL/DOGE stay fully wired — config, instruments, launchers,
+# evidence plumbing all work — just not scanned yet.
+DORMANT_SYMBOLS = frozenset({"SOLUSD", "DOGEUSD"})
+
+LEDGER_PATH_STEM = "rotation_log"
+
+_analysis = AnalysisService()
+_services = None
+_index = 0
+_busy = False
+_pairs_cache = None
+_pairs_cache_at = 0.0
+
+
+def _pairs():
+    """Symbol x mode pairs; symbol list re-resolved at most hourly."""
+    global _pairs_cache, _pairs_cache_at
+    now = time.time()
+    if _pairs_cache is None or now - _pairs_cache_at > 3600:
+        try:
+            from app.services.symbol_service import symbol_service
+
+            symbols = tuple(symbol_service.available())
+        except Exception:
+            symbols = ("BTCUSD", "ETHUSD")
+        if not symbols:
+            symbols = ("BTCUSD", "ETHUSD")
+        active = tuple(
+            s for s in symbols if s.upper() not in DORMANT_SYMBOLS
+        ) or ("BTCUSD", "ETHUSD")
+        _pairs_cache = [(s, m) for s in active for m in ROTATION_MODES]
+        _pairs_cache_at = now
+    return _pairs_cache
+
+
+def _ledger_path():
+    from core.paths import DATA_DIR
+
+    return DATA_DIR / "paper_trading" / f"{LEDGER_PATH_STEM}.jsonl"
+
+
+def _log(row):
+    try:
+        path = _ledger_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(row, sort_keys=True) + "\n")
+    except Exception:
+        pass
+
+
+def scan_once(services=None):
+    """Analyze the next rotation pair and drive the automation tick.
+
+    Returns a short dict describing what happened (for tests/logs):
+    {"symbol", "mode", "ready", "side", "strategy"} or {"error": ...}.
+    """
+    global _index, _busy
+    if _busy:
+        return {"skipped": "busy"}
+    if not paper_trading_service.automation_enabled():
+        return {"skipped": "automation_disabled"}
+    # The kill switch overrides everything, including paper accrual.
+    try:
+        from app.services.execution_safety_service import (
+            execution_safety_service,
+        )
+
+        if execution_safety_service.is_engaged():
+            return {"skipped": "kill_switch"}
+    except Exception:  # noqa: BLE001 - fail open to the tick
+        pass
+
+    _busy = True
+    try:
+        pairs = _pairs()
+        symbol, mode = pairs[_index % len(pairs)]
+        _index += 1
+
+        terminal = services
+        if terminal is None:
+            # One shared service bundle for the scanner's whole life: a
+            # fresh TerminalStateService per tick re-created the candle
+            # cache and hammered the exchange API (90s x 3 resolutions).
+            global _services
+            if _services is None:
+                from app.services.terminal_state_service import (
+                    TerminalStateService,
+                )
+
+                _services = TerminalStateService()
+            terminal = _services
+
+        end = int(time.time())
+        start = end - 1000 * 60
+        candles_1m = terminal.market.candles.history(symbol, "1m", start, end)
+        candles_5m = terminal.market.candles.history(symbol, "5m", start, end)
+        candles_15m = terminal.market.candles.history(
+            symbol, "15m", start, end
+        )
+        if not (candles_1m and candles_5m and candles_15m):
+            return {"symbol": symbol, "mode": mode, "skipped": "no_candles"}
+
+        higher = {
+            "5m": _analysis.timeframe_summary(
+                candles_5m, "5m", symbol
+            ),
+            "15m": _analysis.timeframe_summary(
+                candles_15m, "15m", symbol
+            ),
+        }
+        price = terminal.ticker.price(symbol)
+        portfolio = terminal.portfolio.build()
+        positions = terminal.positions.build()
+
+        result = _analysis.analyze(
+            candles_1m,
+            balance=portfolio.balance,
+            position=positions,
+            timeframe="1m",
+            symbol=symbol,
+            higher_timeframes=higher,
+            trade_mode=mode,
+        )
+        decision = result["decision"]
+        validate_decision_payload(decision)
+        analysis = result["analysis"]
+
+        trade_candidate = decision.get("trade_candidate")
+        payload = automation_decision(
+            analysis, decision, trade_candidate or {}, price
+        )
+        paper_trading_service.automation_tick(payload)
+
+        ready = bool(payload.get("execution_ready"))
+        if ready:
+            _log(
+                {
+                    "ts": decision.get("timestamp") or int(time.time()),
+                    "symbol": symbol,
+                    "mode": mode,
+                    "side": payload.get("side"),
+                    "strategy": payload.get("strategy"),
+                    "confidence": payload.get("confidence"),
+                }
+            )
+        return {
+            "symbol": symbol,
+            "mode": mode,
+            "ready": ready,
+            "side": payload.get("side"),
+            "strategy": payload.get("strategy"),
+        }
+    except Exception as error:
+        _log(
+            {
+                "ts": int(time.time()),
+                "error": repr(error),
+                "trace": traceback.format_exc(limit=3),
+            }
+        )
+        return {"error": repr(error)}
+    finally:
+        _busy = False
+
+
+def reset_for_tests():
+    global _index, _busy, _pairs_cache, _pairs_cache_at
+    _index = 0
+    _busy = False
+    _pairs_cache = None
+    _pairs_cache_at = 0.0

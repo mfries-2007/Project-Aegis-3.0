@@ -79,6 +79,60 @@ def run():
         run_autostart()
     install_stop_poller(window)
 
+    # Always-on rotation scanner (docs/DATA_ACCRUAL_PLAN.md lever 2):
+    # rotates symbol x trade_mode pairs through the real analysis
+    # pipeline and the SAME automation tick the GUI path uses, so
+    # accrual no longer depends on which symbol the GUI has selected.
+    # The automation's own gates (cap, arming, kill switch) stay the
+    # owners of what actually trades. Runs on the Qt main thread —
+    # serialized with the GUI refresh, never overlapping it.
+    from PySide6.QtCore import QTimer
+
+    from app.services.always_on_scanner import INTERVAL_SECONDS, scan_once
+
+    # Always-on paper accrual: a MANUAL launch (no autostart env) must
+    # still collect paper rows — that was the silent zero-trade bug (the
+    # app ran, but nothing was armed, so every scanner tick no-opped).
+    # Paper money is virtual: the arming requirement is kept for the
+    # DEMO/live layers, NOT for paper automation. The kill switch still
+    # overrides everything (scanner + automation both check it), and a
+    # scheduled launch arms the full stack exactly as before.
+    try:
+        from app.services.execution_safety_service import (
+            execution_safety_service,
+        )
+
+        if not execution_safety_service.is_engaged():
+            from app.services.paper_trading_service import (
+                paper_trading_service,
+            )
+
+            paper_trading_service.set_enabled(True)
+            paper_trading_service.set_automation(True)
+            # Paper automation hard-gates on execution mode == PAPER
+            # (paper_trading.automation.should_enter) and a fresh
+            # process starts at ANALYSIS — without this line even an
+            # enabled automation produced exactly zero trades. PAPER
+            # mode only ever touches the virtual paper account; the
+            # DEMO/live layers still require ARM.
+            from app.services.trade_mode_service import (
+                execution_mode_service,
+            )
+
+            if execution_mode_service.current() != "PAPER":
+                execution_mode_service.set("PAPER")
+            print(
+                "[ALWAYS-ON] paper automation enabled for this session "
+                "(demo/live still require ARM)"
+            )
+    except Exception as error:  # noqa: BLE001 - startup must not die
+        print("[ALWAYS-ON] paper accrual setup failed:", error)
+
+    _scanner_timer = QTimer(window)
+    _scanner_timer.setInterval(INTERVAL_SECONDS * 1000)
+    _scanner_timer.timeout.connect(lambda: scan_once())
+    _scanner_timer.start()
+
     # Nightly learning maintenance: ingest + stats + train + evidence
     # save when the app closes, so the evidence table is always
     # current regardless of which session collected the trades.

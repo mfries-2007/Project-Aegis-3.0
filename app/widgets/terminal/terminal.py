@@ -2,7 +2,11 @@
 AEGIS Professional Trading Terminal
 """
 
-from PySide6.QtWidgets import QWidget, QVBoxLayout
+from PySide6.QtWidgets import (
+    QApplication,
+    QWidget,
+    QVBoxLayout,
+)
 from PySide6.QtCore import QThread, QTimer, Qt, QMetaObject
 
 from app.layout.terminal_layout import TerminalLayout
@@ -240,6 +244,36 @@ class Terminal(QWidget):
 
     def closeEvent(self, event):
 
+        # Close-to-tray (operator request: keep the engine accruing paper
+        # rows for the whole laptop session, GUI optional): the ✕ button
+        # HIDES the window instead of quitting. The refresh timer keeps
+        # firing, the always-on scanner keeps rotating symbols, paper
+        # automation keeps trading. Real exit = tray icon menu -> Exit,
+        # or the scheduled STOP_NOW file. Restore: click the tray icon.
+        # Held behind AEGIS_CLOSE_QUITS=1 so the watchdog's stop semantics
+        # can force a true quit if ever needed.
+        import os as _os
+
+        if not _os.environ.get("AEGIS_CLOSE_QUITS"):
+            try:
+                from PySide6.QtWidgets import QSystemTrayIcon, QMessageBox
+
+                if (
+                    QSystemTrayIcon.isSystemTrayAvailable()
+                    and self._ensure_tray_icon()
+                ):
+                    event.ignore()
+                    self.hide()
+                    return
+                QMessageBox.information(
+                    self,
+                    "AEGIS",
+                    "System tray unavailable — closing will stop the "
+                    "app. (Set AEGIS_CLOSE_QUITS=1 to skip this dialog.)",
+                )
+            except Exception as error:  # noqa: BLE001 - never trap the close
+                print("[CLOSE-TO-TRAY] failed:", error)
+
         self.timer.stop()
 
         QMetaObject.invokeMethod(
@@ -263,3 +297,47 @@ class Terminal(QWidget):
         self.thread.deleteLater()
 
         super().closeEvent(event)
+
+    def _ensure_tray_icon(self):
+        """Create the tray icon + menu once; True when the tray is live."""
+        if getattr(self, "_tray", None) is not None:
+            return True
+        try:
+            from PySide6.QtGui import QIcon
+
+            from PySide6.QtWidgets import (
+                QMenu,
+                QSystemTrayIcon,
+            )
+
+            icon = (self.windowIcon() or QIcon()).pixmap(32, 32)
+            self._tray = QSystemTrayIcon(QIcon(icon), self)
+            menu = QMenu()
+            act_show = menu.addAction("Show AEGIS")
+            act_show.triggered.connect(self._restore_from_tray)
+            menu.addSeparator()
+            act_quit = menu.addAction("Exit AEGIS (stop trading)")
+            act_quit.triggered.connect(QApplication.quit)
+            self._tray.setContextMenu(menu)
+            self._tray.setToolTip("AEGIS — accrual running (click to restore)")
+            self._tray.activated.connect(
+                lambda reason: self._restore_from_tray()
+                if reason == QSystemTrayIcon.Trigger
+                else None
+            )
+            self._tray.show()
+            self._tray.showMessage(
+                "AEGIS still running",
+                "Paper accrual continues in the background. "
+                "Click this icon to restore the terminal.",
+                QSystemTrayIcon.Information,
+                4000,
+            )
+            return True
+        except Exception as error:  # noqa: BLE001
+            print("[TRAY] unavailable:", error)
+            return False
+
+    def _restore_from_tray(self):
+        self.showNormal()
+        self.activateWindow()

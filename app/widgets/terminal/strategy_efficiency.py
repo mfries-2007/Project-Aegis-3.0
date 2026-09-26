@@ -2,6 +2,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtCore import Qt
 from ui import theme as ui_theme
 from PySide6.QtWidgets import (
+    QCheckBox,
     QWidget,
     QVBoxLayout,
     QLabel,
@@ -34,6 +35,15 @@ class StrategyEfficiencyPanel(QWidget):
 
         layout.addWidget(title)
 
+        # Declutter (operator ask): zero-trade strategies drown the rows
+        # that matter. Hide them by default; one checkbox shows all.
+        self.show_zero = QCheckBox("show strategies with 0 trades")
+        self.show_zero.setChecked(False)
+        self.show_zero.toggled.connect(
+            lambda _checked: self.update_report(self._last_report)
+        )
+        layout.addWidget(self.show_zero)
+
         self.table = QTableWidget()
 
         self.table.setColumnCount(8)
@@ -65,9 +75,10 @@ class StrategyEfficiencyPanel(QWidget):
 
     def update_report(self, report):
 
+        self._last_report = report or {}
         rows = []
 
-        for strategy, data in (report or {}).items():
+        for strategy, data in self._last_report.items():
             total = data.get("total") or {}
             sessions = data.get("sessions") or {}
             decay = data.get("decay") or {}
@@ -80,6 +91,11 @@ class StrategyEfficiencyPanel(QWidget):
                 ))
             if not sessions and total:
                 rows.append((strategy, "-", total, decay.get("verdict", "")))
+
+        if not self.show_zero.isChecked():
+            rows = [
+                row for row in rows if int(row[2].get("trades", 0) or 0) > 0
+            ]
 
         self.table.setRowCount(len(rows))
 
