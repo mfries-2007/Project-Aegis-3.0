@@ -41,6 +41,22 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
 8. **Money math is per-symbol lot size** (BTC 0.001, ETH 0.01 from
    `config/instruments.py` — single source of truth; never duplicate maps).
 
+## State as of 2026-09-26 (night)
+
+ONLOGON triggers REGISTERED (UptimeStart logon; Watchdog 5-min
+indefinite + logon) — AEGIS now survives reboots without the operator.
+Tonight's 8-leg round was kicked manually at 18:53 IST (operator pulled
+it forward); it archives to data/backtests/output/26-09-2026_1955/ via
+the dated-folder feature. NEXT AGENT: when the round completes
+(~22:00 IST; round_log.txt "round complete"), read the archived exports
+and verdict the moulded ETH cells + first SOL/DOGE cells, then append
+the verdict to docs/ROUND_CHANGES.md (the new per-round changes ledger
+the operator asked for). Triple-barrier weights live in the trainer
+(barrier_coverage 0.951 on real rows); maker-trial events now carry
+full geometry + rest_seconds — open items: Stage 0 paper bed has no
+caller, Stage 1 tick-timeout vs Stage 0 bar-timeout not comparable,
+report ATR is post-fill-window.
+
 ## State as of 2026-09-26 (evening)
 
 Morning's keepalive + roster work shipped (see Progress 2026-09-26).
