@@ -4,6 +4,50 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-26 (morning) — watchdog rebuilt, uptime dashboard, SOL/DOGE live
+
+**The operator's ask:** review paper-automation entry rate for the
+longer hours, register ONLOGON triggers elevated, build the uptime
+dashboard (heartbeat age, relaunches, rows today, session runtime),
+add SOLUSD/DOGEUSD to the roster — and explain the flashing CMD
+windows.
+
+- **CMD windows root-caused and killed:** the old keepalive .bat
+  looped all day AND its lock guard deleted the fresh lock on the
+  no-relaunch path, so every 5-min task firing spawned another visible
+  loop (three running simultaneously at 08:35). Replaced with
+  `watchdog.ps1` — ONE single-shot check per firing, no loop, no lock,
+  nothing to pile up — launched hidden via `watchdog_hidden.vbs`
+  (window style 0). Verified: the task fires, no console appears, a
+  dead app gets relaunched, and a hung-but-alive instance is killed
+  before relaunch.
+- **Uptime dashboard panel (UPTIME):** heartbeat age (stale flag at
+  10 min), watchdog relaunches today (regex parses BOTH the old .bat
+  and the new ISO log formats), learning rows today (UTC), and the
+  session-runtime clock. One owner of the evidence:
+  `app/services/uptime_snapshot.py` (fail-open throughout); the app
+  heartbeat now carries `started_at` so the clock is real (populates
+  on next app restart). `tests/test_uptime_snapshot.py` (7 tests).
+- **Paper entry rate:** the paper store is EMPTY — not a cap problem
+  but an uptime problem (app dead most of 9/24–25; tightened roster
+  ~1 signal/day on 2 symbols). Cap tuned 5→**20/day**
+  (`MAX_AUTO_ENTRIES_PER_DAY`) with the fee-budget guard and all
+  other automation gates unchanged; 4 symbols now feed it.
+- **SOLUSD + DOGEUSD live** (specs verified vs Delta India API:
+  SOL 1 SOL/lot tick 0.0001; DOGE 100 DOGE/lot tick 0.000001):
+  instruments, DEFAULT_SYMBOLS, symbol dropdown, per-symbol strategy
+  config (BTC/ETH roster verbatim; first verdict pass will set their
+  own), correlation bucket now all four majors (tests updated),
+  nightly per-symbol sections generalized to DEFAULT_SYMBOLS,
+  backfill defaults, 4 new launchers + run_round.sh now 8 legs.
+  Candle history backfilled: SOL 64,803 / DOGE 64,797 1m candles
+  (45 days, 99.99% coverage) + 5m/15m (90 days, 100%).
+- **ONLOGON elevation:** approval timed out twice (operator AFK);
+  `backtest_output/register_onlogon.ps1` is saved — one elevated run
+  registers AEGIS_UptimeStart + AEGIS_Watchdog with true logon
+  triggers. The DAILY 5-min watchdog pattern covers the same window
+  until then.
+
 ## 2026-09-25 (late night) — readiness in the GUI + the symbol dimension
 
 **The operator's ask:** render the readiness scorecard in the

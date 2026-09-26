@@ -32,7 +32,15 @@ from config.instruments import (
 
 
 MAX_CONSECUTIVE_SYSTEM_LOSSES = 5
-MAX_AUTO_ENTRIES_PER_DAY = 5
+
+# Daily auto-entry cap (fee-budget guard). History: 5 was sized for the
+# 3-4h/day manual uptime era (set 2026-09-19); always-on keepalive
+# (2026-09-26) multiplied session hours ~4x, and the SOLUSD/DOGEUSD
+# roster expansion doubles symbol coverage, so the cap scales with the
+# same accrual plan: 5 x 4 symbols = 20. The per-symbol one-position
+# rule and the loss-streak guard are the real risk brakes; this cap
+# only bounds fee churn, and the learning layers still judge every row.
+MAX_AUTO_ENTRIES_PER_DAY = 20
 
 
 def _level_reached(side, level, price):
@@ -128,7 +136,7 @@ class PaperAutomation:
 
         today = datetime.now(timezone.utc).date().isoformat()
         if self._day_counts.get(today, 0) >= self.max_entries_per_day:
-            self.last_action = "paused: daily fee-budget cap (5/day)"
+            self.last_action = "paused: daily fee-budget cap"
             return False
 
         symbol = decision.get("symbol")

@@ -146,7 +146,7 @@ open; 3-4 h/day is the measured ceiling so far.
    (covers EU + US sessions) this week; 24/7 when the laptop is
    dedicated. Each additional active hour is the ONLY source of new
    labeled rows today.
-2. **Symbol coverage (≈2x):** add SOLUSD and DOGEUSD to
+2. **Symbol coverage (≈2x) — DONE 2026-09-26:** add SOLUSD and DOGEUSD to
    `config/instruments.py` + `symbol_service.available()` — both
    verified against Delta India's product API on 2026-09-25
    (SOLUSD: 1 SOL/lot, tick 0.0001; DOGEUSD: 100 DOGE/lot, tick

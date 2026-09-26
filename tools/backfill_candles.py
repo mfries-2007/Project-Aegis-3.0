@@ -56,7 +56,7 @@ SEAM_OVERLAP = 60  # seconds re-fetched on each chunk boundary
 
 DEFAULT_DAYS = 60
 DEFAULT_RESOLUTIONS = ("1m",)
-DEFAULT_SYMBOLS = ("BTCUSD", "ETHUSD")
+DEFAULT_SYMBOLS = ("BTCUSD", "ETHUSD", "SOLUSD", "DOGEUSD")
 
 REQUEST_PAUSE = 0.35  # seconds between API calls (public rate limits)
 MAX_RETRIES = 4
@@ -382,7 +382,7 @@ def main(argv: list | None = None) -> int:
     parser.add_argument(
         "--symbols",
         default=",".join(DEFAULT_SYMBOLS),
-        help="comma-separated symbols (default: BTCUSD,ETHUSD)",
+        help="comma-separated symbols (default: BTCUSD,ETHUSD,SOLUSD,DOGEUSD)",
     )
     parser.add_argument(
         "--resolution",

@@ -9,6 +9,8 @@ Verified live from the exchange API on 2026-09-17:
 
 - BTCUSD: 1 lot = 0.001 BTC, tick 0.5 USD, maker 0.02%, taker 0.05%
 - ETHUSD: 1 lot = 0.01  ETH, tick 0.05 USD, maker 0.02%, taker 0.05%
+- SOLUSD: 1 lot = 1     SOL, tick 0.0001 USD, maker 0.02%, taker 0.05%
+- DOGEUSD: 1 lot = 100  DOGE, tick 0.000001 USD, maker 0.02%, taker 0.05%
 - 18% GST is charged on top of trading fees (official fee page and
   worked example: $20 fee -> $23.60 with GST).
 
@@ -69,6 +71,18 @@ INSTRUMENTS = {
         contract_unit_currency="ETH",
         lot_size=0.01,
         tick_size=0.05,
+    ),
+    "SOLUSD": InstrumentSpec(
+        symbol="SOLUSD",
+        contract_unit_currency="SOL",
+        lot_size=1.0,
+        tick_size=0.0001,
+    ),
+    "DOGEUSD": InstrumentSpec(
+        symbol="DOGEUSD",
+        contract_unit_currency="DOGE",
+        lot_size=100.0,
+        tick_size=0.000001,
     ),
 }
 

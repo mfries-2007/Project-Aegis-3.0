@@ -106,6 +106,10 @@ class Terminal(QWidget):
             state.maker_trial
         )
 
+        self.module.uptime.update_snapshot(
+            state.uptime
+        )
+
         # =======================
         # Right Column — trading + positions
         # =======================

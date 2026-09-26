@@ -41,6 +41,26 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
 8. **Money math is per-symbol lot size** (BTC 0.001, ETH 0.01 from
    `config/instruments.py` — single source of truth; never duplicate maps).
 
+## State as of 2026-09-26 (morning)
+
+Watchdog rebuilt as a single-shot PowerShell check per 5-min firing
+(watchdog.ps1 + hidden VBS) — the flashing CMD windows were the old
+looping .bat piling up one instance per firing; that mechanism is
+deleted. UPTIME dashboard panel live in the terminal (heartbeat age,
+relaunches today, rows today, session-runtime clock) fed by
+app/services/uptime_snapshot.py; heartbeat now carries started_at.
+Paper automation cap tuned 5→20/day for the longer hours (fee-budget
+guard unchanged; the real bottleneck was uptime, not the cap). SOLUSD
++ DOGEUSD fully live: instruments (specs verified vs Delta India),
+symbol dropdown, per-symbol strategy config, correlation bucket = all
+four majors, nightly loops generalized, 4 new launchers, run_round.sh
+= 8 legs, 45 days of 1m + 90 days of 5m/15m candles backfilled (SOL
+64,803 / DOGE 64,797 rows). ONLOGON elevation pending operator
+approval — backtest_output/register_onlogon.ps1 is ready; DAILY
+5-min watchdog covers the window meanwhile. Tonight's 19:55 round is
+the first 8-leg round (per-symbol evidence cells start accruing for
+SOL/DOGE).
+
 ## State as of 2026-09-25 (late night)
 
 Round verdict + systemic fix. Phase 15 readiness scorecard now renders

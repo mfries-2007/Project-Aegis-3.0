@@ -33,7 +33,7 @@ from __future__ import annotations
 # Symbol correlation buckets: symbols inside one bucket are treated as
 # one exposure (crypto majors correlate far above any tax threshold).
 CORRELATION_BUCKETS = (
-    ("BTCUSD", "ETHUSD"),
+    ("BTCUSD", "ETHUSD", "SOLUSD", "DOGEUSD"),
 )
 
 # Same-side correlated exposure lowers confidence by this factor.

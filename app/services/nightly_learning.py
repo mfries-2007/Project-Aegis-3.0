@@ -205,7 +205,7 @@ def run_nightly_learning(database=None, log_path=LOG_FILE, train=True):
 
             candle_service = CandleService()
             profiles = {}
-            for symbol in ("BTCUSD", "ETHUSD"):
+            for symbol in DEFAULT_SYMBOLS:
                 try:
                     profiles[symbol] = candle_service.load(
                         symbol=symbol, resolution="1m"
@@ -233,7 +233,7 @@ def run_nightly_learning(database=None, log_path=LOG_FILE, train=True):
             )
 
             touch_profile = {}
-            for symbol in ("BTCUSD", "ETHUSD"):
+            for symbol in DEFAULT_SYMBOLS:
                 candles = profiles.get(symbol) or []
                 window = candles[-240:]  # last 4h of 1m candles
                 if len(window) < 12:
@@ -281,7 +281,8 @@ def run_nightly_learning(database=None, log_path=LOG_FILE, train=True):
         pass
 
     try:
-        from app.services.notification_service import notification_service
+        from config.constants import DEFAULT_SYMBOLS
+from app.services.notification_service import notification_service
 
         if result["ok"]:
             message = (

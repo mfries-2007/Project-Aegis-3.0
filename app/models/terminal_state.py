@@ -22,4 +22,5 @@ class TerminalState:
     strategy_research: dict | None = None
     strategy_efficiency: dict | None = None
     maker_trial: list | None = None
+    uptime: dict | None = None
     funding_goal: dict | None = None

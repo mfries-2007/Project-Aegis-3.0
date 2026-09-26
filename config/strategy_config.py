@@ -78,6 +78,41 @@ STRATEGY_CONFIG = {
             "VWAP Reversion": 70,
         },
     },
+    # 2026-09-26: SOL/DOGE start with the BTC/ETH roster verbatim —
+    # per-symbol evidence cells (strategy|regime|SYMBOL) accumulate from
+    # round one, and the first verdict pass will set their own thresholds.
+    "SOLUSD": {
+        "enabled": list(DEFAULT_ENABLED_STRATEGIES),
+        "min_confidence": {
+            "MACD Momentum": 70,
+            "Donchian Breakout": 75,
+            "Squeeze Breakout": 75,
+            "ADX Pullback": 70,
+            "Breakout": 75,
+            "Range": 72,
+            "Liquidity Sweep": 70,
+            "FVG": 75,
+            "Order Block": 70,
+            "CHOCH": 70,
+            "VWAP Reversion": 70,
+        },
+    },
+    "DOGEUSD": {
+        "enabled": list(DEFAULT_ENABLED_STRATEGIES),
+        "min_confidence": {
+            "MACD Momentum": 70,
+            "Donchian Breakout": 75,
+            "Squeeze Breakout": 75,
+            "ADX Pullback": 70,
+            "Breakout": 75,
+            "Range": 72,
+            "Liquidity Sweep": 70,
+            "FVG": 75,
+            "Order Block": 70,
+            "CHOCH": 70,
+            "VWAP Reversion": 70,
+        },
+    },
 }
 
 

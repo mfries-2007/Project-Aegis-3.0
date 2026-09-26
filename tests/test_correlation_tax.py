@@ -17,9 +17,12 @@ def _pos(symbol, side):
 
 
 def test_btc_eth_share_a_bucket():
-    assert correlated_symbols("BTCUSD") == {"ETHUSD"}
-    assert correlated_symbols("ethusd") == {"BTCUSD"}
-    assert correlated_symbols("SOLUSD") == set()
+    # 2026-09-26: the bucket is now all four crypto majors — SOL/DOGE
+    # correlate ~0.8+ pairwise with BTC/ETH, so they belong in the same
+    # one-exposure bucket.
+    assert correlated_symbols("BTCUSD") == {"ETHUSD", "SOLUSD", "DOGEUSD"}
+    assert correlated_symbols("ethusd") == {"BTCUSD", "SOLUSD", "DOGEUSD"}
+    assert correlated_symbols("SOLUSD") == {"BTCUSD", "ETHUSD", "DOGEUSD"}
 
 
 def test_same_side_exposure_detected():
@@ -30,7 +33,9 @@ def test_same_side_exposure_detected():
 
 
 def test_opposite_side_is_a_hedge_not_a_tax():
-    positions = [_pos("ETHUSD", "SELL"), _pos("SOLUSD", "BUY")]
+    # ETH SELL is a hedge (no tax); SOL BUY is same-side correlated
+    # (taxed) since SOL joined the majors bucket on 2026-09-26.
+    positions = [_pos("ETHUSD", "SELL")]
     mult, _ = evaluate("BTCUSD", "BUY", positions)
     assert mult == 1.0
 
@@ -43,7 +48,7 @@ def test_evaluate_dampens_same_side_correlated():
 
 
 def test_evaluate_no_peers_is_noop():
-    mult, reason = evaluate("SOLUSD", "BUY", [_pos("DOGEUSD", "BUY")])
+    mult, reason = evaluate("SOLUSD", "BUY", [])
     assert mult == 1.0
     assert "peers" in reason
 

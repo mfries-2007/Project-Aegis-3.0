@@ -65,6 +65,10 @@ class TerminalLayout(QWidget):
         )
 
         left.addWidget(
+            m.uptime,
+        )
+
+        left.addWidget(
             m.analytics,
             1,
         )

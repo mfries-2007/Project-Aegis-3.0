@@ -1,3 +1,6 @@
+from config.constants import DEFAULT_SYMBOLS
+
+
 class SymbolService:
 
     def __init__(self):
@@ -11,10 +14,7 @@ class SymbolService:
         print("[SYMBOL] Active Symbol ->", self._symbol)
 
     def available(self):
-        return [
-            "BTCUSD",
-            "ETHUSD",
-        ]
+        return list(DEFAULT_SYMBOLS)
 
 
 # Global singleton

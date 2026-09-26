@@ -42,6 +42,11 @@ MAINTENANCE_HOUR = 1  # 01:45 local: the old AEGIS_RoundSummary slot
 MAINTENANCE_MINUTE = 45
 MAINTENANCE_STATE = DATA_DIR / "learning" / "last_maintenance_date.txt"
 
+# Session start (first import of this module = app process start). The
+# heartbeat carries it so the uptime dashboard can show a real
+# session-runtime clock, not just heartbeat age.
+_SESSION_START = datetime.now(timezone.utc)
+
 
 def autostart_requested():
     """True only when the launcher's environment asked for autostart."""
@@ -184,6 +189,9 @@ def write_heartbeat():
             json.dumps(
                 {
                     "at": datetime.now(timezone.utc).isoformat(
+                        timespec="seconds"
+                    ),
+                    "started_at": _SESSION_START.isoformat(
                         timespec="seconds"
                     ),
                     "pid": os.getpid(),
