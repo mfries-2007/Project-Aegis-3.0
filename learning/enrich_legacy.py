@@ -63,9 +63,24 @@ def build_signal_index(signals: list) -> dict:
     """
     Group signals by (symbol, side, entry), each group sorted by time
     ascending. Signals without a usable key are skipped.
+
+    The signals file writes two rows per trade: an OPEN row carrying the
+    analysis (and the key) and a later CLOSED "LIFECYCLE" row carrying
+    only the outcome ("STOP LOSS"/"TAKE PROFIT"). Each CLOSED row closes
+    the most recent unmatched OPEN for its symbol (verified 57/57 on the
+    real history), so the walk below attaches every outcome to the
+    signal that produced it — that outcome is the exit_reason the
+    trainer's barrier weights need.
     """
     index = {}
+    pending_outcomes = {}  # symbol -> list of open entries awaiting close
     for signal in signals:
+        status = str(signal.get("status") or "").upper()
+        outcome = signal.get("outcome")
+        if status == "CLOSED" and outcome and not pending_outcomes.get(
+            signal.get("symbol")
+        ):
+            continue  # a close with no open: nothing to attach to
         analysis = signal.get("analysis") or {}
         key = _key(
             signal.get("symbol"),
@@ -73,20 +88,33 @@ def build_signal_index(signals: list) -> dict:
             signal.get("entry"),
         )
         if key is None:
+            # No key (CLOSED lifecycle rows): attach the outcome to the
+            # symbol's most recent unmatched OPEN entry instead.
+            if status == "CLOSED" and outcome:
+                opens = pending_outcomes.get(signal.get("symbol")) or []
+                if opens:
+                    opens[-1]["outcome"] = outcome
             continue
-        index.setdefault(key, []).append(
-            {
-                "time": signal.get("time"),
-                "strategy": signal.get("strategy"),
-                "mode": signal.get("mode"),
-                "confidence": signal.get("confidence"),
-                "regime": analysis.get("regime"),
-                "trend": analysis.get("trend"),
-                "momentum": analysis.get("momentum"),
-                "strength": analysis.get("strength"),
-                "indicators": analysis.get("indicators") or {},
-            }
-        )
+        entry = {
+            "time": signal.get("time"),
+            "strategy": signal.get("strategy"),
+            "mode": signal.get("mode"),
+            "confidence": signal.get("confidence"),
+            "regime": analysis.get("regime"),
+            "trend": analysis.get("trend"),
+            "momentum": analysis.get("momentum"),
+            "strength": analysis.get("strength"),
+            "indicators": analysis.get("indicators") or {},
+        }
+        index.setdefault(key, []).append(entry)
+        if status == "OPEN":
+            pending_outcomes.setdefault(
+                signal.get("symbol"), []
+            ).append(entry)
+        elif status == "CLOSED" and outcome:
+            opens = pending_outcomes.get(signal.get("symbol")) or []
+            if opens:
+                opens.pop(0)  # FIFO: the open trade this close ends
     for group in index.values():
         group.sort(key=lambda item: item["time"] or "")
     return index
@@ -131,6 +159,10 @@ def signal_fields(signal) -> dict:
         "strength": signal.get("strength"),
         "session": signal.get("mode"),
         "confidence": signal.get("confidence"),
+        # The matched entry's attached outcome ("STOP LOSS"/"TAKE
+        # PROFIT" from its CLOSED lifecycle row) — the trainer's
+        # barrier weights key off this.
+        "exit_reason": signal.get("outcome"),
         "atr": indicators.get("atr14"),
         "ema20": indicators.get("ema20"),
         "ema50": indicators.get("ema50"),
@@ -142,6 +174,23 @@ def is_missing(value) -> bool:
     """Missing means absent OR empty — legacy paper normalizers emit
     empty strings for unknown strategy, which must still be healed."""
     return value is None or value == ""
+
+
+# Every field signal_fields() can heal (kept in sync with it).
+HEALABLE_FIELDS = (
+    "strategy",
+    "regime",
+    "trend",
+    "momentum",
+    "strength",
+    "session",
+    "confidence",
+    "exit_reason",
+    "atr",
+    "ema20",
+    "ema50",
+    "macd",
+)
 
 
 def enrich_record(record: dict, signal) -> bool:
@@ -187,8 +236,13 @@ def enrich_legacy_records(
         except (OSError, json.JSONDecodeError):
             continue
         scanned += 1
-        if not is_missing(record.get("strategy")):
-            continue  # already carries a strategy: nothing to heal
+        # Skip only when NOTHING is healable anymore — a record with a
+        # strategy but a missing exit_reason still needs the outcome
+        # backfilled (barrier weights key off it).
+        if not any(
+            is_missing(record.get(field)) for field in HEALABLE_FIELDS
+        ):
+            continue  # fully enriched: nothing to heal
         signal = match_signal(
             index,
             record.get("symbol"),

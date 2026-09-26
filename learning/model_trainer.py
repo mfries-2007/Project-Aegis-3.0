@@ -78,6 +78,42 @@ CATEGORICAL_FEATURES = [
 MONEY_MATH_SOURCES = ("SIGNAL", "PAPER", "PAPER_SYSTEM", "DEMO")
 
 
+# Triple-barrier meta-labeling weights (Lopez de Prado, AFM ch.3):
+# rows whose exit was a BARRIER touch (stop-loss / take-profit) train at
+# full weight; rows closed by anything else (timeout, engine default,
+# unknown) carry HALF weight — the position was closed by the clock or a
+# fallback, not by the thesis, so they say less about P(profitable).
+# learning/triple_barrier.py is the label vocabulary; this map translates
+# the engines' exit_reason strings onto it. Backtest exports use
+# "STOP LOSS"/"TAKE PROFIT"; the live paper engine uses the same
+# uppercase family (see PROXY_BY_REASON coverage).
+from learning.triple_barrier import meta_label_weight
+
+PROXY_BY_REASON = {
+    "STOP LOSS": "stop_loss",
+    "STOP": "stop_loss",
+    "TAKE PROFIT": "take_profit",
+    "TAKE_PROFIT": "take_profit",
+    "TARGET": "take_profit",
+}
+
+
+def barrier_weight_series(frame):
+    """Per-row training weight from exit_reason; unknown exits get 0.5."""
+    import pandas as pd
+
+    reasons = frame.get("exit_reason")
+    if reasons is None:
+        return pd.Series(0.5, index=frame.index, dtype="float64")
+    return reasons.astype(str).str.upper().map(
+        lambda reason: meta_label_weight(
+            {"stop_loss": -1, "take_profit": 1}.get(
+                PROXY_BY_REASON.get(reason), 0
+            )
+        )
+    ).fillna(0.5).astype("float64")
+
+
 def _utc_now_iso():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -313,6 +349,7 @@ def build_frame(records):
         out["log_holding_minutes"] = float("nan")
 
     pnl = pd.to_numeric(frame.get("pnl"), errors="coerce")
+    out["barrier_weight"] = barrier_weight_series(frame)
     out["eligible"] = (
         out["source"].isin(list(MONEY_MATH_SOURCES))
         & out["money_ok"]
@@ -454,7 +491,7 @@ def _fold_masks(train_features, train_target):
     return keep_mask, combined
 
 
-def _fit_classifier(train_features, train_target):
+def _fit_classifier(train_features, train_target, sample_weight=None):
     """
     HistGradientBoostingClassifier, isotonic-calibrated when the fold
     is large enough for internal cross-validation; falls back to the
@@ -502,12 +539,12 @@ def _fit_classifier(train_features, train_target):
                 method="isotonic",
                 cv=min(3, smallest),
             )
-            model.fit(features, target)
+            model.fit(features, target, sample_weight=sample_weight)
             return model, keep_mask
         except Exception:  # noqa: BLE001 - fall through to raw booster
             pass
     booster = HistGradientBoostingClassifier(**params)
-    booster.fit(features, target)
+    booster.fit(features, target, sample_weight=sample_weight)
     return booster, keep_mask
 
 
@@ -540,6 +577,7 @@ def _run_folds(
     feature_names,
     seed=RNG_SEED,
     permutation=False,
+    weights=None,
 ):
     """
     Fit + evaluate every fold in the plan. Shared by the real walk-forward
@@ -572,7 +610,11 @@ def _run_folds(
         _keep, combined_mask = _fold_masks(train_features, train_target)
         try:
             model, _mask = _fit_classifier(
-                train_features[:, combined_mask], train_target
+                train_features[:, combined_mask],
+                train_target,
+                sample_weight=(
+                    weights[train_mask] if weights is not None else None
+                ),
             )
         except Exception as error:  # noqa: BLE001 - degraded fold
             fold_rows.append(
@@ -659,6 +701,12 @@ def walk_forward_report(frame, folds=WALK_FORWARD_FOLDS):
     features, target, feature_names, _codes = matrix(eligible)
     pnl = eligible["pnl"].to_numpy(dtype="float64")
 
+    # Triple-barrier sample weights: barrier exits train at 1.0, the
+    # rest at 0.5. Fits are weighted; AUC/EV evaluation is not.
+    weights = eligible["barrier_weight"].to_numpy(dtype="float64")
+    full_weight = int((weights == 1.0).sum())
+    barrier_coverage = round(full_weight / len(weights), 4) if len(weights) else 0.0
+
     (
         fold_rows,
         pooled_probabilities,
@@ -672,6 +720,7 @@ def walk_forward_report(frame, folds=WALK_FORWARD_FOLDS):
         pnl,
         feature_names,
         permutation=True,
+        weights=weights,
     )
 
     oos_auc = None
@@ -705,6 +754,7 @@ def walk_forward_report(frame, folds=WALK_FORWARD_FOLDS):
         key=lambda row: (-row["mean_auc_drop"], row["feature"]),
     )
     return {
+        "barrier_coverage": barrier_coverage,
         "folds_evaluated": len(usable),
         "oos_auc": oos_auc,
         "ev_at_cutoff": (
@@ -740,6 +790,7 @@ def null_model_baseline(frame, folds=WALK_FORWARD_FOLDS,
 
     features, target, feature_names, _codes = matrix(eligible)
     pnl = eligible["pnl"].to_numpy(dtype="float64")
+    weights = eligible["barrier_weight"].to_numpy(dtype="float64")
 
     rng = np.random.default_rng(seed)
     null_aucs = []
@@ -753,6 +804,7 @@ def null_model_baseline(frame, folds=WALK_FORWARD_FOLDS,
             pnl,
             feature_names,
             seed=seed + run + 1,
+            weights=weights,
         )
         if probabilities:
             try:
@@ -892,6 +944,8 @@ def train_nightly(records=None, database=None, folds=WALK_FORWARD_FOLDS):
         return metadata
 
     report = walk_forward_report(frame, folds=folds)
+    metadata["barrier_weighted"] = True
+    metadata["barrier_coverage"] = report.get("barrier_coverage")
     null = null_model_baseline(frame, folds=folds)
     real_auc = report.get("oos_auc")
     if null.get("evaluated"):

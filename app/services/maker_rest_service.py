@@ -142,6 +142,13 @@ class MakerRestService:
                     "ticks_waited": rest["ticks_waited"],
                     "strategy": rest["strategy"],
                     "intended_entry_price": rest["limit_price"],
+                    "fill_price": self._fill_price(
+                        rest.get("product_id"), rest["limit_price"]
+                    ),
+                    "stop_loss": rest.get("stop_loss"),
+                    "take_profit": rest.get("take_profit"),
+                    "opened_at": rest.get("opened_at"),
+                    "rest_seconds": self._rest_seconds(rest),
                     "filled_by": rest.get("product_id"),
                 }
             )
@@ -176,6 +183,10 @@ class MakerRestService:
                     "limit_price": rest["limit_price"],
                     "price": price,
                     "strategy": rest["strategy"],
+                    "stop_loss": rest.get("stop_loss"),
+                    "take_profit": rest.get("take_profit"),
+                    "opened_at": rest.get("opened_at"),
+                    "rest_seconds": self._rest_seconds(rest),
                 }
             )
             self._record(
@@ -185,6 +196,10 @@ class MakerRestService:
                     "side": rest["side"],
                     "price": price,
                     "strategy": rest["strategy"],
+                    "stop_loss": rest.get("stop_loss"),
+                    "take_profit": rest.get("take_profit"),
+                    "opened_at": rest.get("opened_at"),
+                    "rest_seconds": self._rest_seconds(rest),
                     "reason": "level violated; take-if-crossed",
                 }
             )
@@ -215,6 +230,10 @@ class MakerRestService:
                     "limit_price": rest["limit_price"],
                     "ticks_waited": rest["ticks_waited"],
                     "strategy": rest["strategy"],
+                    "stop_loss": rest.get("stop_loss"),
+                    "take_profit": rest.get("take_profit"),
+                    "opened_at": rest.get("opened_at"),
+                    "rest_seconds": self._rest_seconds(rest),
                 }
             )
             return {"status": "timeout", "symbol": symbol}
@@ -245,6 +264,8 @@ class MakerRestService:
                 "strategy": decision.get("strategy"),
             },
         )
+        from datetime import datetime, timezone
+
         self._rests[symbol] = {
             "side": side,
             "limit_price": limit_price,
@@ -254,6 +275,9 @@ class MakerRestService:
             "order_id": result.get("order_id"),
             "product_id": self._product_id(symbol),
             "ticks_waited": 0,
+            "opened_at": datetime.now(timezone.utc).isoformat(
+                timespec="seconds"
+            ),
         }
         self._record(
             {
@@ -349,6 +373,43 @@ class MakerRestService:
             )
         except Exception as error:  # noqa: BLE001
             print("[MAKER REST] recorder register failed:", error)
+
+    @staticmethod
+    def _fill_price(product_id, fallback):
+        """The recorder's adopted entry for the filled position, when
+        available; else the limit. fill_price vs intended_entry_price
+        is the trial's realized-slippage column."""
+        try:
+            from execution.demo_recorder import demo_recorder
+
+            tracked = demo_recorder.tracked_products().get(product_id) or {}
+            price = float(tracked.get("entry_price") or 0)
+            return price if price > 0 else fallback
+        except Exception:  # noqa: BLE001 - advisory field only
+            return fallback
+
+    @staticmethod
+    def _rest_seconds(rest):
+        """Wall-clock seconds the rest has been live (opened_at -> now).
+
+        Stage 1's timeout counts TICKS (cadence = whatever drives the
+        demo loop), Stage 0's counts 1m bars — tick counts are not
+        comparable across stages, seconds are. Every terminal event
+        records this so the trial's fill-rate denominators can be
+        normalized later.
+        """
+        try:
+            from datetime import datetime, timezone
+
+            opened = datetime.fromisoformat(rest["opened_at"])
+            return round(
+                (
+                    datetime.now(timezone.utc) - opened
+                ).total_seconds(),
+                1,
+            )
+        except (KeyError, TypeError, ValueError):
+            return None
 
     def _product_id(self, symbol):
         from execution.order_manager import resolve_product_ids
