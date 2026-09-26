@@ -5,6 +5,7 @@ Historical Candle Service
 from __future__ import annotations
 
 import json
+import threading
 from pathlib import Path
 
 from core.paths import DATA_DIR
@@ -82,12 +83,20 @@ class CandleService:
 
         if candles:
 
-            self.save(
-                symbol,
-                resolution,
-                candles,
+            # Persist OUTSIDE the tick's hot path (2026-09-26): a save
+            # (SQLite 71 ms + JSON archive) on every GUI refresh doubled
+            # the scanner's tick cost and stole CPU from concurrent
+            # backtest rounds on the 8 GB laptop. Refreshes read the API
+            # response directly; the writer thread persists in its own
+            # time. A crashed session loses at most one refresh's rows —
+            # the next refresh re-covers them.
+            thread = threading.Thread(
+                target=self.save,
+                args=(symbol, resolution, candles),
+                daemon=True,
+                name=f"candle-persist-{symbol}-{resolution}",
             )
-
+            thread.start()
 
         return candles
 

@@ -145,7 +145,10 @@ def test_service_automation_flag_gates_tick(tmp_path):
     service.set_automation(True)
     assert service.automation_enabled()
     try:
-        service.execution_mode_snapshot = lambda: "PAPER"
+        # PAPER accrual is mode-independent (2026-09-26 fix): the tick
+        # no longer consults the operator's execution mode at all —
+        # it must enter even while the operator sits in ANALYSIS/DEMO.
+        service.execution_mode_snapshot = lambda: "ANALYSIS"
         service.automation_tick(decision())
         assert list(service.engine.positions) == ["BTCUSD"]
     finally:

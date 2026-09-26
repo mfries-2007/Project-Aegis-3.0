@@ -109,18 +109,15 @@ def run():
 
             paper_trading_service.set_enabled(True)
             paper_trading_service.set_automation(True)
-            # Paper automation hard-gates on execution mode == PAPER
-            # (paper_trading.automation.should_enter) and a fresh
-            # process starts at ANALYSIS — without this line even an
-            # enabled automation produced exactly zero trades. PAPER
-            # mode only ever touches the virtual paper account; the
-            # DEMO/live layers still require ARM.
-            from app.services.trade_mode_service import (
-                execution_mode_service,
-            )
-
-            if execution_mode_service.current() != "PAPER":
-                execution_mode_service.set("PAPER")
+            # Paper automation does NOT touch the operator's execution
+            # mode: the shared ANALYSIS/PAPER/DEMO dropdown owns what the
+            # GUI reads and where manual orders go. Forcing PAPER here
+            # (the 2026-09-26 attempt) silently broke both — the operator's
+            # DEMO selection was clobbered on every restart, so demo
+            # positions read the live account, and picking DEMO to see
+            # them killed paper accrual (it gated on the shared mode).
+            # The scanner's automation gate now owns paper accrual; the
+            # kill switch still overrides everything.
             print(
                 "[ALWAYS-ON] paper automation enabled for this session "
                 "(demo/live still require ARM)"

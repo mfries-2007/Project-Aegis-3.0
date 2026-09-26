@@ -163,14 +163,18 @@ class PaperTradingService:
         """
         One automation pass (manage open position, maybe auto-enter).
         No-op unless automation is explicitly enabled.
+
+        The operator's execution mode is deliberately NOT consulted:
+        PAPER_SYSTEM accrual is a background data-collection layer that
+        must run in every mode (ANALYSIS, PAPER, DEMO). Gating on the
+        shared dropdown made viewing DEMO silently kill accrual
+        (2026-09-26). The per-symbol one-position rule, the daily cap
+        and the kill switch are the owners of what actually trades.
         """
         if not (self._automation_enabled and self._automation is not None):
             return None
-        try:
-            mode = self.execution_mode_snapshot()
-        except Exception:
-            mode = "ANALYSIS"
-        return self._automation.tick(decision, mode)
+        # PAPER_SYSTEM trades only the virtual account, in every mode.
+        return self._automation.tick(decision, "PAPER")
 
     def execution_mode_snapshot(self) -> str:
         from app.services.trade_mode_service import execution_mode_service

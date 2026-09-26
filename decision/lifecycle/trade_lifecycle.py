@@ -25,6 +25,9 @@ class TradeLifecycle:
 
             }
 
+        # Legacy-shape tolerance (2026-09-26): the live pipeline used to
+        # pass the positions LIST; analyze() now normalizes to one dict
+        # or None, but the list branch stays for any direct caller.
         if isinstance(
 
             position,

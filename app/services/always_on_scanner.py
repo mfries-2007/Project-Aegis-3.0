@@ -112,12 +112,17 @@ def scan_once(services=None):
     Returns a short dict describing what happened (for tests/logs):
     {"symbol", "mode", "ready", "side", "strategy"} or {"error": ...}.
     """
-    global _index, _busy, _last_liveness_at
+    global _index, _busy
     if _busy:
         return {"skipped": "busy"}
     if not paper_trading_service.automation_enabled():
         return {"skipped": "automation_disabled"}
-    # The kill switch overrides everything, including paper accrual.
+    # Paper accrual is mode-independent BY DESIGN: the operator's
+    # ANALYSIS/PAPER/DEMO dropdown owns what the GUI reads and where
+    # manual orders go — not whether background paper rows accrue.
+    # Gating on the shared mode made viewing DEMO kill accrual
+    # (2026-09-26 bug). The kill switch overrides everything,
+    # including paper accrual.
     try:
         from app.services.execution_safety_service import (
             execution_safety_service,

@@ -29,7 +29,7 @@ class PositionsPanel(QWidget):
 
         self.table = QTableWidget()
 
-        self.table.setColumnCount(5)
+        self.table.setColumnCount(6)
 
         self.table.setHorizontalHeaderLabels([
             "Symbol",
@@ -37,6 +37,7 @@ class PositionsPanel(QWidget):
             "Qty",
             "Entry",
             "PnL",
+            "Source",
         ])
 
         self.table.horizontalHeader().setSectionResizeMode(
@@ -128,5 +129,11 @@ class PositionsPanel(QWidget):
                     else "loss" if pnl < 0
                     else "neutral"
                 ))
+            )
+
+            self.table.setItem(
+                row,
+                5,
+                QTableWidgetItem(str(_get("source", "")))
             )
             self.table.setItem(row, 4, pnl_item)

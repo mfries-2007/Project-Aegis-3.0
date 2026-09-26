@@ -41,6 +41,51 @@ shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) 
 8. **Money math is per-symbol lot size** (BTC 0.001, ETH 0.01 from
    `config/instruments.py` — single source of truth; never duplicate maps).
 
+## State as of 2026-09-26 (~22:00) — open-trades visibility + the deepest zero-trades root cause
+
+OPERATOR: "open trades still not visible; balance fix worked; backtests
+still slow." Findings, all verified against live data:
+
+1. DEMO ORDERS WERE NEVER LOST. Testnet truth: 27 BTCUSD fills, latest
+   21:03 IST (operator's manual orders). Invisibility was OUR routing:
+   application.py's always-on block force-set execution mode to PAPER on
+   every boot, clobbering the operator's DEMO selection -> DeltaService
+   read positions from the LIVE account. FIXED: boot no longer touches
+   the mode; the mode dropdown owns GUI reads and manual orders.
+
+2. PAPER ACCRUAL NO LONGER FIGHTS THE MODE. paper_trading_service.
+   automation_tick hardcoded the operator's mode into should_enter
+   (which requires PAPER) -> sitting in DEMO/ANALYSIS killed accrual.
+   PAPER_SYSTEM trades are mode-independent now (virtual account, per-
+   symbol one-position rule, daily cap and kill switch still own risk).
+
+3. POSITIONS PANEL SHOWS PAPER POSITIONS IN EVERY MODE + exchange rows
+   in DEMO, tagged with a new Source column (PAPER/DEMO). position_
+   service.py rewritten as the one owner of "what is an open position".
+
+4. THE DEEPEST ZERO-TRADES ROOT CAUSE (found closing a correctness
+   risk on fix 3): the decision engines' contract is position = dict
+   or None, but the LIVE pipeline passed the positions LIST. An empty
+   list is not-None -> action_engine's position branch locked the live
+   action verdict to EXIT/HOLD/MONITOR — no entry verdict was EVER
+   reachable live. Backtests pass None when flat (why they trade).
+   Fixed in analysis_service.analyze (normalize list->first row/None)
+   and hardened action_engine (if position:); pinned by
+   tests/test_position_boundary.py. This is very plausibly THE reason
+   the system never auto-traded live.
+
+5. SPEED: contention is over (lock guard, b15a158); ETH swing ran at
+   21-27 ms/candle solo. Remaining self-inflicted cost: candle_service
+   persisted every refresh's candles synchronously (API 1.3 s + SQLite
+   71 ms + JSON archive per tick) — now on a daemon thread. Legacy
+   pre-existing failure noted: tests/test_backfill_trade_sizes.py
+   (commit 1e1e54a4, not mine, left for its author).
+
+NEXT AGENT: after the round completes, verdict all 8 legs into
+docs/ROUND_CHANGES.md. Then watch the first PAPER positions appear in
+the GUI positions panel (Source=PAPER) and the operator's demo fills
+(Source=DEMO, mode=DEMO).
+
 ## State as of 2026-09-26 (~20:50) — dual-round collision root-caused + locked out
 
 OPERATOR-REPORTED: round legs ~2x slower (52 min vs ~22), two legs running

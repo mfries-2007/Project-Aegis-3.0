@@ -157,6 +157,17 @@ class AnalysisService:
                 "Analysis requires at least one candle."
             )
 
+        # Boundary normalization: the decision engines' contract is
+        # "position = one dict or None". The live GUI path used to pass
+        # the positions LIST here — an empty list is falsy-but-not-None,
+        # so action_engine's `if position is not None` branch locked the
+        # live action verdict into EXIT/HOLD/MONITOR forever (backtests
+        # pass None when flat, which is why they always traded). First
+        # truthy row wins (the operator's own position — exchange rows
+        # are only present in DEMO, paper rows are the system's).
+        if isinstance(position, list):
+            position = position[0] if position else None
+
         # Backtest hot path: precomputed series. The engine passes
         # the archive index of the current candle (window-relative
         # lengths cannot address a full-archive series — they freeze

@@ -12,7 +12,12 @@ class ActionEngine:
         bull = probability["bull"]
         bear = probability["bear"]
 
-        if position is not None:
+        # Contract: position is ONE dict or None. The live pipeline
+        # used to feed the positions LIST here; an empty list is
+        # not-None, which took this branch forever and made the live
+        # action verdict EXIT/HOLD/MONITOR-only (no entry was ever
+        # reachable). Falsy shapes now read as flat; 2026-09-26.
+        if position:
 
             if confidence < 40:
                 return "EXIT"
