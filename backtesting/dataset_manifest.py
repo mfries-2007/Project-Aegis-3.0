@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -20,12 +21,17 @@ def _json_hash(value) -> str:
 
 
 def _git_revision() -> str | None:
+    # CREATE_NO_WINDOW (0x08000000): without it, each `git` call from the
+    # windowed (pythonw) app allocates a VISIBLE console — a source of the
+    # operator's 2026-09-27 CMD-pop-up complaint during export writes.
+    CREATE_NO_WINDOW = 0x08000000
     try:
         return subprocess.run(
             ["git", "rev-parse", "HEAD"],
             check=True,
             capture_output=True,
             text=True,
+            creationflags=CREATE_NO_WINDOW if os.name == "nt" else 0,
         ).stdout.strip() or None
     except (OSError, subprocess.CalledProcessError):
         return None

@@ -22,6 +22,41 @@ from backtesting.dataset_manifest import build_dataset_manifest
 from backtesting.experiment_registry import register_experiment
 
 
+class HollowExportError(RuntimeError):
+    """A run exported with a summary that contradicts its trade ledger.
+
+    The 2026-09-27 incident: a fresh export wrote total_trades=0 and an
+    EMPTY trade_summaries list while the engine log showed 9 trades —
+    the file looked like a legitimate zero-trade run and silently
+    poisoned downstream verdicts. An export must fail LOUDLY instead.
+    """
+
+
+def _guard_hollow_export(export, result):
+    """Reject exports whose ledger contradicts the summary.
+
+    An honest zero-trade run passes (both sides 0); a run whose
+    summary claims trades but carries no trade_summaries (or vice
+    versa) raises — that mismatch is what hollow files look like.
+    """
+    summary = export.get("summary") or {}
+    total_trades = int(summary.get("total_trades") or 0)
+    ledger = export.get("trade_summaries") or []
+    if total_trades > 0 and not ledger:
+        raise HollowExportError(
+            f"export for {export.get('symbol')} {export.get('mode')} "
+            f"claims total_trades={total_trades} but trade_summaries is "
+            f"EMPTY — refusing to write a hollow file (result keys: "
+            f"{sorted((result or {}).keys())})"
+        )
+    if total_trades == 0 and len(ledger) > 0:
+        raise HollowExportError(
+            f"export for {export.get('symbol')} {export.get('mode')} "
+            f"carries {len(ledger)} trade_summaries but "
+            f"total_trades=0 — summary/ledger mismatch"
+        )
+
+
 def build_export(result, include_decisions=False):
     """Reduce a BacktestRunner.run() result to a compact dict."""
     run = result.get("result", {})
@@ -85,6 +120,8 @@ def build_export(result, include_decisions=False):
 
     if include_decisions:
         export["decisions"] = run.get("decisions", [])
+
+    _guard_hollow_export(export, result)
 
     return export
 

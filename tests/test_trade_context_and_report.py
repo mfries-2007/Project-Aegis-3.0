@@ -267,6 +267,8 @@ def test_save_run_export_writes_json(tmp_path):
         "mode": "SCALP",
         "net_pnl": 1.0,
         "total_trades": 1,
+        # Hollow guard: the ledger must match the claimed total_trades.
+        "trade_summaries": [{"pnl": 1.0}],
     }
     path = save_run_export(result, destination=tmp_path / "run.json")
     assert path.exists()
@@ -288,6 +290,8 @@ def test_save_run_export_default_destination(tmp_path, monkeypatch):
         "mode": "SCALP",
         "net_pnl": 1.0,
         "total_trades": 1,
+        # Hollow guard: the ledger must match the claimed total_trades.
+        "trade_summaries": [{"pnl": 1.0}],
     }
     path = save_run_export(result)
     assert path == tmp_path / "backtests" / "BTCUSD_SCALP_latest.json"

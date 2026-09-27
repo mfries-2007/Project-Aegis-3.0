@@ -183,6 +183,7 @@ class DecisionEngine:
 
         strategy = self.strategy.evaluate(
             analysis,
+            symbol=analysis.get("symbol") or self.strategy.symbol,
         )
 
         strategy_side = strategy.get("side")

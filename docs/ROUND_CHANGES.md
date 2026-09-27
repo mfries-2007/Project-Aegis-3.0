@@ -1,5 +1,67 @@
 # CHANGES LOG — what each backtest round taught us and what we changed
 
+**Verdict pass 2026-09-27 13:50 IST — the roster-split verdict (round 4, in
+flight; fresh BTC swing + overnight BTC/ETH scalp/swing evidence)**
+
+**First line, overall (round scope: 271 trades, 4 legs):**
+**TOTAL WIN RATE 27.7% (75/271) · NET −4.65 · fees 21.2 of the loss.**
+
+**Exports:** data/backtests/output/27-09-26 1222 to 1241 (4) — BTC swing
+FRESH (roster-split code, 12:46); ETH swing / BTC scalp / ETH scalp legs
+are OVERNIGHT data (23:33 / 00:17 / 00:55) — the 12:12 round runner died
+12:13 when a shared bash session was killed mid-leg; the remaining legs
+are re-running now (started 13:08, hidden console, serial 4) and the
+next block re-verdicts them on the roster-fixed engine.
+
+**Learned:**
+- BTC is healthy and CONFIRMED by the fresh leg: swing Donchian n=23
+  +5.48 (PF 1.53), MACD n=21 +0.87, net +5.18 PF 1.20. BTC scalp
+  (overnight) +10.59 PF 1.48 — Donchian +5.19, MACD +4.79, ADX Pullback
+  +1.64 (n=3). Every BTC improvement lever now points at SIZING, not
+  selection: the winners trade 1 lot while the losers on ETH bleed.
+- ETH is confirmed BROKEN on BTC's geometry, again: swing Donchian n=54
+  −6.01, MACD n=25 −3.15; scalp Donchian n=54 −7.91, MACD n=24 −5.77.
+  The pre-registered disable rule fired: MACD Momentum and Donchian
+  Breakout are now DISABLED on ETH (strategy/eth/roster.py, one owner
+  per symbol roster; min_confidence entries retained for a future
+  re-enable). ETH trades only its own edge: ADX Pullback (PF 1.94-2.09
+  across both modes), Squeeze Breakout, and the SMC set.
+- ETH fee anatomy (scalp, 95 trades): GROSS −6.30, fees 5.55, NET
+  −11.85 — the geometry loses BEFORE fees (WR 18.9% vs 27.9%
+  break-even; 77/95 exits are STOP LOSS, R median −1.0). Maker-entry
+  rest at half the fee saves ~2.8 of 11.85 — helpful, NOT sufficient;
+  the fix that matters is not trading BTC's breakout geometry on ETH
+  at all (done via the roster).
+- Round-archiving honesty: legacy folders could not be reconstructed
+  losslessly (exports were overwritten pre-archive); each round folder
+  now carries _round_manifest.json listing present vs missing legs —
+  no fabricated data, gaps stated in the open.
+
+**Changed:**
+1. Per-symbol strategy rosters: strategy/btc/roster.py +
+   strategy/eth/roster.py (single owner per symbol), consumed by
+   config/strategy_config.py and gated in strategy_engine.evaluate —
+   non-roster strategies never run their logic on the wrong symbol.
+2. Round folders: output + progress use 'dd-mm-yy HHMM to HHMM (n)'
+   with round serials; runner opens/closes the folder so the window
+   spans the whole round; progress mirrors the round folder.
+3. Hollow-export guard: save_run_export raises HollowExportError when
+   summary total_trades contradicts the trade_summaries ledger — the
+   empty-ledger export class from the 09-26 verdict can never recur
+   silently.
+4. Console silence: AEGIS_BacktestRound + AEGIS_PolymarketSnapshot now
+   launch via hidden VBS wrappers (no visible CMD per firing);
+   dataset_manifest's git call uses CREATE_NO_WINDOW.
+5. App restarted 13:41 with all fixes live: scanner self-heal, roster
+   gating, REJECT-ledger visibility (last ticks alternate BTC SWING /
+   ETH SCALP, confidences 50-54 vs 70 floors).
+
+**Hypothesis for next round (tonight 19:55):** ETH under its own roster
+stops bleeding — ADX Pullback + Squeeze carry ETH scalp/swing to PF > 1
+with n >= 10 combined; BTC unchanged-positive (net > 0 both modes).
+If ETH still nets negative with its OWN strategies, the next lever is
+ETH-specific stop geometry (ATR-scaled, not shared constants).
+
 **Verdict pass 2026-09-26 22:20 IST — the mould verdict (round in flight)**
 **Exports:** data/backtests/output/26-09-2026_2056 (BTC swing),
 26-09-2026_2131 (ETH swing), 26-09-2026_2203 (BTC scalp; export bug —

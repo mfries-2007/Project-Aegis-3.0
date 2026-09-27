@@ -11,10 +11,12 @@ every PROGRESS_UPDATE_EVERY candles; `python -m tools.backtest_status`
      "trades": 42, "balance": 51.3, "eta_seconds": 4210.5,
      "updated_at": "2026-09-19T21:04:11"}
 
-The files live in data/backtests/progress/<dd-mm-yyyy_HHMM>/ named by
-PID so concurrent launchers never clobber each other, one dated folder
-per round (matching data/backtests/output/); stale files (no heartbeat
-for STALE_AFTER_SECONDS) are reported as dead, not running.
+The files live in data/backtests/progress/<round folder>/<pid>.json
+where <round folder> is the SAME 'dd-mm-yy HHMM to HHMM (n)' name
+backtesting/dated_export.round_dir assigns the round's export folder
+— one round, one folder in BOTH trees (operator spec 2026-09-27);
+stale files (no heartbeat for STALE_AFTER_SECONDS) are reported as
+dead, not running.
 """
 
 import json
@@ -42,11 +44,11 @@ class ProgressTracker:
         self.symbol = symbol
         self.mode = mode
         self.pid = pid if pid is not None else os.getpid()
-        # Dated subfolder: one per round start, same stamp format as
-        # backtesting/dated_export.round_dir — the status archive the
-        # operator asked for (2026-09-26).
-        stamp = datetime.now().strftime("%d-%m-%Y_%H%M")
-        self.path = PROGRESS_DIR / stamp / f"{self.pid}.json"
+        # Round-folder layout: share the round's export folder name so
+        # progress + exports of one round live under matching names.
+        from backtesting.dated_export import round_dir
+
+        self.path = round_dir() / f"{self.pid}.json"
         self._last_write = 0.0
         self._started = time.time()
         self._analyzed = 0

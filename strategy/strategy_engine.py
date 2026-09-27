@@ -102,12 +102,16 @@ class StrategyEngine:
             normalized["reason"] = f"{normalized['reason']} | {tag}"
         return normalized
 
-    def evaluate(self, analysis):
+    def evaluate(self, analysis, symbol=None):
 
         results = []
         candidates = []
         regime = str(analysis.get("regime", "")).upper()
-        symbol = self.symbol or analysis.get("symbol")
+        # The caller's symbol wins: one shared engine instance rotates
+        # across symbols (always-on scanner, backtests), so the symbol
+        # baked in at construction may be stale by the time evaluate()
+        # runs. The roster gate below keys off THIS value.
+        symbol = symbol or self.symbol or analysis.get("symbol")
         self.apply_params(symbol)
 
         for strategy in self.strategies:

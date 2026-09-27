@@ -49,8 +49,20 @@ def test_lookback_window_is_bounded():
 
 def test_tracker_writes_and_finishes(tmp_path, monkeypatch):
     from backtesting import progress as progress_module
+    from backtesting import dated_export as dated_module
 
     monkeypatch.setattr(progress_module, "PROGRESS_DIR", tmp_path)
+    # Tracker paths come from the round folder; pin that tree too.
+    monkeypatch.setattr(dated_module, "PROGRESS_ROOT", tmp_path)
+    monkeypatch.setattr(
+        dated_module, "OUTPUT_ROOT", tmp_path / "rounds"
+    )
+    monkeypatch.setattr(
+        dated_module, "ROUND_STATE", tmp_path / "rounds" / ".state.json"
+    )
+    monkeypatch.setattr(
+        dated_module, "RUNNER_LOCK", tmp_path / "round.lock"
+    )
     tracker = ProgressTracker("BTCUSD", "SWING", pid=4242)
     tracker.update(analyzed=1, total=1000, trades=0, balance=50.0)
     tracker.update(analyzed=400, total=1000, trades=3, balance=51.5)
@@ -69,7 +81,13 @@ def test_tracker_writes_and_finishes(tmp_path, monkeypatch):
     assert entries[-1]["status"] == "complete"
 
 
-def test_tracker_fail_records_error(tmp_path):
+def test_tracker_fail_records_error(tmp_path, monkeypatch):
+    from backtesting import dated_export as dated_module
+
+    monkeypatch.setattr(dated_module, "OUTPUT_ROOT", tmp_path / "rounds")
+    monkeypatch.setattr(
+        dated_module, "ROUND_STATE", tmp_path / "rounds" / ".state.json"
+    )
     tracker = ProgressTracker("ETHUSD", "SCALP", pid=77)
     tracker.path = tmp_path / "77.json"
     tracker.fail("MemoryError: boom")
@@ -78,7 +96,13 @@ def test_tracker_fail_records_error(tmp_path):
     assert "MemoryError" in data["error"]
 
 
-def test_update_is_throttled(tmp_path):
+def test_update_is_throttled(tmp_path, monkeypatch):
+    from backtesting import dated_export as dated_module
+
+    monkeypatch.setattr(dated_module, "OUTPUT_ROOT", tmp_path / "rounds")
+    monkeypatch.setattr(
+        dated_module, "ROUND_STATE", tmp_path / "rounds" / ".state.json"
+    )
     tracker = ProgressTracker("BTCUSD", "SCALP", pid=99)
     tracker.path = tmp_path / "99.json"
     writes = {"n": 0}
@@ -100,11 +124,9 @@ def test_update_is_throttled(tmp_path):
 
 
 def _load(directory):
-    from backtesting.progress import PROGRESS_DIR as _ignored
-
     entries = []
-    # Dated subfolder layout (dd-mm-yyyy_HHMM/<pid>.json); rglob also
-    # tolerates legacy flat files.
+    # Round-folder layout (<round folder>/<pid>.json); rglob also
+    # tolerates legacy flat files and old dated subfolders.
     for path in directory.rglob("*.json"):
         data = json.loads(path.read_text(encoding="utf-8"))
         data["path"] = str(path)

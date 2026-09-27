@@ -63,16 +63,25 @@ STRATEGY_CONFIG = {
         },
     },
     "ETHUSD": {
-        "enabled": list(DEFAULT_ENABLED_STRATEGIES),
+        # 2026-09-27 verdict (overnight round, data/backtests/*_latest.json):
+        # the 09-26 repair FAILED its pre-registered rule — MACD n=24 PF
+        # 0.3358 and Donchian n=54 PF 0.5346 still bleed above n>15 even
+        # at the raised floors (78/80), while ETH's own edge sits in
+        # ADX Pullback (PF 1.94 scalp / 2.09 swing) and Squeeze Breakout
+        # (4.59). Both are DISABLED on ETH; the retained min_confidence
+        # entries below keep their tuning for a future re-enable.
+        "enabled": [
+            "Squeeze Breakout",
+            "ADX Pullback",
+            "Breakout",
+            "Range",
+            "Liquidity Sweep",
+            "FVG",
+            "Order Block",
+            "CHOCH",
+            "VWAP Reversion",
+        ],
         "min_confidence": {
-            # 2026-09-26 verdict pass (round exports in
-            # data/backtests/output/26-09-2026_*): the moulded ETH cells
-            # still bleed — MACD n=25 PF 0.592 (RETIRE-band), Donchian
-            # n=54 PF 0.602 with WR 24% (REPAIR-band, on the 0.60
-            # floor); 76% of exits are STOP LOSS. Geometry stays as
-            # moulded; the frequency lever pushes the cells out of
-            # firing range. If they still bleed at n>15 above these
-            # floors, the next pass disables both on ETH.
             "MACD Momentum": 78,
             "Donchian Breakout": 80,
             "Squeeze Breakout": 75,
@@ -85,27 +94,10 @@ STRATEGY_CONFIG = {
             "CHOCH": 70,
             "VWAP Reversion": 70,
         },
-        # 2026-09-26 moulding (first per-symbol evidence pass, round
-        # 2026-09-25_2257): Donchian and MACD are the flagships on BTC
-        # (+5.82 / +6.08) but bleed on ETH (WR 14-24%, -10.1 / -9.2);
-        # ETH's edge sits in ADX Pullback (+2.25) and Squeeze (+1.05).
-        # So ETH gets: wider MACD stops with a larger R target (ETH's
-        # chop kills the tight 1.25x ATR stop before the move pays) and
-        # a slower, wider Donchian channel — 34-period entries fire less
-        # often on ETH, dodging the fakeouts. Frequency levers stay the
-        # min_confidence floors above. Next round re-verdicts these
-        # cells against the same gates.
-        "params": {
-            "MACD Momentum": {
-                "STOP_ATR_MULT": 1.6,
-                "TP_R": 2.5,
-            },
-            "Donchian Breakout": {
-                "CHANNEL_PERIOD": 34,
-                "STOP_ATR_MULT": 2.0,
-                "TP_R": 2.5,
-            },
-        },
+        # Mould params removed with the 09-27 disable (the 09-26 mould
+        # — MACD STOP_ATR 1.6/TP_R 2.5, Donchian CHANNEL_PERIOD 34/
+        # STOP 2.0/TP 2.5 — did not save the cells; restore alongside
+        # the min_confidence entries if either strategy re-enables).
     },
     # 2026-09-26: SOL/DOGE start with the BTC/ETH roster verbatim —
     # per-symbol evidence cells (strategy|regime|SYMBOL) accumulate from
@@ -227,6 +219,12 @@ def get_symbol_config(symbol):
     if normalized and normalized in STRATEGY_CONFIG:
         return STRATEGY_CONFIG[normalized]
 
+    if normalized in _symbol_rosters():
+        return {
+            "enabled": list(_symbol_rosters()[normalized]),
+            "min_confidence": {},
+        }
+
     return {
         "enabled": list(DEFAULT_ENABLED_STRATEGIES),
         "min_confidence": {},
@@ -298,6 +296,37 @@ def is_strategy_enabled(symbol, strategy_name):
         return True
 
     return strategy_name not in _paused_strategies()
+
+
+def _symbol_rosters():
+    """Lazily resolved per-symbol rosters.
+
+    Imported inside the function: strategy/__init__ pulls the engine,
+    which imports this module — a module-level import would cycle.
+    After the first call the lookup is a sys.modules hit.
+    """
+    from strategy.rosters import SYMBOL_ROSTERS
+
+    return SYMBOL_ROSTERS
+
+
+def enabled_roster(symbol):
+    """The strategy names configured for ``symbol`` (display order).
+
+    One owner for "which strategies does THIS symbol use" — sourced
+    from the symbol's strategy package (strategy/btc, strategy/eth —
+    see strategy/rosters.SYMBOL_ROSTERS), falling back to the default
+    roster for symbols without their own package. The GUI's
+    strategy-efficiency table lists exactly this roster for the
+    selected symbol instead of whatever strategies happen to have
+    closed trades in the store.
+    """
+    normalized = normalize_symbol(symbol)
+    rosters = _symbol_rosters()
+    if normalized in rosters:
+        return list(rosters[normalized])
+    config = get_symbol_config(symbol)
+    return list(config.get("enabled") or DEFAULT_ENABLED_STRATEGIES)
 
 
 def get_min_confidence(symbol, strategy_name, default=70):

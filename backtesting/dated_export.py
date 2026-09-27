@@ -1,37 +1,237 @@
-"""Dated round folders + trade-wise ranking for backtest exports.
+"""Round folders + trade ranking for backtest exports.
 
-Every backtest export now lands in TWO places:
+Every backtest export lands in TWO places:
 
 - data/backtests/<SYMBOL>_<MODE>_latest.json  (unchanged: "latest"
   pointers the scorecard and verdict tools already read)
-- data/backtests/output/<dd-mm-yyyy_HHMM>/<SYMBOL>_<MODE>.json
-  (the operator's requested archive: one folder per round, timestamped
-  by the round, so history is never overwritten by the next round)
+- data/backtests/output/<round folder>/<SYMBOL>_<MODE>_latest.json
+  (the operator's archive: ONE folder per ROUND — every leg of an
+  N-leg round sits together, never one folder per leg)
 
-A `trade_ranking` block is also added to every export: the best and
-worst trades by pnl (with strategy/side/exit_reason), and the pnl split
-by exit reason — the first thing to open when a round loses money.
+Round folder format (operator spec, 2026-09-27):
 
-The launcher path is untouched at the call sites: save_run_export
-gains a `round_dir` helper plus the archive write, defaulting on.
+    dd-mm-yy HHMM to HHMM (n)
+
+- the two stamps are the round's START and END wall-clock (local).
+  While the round runs the end stamp trails the current time; when
+  the runner finishes it calls end_round(), which renames the folder
+  (and the progress mirror) to the final window.
+- n is the ROUND SERIAL: 1, 2, 3 ... counting every round from the
+  very start (monotonic, persisted in data/backtests/output/
+  .round_state.json).
+
+Round identity binds on the RUNNER'S LOCKFILE (backtest_output/
+round.lock, written by run_round.sh and removed by its EXIT trap) —
+NOT on pid liveness: the runner is a Git-bash process whose pid is
+not a Windows pid. While the lock exists, every leg joins the same
+round; once it is gone, the next export starts a fresh round.
+
+The ProgressTracker mirrors the same folder name under
+data/backtests/progress/, so one round = one folder in BOTH trees.
 """
 
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from core.paths import DATA_DIR
 
 OUTPUT_ROOT = DATA_DIR / "backtests" / "output"
+PROGRESS_ROOT = DATA_DIR / "backtests" / "progress"
+ROUND_STATE = OUTPUT_ROOT / ".round_state.json"
+RUNNER_LOCK = DATA_DIR.parent / "backtest_output" / "round.lock"
 RANK_N = 10
+
+# A round lock older than this is a crashed runner whose EXIT trap
+# never ran; the next export starts a fresh round instead of joining.
+LOCK_MAX_AGE = timedelta(hours=12)
+
+
+def _stamp(moment: datetime) -> str:
+    return moment.strftime("%H%M")
+
+
+def _folder_name(start: datetime, end: datetime, serial: int) -> str:
+    end_display = end if end >= start else start
+    return (
+        f"{start.strftime('%d-%m-%y')} {_stamp(start)} "
+        f"to {_stamp(end_display)} ({serial})"
+    )
+
+
+def _read_state() -> dict:
+    try:
+        return json.loads(ROUND_STATE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_state(state: dict) -> None:
+    try:
+        OUTPUT_ROOT.mkdir(parents=True, exist_ok=True)
+        ROUND_STATE.write_text(
+            json.dumps(state, indent=2, sort_keys=True), encoding="utf-8"
+        )
+    except OSError:
+        pass
+
+
+def _lock_active() -> bool:
+    """True while the round runner holds its lock (fresh mtime)."""
+    try:
+        age = datetime.now() - datetime.fromtimestamp(
+            RUNNER_LOCK.stat().st_mtime
+        )
+        return age < LOCK_MAX_AGE
+    except OSError:
+        return False
+
+
+def _active_state() -> dict | None:
+    """The round to join, if one is open and still alive: a round
+    opened under the runner lock dies with the lock; a standalone
+    round stays until end_round() clears it."""
+    state = _read_state()
+    active = state.get("active")
+    if not active:
+        return None
+    if active.get("locked") and not _lock_active():
+        state["active"] = None
+        _write_state(state)
+        return None
+    return active
+
+
+def begin_round() -> dict:
+    """Open the round if none is running; otherwise join the active
+    one. The runner calls this once at round start (round_control
+    CLI); every leg reaches the same state through round_dir().
+
+    Records whether the runner lock was held at open — a round opened
+    under the lock dies when the lock disappears (crashed runner), a
+    standalone round lives until end_round() clears it."""
+    state = _read_state()
+    active = state.get("active")
+    if active:
+        if active.get("locked") and not _lock_active():
+            active = None  # runner died: its round is replaceable
+        else:
+            return active
+    now = datetime.now()
+    serial = int(state.get("last_serial", 0)) + 1
+    active = {
+        "serial": serial,
+        "start": now.isoformat(timespec="seconds"),
+        "folder": None,
+        "locked": _lock_active(),
+    }
+    state["last_serial"] = serial
+    state["active"] = active
+    _write_state(state)
+    return active
+
+
+def register_participant(pid: int | None = None) -> dict:
+    """Announce a leg process (kept for API compatibility; joining is
+    lock-based, so this simply returns the round to join)."""
+    active = _active_state()
+    return active if active else begin_round()
+
+
+def _resolve_round() -> tuple[dict, dict]:
+    """The active-round state plus its parent state dict, opening a
+    round when none is running (standalone exports still archive).
+
+    Join rule: an open round is joined when its runner lock is held —
+    OR when it was opened standalone (no lock at open time) and has
+    not been closed. Without the second clause every round_dir() call
+    with no runner would open a fresh round and serials would churn.
+    begin_round() re-reads and rewrites the state file; the state dict
+    returned here is re-read AFTER that call, otherwise the caller's
+    stale pre-begin dict gets re-written over it and last_serial is
+    lost (serials would never advance — folders would collide).
+    """
+    state = _read_state()
+    active = state.get("active")
+    if active:
+        opened_under_lock = bool(active.get("locked"))
+        if _lock_active() or not opened_under_lock:
+            return state, active
+        begin_round()
+    else:
+        begin_round()
+    state = _read_state()
+    return state, state.get("active")
 
 
 def round_dir(moment=None) -> Path:
-    """The archive folder for this round: dd-mm-yyyy_HHMM (local time)."""
-    stamp = (moment or datetime.now()).strftime("%d-%m-%Y_%H%M")
-    return OUTPUT_ROOT / stamp
+    """The active round's archive folder, created on first call.
+
+    Named with the round START and the current time as the provisional
+    end; end_round() renames it (and the progress mirror) to the final
+    window when the runner finishes.
+    """
+    state, active = _resolve_round()
+    folder = active.get("folder")
+    if folder:
+        return OUTPUT_ROOT / folder
+    start = datetime.fromisoformat(str(active["start"]))
+    name = _folder_name(
+        start, moment or datetime.now(), int(active["serial"])
+    )
+    active["folder"] = name
+    state["active"] = active
+    _write_state(state)
+    path = OUTPUT_ROOT / name
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def active_round_dir() -> Path | None:
+    """The running round's folder, if its runner still holds the lock
+    — else None (readers must not fabricate a folder)."""
+    active = _active_state()
+    if not active:
+        return None
+    folder = active.get("folder")
+    if folder:
+        return OUTPUT_ROOT / folder
+    return round_dir()
+
+
+def end_round() -> Path | None:
+    """Close the round: stamp the END time into the folder name in
+    BOTH trees (output and progress). Idempotent — safe to call more
+    than once; the rename applies on the first call only.
+    """
+    state = _read_state()
+    active = state.get("active")
+    if not active:
+        return None
+    folder = active.get("folder")
+    state["active"] = None
+    _write_state(state)
+    if not folder:
+        return None
+    start = datetime.fromisoformat(str(active["start"]))
+    final = _folder_name(start, datetime.now(), int(active["serial"]))
+    renamed = None
+    for root in (OUTPUT_ROOT, PROGRESS_ROOT):
+        src = root / folder
+        dst = root / final
+        if not src.exists():
+            continue
+        if final != folder and not dst.exists():
+            try:
+                src.rename(dst)
+                renamed = renamed or dst
+            except OSError:
+                renamed = renamed or src
+        else:
+            renamed = renamed or dst
+    return renamed
 
 
 def trade_ranking(trades, n=RANK_N) -> dict:
@@ -69,7 +269,7 @@ def trade_ranking(trades, n=RANK_N) -> dict:
 
 
 def archive_export(export: dict, destination: Path) -> Path:
-    """Write the export into the round's dated folder (best-effort)."""
+    """Write the export into the round's folder (best-effort)."""
     try:
         archive = round_dir() / destination.name
         archive.parent.mkdir(parents=True, exist_ok=True)
@@ -80,3 +280,20 @@ def archive_export(export: dict, destination: Path) -> Path:
         return archive
     except OSError:
         return destination
+
+
+if __name__ == "__main__":
+    # Round-control CLI for the bash runner: run_round.sh calls
+    #   python -m backtesting.dated_export begin   (after its lock)
+    #   python -m backtesting.dated_export end     (before its final log)
+    # so the folder window spans the WHOLE round, not the first leg.
+    import sys
+
+    action = (sys.argv[1] if len(sys.argv) > 1 else "").lower()
+    if action == "begin":
+        begin_round()
+        print(round_dir())
+    elif action == "end":
+        print(end_round())
+    else:
+        print("usage: python -m backtesting.dated_export [begin|end]")

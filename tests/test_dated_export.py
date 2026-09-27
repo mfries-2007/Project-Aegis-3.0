@@ -1,9 +1,10 @@
-"""Dated round folders + trade ranking on every backtest export.
+"""Round folders + trade ranking on every backtest export.
 
 save_run_export must keep writing the <SYMBOL>_<MODE>_latest.json the
 scorecard reads, AND archive the same export under
-data/backtests/output/<dd-mm-yyyy_HHMM>/ with a trade_ranking block
-(operator request: every round's full history preserved per folder).
+data/backtests/output/<round folder>/ with a trade_ranking block
+(operator request: every round's full history preserved, ONE folder
+per round holding all legs, named 'dd-mm-yy HHMM to HHMM (n)').
 The dataset_manifest assignment must survive (it was accidentally
 deleted once and nothing failed — this file exists so that can't
 happen silently again).
@@ -19,7 +20,10 @@ def _result():
         "symbol": "BTCUSD",
         "mode": "SCALP",
         "report": {
-            "summary": {"net_pnl": 5.0, "total_fees": 1.0},
+            # The real BacktestReport shape: summary keys FLAT on report.
+            "net_pnl": 5.0,
+            "total_fees": 1.0,
+            "total_trades": 2,
             "trade_summaries": [
                 {
                     "trade_number": 1,
@@ -63,12 +67,19 @@ def test_trade_ranking_empty_safe():
 def test_round_dir_is_timestamped_under_output_root():
     rd = round_dir()
     assert rd.parent == OUTPUT_ROOT
-    # dd-mm-yyyy_HHMM -> 10 + 1 + 4 = 15 chars
-    assert len(rd.name) == 15 and rd.name[2] == rd.name[5] == "-"
+    # 'dd-mm-yy HHMM to HHMM (n)': dd-mm-yy(8) + ' '(1) + HHMM(4) +
+    # ' to '(4) + HHMM(4) + ' (n)'(>= 4)
+    name = rd.name
+    assert len(name) >= 25 and name[2] == name[5] == "-"
+    assert name[9:13].isdigit() and " to " in name
+    assert name.endswith(")") and name[name.rfind("(") + 1:-1].isdigit()
 
 
 def test_save_run_export_archives_and_ranks(tmp_path, monkeypatch):
     monkeypatch.setattr("backtesting.dated_export.OUTPUT_ROOT", tmp_path / "out")
+    monkeypatch.setattr(
+        "backtesting.dated_export.ROUND_STATE", tmp_path / "out" / ".state.json"
+    )
     dest = tmp_path / "BTCUSD_SCALP_latest.json"
 
     written = save_run_export(_result(), destination=dest)
@@ -81,3 +92,114 @@ def test_save_run_export_archives_and_ranks(tmp_path, monkeypatch):
     assert archive.exists()
     archived = json.loads(archive.read_text(encoding="utf-8"))
     assert archived["trade_ranking"]["worst"][0]["pnl"] == -3.0
+
+
+def test_round_serial_is_monotonic_and_folders_reuse_name(tmp_path, monkeypatch):
+    monkeypatch.setattr("backtesting.dated_export.OUTPUT_ROOT", tmp_path / "out")
+    monkeypatch.setattr(
+        "backtesting.dated_export.ROUND_STATE", tmp_path / "out" / ".state.json"
+    )
+    monkeypatch.setattr("backtesting.dated_export.RUNNER_LOCK", tmp_path / "lock")
+
+    first = round_dir()
+    second = round_dir()  # no lock change: same round
+    assert first == second
+
+    (tmp_path / "lock").write_text("12345")  # runner lock on: join the round
+    assert round_dir() == first
+
+    from backtesting.dated_export import end_round, begin_round
+
+    final = end_round()
+    assert final is not None and final.exists()
+
+    begin_round()
+    nxt = round_dir()
+    # Serial strictly increases across rounds (the minute-stamps can
+    # coincide in a fast test; the serial in parens is the identity).
+    n1 = int(first.name[first.name.rfind("(") + 1:-1])
+    n2 = int(nxt.name[nxt.name.rfind("(") + 1:-1])
+    assert n2 == n1 + 1
+
+
+def test_hollow_export_fails_loudly(tmp_path, monkeypatch):
+    """A summary claiming trades but carrying an EMPTY ledger must raise,
+    not write a file that looks like a legitimate zero-trade run
+    (2026-09-27: exactly that happened and poisoned downstream reads)."""
+    import pytest
+
+    monkeypatch.setattr("backtesting.dated_export.OUTPUT_ROOT", tmp_path / "out")
+    monkeypatch.setattr(
+        "backtesting.dated_export.ROUND_STATE", tmp_path / "out" / ".state.json"
+    )
+    dest = tmp_path / "BTCUSD_SCALP_latest.json"
+
+    result = _result()
+    result["report"]["total_trades"] = 9  # claims trades...
+    result["report"]["trade_summaries"] = []  # ...but no ledger
+
+    from backtesting.run_export import HollowExportError
+
+    with pytest.raises(HollowExportError, match="hollow"):
+        save_run_export(result, destination=dest)
+    assert not dest.exists(), "nothing may be written for a hollow export"
+
+
+def test_honest_zero_trade_export_passes(tmp_path, monkeypatch):
+    """A REAL zero-trade run (summary 0, ledger 0) must still export."""
+    monkeypatch.setattr("backtesting.dated_export.OUTPUT_ROOT", tmp_path / "out")
+    monkeypatch.setattr(
+        "backtesting.dated_export.ROUND_STATE", tmp_path / "out" / ".state.json"
+    )
+    dest = tmp_path / "BTCUSD_SCALP_latest.json"
+
+    result = _result()
+    result["report"]["total_trades"] = 0
+    result["report"]["trade_summaries"] = []
+
+    written = save_run_export(result, destination=dest)
+    assert written.exists()
+
+
+def test_end_round_renames_to_final_window(tmp_path, monkeypatch):
+    """end_round stamps the END time (and renames both trees) — the
+    operator's 'start to end' window, not a start-stamped name."""
+    import os
+    from datetime import datetime, timedelta
+
+    monkeypatch.setattr("backtesting.dated_export.OUTPUT_ROOT", tmp_path / "out")
+    monkeypatch.setattr(
+        "backtesting.dated_export.ROUND_STATE", tmp_path / "out" / ".state.json"
+    )
+    monkeypatch.setattr(
+        "backtesting.dated_export.PROGRESS_ROOT", tmp_path / "progress"
+    )
+    monkeypatch.setattr("backtesting.dated_export.RUNNER_LOCK", tmp_path / "lock")
+
+    from backtesting.dated_export import (
+        begin_round,
+        end_round,
+        round_dir,
+        _read_state,
+        _write_state,
+    )
+
+    (tmp_path / "lock").write_text("1")
+    begin_round()
+    provisional = round_dir()
+    (tmp_path / "progress" / provisional.name).mkdir(parents=True)
+    # Round started two minutes ago so END > START minute.
+    state = _read_state()
+    state["active"]["start"] = (
+        datetime.now() - timedelta(minutes=2)
+    ).isoformat(timespec="seconds")
+    _write_state(state)
+    provisional = round_dir()
+
+    final = end_round()
+    assert final is not None
+    assert final.name != provisional.name, "end stamp must differ"
+    assert final.exists() and (tmp_path / "progress" / final.name).exists()
+    assert not (tmp_path / "out" / provisional.name).exists()
+    # Idempotent: a second call after close reports nothing.
+    assert end_round() is None

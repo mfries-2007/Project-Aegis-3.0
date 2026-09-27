@@ -1,0 +1,22 @@
+"""ETHUSD strategy roster — one owner of "which strategies trade ETH".
+
+The per-symbol split (2026-09-27, evidence-driven): the overnight round
+confirmed MACD Momentum (PF 0.34 scalp / 0.59 swing) and Donchian
+Breakout (0.53 / 0.60) cannot trade ETH — BTC's winners are ETH's
+losers. ETH's own edge sits in ADX Pullback (1.94 / 2.09) and Squeeze
+Breakout (4.59 scalp). MACD/Donchian stay listed in
+config/strategy_config.py ETHUSD min_confidence for a future re-enable
+with re-tuned geometry; they do NOT trade ETH until evidence says so.
+"""
+
+ETH_ROSTER = [
+    "Squeeze Breakout",
+    "ADX Pullback",
+    "Breakout",
+    "Range",
+    "Liquidity Sweep",
+    "FVG",
+    "Order Block",
+    "CHOCH",
+    "VWAP Reversion",
+]
