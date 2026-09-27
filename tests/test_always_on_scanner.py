@@ -34,6 +34,21 @@ def teardown_function(_):
     scanner.reset_for_tests()
 
 
+def test_max_age_rebuild_skips_one_tick(monkeypatch):
+    scanner._services = object()
+    scanner._services_built_at = 0.0  # ancient
+    rebuilt = []
+    monkeypatch.setattr(
+        scanner, "_rebuild_services", lambda why: rebuilt.append(why)
+    )
+    fake_paper = type(
+        "P", (), {"automation_enabled": staticmethod(lambda: True)}
+    )
+    monkeypatch.setattr(scanner, "paper_trading_service", fake_paper)
+    assert scanner.scan_once() == {"skipped": "services_rebuild"}
+    assert rebuilt == ["max_age"]
+
+
 def test_pairs_exclude_dormant_symbols():
     pairs = _pairs()
     symbols = {s for s, _ in pairs}

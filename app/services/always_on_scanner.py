@@ -47,6 +47,17 @@ LEDGER_PATH_STEM = "rotation_log"
 
 _analysis = AnalysisService()
 _services = None
+_services_built_at = 0.0
+# Consecutive network-layer failures; any success resets. Every
+# failure rebuilds the bundle immediately (fresh connection pool for
+# the next tick) — the 2026-09-26/27 case was 220 straight DNS
+# failures inside ONE long-lived process while fresh processes
+# resolved fine. The counter also holds the maintenance rebuild back
+# while the network is down (no pointless hourly churn mid-outage).
+_consecutive_failures = 0
+# Maintenance ceiling: even without errors, an hours-old bundle is
+# rebuilt so connection rot can never silently accumulate.
+_SERVICES_MAX_AGE = 3600.0
 _index = 0
 _busy = False
 _last_liveness_at = 0
@@ -123,13 +134,33 @@ def _liveness(row):
         )
 
 
+def _rebuild_services(why: str) -> None:
+    """Drop the scanner's long-lived service bundle.
+
+    The bundle's HTTP connections live for the app's whole life; when
+    they wedge (DNS/socket rot inside one process — 2026-09-26/27: 220
+    consecutive fetch failures while fresh processes resolved fine),
+    every tick dies until the app restarts. Rebuilding the bundle gives
+    the scanner a fresh connection pool; the next tick repopulates the
+    candle cache from the API. Cheap: once per hour at worst.
+    """
+    global _services, _services_built_at
+    try:
+        _services = None
+        _services_built_at = 0.0
+        _log({"event": "SERVICES_REBUILD", "why": why,
+              "ts": int(time.time())})
+    except Exception:  # noqa: BLE001 - logging must never kill the tick
+        pass
+
+
 def scan_once(services=None):
     """Analyze the next rotation pair and drive the automation tick.
 
     Returns a short dict describing what happened (for tests/logs):
     {"symbol", "mode", "ready", "side", "strategy"} or {"error": ...}.
     """
-    global _index, _busy
+    global _index, _busy, _consecutive_failures, _services_built_at
     if _busy:
         return {"skipped": "busy"}
     if not paper_trading_service.automation_enabled():
@@ -161,13 +192,25 @@ def scan_once(services=None):
             # One shared service bundle for the scanner's whole life: a
             # fresh TerminalStateService per tick re-created the candle
             # cache and hammered the exchange API (90s x 3 resolutions).
-            global _services
+            # The bundle is not immortal though: when its connections
+            # wedge, _rebuild_services() drops it (see _REBUILD_AFTER).
+            global _services, _services_built_at, _consecutive_failures
             if _services is None:
                 from app.services.terminal_state_service import (
                     TerminalStateService,
                 )
 
                 _services = TerminalStateService()
+                _services_built_at = time.time()
+            elif (
+                time.time() - _services_built_at > _SERVICES_MAX_AGE
+                and not _consecutive_failures
+            ):
+                # Maintenance rebuild: drop an hours-old bundle before
+                # its connections rot, not after. Skip this tick; the
+                # next one starts on a fresh bundle.
+                _rebuild_services("max_age")
+                return {"skipped": "services_rebuild"}
             terminal = _services
 
         end = int(time.time())
@@ -225,14 +268,31 @@ def scan_once(services=None):
                     "confidence": payload.get("confidence"),
                 }
             )
+        else:
+            # Healthy-but-rejected ticks were previously silent, which
+            # made "why is the system not trading?" unanswerable from
+            # the ledger (2026-09-27). One compact row per rejection:
+            # the strongest blocker, not the whole reasons list.
+            reasons = decision.get("reasons") or []
+            _log(
+                {
+                    "ts": int(time.time()),
+                    "event": "REJECT",
+                    "symbol": symbol,
+                    "mode": mode,
+                    "confidence": payload.get("confidence"),
+                    "why": str(reasons[0])[:120] if reasons else "no_candidate",
+                }
+            )
+        _consecutive_failures = 0
         return {
             "symbol": symbol,
             "mode": mode,
             "ready": ready,
             "side": payload.get("side"),
-            "strategy": payload.get("strategy"),
-        }
+            "strategy": payload.get("strategy"),        }
     except Exception as error:
+        _consecutive_failures += 1
         _log(
             {
                 "ts": int(time.time()),
@@ -240,6 +300,11 @@ def scan_once(services=None):
                 "trace": traceback.format_exc(limit=3),
             }
         )
+        # A network-layer failure means this bundle's connections are
+        # suspect: rebuild immediately so the next tick gets a fresh
+        # pool instead of compounding the same rot (220 consecutive
+        # DNS failures 2026-09-26→27 were all one dead bundle).
+        _rebuild_services(repr(error)[:120])
         return {"error": repr(error)}
     finally:
         _busy = False
@@ -249,8 +314,12 @@ def scan_once(services=None):
 def reset_for_tests():
     global _index, _busy, _pairs_cache, _pairs_cache_at
     global _last_liveness_at
+    global _services, _services_built_at, _consecutive_failures
     _index = 0
     _busy = False
     _last_liveness_at = 0
     _pairs_cache = None
     _pairs_cache_at = 0.0
+    _services = None
+    _services_built_at = 0.0
+    _consecutive_failures = 0

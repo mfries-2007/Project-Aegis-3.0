@@ -103,10 +103,14 @@ def test_execution_layer_is_disconnected_from_trade_paths():
     # control (touch file + cancel-all), never a trade path. The demo
     # automation service is the second sanctioned exception: the
     # user-gated bridge (ARM + DEMO toggle) from decisions to testnet
-    # demo orders (Phase 12 rehearsal scope).
+    # demo orders (Phase 12 rehearsal scope). The maker rest service
+    # (Stage 1 of docs/MAKER_ENTRY_EXPERIMENT.md) is the third: the
+    # AEGIS_MAKER_ENTRY-gated post-only rest/replace loop off the demo
+    # tick — same dual switch, same order manager, trial-scope only.
     allowed = {
         "app/services/execution_safety_service.py",
         "app/services/demo_trading_service.py",
+        "app/services/maker_rest_service.py",
     }
     # Match the execution PACKAGE precisely (word boundaries), so
     # unrelated identifiers like `execution_mode_service` never trip it.

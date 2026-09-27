@@ -4,6 +4,42 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-27 — zero-trades root causes, real PnL, scanner self-heal
+
+- **Demo position/PnL invisibility — root causes found & fixed:**
+  (1) the batch positions read hit `/v2/positions` filtered by
+  `underlying_asset_symbol=USDT` — not a valid underlying (the asset
+  is BTC/ETH/…) — so the operator's real testnet position
+  (BTCUSD 100 @ 84,465.01, opened manually 09-27 08:42 IST) was
+  invisible; (2) that endpoint omits every PnL field. Replaced with
+  `/v2/positions/margined` (no params): all positions, one call, with
+  `mark_price`, `unrealized_pnl`, `realized_pnl` — the exchange's own
+  mark, not an estimate. Side derives from the size sign; the
+  portfolio tiles now sum the real exchange PnL (verified: uPnL
+  −18.00 on the live testnet position).
+- **Paper accrual zero-trades — root cause found & fixed:** the
+  always-on scanner's long-lived service bundle wedged inside the
+  22-hour-old process (220 consecutive DNS failures 09-26 19:40 →
+  09-27 08:34 while fresh processes resolved fine); the heartbeat
+  stayed fresh, so nothing ever cycled it. The scanner now rebuilds
+  its bundle on every tick failure and on a 1h maintenance ceiling,
+  and logs a compact REJECT row (top blocker) on every
+  healthy-but-rejected tick — "why no trades?" is now answerable
+  from the ledger. After restart the ledger shows LIVENESS + REJECT
+  rows every 30s with real confidences (45–56 vs the 70+ floors).
+- **Watchdog blind spot fixed:** it killed only `pythonw.exe`, but
+  the app runs as `python.exe` — the 09-26 22:12 relaunch left a
+  wedged instance alive and started a duplicate. Now kills both
+  interpreter names and refuses to double-start on a survivor.
+- **GUI proof (offscreen, real widgets + real data):**
+  `backtest_output/gui_proof/proof.html` — PAPER row (BTCUSD BUY
+  0.001 @ 84,000, PAPER_SOURCE) + portfolio tiles; DEMO row
+  (BTCUSD LONG 100 @ 84,465.01, uPnL −18.00, DEMO) + tiles. The
+  proof position was closed out of the store (PROOF row, fees
+  0.099) — the ledger keeps the full trail.
+- Note: the recurring "two app processes" observation was the venv
+  launcher shim (parent idle, child real) — benign, not duplication.
+
 ## 2026-09-26 (late) — mould verdict, visibility contract, Stage 0 live
 
 - **Mould verdict (docs/ROUND_CHANGES.md):** the ETH mould FAILED its

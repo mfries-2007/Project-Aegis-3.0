@@ -50,12 +50,37 @@ def test_eth_row_sized_with_btc_lot_is_restamped():
 
 
 def test_unknown_symbol_is_never_assumed():
+    # A symbol with NO instrument spec must never be assumed.
     assert (
         correction_for_record(
-            {"symbol": "SOLUSD", "side": "BUY", "entry": 100.0, "exit": 110.0}
+            {"symbol": "NOTAREALSYMBOL", "side": "BUY", "entry": 100.0, "exit": 110.0}
         )
         is None
     )
+    assert (
+        correction_for_record(
+            {"side": "BUY", "entry": 100.0, "exit": 110.0}
+        )
+        is not None  # missing symbol defaults to BTCUSD (documented)
+    )
+
+
+def test_sol_doge_known_symbols_are_sized_from_their_specs():
+    # Stale-premise regression: written 09-17 when SOL/DOGE had no specs
+    # ("unknown symbol is never assumed"). The 09-26 roster expansion
+    # gave them real specs (SOL lot 1.0, DOGE lot 100.0), so the healer
+    # MUST size them now — refusing them would strand legacy rows.
+    sol = correction_for_record(
+        {"symbol": "SOLUSD", "side": "BUY", "entry": 100.0, "exit": 110.0}
+    )
+    assert sol is not None
+    assert sol["quantity"] == 1.0
+
+    doge = correction_for_record(
+        {"symbol": "DOGEUSD", "side": "BUY", "entry": 0.2, "exit": 0.21}
+    )
+    assert doge is not None
+    assert doge["quantity"] == 100.0
 
 
 def test_open_or_incomplete_records_untouched():

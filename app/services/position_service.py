@@ -98,10 +98,15 @@ class PositionService:
                     "symbol": pos.get("product_symbol")
                     or pos.get("symbol")
                     or "?",
-                    "side": pos.get("side", "-"),
+                    "side": ("LONG" if size > 0 else "SHORT"),
                     "qty": abs(size),
-                    "entry": pos.get("entry_price", 0),
-                    "pnl": pos.get("unrealized_pnl", 0),
+                    "entry": float(pos.get("entry_price", 0) or 0),
+                    "pnl": float(
+                        pos.get("unrealized_pnl", 0) or 0
+                    ),
+                    "realized_pnl": float(
+                        pos.get("realized_pnl", 0) or 0
+                    ),
                     "source": source,
                     "strategy": "",
                 })

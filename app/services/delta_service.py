@@ -9,6 +9,7 @@ from app.services.symbol_service import symbol_service
 from exchange.endpoints import (
     BALANCES,
     POSITIONS,
+    POSITIONS_MARGINED,
     PRODUCTS,
 )
 
@@ -104,22 +105,22 @@ class DeltaService:
         return response.get("result", {})
 
     def get_all_positions(self):
-        """Positions across ALL symbols in one signed call.
+        """Positions across ALL symbols in one signed call — with PnL.
 
-        Delta's positions endpoint accepts `underlying_asset_symbol`
-        as a batch filter (verified on testnet 2026-09-26); the
-        per-product query the old positions panel used needed one
-        signed request per symbol and only ever showed the GUI's
-        selected one. The demo service's per-product adoption path
-        still uses get_positions(); this is the cross-symbol view
-        for the panel.
+        `/v2/positions/margined` (no params) returns every margined
+        position including `mark_price`, `unrealized_pnl` and
+        `realized_pnl` (verified on testnet 2026-09-27). The flat
+        `/v2/positions` endpoint filtered by `underlying_asset_symbol`
+        both missed rows (USDT is not a valid underlying — the asset
+        is BTC/ETH/...) and omitted every PnL field, which is why the
+        panels showed positions without PnL.
         """
         client = self._client_for_current_mode()
-        response = client.get(
-            POSITIONS,
-            params={"underlying_asset_symbol": "USDT"},
-        )
-        return response.get("result", [])
+        response = client.get(POSITIONS_MARGINED)
+        result = response.get("result", [])
+        if isinstance(result, dict):
+            result = [result]
+        return result
 
     def get_products(self):
 

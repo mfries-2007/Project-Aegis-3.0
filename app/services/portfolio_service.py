@@ -45,10 +45,29 @@ class PortfolioService:
                 realized_pnl=0.0,
             )
 
+        # The margined-positions endpoint is the exchange's own mark:
+        # summing its unrealized/realized fields across open positions
+        # is the honest number (verified 2026-09-27). Flat estimates
+        # from entry price alone marked every position wrong.
+        try:
+            positions = self.delta.get_all_positions()
+        except Exception as error:  # noqa: BLE001
+            print("PortfolioService(positions):", error)
+            positions = []
+        unrealized = 0.0
+        realized = 0.0
+        for pos in positions or []:
+            if not isinstance(pos, dict):
+                continue
+            if float(pos.get("size", 0) or 0) == 0:
+                continue
+            unrealized += float(pos.get("unrealized_pnl", 0) or 0)
+            realized += float(pos.get("realized_pnl", 0) or 0)
+
         return PortfolioState(
             balance=float(wallet.get("balance", 0)),
-            equity=float(wallet.get("balance", 0)),
+            equity=float(wallet.get("balance", 0)) + unrealized,
             margin=float(wallet.get("available_balance", 0)),
-            unrealized_pnl=0,
-            realized_pnl=0,
+            unrealized_pnl=unrealized,
+            realized_pnl=realized,
         )
