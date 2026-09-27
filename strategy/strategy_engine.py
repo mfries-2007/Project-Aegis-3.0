@@ -6,10 +6,7 @@ from strategy.pullback import PullbackStrategy
 from strategy.order_block import OrderBlockStrategy
 from strategy.choch import CHOCHStrategy
 from strategy.vwap_reversion import VWAPReversionStrategy
-from strategy.macd_momentum import MACDMomentumStrategy
-from strategy.donchian_breakout import DonchianBreakoutStrategy
-from strategy.squeeze_breakout import SqueezeBreakoutStrategy
-from strategy.adx_pullback import ADXPullbackStrategy
+from strategy.registry import base_strategy_name, classes_for_symbol
 
 from config.strategy_config import (
     get_min_confidence,
@@ -41,20 +38,18 @@ class StrategyEngine:
         # Squeeze Breakout (Bollinger compression port) and ADX Pullback
         # (Wilder ADX continuation port) added 2026-09-21 as research
         # candidates; they answer to the same pre-registered gates.
-        self.strategies = [
-            MACDMomentumStrategy(),
-            DonchianBreakoutStrategy(),
-            BreakoutStrategy(),
-            RangeStrategy(),
-            LiquiditySweepStrategy(),
-            FVGStrategy(),
-            PullbackStrategy(),
-            OrderBlockStrategy(),
-            CHOCHStrategy(),
-            VWAPReversionStrategy(),
-            SqueezeBreakoutStrategy(),
-            ADXPullbackStrategy(),
-        ]
+        #
+        # Literal per-symbol classes (operator spec, 2026-09-27): for a
+        # known symbol the engine lists strategy/btc/*.py or
+        # strategy/eth/*.py subclasses — that symbol's own tuning and
+        # names, no config mould indirection. The registry's class list
+        # mirrors each symbol's roster file. Shared classes remain for
+        # symbol=None (decision_engine's shared instance rotates symbols
+        # at evaluate() time; backtests over unknown baskets).
+        if symbol:
+            self.strategies = classes_for_symbol(symbol)
+        else:
+            self.strategies = classes_for_symbol(None)
 
         self.apply_params(symbol)
 
@@ -117,9 +112,13 @@ class StrategyEngine:
         for strategy in self.strategies:
 
             name = strategy.name
+            # Gates (roster, confidence floors, regime weights, evidence,
+            # decay) are keyed by the SHARED strategy names; per-symbol
+            # classes translate through the registry (one owner).
+            gate_name = base_strategy_name(name)
 
             # Config layer decides whether this strategy runs at all.
-            if not is_strategy_enabled(symbol, name):
+            if not is_strategy_enabled(symbol, gate_name):
                 continue
 
             result = strategy.evaluate(analysis)
@@ -181,7 +180,7 @@ class StrategyEngine:
             # favoured when the market is ranging.
             # -------------------------------------------------
 
-            multiplier = get_regime_multiplier(regime, name)
+            multiplier = get_regime_multiplier(regime, gate_name)
             normalized["regime_multiplier"] = multiplier
 
             if normalized["valid"] and multiplier != 1.0:
@@ -201,7 +200,7 @@ class StrategyEngine:
 
             if normalized["valid"]:
 
-                threshold = get_min_confidence(symbol, name)
+                threshold = get_min_confidence(symbol, gate_name)
 
                 if normalized["confidence"] < threshold:
 
@@ -240,7 +239,7 @@ class StrategyEngine:
                     from decision.confidence_ai import evaluate_confidence
 
                     ml_multiplier = evaluate_confidence(
-                        {**analysis, "strategy": name,
+                        {**analysis, "strategy": gate_name,
                          "side": normalized["side"],
                          "confidence": normalized["confidence"]}
                     )
@@ -266,7 +265,7 @@ class StrategyEngine:
                     from decision.regime_evidence import evaluate
 
                     evidence_multiplier, evidence_reason = evaluate(
-                        name, regime or "unknown", symbol or "unknown"
+                        gate_name, regime or "unknown", symbol or "unknown"
                     )
                     self._apply_dampen(
                         normalized, "evidence", evidence_multiplier,
@@ -290,7 +289,7 @@ class StrategyEngine:
                     from decision.decay_gate import evaluate as decay_evaluate
 
                     decay_multiplier, decay_reason = decay_evaluate(
-                        name, regime or "unknown", symbol or "unknown"
+                        gate_name, regime or "unknown", symbol or "unknown"
                     )
                     self._apply_dampen(
                         normalized, "decay", decay_multiplier,

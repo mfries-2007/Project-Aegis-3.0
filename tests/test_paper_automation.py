@@ -229,3 +229,45 @@ def test_service_automation_flag_gates_tick(tmp_path):
         assert list(service.engine.positions) == ["BTCUSD"]
     finally:
         service.set_automation(False)
+
+
+# ---------------------------------------------------------------
+# Expectancy-scaled sizing: winners compound, unproven stays 1 lot.
+# ---------------------------------------------------------------
+
+
+def test_scaled_lots_unproven_strategy_stays_base(tmp_path):
+    service = make_service(tmp_path)
+    automation = PaperAutomation(service)
+    assert automation.scaled_lots("Donchian Breakout", 1) == 1
+
+
+def test_scaled_lots_positive_expectancy_scales_up(tmp_path):
+    service = make_service(tmp_path)
+    automation = PaperAutomation(service)
+    strategy = "Donchian Breakout"
+    # 12 closed trades, net positive → 2 lots.
+    for i in range(12):
+        service.engine.storage.save({
+            "id": f"t{i}", "symbol": "BTCUSD", "side": "BUY",
+            "status": "CLOSED", "strategy": strategy,
+            "realized_pnl": 1.0 if i % 3 else -0.5,
+            "opened_at": f"2026-09-27T0{i % 9}:00:00+00:00",
+            "closed_at": f"2026-09-27T0{i % 9}:10:00+00:00",
+        })
+    assert automation.scaled_lots(strategy, 1) == 2
+
+
+def test_scaled_lots_bleeding_strategy_never_scales(tmp_path):
+    service = make_service(tmp_path)
+    automation = PaperAutomation(service)
+    strategy = "MACD Momentum"
+    for i in range(15):
+        service.engine.storage.save({
+            "id": f"m{i}", "symbol": "BTCUSD", "side": "SELL",
+            "status": "CLOSED", "strategy": strategy,
+            "realized_pnl": -1.0,
+            "opened_at": f"2026-09-27T0{i % 9}:00:00+00:00",
+            "closed_at": f"2026-09-27T0{i % 9}:10:00+00:00",
+        })
+    assert automation.scaled_lots(strategy, 1) == 1

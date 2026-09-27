@@ -189,3 +189,60 @@ pre-registered gate ladder (KEEP/REPAIR/RETIRE) codified in
 decision/strategy_gates.py.
 **Hypothesis for next round:** the ports outperform the retirees on the
 same windows → confirmed by 09-25 (flagship status on BTC).
+
+---
+
+## Round 4 — COMPLETE re-verdict (2026-09-27 15:40 IST, fresh 4-leg round)
+
+**First line, overall (round scope: 137 trades, 4 legs, all fresh under the
+roster-split engine):**
+**TOTAL WIN RATE 30.7% (42/137) · NET +7.75**
+
+**Exports:** data/backtests/output/27-09-26 1307 to 1529 (4) — BTC swing
+13:07–13:42, BTC scalp 14:17–14:54, ETH swing 14:17 (wait, 13:42 stamp),
+ETH scalp 14:54–15:29. First round where ALL FOUR legs ran on the
+per-symbol engine (BTC trades BTC's files, ETH trades ETH's files).
+
+**Per-leg verdicts (pre-registered gates: PF>=1.3 to KEEP, PF<1.0 with
+n>=15 to REPAIR, PF<0.7 with n>=15 to RETIRE):**
+
+| Leg | n | WR | NET | PF-ish verdict |
+|---|---|---|---|---|
+| BTC scalp | 37 | 37.8% | **+10.59** | KEEP — Donchian +5.19, MACD +4.79, ADX Pullback +1.64 (n=3, promising) |
+| BTC swing | 48 | 39.6% | **+5.18** | KEEP — Donchian +5.48 (WR 43.5%), MACD +0.87 thin but positive |
+| ETH scalp | 38 | 21.1% | **−3.96** | REPAIR zone — Squeeze Breakout the ONLY green cell (+0.22) |
+| ETH swing | 14 | 7.1% | **−4.06** | REPAIR zone — ADX Pullback 0/8, everything bleeds |
+
+**ETH under its own roster — did the split work?**
+
+Partially. The disabled flagships stayed gone (no MACD/Donchian rows on
+ETH at all — the gate held). ETH's own roster still lost money:
+- ADX Pullback scalp: n=24, gross +0.35, fees 1.15 → net −0.80. It's
+  gross-positive but fee-negative: entries are RIGHT often enough
+  (25% WR at 2R needs only ~33% to break even), the move just isn't
+  big enough to clear taker fees on ETH's smaller ranges.
+- ADX Pullback swing 0/8 — the swing variant's stops are too tight for
+  ETH's overnight range; every stop-out before continuation.
+- Squeeze Breakout is ETH's most fee-resistant cell (gross > fees in
+  scalp) — coil-break entries enter WITH the expansion, less fee drag.
+
+**What changed because of this round (the hypothesis for round 5):**
+
+1. Literal per-symbol strategy FILES landed (strategy/btc/*.py,
+   strategy/eth/*.py — operator spec): ETH ADX Pullback widens trend
+   bar 25→28 and stop 1.25→1.6 ATR (round-4 anatomy: stops inside the
+   noise band); ETH Squeeze tightens coil 4.0→3.6; BTC MACD widens
+   stop 1.25→1.4. Round 5 tests whether ETH geometry, not ETH
+   selection, was the loss driver.
+2. BTC position sizing now scales with strategy expectancy (paper
+   automation): Donchian/MACD carry bigger lots than the 1-lot floor,
+   so BTC's confirmed edge compounds instead of trading flat.
+3. SOL/DOGE stay dormant (config unchanged) until BTC/ETH are
+   fee-positive two rounds running — per the operator's 2-symbol-first
+   call.
+
+**Hypothesis for round 5:** ETH scalp flips net-positive with the wider
+stop + tighter coil (gross stays ~+0.9, fees < 0.9); BTC swing's MACD
+cell clears PF 1.3 with the 1.4x stop. If ETH swing stays ≤ 25% WR, the
+swing mode itself is the wrong instrument for ETH's character and the
+next pass restricts ETH to scalp-only.

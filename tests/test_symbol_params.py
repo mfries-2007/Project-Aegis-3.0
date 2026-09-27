@@ -1,12 +1,17 @@
-"""Per-symbol strategy rosters + moulding (strategy/btc, strategy/eth).
+"""Per-symbol strategy rosters + literal per-symbol strategy files.
 
 2026-09-26 evidence pass: Donchian/MACD flagships on BTC bleed on ETH;
 config gives ETH its own params and the engine applies them at
 construction without forking strategy code.
 2026-09-27 verdict: the mould failed its pre-registered rule, so MACD
 and Donchian are DISABLED on ETH (strategy/eth/roster.py) and the ETH
-mould params were removed with them. These tests pin the new split.
+mould params were removed with them. Same day, the operator's
+literal-files spec moved each symbol's tuning into real files:
+strategy/btc/*.py and strategy/eth/*.py subclasses carry the symbol's
+constants + name, and StrategyEngine lists THEM for BTC/ETH. These
+tests pin that wiring.
 """
+
 from config.strategy_config import (
     enabled_roster,
     get_symbol_params,
@@ -49,23 +54,107 @@ def test_engine_skips_non_roster_strategies():
     assert "MACD Momentum" not in names
 
 
-def test_btc_keeps_defaults():
-    donchian = _engine_strategy("BTCUSD", "Donchian Breakout")
+def test_btc_engine_trades_literal_btc_files():
+    # The literal per-symbol classes (strategy/btc/*.py), not the shared
+    # ones, carry BTC's tuning — visible names so the efficiency table
+    # and journal are symbol-honest.
+    engine = StrategyEngine("BTCUSD")
+    names = {s.name for s in engine.strategies}
+    assert "BTC MACD Momentum" in names
+    assert "BTC Donchian Breakout" in names
+    assert "BTC Squeeze Breakout" in names
+    assert "BTC ADX Pullback" in names
+
+
+def test_eth_engine_trades_literal_eth_files():
+    engine = StrategyEngine("ETHUSD")
+    names = {s.name for s in engine.strategies}
+    assert "ETH Squeeze Breakout" in names
+    assert "ETH ADX Pullback" in names
+    assert "ETH Order Block" in names
+    # The disabled flagships are absent as classes too.
+    assert "MACD Momentum" not in names
+    assert "Donchian Breakout" not in names
+
+
+def test_btc_tuning_comes_from_btc_files():
+    # BTC MACD widened stop (1.4 vs shared 1.25) per its file's evidence
+    # note; Donchian keeps the validated turtle geometry.
+    macd = _engine_strategy("BTCUSD", "BTC MACD Momentum")
+    assert macd.STOP_ATR_MULT == 1.4
+    donchian = _engine_strategy("BTCUSD", "BTC Donchian Breakout")
     assert donchian.CHANNEL_PERIOD == 20
     assert donchian.STOP_ATR_MULT == 1.5
 
-    macd = _engine_strategy("BTCUSD", "MACD Momentum")
-    assert macd.STOP_ATR_MULT == 1.25
+
+def test_eth_tuning_comes_from_eth_files():
+    # ETH ADX Pullback widens the trend bar + stop (round-4 anatomy);
+    # Squeeze tightens the coil threshold (3.6 vs shared 4.0).
+    adx = _engine_strategy("ETHUSD", "ETH ADX Pullback")
+    assert adx.ADX_TREND_BAR == 28.0
+    assert adx.STOP_ATR_MULT == 1.6
+    squeeze = _engine_strategy("ETHUSD", "ETH Squeeze Breakout")
+    assert squeeze.COIL_ATR_MULT == 3.6
+
+
+def test_per_symbol_classes_pass_the_roster_gate():
+    # THE critical wiring: config gates are keyed by SHARED names
+    # ("Donchian Breakout"), per-symbol classes carry "BTC Donchian
+    # Breakout" — the gate lookup must translate, or every per-symbol
+    # strategy is silently skipped (evaluate returns zero results).
+    btc = StrategyEngine("BTCUSD")
+    sel = btc.evaluate(
+        {"symbol": "BTCUSD", "regime": "TRENDING_BULL",
+         "close": 84000, "candles": []}
+    )
+    names = {r["strategy"] for r in sel["strategies"]}
+    assert "BTC Donchian Breakout" in names
+    assert "BTC MACD Momentum" in names
+
+    eth = StrategyEngine("ETHUSD")
+    sel_eth = eth.evaluate(
+        {"symbol": "ETHUSD", "regime": "RANGING",
+         "close": 2400, "candles": []}
+    )
+    names_eth = {r["strategy"] for r in sel_eth["strategies"]}
+    assert "ETH ADX Pullback" in names_eth
+    assert "ETH Squeeze Breakout" in names_eth
+    # The disabled flagships must STILL be absent post-translation.
+    assert "MACD Momentum" not in names_eth
+    assert "Donchian Breakout" not in names_eth
+
+
+def test_confidence_floor_translates_to_shared_name():
+    # ETH Donchian floor is 80 in config — but Donchian is disabled on
+    # ETH, so use the enabled pair: ETH Squeeze floor 75 is keyed by the
+    # shared name and must apply to the ETH class instance. Verified via
+    # get_min_confidence through the gate translation path.
+    from config.strategy_config import get_min_confidence
+    from strategy.registry import base_strategy_name
+    assert base_strategy_name("ETH Squeeze Breakout") == "Squeeze Breakout"
+    assert get_min_confidence("ETHUSD", "Squeeze Breakout") == 75
+
+
+def test_per_symbol_files_do_not_leak_across_symbols():
+    btc = StrategyEngine("BTCUSD")
+    eth = StrategyEngine("ETHUSD")
+    btc_names = {s.name for s in btc.strategies}
+    eth_names = {s.name for s in eth.strategies}
+    # Disjoint rosters: a BTC-only class never appears on ETH.
+    assert btc_names.isdisjoint(eth_names)
 
 
 def test_unknown_symbol_gets_defaults():
-    donchian = _engine_strategy("XRPUSD", "Donchian Breakout")
-    assert donchian.CHANNEL_PERIOD == 20
+    # Shared-class fallback for symbols without a package yet.
+    engine = StrategyEngine("XRPUSD")
+    names = {s.name for s in engine.strategies}
+    assert "Donchian Breakout" in names
+    assert "MACD Momentum" in names
 
 
 def test_get_symbol_params_shape():
-    # The ETH mould was removed with the 09-27 disable; no symbol
-    # carries mould entries until a new evidence pass adds them.
+    # The ETH mould was removed with the 09-27 disable; tuning lives in
+    # the literal per-symbol files now, not the config mould.
     assert get_symbol_params("ETHUSD") == {}
     assert get_symbol_params("BTCUSD") == {}
     assert get_symbol_params("SOLUSD") == {}

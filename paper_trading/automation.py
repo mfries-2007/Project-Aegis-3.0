@@ -67,6 +67,20 @@ MAX_AUTO_ENTRIES_PER_DAY = 20
 PAPER_ACCRUAL_MIN_CONFIDENCE = 75
 PAPER_ACCRUAL_CONFIRMATIONS = {"trigger"}
 
+# EXPECTANCY-SCALED SIZING (2026-09-27 operator lever): flat 1-lot means
+# winners never compound and losers bleed at the same rate. Scale the
+# entry lots by the strategy's realized expectancy band from the closed
+# paper store, gated hard so the lever can only DOWNSIZE until evidence
+# is large and positive:
+#   n < 10 or expectancy <= 0   -> 1 lot (no trust yet, or bleeding)
+#   n >= 10 and expectancy > 0  -> 2 lots
+#   n >= 25 and expectancy >= 2x one-lot risk unit -> 3 lots
+# Losers always trade 1 lot; only proven winners size up. The margin
+# affordability clamp in quantity_for_decision still applies.
+SIZING_SCALE_MIN_TRADES = 10
+SIZING_SCALE2_MIN_TRADES = 25
+SIZING_SCALE2_MIN_EXPECTANCY = 2.0
+
 
 def _level_reached(side, level, price):
     """True when price has crossed the level in the favorable direction."""
@@ -223,10 +237,44 @@ class PaperAutomation:
             return False
         return all(bool(stamp.get(name)) for name in PAPER_ACCRUAL_CONFIRMATIONS)
 
+    def scaled_lots(self, strategy, base_lots):
+        """Expectancy-scaled lot count for a strategy (capped 1-3).
+
+        Evidence: this strategy's own closed paper trades. Positive
+        expectancy with enough sample earns 2-3 lots; anything else —
+        including no history — stays at the base (1 lot). Never scales
+        DOWN below base (the daily cap + loss-streak guard own downside;
+        sizing only modulates compounding).
+        """
+        try:
+            trades = [
+                t
+                for t in self.paper.engine.storage.load_latest()
+                if str(t.get("strategy") or "") == str(strategy or "")
+                and t.get("status") == "CLOSED"
+            ]
+            n = len(trades)
+            if n >= SIZING_SCALE2_MIN_TRADES:
+                expectancy = sum(
+                    float(t.get("realized_pnl") or 0) for t in trades
+                ) / n
+                if expectancy >= SIZING_SCALE2_MIN_EXPECTANCY:
+                    return max(base_lots, 3)
+            if n >= SIZING_SCALE_MIN_TRADES:
+                expectancy = sum(
+                    float(t.get("realized_pnl") or 0) for t in trades
+                ) / n
+                if expectancy > 0:
+                    return max(base_lots, 2)
+        except (OSError, ValueError, TypeError):
+            pass
+        return base_lots
+
     def quantity_for_decision(self, decision, symbol):
         """
         Executable quantity for the decision: the decision's position_size
-        is taken as lots (the decision system's convention) and converted
+        is taken as lots (the decision system's convention), scaled by the
+        strategy's realized expectancy (winners compound), and converted
         through the symbol's contract size, floored to whole lots.
         """
         size = decision.get("position_size")
@@ -245,6 +293,10 @@ class PaperAutomation:
             lots = lots_for_quantity(symbol, size) or self.minimum_lots
         if lots < self.minimum_lots:
             lots = self.minimum_lots
+
+        # Expectancy scaling: winners compound, everything else stays
+        # at the base lot count (see scaled_lots evidence bands).
+        lots = self.scaled_lots(decision.get("strategy"), lots)
 
         # Margin constraint: never request more lots than the paper
         # account can actually fund (margin per lot = entry x lot_size /

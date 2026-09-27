@@ -1647,3 +1647,31 @@ feeds before the clean pass.
 Run regenerated BTCUSD and ETHUSD scalp/swing backtests, review each
 strategy's sample size and fee-aware metrics, then fix the highest-impact
 validated issue.
+
+## 2026-09-27 (evening) — literal per-symbol strategy files, gate translation fix
+
+- **Literal per-symbol files** (operator spec): strategy/btc/*.py and
+  strategy/eth/*.py are now the classes the engine trades — BTC MACD/
+  Donchian/Squeeze/ADX files carry BTC's tuning + evidence notes; ETH
+  ADX (28.0 trend bar, 1.6x stop) / Squeeze (3.6 coil) / Order Block
+  carry ETH's. Roster names without tuning yet come from each package's
+  roster_files.py bridge (BTC/ETH-prefixed shared classes). Editing a
+  symbol's strategy = editing its file.
+- **CRITICAL FIX — gate translation:** config gates (roster, floors,
+  regime weights, ML/evidence/decay keys) are keyed by SHARED names.
+  Without translation every per-symbol class was silently skipped and
+  BTC/ETH would have traded NOTHING. strategy/registry.py owns
+  base_strategy_name(); the engine translates once at the gate. Pinned
+  by tests (roster gate + decay-cell translation).
+- **Round 4 verdict** appended to ROUND_CHANGES.md: TOTAL WR 30.7%
+  (42/137) NET +7.75. BTC both modes KEEP (+10.59/+5.18); ETH REPAIR
+  (scalp −3.96, swing −4.06, ADX Pullback fee-negative not edge-negative).
+- **docs/ETH_GEOMETRY_EXPERIMENT.md** pre-registers round 5 gates:
+  ETH scalp net>0 at n>=12, ETH swing WR>20% else scalp-only, BTC
+  must not regress (leak detector).
+- **docs/KRONOS_REVIEW.md**: foundation-model assessment. Verdict:
+  Stage 0 offline oracle only (i5-4200U cannot run inference in the
+  30s decision path); torch never enters the app venv.
+- Repaired pre-existing test_debt: correlation_tax fixtures missing the
+  symbol= kwarg (landed in 5ece508 without fixture update).
+- Full suite: 886 passed.

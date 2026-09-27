@@ -184,7 +184,7 @@ def test_reader_roundtrip_with_real_paper_engine(tmp_path):
 class _ForcedStrategy:
     """Deterministic strategy layer: always a valid SELL candidate."""
 
-    def evaluate(self, analysis):
+    def evaluate(self, analysis, symbol=None):
         return {
             "strategy": "TestForce",
             "valid": True,

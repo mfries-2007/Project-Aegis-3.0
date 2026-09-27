@@ -53,6 +53,9 @@ def test_default_noop_records_decay_multiplier():
 def test_decay_layer_dampens_fading_cell(monkeypatch, tmp_path):
     # MIN_CELL_TRADES is 12 (6a68ca4): the fixture must clear the floor
     # for a FADING verdict to be reachable at all.
+    # 2026-09-27: BTC trades per-symbol classes ("BTC VWAP Reversion")
+    # whose gate lookups translate to the shared "VWAP Reversion" cell —
+    # the decay report's shared-name key still dampens the class.
     fading = [{"pnl": 2.0, "closed_at": f"2026-08-{d:02d}"} for d in range(1, 16)]
     fading += [{"pnl": -2.0, "closed_at": f"2026-09-{d:02d}"} for d in range(1, 8)]
     from learning.decay_monitor import check_records, save_decay_report
@@ -77,17 +80,17 @@ def test_decay_layer_dampens_fading_cell(monkeypatch, tmp_path):
         gate._reset_cache()
         dampened = StrategyEngine("BTCUSD").evaluate(_vwap_analysis())
     damped = _candidates(dampened)
-    assert "VWAP Reversion" in damped
-    assert damped["VWAP Reversion"]["decay_multiplier"] == 0.85
-    assert "DECAY x0.85" in damped["VWAP Reversion"]["reason"]
+    assert "BTC VWAP Reversion" in damped
+    assert damped["BTC VWAP Reversion"]["decay_multiplier"] == 0.85
+    assert "DECAY x0.85" in damped["BTC VWAP Reversion"]["reason"]
     assert (
-        damped["VWAP Reversion"]["confidence"]
-        < base["VWAP Reversion"]["confidence"]
+        damped["BTC VWAP Reversion"]["confidence"]
+        < base["BTC VWAP Reversion"]["confidence"]
     )
     # The halving guardrail holds even with decay stacked on the others.
     assert (
-        damped["VWAP Reversion"]["confidence"]
-        >= damped["VWAP Reversion"]["pre_learning_confidence"] // 2
+        damped["BTC VWAP Reversion"]["confidence"]
+        >= damped["BTC VWAP Reversion"]["pre_learning_confidence"] // 2
     )
 
 
@@ -114,8 +117,8 @@ def test_decay_layer_never_boosts_or_blocks(monkeypatch, tmp_path):
 
     result = StrategyEngine("BTCUSD").evaluate(_vwap_analysis())
     valids = _candidates(result)
-    assert "VWAP Reversion" in valids
-    assert valids["VWAP Reversion"]["decay_multiplier"] == 1.0
+    assert "BTC VWAP Reversion" in valids
+    assert valids["BTC VWAP Reversion"]["decay_multiplier"] == 1.0
 
 
 def test_apply_dampen_helper_is_the_single_owner():
