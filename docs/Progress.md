@@ -11,8 +11,7 @@ to `Decisions.md`.
   already trigger-confirmed by price, but the confirmation flags were
   dropped before the tiers, so GOOD/HIGH-CONVICTION could never fire
   and every floor-passing candidate died at WATCH. Lowering the
-  floor alone would have traded 0. The backtest band cut
-  (SOL/DOGE/ETH scalp, n=324): conf 70–74 → net −9.13 (WR 19.7%),
+  floor alone would have traded 0. The backtest band cut  (SOL/DOGE/ETH scalp, n=324): conf 70–74 → net −9.13 (WR 19.7%),
   75–79 → **net +9.08 (WR 33.7%)**, 80–84 → −9.23, 85–89 → +1.65.
 - **The fix that matters — verdict confirmations stamp + accrual
   tier:** VerdictEngine now stamps every verdict with
@@ -21,7 +20,8 @@ to `Decisions.md`.
   automation accepts, as PAPER_SYSTEM entries only, candidates the
   production tiers held at WATCH **when** conf ≥ 70 AND the verdict
   stamped `trigger: true` AND the candidate is structurally valid
-  (RR, margin, leverage untouched). Production verdict tiers are
+  (RR, margin, leverage untouched) — floor 75, the bottom of the
+  profitable band, not 70. Production verdict tiers are
   unchanged for demo/live. Every guard (per-symbol one-position,
   daily fee cap, loss-streak pause, kill switch) still applies.
 - **Accrual-health panel (terminal, left column):** scanner ticks

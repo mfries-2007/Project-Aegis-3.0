@@ -56,13 +56,15 @@ MAX_AUTO_ENTRIES_PER_DAY = 20
 # PAPER_ACCRUAL_TIER (docs/DATA_ACCRUAL_PLAN.md; 2026-09-27 evidence):
 # PAPER_SYSTEM entries are TRAINING DATA, not live capital at risk. The
 # production verdict tiers stay exactly where they are for real money;
-# paper accrual additionally accepts the setup class the backtest
-# proved is the profitable band — trigger-confirmed candidates whose
-# confidences sit in the 70-79 bucket (+9.08 net over 89 trades,
-# vs -9.13 at 70-74 when the entry trigger never fired). Guards
-# unchanged: per-symbol one-position, daily fee cap, loss-streak
-# pause, kill switch.
-PAPER_ACCRUAL_MIN_CONFIDENCE = 70
+# paper accrual additionally accepts trigger-confirmed WATCH candidates
+# in the evidence-backed confidence band. The backtest band cut
+# (SOL/DOGE/ETH scalp, n=324) is unambiguous about WHERE the edge sits:
+# 70-74 net -9.13 (WR 19.7%), 75-79 net +9.08 (WR 33.7%), 80-84
+# -9.23, 85-89 +1.65 — so the accrual floor is 75, not 70. The
+# trigger-confirmation requirement additionally filters the one-bar
+# noise the production tiers were built to avoid. Guards unchanged:
+# per-symbol one-position, daily fee cap, loss-streak pause, kill switch.
+PAPER_ACCRUAL_MIN_CONFIDENCE = 75
 PAPER_ACCRUAL_CONFIRMATIONS = {"trigger"}
 
 

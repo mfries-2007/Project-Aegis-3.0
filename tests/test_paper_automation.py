@@ -69,7 +69,8 @@ def test_auto_entry_requires_paper_mode_and_ready(tmp_path):
 
 def _accrual_decision(**overrides):
     """A production-tier WATCH: valid candidate, entry confirmed by
-    price, but the verdict held it (no execution_ready)."""
+    price, but the verdict held it (no execution_ready). Confidence 76
+    sits in the evidence-backed 75-79 band (net +9.08, WR 33.7%)."""
     fields = {
         "execution_ready": False,
         "valid": True,
@@ -117,7 +118,11 @@ def test_accrual_tier_requires_trigger(tmp_path):
 def test_accrual_tier_respects_confidence_floor(tmp_path):
     service = make_service(tmp_path)
     automation = PaperAutomation(service)
+    # 74 sits in the losing 70-74 band (net -9.13) — one point below
+    # the 75 floor is rejected, not just deep-below candidates.
     assert automation.tick(_accrual_decision(confidence=65), "PAPER") is None
+    assert not service.engine.positions
+    assert automation.tick(_accrual_decision(confidence=74), "PAPER") is None
     assert not service.engine.positions
 
 
