@@ -85,3 +85,51 @@ def test_maker_entry_absent_when_candidate_has_no_verdict():
     payload = automation_decision(_analysis(), _decision(), candidate, 1.0)
 
     assert payload["maker_entry"] is None
+
+
+def test_tick_payload_carries_valid_and_confirmations():
+    """The paper-accrual tier reads valid + confirmations from the
+    payload; the fields must survive the projection like maker_entry
+    did (the dead-seam class this file exists to pin)."""
+    candidate = _candidate()
+    candidate["valid"] = True
+    candidate["confirmations"] = {
+        "trigger": True,
+        "volume": True,
+        "mtf": False,
+    }
+
+    payload = automation_decision(
+        _analysis(), _decision(), candidate, 99_800.0
+    )
+
+    assert payload["valid"] is True
+    assert payload["confirmations"]["trigger"] is True
+    assert payload["confirmations"]["mtf"] is False
+
+
+def test_verdict_engine_stamps_confirmations_on_watch():
+    """The stamp originates in the verdict engine: a WATCH verdict —
+    the class the accrual tier exists to catch — must carry what was
+    confirmed, otherwise the tier has nothing to read."""
+    from decision.verdict_engine import VerdictEngine
+
+    verdict = VerdictEngine().calculate(
+        76,
+        {"bull": 65, "bear": 35},
+        "B",
+        5,
+        30,
+        "TRENDING",
+        trigger_confirmed=False,
+        volume_confirmed=True,
+        mtf_confirmed=False,
+        mode="SCALP",
+    )
+
+    assert verdict["verdict"] == "WATCH"
+    assert verdict["confirmations"] == {
+        "trigger": False,
+        "volume": True,
+        "mtf": False,
+    }

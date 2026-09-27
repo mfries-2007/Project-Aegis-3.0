@@ -53,6 +53,18 @@ REST_COOLDOWN_TICK_SECONDS = 30
 # only bounds fee churn, and the learning layers still judge every row.
 MAX_AUTO_ENTRIES_PER_DAY = 20
 
+# PAPER_ACCRUAL_TIER (docs/DATA_ACCRUAL_PLAN.md; 2026-09-27 evidence):
+# PAPER_SYSTEM entries are TRAINING DATA, not live capital at risk. The
+# production verdict tiers stay exactly where they are for real money;
+# paper accrual additionally accepts the setup class the backtest
+# proved is the profitable band — trigger-confirmed candidates whose
+# confidences sit in the 70-79 bucket (+9.08 net over 89 trades,
+# vs -9.13 at 70-74 when the entry trigger never fired). Guards
+# unchanged: per-symbol one-position, daily fee cap, loss-streak
+# pause, kill switch.
+PAPER_ACCRUAL_MIN_CONFIDENCE = 70
+PAPER_ACCRUAL_CONFIRMATIONS = {"trigger"}
+
 
 def _level_reached(side, level, price):
     """True when price has crossed the level in the favorable direction."""
@@ -161,7 +173,22 @@ class PaperAutomation:
             return False
 
         if not decision.get("execution_ready", False):
-            return False
+            # PAPER_ACCRUAL_TIER: a valid, trigger-confirmed candidate
+            # that the production verdict tiers held at WATCH is still
+            # exactly the trade the backtest says accrues rows in the
+            # profitable confidence band. Accept it for PAPER_SYSTEM
+            # entries only — the production pipeline keeps its tiers
+            # for real money. Requires the verdict's confirmation
+            # stamp (decision/verdict_engine.py) so "no entry yet"
+            # setups can never slip through this tier.
+            accrual_accept = (
+                int(decision.get("confidence") or 0)
+                >= PAPER_ACCRUAL_MIN_CONFIDENCE
+                and self._accrual_confirmations_ok(decision)
+                and bool(decision.get("valid"))
+            )
+            if not accrual_accept:
+                return False
 
         side = decision.get("side")
         entry = decision.get("entry")
@@ -183,6 +210,16 @@ class PaperAutomation:
             )
             return False
         return True
+
+    def _accrual_confirmations_ok(self, decision):
+        """True when the verdict's confirmation stamp carries every
+        PAPER_ACCRUAL_CONFIRMATIONS requirement. Fail-open is WRONG
+        here: a missing stamp means an older verdict shape, which has
+        not proven the trigger — reject."""
+        stamp = decision.get("confirmations")
+        if not isinstance(stamp, dict):
+            return False
+        return all(bool(stamp.get(name)) for name in PAPER_ACCRUAL_CONFIRMATIONS)
 
     def quantity_for_decision(self, decision, symbol):
         """

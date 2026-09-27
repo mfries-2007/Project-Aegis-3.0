@@ -24,6 +24,19 @@ class VerdictEngine:
 
         mode = str(mode).upper()
 
+        # Confirmation stamp: every verdict carries what was actually
+        # confirmed, so downstream consumers (trade_candidate ->
+        # automation payload) can distinguish "no entry yet" from
+        # "entry hit but the tier held it". The 2026-09-27 accrual
+        # analysis proved the second class is LIVE-INVISIBLE today:
+        # 99 floor-passing ticks all died at this gate with the entry
+        # already confirmed by price.
+        confirmations = {
+            "trigger": bool(trigger_confirmed),
+            "volume": bool(volume_confirmed),
+            "mtf": bool(mtf_confirmed),
+        }
+
         # -------------------------------------------------
         # Probability Edge
         # -------------------------------------------------
@@ -52,6 +65,7 @@ class VerdictEngine:
             return {
                 "verdict": "AVOID",
                 "message": "Risk too high",
+                "confirmations": confirmations,
             }
 
         # -------------------------------------------------
@@ -63,6 +77,7 @@ class VerdictEngine:
             return {
                 "verdict": "WAIT",
                 "message": "Market too volatile",
+                "confirmations": confirmations,
             }
 
         # -------------------------------------------------
@@ -154,6 +169,8 @@ class VerdictEngine:
                         + mode
                         + " Setup"
                     ),
+                    "confirmations": confirmations,
+                "confirmations": confirmations,
                 }
 
             return {
@@ -161,6 +178,7 @@ class VerdictEngine:
                 "message":
                     "Institutional setup awaiting "
                     "execution confirmation",
+                "confirmations": confirmations,
             }
 
         # -------------------------------------------------
@@ -182,6 +200,8 @@ class VerdictEngine:
                         "High conviction "
                         + mode
                         + " setup confirmed",
+                    "confirmations": confirmations,
+                "confirmations": confirmations,
                 }
 
             return {
@@ -189,6 +209,7 @@ class VerdictEngine:
                 "message":
                     "Strong setup awaiting "
                     "execution confirmation",
+                "confirmations": confirmations,
             }
 
         # -------------------------------------------------
@@ -210,12 +231,14 @@ class VerdictEngine:
                         "High quality "
                         + mode
                         + " setup confirmed",
+                "confirmations": confirmations,
                 }
 
             return {
                 "verdict": "WATCH",
                 "message":
                     "High quality setup awaiting confirmation",
+                "confirmations": confirmations,
             }
 
         # -------------------------------------------------
@@ -232,6 +255,7 @@ class VerdictEngine:
                 "message":
                     mode
                     + " setup requires confirmation",
+                "confirmations": confirmations,
             }
 
         # -------------------------------------------------
@@ -241,4 +265,5 @@ class VerdictEngine:
         return {
             "verdict": "NO TRADE",
             "message": "Insufficient setup quality",
+                "confirmations": confirmations,
         }

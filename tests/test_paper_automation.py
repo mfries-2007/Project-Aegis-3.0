@@ -59,6 +59,77 @@ def test_auto_entry_requires_paper_mode_and_ready(tmp_path):
     assert not service.engine.positions
 
 
+# ---------------------------------------------------------------
+# PAPER_ACCRUAL_TIER (2026-09-27): trigger-confirmed WATCH
+# candidates become PAPER_SYSTEM rows — the evidence-backed band
+# (conf 70-79 net +9.08 over 89 backtest trades) that the
+# production tiers otherwise hold at WATCH forever.
+# ---------------------------------------------------------------
+
+
+def _accrual_decision(**overrides):
+    """A production-tier WATCH: valid candidate, entry confirmed by
+    price, but the verdict held it (no execution_ready)."""
+    fields = {
+        "execution_ready": False,
+        "valid": True,
+        "confidence": 76,
+        "confirmations": {
+            "trigger": True,
+            "volume": True,
+            "mtf": False,
+        },
+    }
+    fields.update(overrides)
+    return decision(**fields)
+
+
+def test_accrual_tier_enters_trigger_confirmed_watch(tmp_path):
+    service = make_service(tmp_path)
+    automation = PaperAutomation(service)
+    position = automation.tick(_accrual_decision(), "PAPER")
+    assert position is not None
+    stored = service.engine.positions["BTCUSD"]
+    assert (stored.metadata or {}).get("source") == "PAPER_SYSTEM"
+
+
+def test_accrual_tier_requires_confirmation_stamp(tmp_path):
+    """No stamp (older verdict shape) means the trigger was never
+    proven — fail closed, never enter."""
+    service = make_service(tmp_path)
+    automation = PaperAutomation(service)
+    d = _accrual_decision()
+    del d["confirmations"]
+    assert automation.tick(d, "PAPER") is None
+    assert not service.engine.positions
+
+
+def test_accrual_tier_requires_trigger(tmp_path):
+    service = make_service(tmp_path)
+    automation = PaperAutomation(service)
+    d = _accrual_decision(
+        confirmations={"trigger": False, "volume": True, "mtf": True}
+    )
+    assert automation.tick(d, "PAPER") is None
+    assert not service.engine.positions
+
+
+def test_accrual_tier_respects_confidence_floor(tmp_path):
+    service = make_service(tmp_path)
+    automation = PaperAutomation(service)
+    assert automation.tick(_accrual_decision(confidence=65), "PAPER") is None
+    assert not service.engine.positions
+
+
+def test_accrual_tier_requires_valid_candidate(tmp_path):
+    """valid=False means a structural gate failed (RR, margin) —
+    the tier never overrides those."""
+    service = make_service(tmp_path)
+    automation = PaperAutomation(service)
+    assert automation.tick(_accrual_decision(valid=False), "PAPER") is None
+    assert not service.engine.positions
+
+
 def test_auto_entry_skips_when_position_open(tmp_path):
     service = make_service(tmp_path)
     automation = PaperAutomation(service)

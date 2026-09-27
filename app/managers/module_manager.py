@@ -21,6 +21,7 @@ from app.widgets.terminal.trade_explanation import TradeExplanation
 from app.widgets.terminal.strategy_efficiency import StrategyEfficiencyPanel
 from app.widgets.terminal.maker_panel import MakerTrialPanel
 from app.widgets.terminal.uptime_panel import UptimePanel
+from app.widgets.terminal.accrual_panel import AccrualPanel
 from app.widgets.terminal.analytics_panel import AnalyticsPanel
 
 
@@ -43,5 +44,7 @@ class ModuleManager:
         self.maker_trial = MakerTrialPanel()
 
         self.uptime = UptimePanel()
+
+        self.accrual = AccrualPanel()
 
         self.analytics = AnalyticsPanel()

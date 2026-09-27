@@ -69,6 +69,10 @@ class TerminalLayout(QWidget):
         )
 
         left.addWidget(
+            m.accrual,
+        )
+
+        left.addWidget(
             m.analytics,
             1,
         )

@@ -324,6 +324,14 @@ class TradeCandidateEngine:
         # None for callers who build candidates without a live price.
         maker_verdict = None
 
+        # Confirmation stamp from the verdict engine (what was actually
+        # confirmed when the tier was chosen). None when no verdict ran.
+        verdict_confirmations = (
+            verdict.get("confirmations")
+            if isinstance(verdict, dict)
+            else None
+        )
+
         execution_ready = (
             valid
             and verdict_name in {
@@ -368,6 +376,12 @@ class TradeCandidateEngine:
             "take_profit": take_profit,
 
             "verdict": verdict_name,
+
+            # What the verdict confirmed (trigger/volume/mtf). Downstream
+            # the automation payload carries it so the paper-accrual tier
+            # can accept trigger-confirmed WATCH candidates without
+            # re-deriving the entry state.
+            "confirmations": verdict_confirmations,
 
             # Maker-entry verdict (decision.risk.maker_entry): how this
             # entry should execute — MAKER_REST at the level (post-only

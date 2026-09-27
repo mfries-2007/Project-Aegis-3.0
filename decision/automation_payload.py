@@ -21,6 +21,7 @@ def automation_decision(analysis, decision, trade_candidate, price):
         "execution_ready": bool(
             trade_candidate.get("execution_ready", False)
         ),
+        "valid": trade_candidate.get("valid"),
         "side": trade_candidate.get("side"),
         "entry": trade_candidate.get("entry"),
         "stop_loss": trade_candidate.get("stop_loss"),
@@ -28,6 +29,13 @@ def automation_decision(analysis, decision, trade_candidate, price):
         # Maker-entry verdict (decision.risk.maker_entry): the rest
         # loop reads action/limit_price from here.
         "maker_entry": trade_candidate.get("maker_entry"),
+        # Verdict confirmation stamp (decision/verdict_engine.py):
+        # {trigger, volume, mtf} booleans. The paper-accrual tier
+        # reads it; the field survives the payload so a future edit
+        # cannot silently drop it (test_automation_payload pins it).
+        "confirmations": trade_candidate.get(
+            "confirmations"
+        ),
         "position_size": decision.get("position_size"),
         "recommended_leverage": decision.get("recommended_leverage"),
         "leverage": decision.get("leverage"),

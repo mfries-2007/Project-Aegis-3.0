@@ -4,6 +4,43 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-09-27 (2) — paper-accrual tier, accrual-health panel, morning check
+- **Floor recommendation (evidence, not vibes):** 768 live rotation
+  ticks analyzed — the top candidate reached 70+ on only 99 (13%),
+  and ALL 99 died at the verdict gate, NOT the floor: the entry was
+  already trigger-confirmed by price, but the confirmation flags were
+  dropped before the tiers, so GOOD/HIGH-CONVICTION could never fire
+  and every floor-passing candidate died at WATCH. Lowering the
+  floor alone would have traded 0. The backtest band cut
+  (SOL/DOGE/ETH scalp, n=324): conf 70–74 → net −9.13 (WR 19.7%),
+  75–79 → **net +9.08 (WR 33.7%)**, 80–84 → −9.23, 85–89 → +1.65.
+- **The fix that matters — verdict confirmations stamp + accrual
+  tier:** VerdictEngine now stamps every verdict with
+  `confirmations {trigger, volume, mtf}`; TradeCandidateEngine
+  carries it; automation_payload ships it (pinned by test). Paper
+  automation accepts, as PAPER_SYSTEM entries only, candidates the
+  production tiers held at WATCH **when** conf ≥ 70 AND the verdict
+  stamped `trigger: true` AND the candidate is structurally valid
+  (RR, margin, leverage untouched). Production verdict tiers are
+  unchanged for demo/live. Every guard (per-symbol one-position,
+  daily fee cap, loss-streak pause, kill switch) still applies.
+- **Accrual-health panel (terminal, left column):** scanner ticks
+  today, last-REJECT reason (with conf), PAPER_SYSTEM rows today —
+  from one owner, `app/services/accrual_snapshot.py`, fail-open.
+- **Morning check tool:** `python -m tools.morning_check [--since
+  HH:MM]` — overnight PAPER_SYSTEM trades from the store, watchdog
+  relaunch lines, heartbeat age/pid, scanner tick/REJECT histogram.
+- **Store hygiene:** found a synthetic "Donchian Breakout" OPEN row
+  (entry 84000.0 exactly, no decision context, no ready tick in the
+  ledger at that time) — a probe process drove the real engine on
+  the default store. Quarantined to `data/paper_trading/
+  probe_quarantine.jsonl` (nothing deleted); the store now starts
+  clean under the new tier.
+- **Verified live:** fresh app instance (pid 8908, heartbeat current)
+  runs the new code end-to-end with zero Tracebacks; scanner ticks
+  every 30s (647 today, last REJECT real-time); 127 tests green
+  across the touched suites.
+
 ## 2026-09-27 — zero-trades root causes, real PnL, scanner self-heal
 
 - **Demo position/PnL invisibility — root causes found & fixed:**
