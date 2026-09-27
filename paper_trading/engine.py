@@ -134,6 +134,16 @@ class PaperTradingEngine:
         missing = [key for key in required if candidate.get(key) is None]
         if missing:
             raise ValueError(f"candidate is missing: {', '.join(missing)}")
+        # Strategy-name sanity: a real strategy result always carries a
+        # name from the roster ('BTC Donchian Breakout', ...). A bare
+        # letter or empty string means a hand-built synthetic slipped
+        # in — those poison the efficiency table and the learning
+        # cells (the 'S' row of 2026-09-27). Reject loudly.
+        strategy_name = str(candidate.get("strategy") or "").strip()
+        if len(strategy_name) < 3:
+            raise ValueError(
+                f"candidate strategy name invalid: {strategy_name!r}"
+            )
         candidate_metadata = dict(candidate.get("metadata", {}))
         candidate_metadata.update(metadata)
         source = str(

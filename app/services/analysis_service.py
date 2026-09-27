@@ -4,6 +4,7 @@ Analysis Service
 
 from storage.trade_logger import TradeLogger
 from storage.signal_logger import SignalLogger
+from decision.debug_gate import debug_enabled, maybe_print
 
 from indicators.indicator_engine import IndicatorEngine
 from market_intelligence.intelligence_engine import IntelligenceEngine
@@ -458,11 +459,16 @@ class AnalysisService:
 
         decision["trade_candidate"] = trade_candidate
 
-        print(
+        # Debug block (gated): backtests keep the evidence trail; live
+        # ticks print nothing unless AEGIS_DEBUG=1. Was the largest
+        # single contributor to 26 MB/day of scanner stdout.
+        p = maybe_print(debug_enabled(backtest))
+
+        p(
             "\n========== TRADE CANDIDATE =========="
         )
 
-        print(
+        p(
             "Valid       :",
             trade_candidate.get(
                 "valid",
@@ -470,21 +476,21 @@ class AnalysisService:
             ),
         )
 
-        print(
+        p(
             "Side        :",
             trade_candidate.get(
                 "side"
             ),
         )
 
-        print(
+        p(
             "Strategy    :",
             trade_candidate.get(
                 "strategy"
             ),
         )
 
-        print(
+        p(
             "Confidence  :",
             trade_candidate.get(
                 "confidence",
@@ -492,7 +498,7 @@ class AnalysisService:
             ),
         )
 
-        print(
+        p(
             "Reasons     :",
             trade_candidate.get(
                 "reasons",
@@ -500,7 +506,7 @@ class AnalysisService:
             ),
         )
 
-        print(
+        p(
             "Warnings    :",
             trade_candidate.get(
                 "warnings",
@@ -508,7 +514,7 @@ class AnalysisService:
             ),
         )
 
-        print(
+        p(
             "=====================================\n"
         )
 
@@ -673,10 +679,10 @@ class AnalysisService:
                 )
 
         # -----------------------------------------------------
-        # Debug
+        # Debug (gated like the blocks above)
         # -----------------------------------------------------
 
-        print(
+        p(
             "AnalysisService:",
             decision["side"],
             decision["confidence"],

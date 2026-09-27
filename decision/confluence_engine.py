@@ -16,7 +16,6 @@ Neutral information does not artificially inflate the score.
 
 
 class ConfluenceEngine:
-
     def calculate(
         self,
         structure,
@@ -27,7 +26,12 @@ class ConfluenceEngine:
         supply_demand,
         volume,
         mtf,
+        debug=False,
     ):
+
+        from decision.debug_gate import maybe_print
+
+        p = maybe_print(debug)
 
         bull_score = 0
         bear_score = 0
@@ -594,46 +598,46 @@ class ConfluenceEngine:
         # DEBUG
         # -------------------------------------------------
 
-        print(
+        p(
             "\n========== DIRECTIONAL CONFLUENCE =========="
         )
 
-        print(
+        p(
             "Bull Score :",
             bull_score,
         )
 
-        print(
+        p(
             "Bear Score :",
             bear_score,
         )
 
-        print(
+        p(
             "Bias       :",
             bias,
         )
 
-        print(
+        p(
             "Score      :",
             score,
         )
 
-        print(
+        p(
             "Strength   :",
             strength,
         )
 
-        print(
+        p(
             "Bull Reasons:",
             bull_reasons,
         )
 
-        print(
+        p(
             "Bear Reasons:",
             bear_reasons,
         )
 
-        print(
+        p(
             "============================================\n"
         )
 

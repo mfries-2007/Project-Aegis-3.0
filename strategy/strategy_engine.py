@@ -7,6 +7,7 @@ from strategy.order_block import OrderBlockStrategy
 from strategy.choch import CHOCHStrategy
 from strategy.vwap_reversion import VWAPReversionStrategy
 from strategy.registry import base_strategy_name, classes_for_symbol
+from decision.debug_gate import debug_enabled, maybe_print
 
 from config.strategy_config import (
     get_min_confidence,
@@ -311,16 +312,21 @@ class StrategyEngine:
                 candidates.append(normalized)
 
         # -------------------------------------------------
-        # DEBUG
+        # DEBUG (gated: backtests keep the evidence trail; live ticks
+        # print nothing unless AEGIS_DEBUG=1 — was 26 MB/day of stdout)
         # -------------------------------------------------
 
-        print(
+        p = maybe_print(
+            debug_enabled(bool(analysis.get("backtest")))
+        )
+
+        p(
             "\n========== STRATEGY ANALYSIS =========="
         )
 
         for result in results:
 
-            print(
+            p(
                 f'{result["strategy"]}: '
                 f'{"VALID" if result["valid"] else "INVALID"} '
                 f'| Side: {result["side"]} '
@@ -334,8 +340,8 @@ class StrategyEngine:
 
         if not candidates:
 
-            print("SELECTED: NONE")
-            print(
+            p("SELECTED: NONE")
+            p(
                 "========================================\n"
             )
 
@@ -448,7 +454,7 @@ class StrategyEngine:
                     f'SELL {sell_confidence}'
                 )
 
-                print(
+                p(
                     "CONFLICT: BUY and SELL strategies "
                     "are close"
                 )
@@ -471,14 +477,14 @@ class StrategyEngine:
         # FINAL RESULT
         # -------------------------------------------------
 
-        print(
+        p(
             f'SELECTED: '
             f'{selected.get("strategy", "None")} '
             f'{selected.get("side")} '
             f'({selected.get("confidence", 0)})'
         )
 
-        print(
+        p(
             "========================================\n"
         )
 

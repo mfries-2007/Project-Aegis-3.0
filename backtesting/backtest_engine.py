@@ -70,6 +70,15 @@ def _entry_factors(indicators, decision):
         except (TypeError, ValueError):
             return None
 
+    # Verdict confirmation stamps (trigger/volume/mtf): carried from
+    # the candidate so the export can separate the paper-accrual
+    # tier's "75+ AND trigger-confirmed" sub-band from plain 75+
+    # (2026-09-27 pre-registered question). Boolean, not _num.
+    confirmations = (
+        (decision.get("trade_candidate") or {}).get("confirmations")
+        or {}
+    )
+
     return {
         "rsi14": _num(ind.get("rsi14")),
         "atr14": _num(ind.get("atr14")),
@@ -85,6 +94,9 @@ def _entry_factors(indicators, decision):
         "entry": _num(decision.get("entry")),
         "stop_loss": _num(decision.get("stop_loss")),
         "take_profit": _num(decision.get("take_profit")),
+        "trigger_confirmed": bool(confirmations.get("trigger")),
+        "volume_confirmed": bool(confirmations.get("volume")),
+        "mtf_confirmed": bool(confirmations.get("mtf")),
     }
 
 

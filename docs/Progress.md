@@ -1675,3 +1675,31 @@ validated issue.
 - Repaired pre-existing test_debt: correlation_tax fixtures missing the
   symbol= kwarg (landed in 5ece508 without fixture update).
 - Full suite: 886 passed.
+
+## 2026-09-27 (late) — debug-print gate, export stamps, accrual guardrails
+
+- **Debug-print gate (decision/debug_gate.py):** the engines printed full
+  analysis blocks per tick — 26 MB of stdout by 13:00. Prints are now
+  gated per call: backtests keep the evidence trail (backtest=True), the
+  live app is silent unless AEGIS_DEBUG=1 (AEGIS_QUIET=1 silences even
+  backtests). decision_engine's 62 prints, strategy_engine's blocks,
+  confluence/probability debug sections, and the analysis-service
+  TRADE CANDIDATE block all route through it. Pinned by
+  test_debug_gate (live path emits 0 chars, backtest keeps >1000).
+- **Confirmation stamps in backtest exports:** trade rows now carry
+  trigger/volume/mtf_confirmed booleans (from the verdict's
+  confirmations stamp via entry_factors), so the accrual tier's
+  "75+ AND trigger-confirmed" sub-band can be measured against plain
+  75+ on the next round's data.
+- **'S' probe row quarantined:** the 16:07 ETHUSD PAPER_SYSTEM row
+  (entry 3000 flat, sl 3050, tp 2900, strategy 'S') is a hand-built
+  synthetic — its decision_context holds only the 7 minimal keys. It
+  opened and stop-hit within 3 ms. Quarantined to probe_quarantine.jsonl;
+  open_candidate now REJECTS strategy names shorter than 3 chars so
+  synthetics can never poison the efficiency table again.
+- **Accrual verdict in morning_check:** the tool now prints a floor/cap
+  recommendation from the window's own evidence (no trades + zero 70+
+  traffic = upstream starvation, not the floor; net-negative closed
+  trades = raise the floor before touching the cap; net-positive =
+  keep everything).
+- Full suite: 893 passed.

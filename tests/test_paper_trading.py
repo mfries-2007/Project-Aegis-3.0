@@ -136,6 +136,7 @@ def test_candidate_entry_requires_execution_ready_contract(tmp_path):
         "stop_loss": 95,
         "take_profit": 110,
         "leverage": 2,
+        "strategy": "VWAP Reversion",
     }
     position = engine.open_candidate(candidate, 1, session="morning")
     assert position.metadata["session"] == "morning"
@@ -151,6 +152,7 @@ def test_manual_and_system_sources_are_persisted_separately(tmp_path):
     candidate = {
         "execution_ready": True, "symbol": "BTCUSD", "side": "BUY",
         "entry": 100, "stop_loss": 95, "take_profit": 110,
+        "strategy": "VWAP Reversion",
     }
 
     engine.open_candidate({**candidate, "source": "PAPER_MANUAL"}, 1)
@@ -174,6 +176,7 @@ def test_unknown_trade_source_is_rejected(tmp_path):
     candidate = {
         "execution_ready": True, "symbol": "BTCUSD", "side": "BUY",
         "entry": 100, "stop_loss": 95, "take_profit": 110,
+        "strategy": "VWAP Reversion",
         "source": "LIVE_AUTOMATED",
     }
 

@@ -30,13 +30,9 @@ class SignalMemory:
 
 
         # Opposite signal protection
-
-        print(
-            "SIGNAL MEMORY BLOCK:",
-            self.last_signal,
-            "->",
-            signal
-        )
+        # (deliberately NOT a per-tick print: this fires on every live
+        # tick while an opposite position exists — stdout bloat. The
+        # block reason already reaches the candidate's reasons list.)
 
 
         return False

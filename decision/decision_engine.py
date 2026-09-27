@@ -4,6 +4,7 @@ Professional Decision Engine
 
 import strategy
 from strategy.strategy_engine import StrategyEngine
+from decision.debug_gate import debug_enabled, maybe_print
 from decision import confidence_ai
 from decision.signal_memory import SignalMemory
 from decision.risk.position_size import PositionSize
@@ -177,6 +178,11 @@ class DecisionEngine:
         precomputed_15m=None,
     ):
 
+        # Debug prints (26 MB/day of stdout in the always-on scanner):
+        # gated per-call — backtests keep their evidence-trail blocks,
+        # live ticks stay silent unless AEGIS_DEBUG=1.
+        p = maybe_print(debug_enabled(backtest))
+
         # -------------------------------------------------
         # Strategy
         # -------------------------------------------------
@@ -349,6 +355,7 @@ class DecisionEngine:
             supply_demand,
             volume,
             mtf,
+            debug_enabled(backtest),
         )
 
         # -------------------------------------------------
@@ -449,41 +456,41 @@ class DecisionEngine:
         # Directional Gate Debug
         # -------------------------------------------------
 
-        print(
+        p(
             "\n========== DIRECTIONAL GATE =========="
         )
 
-        print(
+        p(
             "Strategy Side       :",
             strategy_side,
         )
 
-        print(
+        p(
             "Confluence Bias     :",
             confluence_bias,
         )
 
-        print(
+        p(
             "Bull Score          :",
             bull_score,
         )
 
-        print(
+        p(
             "Bear Score          :",
             bear_score,
         )
 
-        print(
+        p(
             "Directional Conflict:",
             directional_conflict,
         )
 
-        print(
+        p(
             "Final Candidate Side:",
             side,
         )
 
-        print(
+        p(
             "=======================================\n"
         )
 
@@ -593,15 +600,15 @@ class DecisionEngine:
 
         risk_score = final_risk["score"]
 
-        print("\n========== CONFIDENCE DEBUG ==========")
-        print("Base Confidence :", base_confidence)
-        print("Confluence      :", confluence["score"])
-        print("AI Score        :", ai_score["score"])
-        print("Trend Strength  :", trend_strength["score"])
-        print("Regime          :", regime_score)
-        print("Volatility      :", volatility["score"])
-        print("Risk Score      :", risk_score)
-        print("=======================================\n")
+        p("\n========== CONFIDENCE DEBUG ==========")
+        p("Base Confidence :", base_confidence)
+        p("Confluence      :", confluence["score"])
+        p("AI Score        :", ai_score["score"])
+        p("Trend Strength  :", trend_strength["score"])
+        p("Regime          :", regime_score)
+        p("Volatility      :", volatility["score"])
+        p("Risk Score      :", risk_score)
+        p("=======================================\n")
 
         confidence -= risk_score * 0.10
 
@@ -644,7 +651,7 @@ class DecisionEngine:
                 round(confidence * corr_multiplier)
             )
             if corr_multiplier < 1.0:
-                print(
+                p(
                     f"Correlation tax x{corr_multiplier:.2f} ({corr_reason})"
                 )
         except Exception:  # noqa: BLE001 - portfolio guard must never block a decision
@@ -664,6 +671,7 @@ class DecisionEngine:
             liquidity,
             volume,
             mtf,
+            debug=debug_enabled(backtest),
         )
 
         # -------------------------------------------------
@@ -774,42 +782,42 @@ class DecisionEngine:
             risk_percent=risk_percent,
         )
 
-        print("\n========== ACCOUNT PROJECTION ==========")
-        print("Balance            :", account_balance)
-        print("Entry              :", account_projection.get("entry"))
-        print("Stop Loss          :", account_projection.get("stop_loss"))
-        print("Take Profit        :", account_projection.get("take_profit"))
-        print("Recommended Leverage:",
+        p("\n========== ACCOUNT PROJECTION ==========")
+        p("Balance            :", account_balance)
+        p("Entry              :", account_projection.get("entry"))
+        p("Stop Loss          :", account_projection.get("stop_loss"))
+        p("Take Profit        :", account_projection.get("take_profit"))
+        p("Recommended Leverage:",
               account_projection.get("leverage"))
-        print("Recommended Leverage :",
+        p("Recommended Leverage :",
               account_projection.get("recommended_leverage"))
-        print("Required Leverage  :",
+        p("Required Leverage  :",
               account_projection.get("required_leverage"))
-        print("Maximum Leverage   :",
+        p("Maximum Leverage   :",
               account_projection.get("maximum_leverage"))
-        print("Margin Required    :",
+        p("Margin Required    :",
               account_projection.get("margin_required"))
-        print("Available Margin   :",
+        p("Available Margin   :",
               account_projection.get("available_margin"))
-        print("Affordable         :",
+        p("Affordable         :",
               account_projection.get("affordable"))
-        print("Valid              :",
+        p("Valid              :",
               account_projection.get("valid"))
-        print("=========================================\n")
+        p("=========================================\n")
 
         # -------------------------------------------------
         # FINAL VERDICT
         # -------------------------------------------------
 
-        print("\n========== VERDICT INPUT DEBUG ==========")
-        print("Confidence       :", confidence)
-        print("Bull Probability :", probability["bull"])
-        print("Bear Probability :", probability["bear"])
-        print("Trade Quality    :", trade_quality)
-        print("Leverage         :", leverage)
-        print("Risk Score       :", risk_score)
-        print("Market State     :", market_state)
-        print("=========================================\n")
+        p("\n========== VERDICT INPUT DEBUG ==========")
+        p("Confidence       :", confidence)
+        p("Bull Probability :", probability["bull"])
+        p("Bear Probability :", probability["bear"])
+        p("Trade Quality    :", trade_quality)
+        p("Leverage         :", leverage)
+        p("Risk Score       :", risk_score)
+        p("Market State     :", market_state)
+        p("=========================================\n")
 
         verdict = self.verdict.calculate(
             confidence,
@@ -908,24 +916,24 @@ class DecisionEngine:
         except Exception:  # noqa: BLE001 - context enrichment is best-effort
             pass
 
-        print("\n========== TRADE CANDIDATE ==========")
-        print("Valid       :", candidate["valid"])
-        print("Side        :", candidate["side"])
-        print("Strategy    :", candidate["strategy"])
-        print("Confidence  :", candidate["confidence"])
-        print("Reasons     :", candidate["reasons"])
-        print("Warnings    :", candidate["warnings"])
-        print("=====================================\n")
+        p("\n========== TRADE CANDIDATE ==========")
+        p("Valid       :", candidate["valid"])
+        p("Side        :", candidate["side"])
+        p("Strategy    :", candidate["strategy"])
+        p("Confidence  :", candidate["confidence"])
+        p("Reasons     :", candidate["reasons"])
+        p("Warnings    :", candidate["warnings"])
+        p("=====================================\n")
 
         # -------------------------------------------------
         # FINAL EXECUTION AUTHORITY
         # -------------------------------------------------
 
-        print("\n========== VERDICT DEBUG ==========")
-        print("Verdict :", verdict)
-        print("Candidate Valid :", candidate["valid"])
-        print("Candidate Side  :", candidate["side"])
-        print("===================================\n")
+        p("\n========== VERDICT DEBUG ==========")
+        p("Verdict :", verdict)
+        p("Candidate Valid :", candidate["valid"])
+        p("Candidate Side  :", candidate["side"])
+        p("===================================\n")
 
         execution_side = "WAIT"
 
@@ -1250,15 +1258,15 @@ class DecisionEngine:
             else self.history.get()
         )
 
-        print("\n===== DECISION ENGINE =====")
-        print("Strategy :", strategy["strategy"])
-        print("Side     :", execution_side)
-        print("Approved :", filter_result["approved"])
-        print("===========================\n")
+        p("\n===== DECISION ENGINE =====")
+        p("Strategy :", strategy["strategy"])
+        p("Side     :", execution_side)
+        p("Approved :", filter_result["approved"])
+        p("===========================\n")
 
-        print("\n========== FILTER ==========")
-        print(filter_result)
-        print("============================")
+        p("\n========== FILTER ==========")
+        p(filter_result)
+        p("============================")
 
         return {
 

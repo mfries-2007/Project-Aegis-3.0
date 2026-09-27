@@ -24,7 +24,12 @@ class ProbabilityEngine:
         liquidity,
         volume,
         mtf,
+        debug=False,
     ):
+
+        from decision.debug_gate import maybe_print
+
+        p = maybe_print(debug)
 
         bull_score = 50
         bear_score = 50
@@ -371,41 +376,41 @@ class ProbabilityEngine:
         # DEBUG
         # -------------------------------------------------
 
-        print(
+        p(
             "\n========== PROBABILITY =========="
         )
 
-        print(
+        p(
             "Trend          :",
             trend,
         )
 
-        print(
+        p(
             "Momentum       :",
             momentum,
         )
 
-        print(
+        p(
             "Bull Score     :",
             bull_score,
         )
 
-        print(
+        p(
             "Bear Score     :",
             bear_score,
         )
 
-        print(
+        p(
             "Bull Probability:",
             bull,
         )
 
-        print(
+        p(
             "Bear Probability:",
             bear,
         )
 
-        print(
+        p(
             "================================\n"
         )
 
