@@ -1,0 +1,68 @@
+{
+  "cost_model": {
+    "fee_instrument_source": "config.instruments",
+    "fee_per_trade": 0.12252002,
+    "slippage_est": null,
+    "total_fees": 8.69892115
+  },
+  "created_at": "2026-09-26T19:44:07+00:00",
+  "dataset_manifest": {
+    "candle_count": 65400,
+    "candle_hash": "75ed7565e447c2dfe19b2cd7607661e01b6883271bb9118c9cc5d6db330da469",
+    "code_revision": "670a99d9a60c40d6f9fec05512da3492a20bef0c",
+    "exchange": "Delta Exchange",
+    "manifest_hash": "222d08673cf27621e25ad84e726b7c7fbcdb97de20912c84163459f61dc68326",
+    "resolution": "1m",
+    "source_hash": null,
+    "source_path": null,
+    "symbol": "SOLUSD",
+    "timezone": "UTC"
+  },
+  "experiment_id": "c217ac5478454726af943e1aebcd3295",
+  "mode": "SWING",
+  "parameters": {
+    "mode": "SWING",
+    "symbol": "SOLUSD"
+  },
+  "result_summary": {
+    "average_duration_minutes": 379.35,
+    "average_r": 0.0845,
+    "breakeven": 0,
+    "ending_balance": 46.43783599,
+    "expectancy": -0.05017132,
+    "fee_per_trade": 0.12252002,
+    "fee_share_of_move": 169.35,
+    "gross_pnl": 5.13675714,
+    "long_losses": 33,
+    "long_pnl": 12.0289126,
+    "long_trades": 52,
+    "long_win_rate": 36.54,
+    "long_wins": 19,
+    "losses": 49,
+    "max_drawdown": 21.78255689,
+    "net_pnl": -3.56216401,
+    "p_values": {
+      "net_expectancy_positive": 0.5845
+    },
+    "profit_factor": 0.9425,
+    "return_percent": -7.1243,
+    "short_losses": 16,
+    "short_pnl": -15.59107661,
+    "short_trades": 19,
+    "short_win_rate": 15.79,
+    "short_wins": 3,
+    "skipped": 64236,
+    "slippage_est": null,
+    "starting_balance": 50.0,
+    "total_decisions": 64516,
+    "total_fees": 8.69892115,
+    "total_notional": 14743.93415714,
+    "total_r": 6.0,
+    "total_trades": 71,
+    "turnover": 294.8787,
+    "win_rate": 30.99,
+    "wins": 22
+  },
+  "status": "COMPLETED",
+  "symbol": "SOLUSD"
+}

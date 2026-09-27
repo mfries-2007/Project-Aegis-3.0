@@ -1,0 +1,109 @@
+{
+  "candles": null,
+  "dataset_manifest": {
+    "candle_count": 0,
+    "candle_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "code_revision": "5ece508a9ed62dbeebeda3380b329201cc347839",
+    "exchange": "Delta Exchange",
+    "manifest_hash": "c5781bdaecdff9c7bb79fc54e3f5a14d0bbb7455339aed36ece77f345835f0bb",
+    "resolution": null,
+    "source_hash": null,
+    "source_path": null,
+    "symbol": "BTCUSD",
+    "timezone": "UTC"
+  },
+  "expectancy_ci": {
+    "ci_lower": 1.0,
+    "ci_upper": 1.0,
+    "confidence": 0.95,
+    "expectancy": 1.0,
+    "iterations": 10000,
+    "note": "only 1 trades (< 20); CI is unreliable at this size",
+    "prob_expectancy_leq_zero": 0.0,
+    "seed": 0,
+    "sufficient": false,
+    "trades": 1
+  },
+  "experiment_id": "ffc7120240114640af130f4d87915f40",
+  "instrument": {
+    "lot_size": 0.001,
+    "tick_size": 0.5
+  },
+  "mode": "SCALP",
+  "strategy_ranking": [],
+  "strategy_stats": {},
+  "summary": {
+    "average_duration_minutes": null,
+    "average_r": null,
+    "breakeven": null,
+    "ending_balance": null,
+    "expectancy": null,
+    "fee_per_trade": null,
+    "fee_share_of_move": null,
+    "gross_pnl": null,
+    "long_losses": null,
+    "long_pnl": null,
+    "long_trades": null,
+    "long_win_rate": null,
+    "long_wins": null,
+    "losses": null,
+    "max_drawdown": null,
+    "net_pnl": 1.0,
+    "profit_factor": null,
+    "return_percent": null,
+    "short_losses": null,
+    "short_pnl": null,
+    "short_trades": null,
+    "short_win_rate": null,
+    "short_wins": null,
+    "skipped": null,
+    "slippage_est": null,
+    "starting_balance": null,
+    "total_decisions": null,
+    "total_fees": null,
+    "total_notional": null,
+    "total_r": null,
+    "total_trades": 1,
+    "turnover": null,
+    "win_rate": null,
+    "wins": null
+  },
+  "symbol": "BTCUSD",
+  "trade_ranking": {
+    "best": [
+      {
+        "confidence": null,
+        "exit_reason": null,
+        "pnl": 1.0,
+        "r_multiple": null,
+        "regime": null,
+        "side": null,
+        "strategy": null,
+        "trade_number": null
+      }
+    ],
+    "by_exit_reason": {
+      "unknown": {
+        "count": 1,
+        "pnl": 1.0
+      }
+    },
+    "worst": [
+      {
+        "confidence": null,
+        "exit_reason": null,
+        "pnl": 1.0,
+        "r_multiple": null,
+        "regime": null,
+        "side": null,
+        "strategy": null,
+        "trade_number": null
+      }
+    ]
+  },
+  "trade_summaries": [
+    {
+      "pnl": 1.0
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "legs": {
+    "BTCUSD_SWING_latest.json": "present",
+    "ETHUSD_SWING_latest.json": "present",
+    "BTCUSD_SCALP_latest.json": "missing (overwritten pre-archive)",
+    "ETHUSD_SCALP_latest.json": "missing (overwritten pre-archive)"
+  },
+  "note": "Round-archiving live since 2026-09-27; missing legs had exports overwritten by later rounds before archiving existed."
+}

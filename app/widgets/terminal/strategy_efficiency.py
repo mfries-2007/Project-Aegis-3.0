@@ -1,5 +1,6 @@
 from PySide6.QtGui import QColor
 from PySide6.QtCore import Qt
+from config.strategy_config import enabled_roster
 from ui import theme as ui_theme
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -17,7 +18,9 @@ class StrategyEfficiencyPanel(QWidget):
 
     The operator's answer to "which strategy took how many trades in
     scalp, in swing, at what PnL and win rate" — sourced from the paper
-    engine's closed-trade store via PaperTradingEngine.strategy_efficiency().
+    engine's closed-trade store via PaperTradingEngine.strategy_efficiency(),
+    rendered against the SELECTED SYMBOL's configured roster so every
+    strategy that may trade the symbol shows, not only ones that traded.
     """
 
     def __init__(self):
@@ -78,7 +81,48 @@ class StrategyEfficiencyPanel(QWidget):
         self._last_report = report or {}
         rows = []
 
-        for strategy, data in self._last_report.items():
+        # Roster-first (2026-09-27 operator spec): list EVERY strategy
+        # configured for the selected symbol — BTC shows its roster,
+        # ETH its own — with zeros where the store has no closed trades
+        # yet, instead of only the strategies that already traded (the
+        # old render listed store strays like "TEST").
+        try:
+            from app.services.symbol_service import symbol_service
+
+            roster = enabled_roster(symbol_service.current())
+        except Exception:  # noqa: BLE001 - panel must never die
+            roster = []
+
+        stats = self._last_report
+        for strategy in roster:
+            data = stats.get(strategy)
+            if data is None:
+                data = {
+                    "total": {"trades": 0, "win_rate": 0.0,
+                              "net_pnl": 0.0, "expectancy": 0.0,
+                              "max_drawdown": 0.0},
+                    "sessions": {},
+                    "decay": {},
+                }
+            total = data.get("total") or {}
+            sessions = data.get("sessions") or {}
+            decay = data.get("decay") or {}
+            verdict = decay.get("verdict", "")
+            for mode, metrics in sorted(sessions.items()):
+                rows.append((
+                    strategy,
+                    str(mode).upper(),
+                    metrics,
+                    verdict,
+                ))
+            if not sessions and total:
+                rows.append((strategy, "-", total, verdict))
+
+        # Store strays that are not on the symbol roster (probe/test
+        # rows) render only with "show strategies with 0 trades" on.
+        for strategy, data in stats.items():
+            if strategy in roster:
+                continue
             total = data.get("total") or {}
             sessions = data.get("sessions") or {}
             decay = data.get("decay") or {}

@@ -1,0 +1,68 @@
+{
+  "cost_model": {
+    "fee_instrument_source": "config.instruments",
+    "fee_per_trade": 0.06348503,
+    "slippage_est": null,
+    "total_fees": 7.8086583
+  },
+  "created_at": "2026-09-26T20:26:39+00:00",
+  "dataset_manifest": {
+    "candle_count": 64797,
+    "candle_hash": "5b5ce1c89e76b77b3f2139040bb4aa93bc101304750f9b472e5fd1ddfa35df0a",
+    "code_revision": "670a99d9a60c40d6f9fec05512da3492a20bef0c",
+    "exchange": "Delta Exchange",
+    "manifest_hash": "2097a5e80380225ce86126719b64fff556eedfc922aa6eb9f9a144a58b377762",
+    "resolution": "1m",
+    "source_hash": null,
+    "source_path": null,
+    "symbol": "DOGEUSD",
+    "timezone": "UTC"
+  },
+  "experiment_id": "6c440e51e2ce422fb0d1dd01948300f5",
+  "mode": "SCALP",
+  "parameters": {
+    "mode": "SCALP",
+    "symbol": "DOGEUSD"
+  },
+  "result_summary": {
+    "average_duration_minutes": 188.22,
+    "average_r": 0.0732,
+    "breakeven": 0,
+    "ending_balance": 19.81773313,
+    "expectancy": -0.04213225,
+    "fee_per_trade": 0.06348503,
+    "fee_share_of_move": 297.32,
+    "gross_pnl": 2.62639143,
+    "long_losses": 61,
+    "long_pnl": -0.87555769,
+    "long_trades": 85,
+    "long_win_rate": 28.24,
+    "long_wins": 24,
+    "losses": 90,
+    "max_drawdown": 10.96172764,
+    "net_pnl": -5.18226687,
+    "p_values": {
+      "net_expectancy_positive": 0.7401
+    },
+    "profit_factor": 0.8846,
+    "return_percent": -20.7291,
+    "short_losses": 29,
+    "short_pnl": -4.30670917,
+    "short_trades": 38,
+    "short_win_rate": 23.68,
+    "short_wins": 9,
+    "skipped": 63389,
+    "slippage_est": null,
+    "starting_balance": 25.0,
+    "total_decisions": 63914,
+    "total_fees": 7.8086583,
+    "total_notional": 13235.01406,
+    "total_r": 9.0,
+    "total_trades": 123,
+    "turnover": 529.4006,
+    "win_rate": 26.83,
+    "wins": 33
+  },
+  "status": "COMPLETED",
+  "symbol": "DOGEUSD"
+}

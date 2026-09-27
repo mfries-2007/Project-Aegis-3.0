@@ -444,13 +444,40 @@ def _demo_report():
     }
 
 
+def _pid_alive(pid: int) -> bool:
+    """Liveness probe with NO console allocation.
+
+    Windows: OpenProcess via ctypes (tasklist/schtasks spawn a visible
+    cmd.exe window when the app runs windowed — the 2026-09-27 flood).
+    POSIX: kill(pid, 0).
+    """
+    import ctypes
+    import os
+
+    if os.name == "nt":
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(
+            PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid)
+        )
+        if handle:
+            kernel32.CloseHandle(handle)
+            return True
+        return False
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except OSError:
+        return False
+
+
 def _round_status_report():
     """Live status of the scheduled 4-launcher backtest round.
 
-    Read-only: parses the round log, checks the task + python process,
-    and stamps export ages. Never raises into the panel.
+    Read-only: parses the round log, checks the runner pid, and stamps
+    export ages. Never raises into the panel. Spawns NO console
+    processes (see _pid_alive — the 2026-09-27 CMD flood).
     """
-    import subprocess
     from pathlib import Path
 
     from core.paths import PROJECT_ROOT
@@ -518,33 +545,30 @@ def _round_status_report():
     else:
         lines.append("No round log yet (backtest_output/round_log.txt).")
 
-    task_status = "unknown"
+    # Round liveness WITHOUT spawning console processes. The 2026-09-27
+    # CMD flood: this report used to run `schtasks` + `tasklist` on
+    # every refresh; from the windowed (pythonw) app each subprocess
+    # allocates a VISIBLE console, and after the 60s auto-refresh was
+    # wired that meant ~2 console windows per minute, all day. File
+    # evidence only now: the round lock's pid (written by run_round.sh)
+    # says whether a round runner is alive.
+    task_status = "idle"
+    lock = PROJECT_ROOT / "backtest_output" / "round.lock"
     try:
-        out = subprocess.run(
-            ["schtasks", "/Query", "/TN", "AEGIS_BacktestRound",
-             "/FO", "LIST"],
-            capture_output=True, text=True, timeout=8,
-        )
-        for entry in (out.stdout or "").splitlines():
-            if "Status" in entry and ":" in entry:
-                task_status = entry.split(":", 1)[1].strip()
-                break
-    except Exception:  # noqa: BLE001 - status is best-effort
-        pass
-    lines.append(f"Scheduled task AEGIS_BacktestRound: {task_status}")
+        lock_pid = int(lock.read_text(encoding="utf-8").strip() or 0)
+    except (OSError, ValueError):
+        lock_pid = 0
+    if lock_pid > 0 and _pid_alive(lock_pid):
+        task_status = f"running (pid {lock_pid})"
+    lines.append(f"Round runner: {task_status}")
 
-    try:
-        out = subprocess.run(
-            ["tasklist", "/FI", "IMAGENAME eq python.exe"],
-            capture_output=True, text=True, timeout=8,
-        )
-        python_rows = [
-            entry for entry in (out.stdout or "").splitlines()
-            if "python.exe" in entry
-        ]
-        lines.append(f"python processes: {len(python_rows)}")
-    except Exception:  # noqa: BLE001
-        lines.append("python processes: unknown")
+    progress_dir = PROJECT_ROOT / "data" / "backtests" / "progress"
+    heartbeat_count = (
+        sum(1 for _ in progress_dir.rglob("*.json"))
+        if progress_dir.exists()
+        else 0
+    )
+    lines.append(f"launcher heartbeats on disk: {heartbeat_count}")
 
     backtest_dir = PROJECT_ROOT / "data" / "backtests"
     if backtest_dir.exists():

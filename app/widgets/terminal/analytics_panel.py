@@ -101,8 +101,21 @@ class AnalyticsPanel(QWidget):
         # tracks its data without a per-tick re-render.
         self._auto_timer = QTimer(self)
         self._auto_timer.setInterval(ANALYTICS_REFRESH_MS)
-        self._auto_timer.timeout.connect(self.refresh)
+        self._auto_timer.timeout.connect(self._auto_tick)
         self._auto_timer.start()
+
+    def _auto_tick(self):
+        """Auto-refresh only while the terminal is visible.
+
+        The report builders are file reads (never subprocess spawns —
+        console exes allocate a visible cmd.exe window from a windowed
+        app, the 2026-09-27 flood). Hidden windows still get Qt timers,
+        so the visibility check also stops pointless rebuilds while
+        minimized or closed-to-tray.
+        """
+        if not self.isVisible():
+            return
+        self.refresh()
 
     # -------------------------------------------------
     # Rendering

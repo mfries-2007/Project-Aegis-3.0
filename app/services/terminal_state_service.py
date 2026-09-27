@@ -66,6 +66,11 @@ class TerminalStateService:
         if live_price is not None:
             market.price = live_price
             self.paper.update_price(self.symbol.current(), live_price)
+            # (Cross-symbol feed deliberately NOT done here: feeding one
+            # symbol's price to another instantly fake-stops positions —
+            # BTCUSD 84000 fed to an ETHUSD short at stop 3050 is an
+            # instant stop-out. Each rotation symbol gets its own price
+            # from the scanner tick, which fetches per-symbol prices.)
 
         portfolio = self.portfolio.build()
 

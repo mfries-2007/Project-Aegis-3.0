@@ -58,6 +58,11 @@ _consecutive_failures = 0
 # Maintenance ceiling: even without errors, an hours-old bundle is
 # rebuilt so connection rot can never silently accumulate.
 _SERVICES_MAX_AGE = 3600.0
+# Bar-close analysis window: ticks within this many seconds after a 1m
+# bucket rolls see a COMPLETE last candle (the backtest's evaluation
+# model). All other ticks skip — mid-bar analysis never produced an
+# execution_ready candidate (0/63 in the 2026-09-27 accrual audit).
+_BAR_CLOSE_WINDOW = 10
 _index = 0
 _busy = False
 _last_liveness_at = 0
@@ -215,6 +220,23 @@ def scan_once(services=None):
 
         end = int(time.time())
         start = end - 1000 * 60
+        # BAR-CLOSE GATE (2026-09-27 accrual analysis): Delta's candle
+        # endpoint includes the FORMING bucket, and 663/749 ticks landed
+        # mid-bar. A strategy evaluated mid-bar sees a partial candle —
+        # the entry trigger (close beyond the previous bar's extreme
+        # WITH a completed body) essentially never passes on forming
+        # data, which is why 0/63 conf>=70 ticks ever reached
+        # execution_ready. The backtest evaluates bar-closes; live must
+        # too: analyze only in the first seconds after a 1m bucket
+        # rolls, when the last candle is complete. Off-bucket ticks are
+        # skipped (not errors); position management continues on the
+        # next fresh bar.
+        if end % 60 > _BAR_CLOSE_WINDOW:
+            return {
+                "symbol": symbol,
+                "mode": mode,
+                "skipped": "mid_bar",
+            }
         candles_1m = terminal.market.candles.history(symbol, "1m", start, end)
         candles_5m = terminal.market.candles.history(symbol, "5m", start, end)
         candles_15m = terminal.market.candles.history(
@@ -254,6 +276,16 @@ def scan_once(services=None):
         payload = automation_decision(
             analysis, decision, trade_candidate or {}, price
         )
+        # Feed THIS symbol's live price to the paper engine so its
+        # stop/target exits evaluate for every rotation symbol, not
+        # just the GUI's current one (2026-09-27 bug: update_price ran
+        # only for the selected symbol, so a PAPER_SYSTEM position on a
+        # non-selected symbol never hit SL/TP — it stayed open forever
+        # and the efficiency/phase trackers never saw a close).
+        try:
+            paper_trading_service.update_price(symbol, price)
+        except (RuntimeError, ValueError):
+            pass
         paper_trading_service.automation_tick(payload)
 
         ready = bool(payload.get("execution_ready"))

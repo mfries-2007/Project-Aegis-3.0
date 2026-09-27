@@ -1,0 +1,4 @@
+{
+  "legs": {},
+  "note": "Aborted retry (round_log 22:03->22:04, BTC swing exit=1): closed before any leg export was written."
+}
