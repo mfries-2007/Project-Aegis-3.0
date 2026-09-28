@@ -5,6 +5,7 @@ Candle Database
 from __future__ import annotations
 
 import sqlite3
+import threading
 from pathlib import Path
 
 from core.paths import DATA_DIR
@@ -14,6 +15,13 @@ class CandleDatabase:
 
 
     DB_PATH = DATA_DIR / "aegis.db"
+
+    # One writer at a time: the connection is shared across the
+    # per-symbol persist threads (check_same_thread=False), and two
+    # threads interleaving cursor.execute on one connection raises
+    # "sqlite3.InterfaceError: bad parameter or other API misuse"
+    # (2026-09-28, every 5m persist crashed under the always-on app).
+    _write_lock = threading.Lock()
 
 
     def __init__(self):
@@ -83,6 +91,19 @@ class CandleDatabase:
     # ---------------------------------
 
     def save_many(
+        self,
+        symbol,
+        resolution,
+        candles,
+    ):
+        with self._write_lock:
+            return self._save_many_locked(
+                symbol,
+                resolution,
+                candles,
+            )
+
+    def _save_many_locked(
         self,
         symbol,
         resolution,

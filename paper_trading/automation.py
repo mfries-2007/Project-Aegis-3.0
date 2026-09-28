@@ -64,8 +64,15 @@ MAX_AUTO_ENTRIES_PER_DAY = 20
 # trigger-confirmation requirement additionally filters the one-bar
 # noise the production tiers were built to avoid. Guards unchanged:
 # per-symbol one-position, daily fee cap, loss-streak pause, kill switch.
-PAPER_ACCRUAL_MIN_CONFIDENCE = 75
-PAPER_ACCRUAL_CONFIRMATIONS = {"trigger"}
+PAPER_ACCRUAL_MIN_CONFIDENCE = 65
+# Stricter confirmations compensate for the lower confidence floor:
+# the 2026-09-28 evidence pass showed live candidates only reach
+# p90 = 73 (a 75 floor ≈ never fires), while the backtest's profitable
+# band is 85+. The accrual tier exists to collect stamped rows so the
+# trigger-confirmed 65+ band can be validated on live data — trading
+# nothing collects nothing. The verdict engine's trigger + volume
+# stamps keep the rows measuring real setups, not noise.
+PAPER_ACCRUAL_CONFIRMATIONS = {"trigger", "volume"}
 
 # EXPECTANCY-SCALED SIZING (2026-09-27 operator lever): flat 1-lot means
 # winners never compound and losers bleed at the same rate. Scale the

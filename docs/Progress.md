@@ -1703,3 +1703,36 @@ validated issue.
   trades = raise the floor before touching the cap; net-positive =
   keep everything).
 - Full suite: 893 passed.
+
+## 2026-09-28 (late evening) — missed-round diagnosis, paper floor retune, candle-DB race fix
+
+- **19:55 round fired 1.5h late, not missed.** The laptop slept/on battery
+  at 19:55; `AEGIS_BacktestRound` had `WakeToRun=False`,
+  `StartWhenAvailable=False`, battery restrictions. Fixed
+  (`backtest_output/fix_task_settings.ps1`): round + Polymarket now
+  wake/catch-up/battery-ok. UptimeStart + Watchdog still need one
+  elevation approval (registration wrote them elevated; this session's
+  non-elevated Set-ScheduledTask is denied — script is ready to run).
+- **Candle persistence was silently broken all day:** every 5m persist
+  thread crashed with `sqlite3.InterfaceError` — three per-symbol
+  persist threads shared one SQLite connection without a lock. Added
+  `CandleDatabase._write_lock` (save_many serialized). Concurrent
+  writer test: 0 errors. This also silently starved the candle DB that
+  backtests/oracles read.
+- **Paper floor retuned on evidence:** live candidates p90 = 73 (799
+  rejects) — a 75 floor meant the accrual tier could almost never
+  fire. Floor 65 + stricter stamps (`trigger` AND `volume`). Backtest
+  band table from round (4): 85+ is the profitable band (net +5.41,
+  avg +0.19); 65–79 collected rows but net-negative — so the 65+ rows
+  are for VALIDATING the trigger-confirmed sub-band live, not for
+  simulating profits. Daily cap stays 20.
+- **REJECT ledger now names the real blocker** (conf<65 / not_valid /
+  no_trigger_stamp / no_side) instead of the candidate label — the
+  morning check no longer needs forensics.
+- **Demo autopilot verified wired end-to-end:** boot audit shows ARMED
+  "scheduled autostart" (21:20 restart), `.env` has testnet keys,
+  `demo_trading_service.tick()` fires real testnet market orders +
+  brackets on the first execution-ready decision. It was never broken
+  — it was starving on the same confidence drought as paper.
+- Tests: paper automation suite updated for the 65 floor; 43 targeted
+  tests green.

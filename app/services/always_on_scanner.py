@@ -306,6 +306,25 @@ def scan_once(services=None):
             # the ledger (2026-09-27). One compact row per rejection:
             # the strongest blocker, not the whole reasons list.
             reasons = decision.get("reasons") or []
+            # The actual blocking gate, not just the candidate label:
+            # without this the ledger shows "why: Bullish Break Of
+            # Structure" for ticks that were really rejected by the
+            # accrual floor / confirmation stamps / validity (the
+            # 2026-09-28 morning-check blind spot).
+            conf = int(payload.get("confidence") or 0)
+            stamp = payload.get("confirmations") or {}
+            blockers = []
+            if conf < 65:
+                blockers.append(f"conf<{65}")
+            if not payload.get("valid"):
+                blockers.append("not_valid")
+            if not stamp.get("trigger"):
+                blockers.append("no_trigger_stamp")
+            if not payload.get("side"):
+                blockers.append("no_side")
+            why = (
+                "+".join(blockers) or str(reasons[0])[:120]
+            ) if blockers else str(reasons[0])[:120]
             _log(
                 {
                     "ts": int(time.time()),
@@ -313,7 +332,7 @@ def scan_once(services=None):
                     "symbol": symbol,
                     "mode": mode,
                     "confidence": payload.get("confidence"),
-                    "why": str(reasons[0])[:120] if reasons else "no_candidate",
+                    "why": why if blockers else (str(reasons[0])[:120] if reasons else "no_candidate"),
                 }
             )
         _consecutive_failures = 0

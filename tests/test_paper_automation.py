@@ -118,11 +118,12 @@ def test_accrual_tier_requires_trigger(tmp_path):
 def test_accrual_tier_respects_confidence_floor(tmp_path):
     service = make_service(tmp_path)
     automation = PaperAutomation(service)
-    # 74 sits in the losing 70-74 band (net -9.13) — one point below
-    # the 75 floor is rejected, not just deep-below candidates.
-    assert automation.tick(_accrual_decision(confidence=65), "PAPER") is None
+    # Floor is 65 with trigger+volume stamps (2026-09-28 retune: live
+    # candidates only reach p90=73, so 75 collected nothing). Below
+    # the floor is rejected even with a perfect stamp.
+    assert automation.tick(_accrual_decision(confidence=60), "PAPER") is None
     assert not service.engine.positions
-    assert automation.tick(_accrual_decision(confidence=74), "PAPER") is None
+    assert automation.tick(_accrual_decision(confidence=64), "PAPER") is None
     assert not service.engine.positions
 
 
