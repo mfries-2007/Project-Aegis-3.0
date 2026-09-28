@@ -4,3 +4,5 @@
 {"event": "CLOSED", "price": 84000.0, "symbol": "BTCUSD", "timestamp": "2026-09-27T04:47:38.300695+00:00", "trade_id": "94b8ec31bf14455f8749c9ee93db60a3"}
 {"event": "OPENED", "symbol": "BTCUSD", "timestamp": "2026-09-27T06:58:45.282241+00:00", "trade_id": "7f5d90f2a7f042eaaaffcd57f699c51a"}
 {"event": "CLOSED", "price": 84558.5, "symbol": "BTCUSD", "timestamp": "2026-09-27T09:10:58.608829+00:00", "trade_id": "7f5d90f2a7f042eaaaffcd57f699c51a"}
+{"event": "OPENED", "symbol": "ETHUSD", "timestamp": "2026-09-27T10:37:01.511262+00:00", "trade_id": "0cc34cb858ec402f923d83d5f0979510"}
+{"event": "CLOSED", "price": 3050.0, "symbol": "ETHUSD", "timestamp": "2026-09-27T10:37:01.514219+00:00", "trade_id": "0cc34cb858ec402f923d83d5f0979510"}

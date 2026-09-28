@@ -1,0 +1,51 @@
+{
+ "symbol": "ETHUSD",
+ "resolution": "1m",
+ "lookback": 400,
+ "horizon": 30,
+ "sample_count": 4,
+ "eval_points_requested": 3,
+ "eval_points_ok": 3,
+ "calibration_mid": 0.0,
+ "calibration_end": 0.0,
+ "directional_accuracy": 33.3,
+ "wall_seconds": 39.2,
+ "records": [
+  {
+   "t": 43475,
+   "entry": 1894.55,
+   "realized_end": 1898.2,
+   "fc_median_end": 1894.4835,
+   "fc_p10_end": 1894.4835,
+   "fc_p90_end": 1894.4835,
+   "in_band_mid": false,
+   "in_band_end": false,
+   "direction_hit": false,
+   "seconds": 13.8
+  },
+  {
+   "t": 86550,
+   "entry": 2505.35,
+   "realized_end": 2505.4,
+   "fc_median_end": 2511.1021,
+   "fc_p10_end": 2511.1021,
+   "fc_p90_end": 2511.1021,
+   "in_band_mid": false,
+   "in_band_end": false,
+   "direction_hit": true,
+   "seconds": 12.6
+  },
+  {
+   "t": 129625,
+   "entry": 2713.15,
+   "realized_end": 2701.35,
+   "fc_median_end": 2713.821,
+   "fc_p10_end": 2713.821,
+   "fc_p90_end": 2713.821,
+   "in_band_mid": false,
+   "in_band_end": false,
+   "direction_hit": false,
+   "seconds": 12.7
+  }
+ ]
+}

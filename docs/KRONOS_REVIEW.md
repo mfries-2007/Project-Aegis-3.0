@@ -109,3 +109,37 @@ environment; the oracle runs in an isolated venv (or a pip
 verdict doc format is pre-registered in docs/ROUND_CHANGES.md style:
 calibration containment + net-improvement gate, else the idea dies
 cleanly.
+
+---
+
+## Stage 0 RESULT (2026-09-27/28 run) — DIES CLEANLY
+
+Pre-registered verdict, no spin:
+
+| | ETHUSD | BTCUSD |
+|---|---|---|
+| eval points (n) | 30 | 30 |
+| horizon | 120m, 4 paths/point | 120m, 4 paths/point |
+| calibration (mid-horizon containment) | **20.0%** | **6.7%** |
+| gate | >= 60% | >= 60% |
+| directional accuracy | 60.0% | **46.7%** (below coin flip) |
+| median envelope width @ end | 0.297% of price | 0.052% of price |
+| median cost/point (2 threads) | 64 s | 63 s |
+
+**The gate is not close.** The zero-shot Kronos-mini envelope contains
+realized price 3-9x LESS often than required — realized price escaped
+the band routinely. On BTC the forecast paths are near-degenerate
+(0.05% median width ≈ one 1m candle) AND still miss, and directional
+accuracy is worse than random. The model, zero-shot on our data, has
+no usable signal at the 1m/120m horizon.
+
+- Net-improvement replay (Stage 0b) is NOT justified: there is nothing
+  to weight confidence with — garbage in, garbage out.
+- Stage 1 (fine-tune on our candles) remains the only resurrection
+  path, and the evidence budget for it is one bounded attempt AFTER
+  the fee/maker levers are exhausted — not before. The CPU cost
+  measured here (~63 s/point, ~16h wall for 60 points under
+  contention) also means any future run belongs on the nightly
+  schedule, never interactive.
+- Artifacts: data/kronos_oracle/oracle_{ETHUSD,BTCUSD}_*.json,
+  aggregator `tools/kronos_evidence.py` (prints this table on demand).

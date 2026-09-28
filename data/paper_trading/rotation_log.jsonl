@@ -974,3 +974,250 @@
 {"confidence": 36, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790504531, "why": "BUY Order Block (INSTITUTIONAL)"}
 {"confidence": 36, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790504591, "why": "BUY Order Block (INSTITUTIONAL)"}
 {"confidence": 40, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790504650, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 56, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790504711, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 46, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790504774, "why": "SELL Order Block (INSTITUTIONAL)"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1790504774}
+{"confidence": 57, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790504779, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 45, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790504831, "why": "SELL Order Block (INSTITUTIONAL)"}
+{"confidence": 56, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790504832, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 44, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790504890, "why": "SELL Order Block (INSTITUTIONAL)"}
+{"confidence": 45, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790504891, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 45, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790504951, "why": "SELL Order Block (INSTITUTIONAL)"}
+{"confidence": 48, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790504954, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 55, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790505012, "why": "Discount Zone"}
+{"confidence": 48, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790505020, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 57, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790505071, "why": "Discount Zone"}
+{"confidence": 49, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790505072, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 55, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790505131, "why": "Discount Zone"}
+{"confidence": 49, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790505132, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 55, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790505190, "why": "Discount Zone"}
+{"confidence": 49, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790505192, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 59, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790505251, "why": "Discount Zone"}
+{"confidence": 49, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790505252, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 59, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790505311, "why": "BUY FVG (VERY_HIGH)"}
+{"confidence": 54, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790505312, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 65, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790505371, "why": "BUY FVG (VERY_HIGH)"}
+{"confidence": 54, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790505372, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 55, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790505431, "why": "Discount Zone"}
+{"confidence": 49, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790505432, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1790505456}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790505456}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790505456}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790505456}
+{"confidence": 56, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790505491, "why": "Discount Zone"}
+{"confidence": 49, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790505494, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 58, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790505551, "why": "Discount Zone"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1790505553}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790505553}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790505553}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790505553}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1790505553}
+{"confidence": 49, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790505553, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1790505568}
+{"confidence": 58, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790505611, "why": "Discount Zone"}
+{"confidence": 49, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790505613, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 58, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790505671, "why": "Discount Zone"}
+{"confidence": 49, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790505674, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 58, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790505731, "why": "Discount Zone"}
+{"confidence": 49, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790505735, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 57, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790505792, "why": "Bearish Break Of Structure"}
+{"confidence": 52, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790505794, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1790505825}
+{"confidence": 57, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790505852, "why": "Bearish Break Of Structure"}
+{"confidence": 49, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790505857, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"event": "SERVICES_REBUILD", "ts": 1790505880, "why": "max_age"}
+{"event": "LIVENESS", "index": 121, "interval_s": 30, "pairs": 2, "ts": 1790505880}
+{"confidence": 57, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790505911, "why": "Bearish Break Of Structure"}
+{"confidence": 43, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790505915, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 57, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790505971, "why": "Bearish Break Of Structure"}
+{"confidence": 43, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790505974, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 57, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790506032, "why": "Bearish Break Of Structure"}
+{"confidence": 46, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790506034, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1790506146}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790506146}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790506146}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790506146}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1790506716}
+{"confidence": 38, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790506753, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1790507576}
+{"confidence": 48, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790509261, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 47, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790509321, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 40, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790509382, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 40, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790509443, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 44, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790509503, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 34, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790509562, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 35, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790509622, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 44, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790509682, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 41, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790509742, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 44, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790509802, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 45, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790509862, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 46, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790509922, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 52, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790509982, "why": "Bullish Break Of Structure"}
+{"confidence": 54, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790510042, "why": "Bullish Break Of Structure"}
+{"confidence": 48, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790510102, "why": "Bullish Break Of Structure"}
+{"confidence": 46, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790510162, "why": "Bullish Break Of Structure"}
+{"confidence": 46, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790510222, "why": "Bullish Break Of Structure"}
+{"confidence": 49, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790510282, "why": "Bullish Break Of Structure"}
+{"confidence": 42, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790510343, "why": "Bullish Break Of Structure"}
+{"confidence": 44, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790510403, "why": "Bullish Break Of Structure"}
+{"confidence": 48, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790510462, "why": "Bullish Break Of Structure"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1790510480}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790510480}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790510480}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790510480}
+{"confidence": null, "event": "REJECT", "mode": "SCALP", "symbol": "BTCUSD", "ts": 1000000025, "why": "no_candidate"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1000000025}
+{"confidence": 50, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790510523, "why": "Bullish Break Of Structure"}
+{"confidence": 50, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790510584, "why": "Bullish Break Of Structure"}
+{"confidence": 51, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790510643, "why": "Bullish Break Of Structure"}
+{"confidence": 57, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790510704, "why": "Bullish Break Of Structure"}
+{"confidence": 57, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790510763, "why": "Bullish Break Of Structure"}
+{"confidence": 58, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790510824, "why": "Bullish Break Of Structure"}
+{"confidence": 58, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790510882, "why": "Bullish Break Of Structure"}
+{"confidence": 58, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790510943, "why": "Bullish Break Of Structure"}
+{"confidence": 73, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790511003, "why": "Bullish Break Of Structure"}
+{"confidence": 59, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790511063, "why": "Bullish Break Of Structure"}
+{"confidence": 54, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790511123, "why": "Bullish Break Of Structure"}
+{"event": "SERVICES_REBUILD", "ts": 1790511180, "why": "max_age"}
+{"event": "LIVENESS", "index": 121, "interval_s": 30, "pairs": 2, "ts": 1790511180}
+{"confidence": 73, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790511246, "why": "Bullish Break Of Structure"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1790511250}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790511250}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790511250}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790511250}
+{"confidence": null, "event": "REJECT", "mode": "SCALP", "symbol": "BTCUSD", "ts": 1000000025, "why": "no_candidate"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1000000025}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1790511273}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790511273}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790511273}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790511273}
+{"confidence": null, "event": "REJECT", "mode": "SCALP", "symbol": "BTCUSD", "ts": 1000000025, "why": "no_candidate"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1000000025}
+{"confidence": 59, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790511303, "why": "Bullish Break Of Structure"}
+{"confidence": 52, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790511364, "why": "SELL Order Block (INSTITUTIONAL)"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1790511409}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790511409}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790511409}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790511409}
+{"confidence": null, "event": "REJECT", "mode": "SCALP", "symbol": "BTCUSD", "ts": 1000000025, "why": "no_candidate"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1000000025}
+{"confidence": 52, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790511423, "why": "SELL Order Block (INSTITUTIONAL)"}
+{"confidence": 52, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790511483, "why": "SELL Order Block (INSTITUTIONAL)"}
+{"confidence": 65, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790511544, "why": "Bullish Break Of Structure"}
+{"confidence": 49, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790511605, "why": "SELL Order Block (INSTITUTIONAL)"}
+{"confidence": 65, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790511662, "why": "Bullish Break Of Structure"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1790511695}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790511695}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790511695}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790511695}
+{"confidence": null, "event": "REJECT", "mode": "SCALP", "symbol": "BTCUSD", "ts": 1000000025, "why": "no_candidate"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1000000025}
+{"confidence": 70, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790511732, "why": "Bullish Break Of Structure"}
+{"confidence": 70, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790511801, "why": "Bullish Break Of Structure"}
+{"confidence": 70, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790511848, "why": "Bullish Break Of Structure"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1790511870}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790511870}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790511870}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790511870}
+{"confidence": null, "event": "REJECT", "mode": "SCALP", "symbol": "BTCUSD", "ts": 1000000025, "why": "no_candidate"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1000000025}
+{"confidence": 54, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790511907, "why": "SELL Order Block (INSTITUTIONAL)"}
+{"confidence": 46, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790511972, "why": "SELL Order Block (INSTITUTIONAL)"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1790511978}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790511978}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790511978}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790511978}
+{"confidence": null, "event": "REJECT", "mode": "SCALP", "symbol": "BTCUSD", "ts": 1000000025, "why": "no_candidate"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1000000025}
+{"confidence": 70, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790512030, "why": "Bullish Break Of Structure"}
+{"confidence": 46, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790512096, "why": "SELL Order Block (INSTITUTIONAL)"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1790512106}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790512107}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790512107}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790512107}
+{"confidence": null, "event": "REJECT", "mode": "SCALP", "symbol": "BTCUSD", "ts": 1000000025, "why": "no_candidate"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1000000025}
+{"confidence": 46, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790512158, "why": "SELL Order Block (INSTITUTIONAL)"}
+{"confidence": 51, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790512205, "why": "Bullish Break Of Structure"}
+{"confidence": 51, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790512266, "why": "Bullish Break Of Structure"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1790512516}
+{"confidence": 65, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790512572, "why": "Bullish Break Of Structure"}
+{"confidence": 65, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790512631, "why": "Bullish Break Of Structure"}
+{"confidence": 39, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790512690, "why": "SELL Order Block (INSTITUTIONAL)"}
+{"confidence": 53, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790512751, "why": "SELL Order Block (INSTITUTIONAL)"}
+{"confidence": 67, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790512810, "why": "BUY FVG (VERY_HIGH)"}
+{"confidence": 68, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790512871, "why": "BUY FVG (VERY_HIGH)"}
+{"confidence": 68, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790512932, "why": "BUY FVG (VERY_HIGH)"}
+{"confidence": 68, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790512991, "why": "BUY FVG (VERY_HIGH)"}
+{"confidence": 64, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790513051, "why": "Bullish Higher TF Alignment"}
+{"confidence": 54, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790513111, "why": "SELL Order Block (INSTITUTIONAL)"}
+{"confidence": 47, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790513173, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 52, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790513231, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 51, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790513291, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 51, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790513352, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 64, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790513412, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 51, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790513471, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 51, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790513531, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 68, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790513592, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 67, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790513651, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 67, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790513711, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 49, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790513772, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 49, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790513831, "why": "BUY Order Block (INSTITUTIONAL)"}
+{"confidence": 58, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790513891, "why": "Bearish Break Of Structure"}
+{"confidence": 56, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790513952, "why": "Bearish Break Of Structure"}
+{"confidence": 59, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790514013, "why": "Bearish Break Of Structure"}
+{"confidence": 59, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790514072, "why": "Bearish Break Of Structure"}
+{"confidence": 59, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790514133, "why": "Bearish Break Of Structure"}
+{"confidence": 51, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790514192, "why": "Bearish Break Of Structure"}
+{"confidence": 56, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790514252, "why": "Bearish Break Of Structure"}
+{"confidence": 56, "event": "REJECT", "mode": "SWING", "symbol": "BTCUSD", "ts": 1790514313, "why": "Bearish Break Of Structure"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1790514796}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790514796}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790514796}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790514796}
+{"confidence": null, "event": "REJECT", "mode": "SCALP", "symbol": "BTCUSD", "ts": 1000000025, "why": "no_candidate"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1000000025}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1790515633}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790515633}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790515633}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790515633}
+{"confidence": null, "event": "REJECT", "mode": "SCALP", "symbol": "BTCUSD", "ts": 1000000025, "why": "no_candidate"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1000000025}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1790515744}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790515744}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790515744}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790515744}
+{"confidence": null, "event": "REJECT", "mode": "SCALP", "symbol": "BTCUSD", "ts": 1000000025, "why": "no_candidate"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1000000025}
+{"event": "SERVICES_REBUILD", "ts": 1790516144, "why": "max_age"}
+{"event": "LIVENESS", "index": 122, "interval_s": 30, "pairs": 2, "ts": 1790516144}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1790517794}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1790518758}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790518758}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790518759}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790518759}
+{"confidence": null, "event": "REJECT", "mode": "SCALP", "symbol": "BTCUSD", "ts": 1000000025, "why": "no_candidate"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1000000025}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1790518860}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790518860}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790518860}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790518860}
+{"confidence": null, "event": "REJECT", "mode": "SCALP", "symbol": "BTCUSD", "ts": 1000000025, "why": "no_candidate"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1000000025}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1790518968}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790518968}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790518968}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790518968}
+{"confidence": null, "event": "REJECT", "mode": "SCALP", "symbol": "BTCUSD", "ts": 1000000025, "why": "no_candidate"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1000000025}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1790519247}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790519247}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790519247}
+{"event": "LIVENESS", "index": 0, "interval_s": 30, "pairs": 2, "ts": 1790519247}
+{"confidence": null, "event": "REJECT", "mode": "SCALP", "symbol": "BTCUSD", "ts": 1000000025, "why": "no_candidate"}
+{"event": "LIVENESS", "index": 1, "interval_s": 30, "pairs": 2, "ts": 1000000025}
+{"event": "SERVICES_REBUILD", "ts": 1790521403, "why": "max_age"}
+{"event": "LIVENESS", "index": 121, "interval_s": 30, "pairs": 2, "ts": 1790521403}
+{"confidence": 62, "event": "REJECT", "mode": "SCALP", "symbol": "ETHUSD", "ts": 1790522948, "why": "Premium Zone"}
+{"event": "LIVENESS", "index": 241, "interval_s": 30, "pairs": 2, "ts": 1790525003}
+{"event": "SERVICES_REBUILD", "ts": 1790525034, "why": "max_age"}

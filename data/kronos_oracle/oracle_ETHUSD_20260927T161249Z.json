@@ -1,0 +1,59 @@
+{
+ "symbol": "ETHUSD",
+ "resolution": "1m",
+ "lookback": 400,
+ "horizon": 60,
+ "sample_count": 4,
+ "eval_points_requested": 3,
+ "eval_points_ok": 3,
+ "calibration_mid": 33.3,
+ "calibration_end": 33.3,
+ "directional_accuracy": 66.7,
+ "median_band_width_pct": 0.188,
+ "median_seconds_per_point": 25.6,
+ "wall_seconds": 77.9,
+ "records": [
+  {
+   "t": 43465,
+   "entry": 1891.3,
+   "realized_end": 1900.75,
+   "fc_median_end": 1893.3779,
+   "fc_p10_end": 1889.5164,
+   "fc_p90_end": 1906.0945,
+   "band_width_end": 16.578,
+   "band_width_pct": 0.877,
+   "in_band_mid": false,
+   "in_band_end": true,
+   "direction_hit": true,
+   "seconds": 25.6
+  },
+  {
+   "t": 86530,
+   "entry": 2491.15,
+   "realized_end": 2502.0,
+   "fc_median_end": 2481.355,
+   "fc_p10_end": 2479.4641,
+   "fc_p90_end": 2484.1403,
+   "band_width_end": 4.6762,
+   "band_width_pct": 0.188,
+   "in_band_mid": false,
+   "in_band_end": false,
+   "direction_hit": false,
+   "seconds": 26.8
+  },
+  {
+   "t": 129595,
+   "entry": 2714.3,
+   "realized_end": 2701.35,
+   "fc_median_end": 2713.1412,
+   "fc_p10_end": 2710.781,
+   "fc_p90_end": 2713.523,
+   "band_width_end": 2.742,
+   "band_width_pct": 0.101,
+   "in_band_mid": true,
+   "in_band_end": false,
+   "direction_hit": true,
+   "seconds": 25.5
+  }
+ ]
+}

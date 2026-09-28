@@ -1,4 +1,9 @@
 {
-  "active": null,
-  "last_serial": 4
+  "active": {
+    "folder": "27-09-26 1747 to 1747 (5)",
+    "locked": false,
+    "serial": 5,
+    "start": "2026-09-27T17:47:07"
+  },
+  "last_serial": 5
 }
