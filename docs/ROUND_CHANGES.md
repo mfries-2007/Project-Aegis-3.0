@@ -246,3 +246,37 @@ stop + tighter coil (gross stays ~+0.9, fees < 0.9); BTC swing's MACD
 cell clears PF 1.3 with the 1.4x stop. If ETH swing stays ≤ 25% WR, the
 swing mode itself is the wrong instrument for ETH's character and the
 next pass restricts ETH to scalp-only.
+
+---
+
+## Round "27-09-26 1747 to 1747 (5)" — 2026-09-28 (running) — what changed in the system
+
+Round exports: `data/backtests/output/27-09-26 1747 to 1747 (5)/`
+(BTC swing COMPLETE 561 trades; ETH swing in flight; scalp legs next).
+
+**Changes made while this round runs (its exports will validate them next round):**
+
+1. **backtest_status.bat was missing entirely** — docs and run_round.sh
+   reference it, but the file never existed after the round-folder
+   migration. Restored (`backtest_output/backtest_status.bat`).
+2. **backtest_status showed nothing live even during a running round:**
+   `load_progress_files()` only scanned `data/backtests/progress/`, but
+   the 2026-09-27 round-folder migration moved live heartbeats into
+   `output/<round folder>/<pid>.json`. The reader now scans BOTH trees
+   and skips non-progress json (run exports share the folders). Live
+   RUN row verified appearing within seconds.
+3. **Round-window guard for research jobs:** `dated_export.is_round_running()`
+   (fresh runner lock OR a live progress heartbeat). `tools/kronos_oracle.py`
+   now REFUSES to start while a round holds the machine (override:
+   `--ignore-round`). Prevents a repeat of the 16.3h oracle/round CPU
+   collision.
+4. Paper accrual floor 65 + trigger/volume stamps (from today's evidence
+   pass — see Progress.md).
+5. Candle-DB write race fixed (today's earlier commit) — the archives
+   this round reads are no longer silently starving.
+
+**Hypothesis for the next round:** with the maker flag live in the
+autostart environment and the 65+stamp floor, PAPER_SYSTEM entries and
+REST_PLACED events should appear in the ledger within the first hours;
+the round exports should show unchanged backtest numbers (these changes
+do not touch strategy math — only accrual, visibility, and scheduling).

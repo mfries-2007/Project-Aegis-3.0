@@ -234,6 +234,30 @@ def end_round() -> Path | None:
     return renamed
 
 
+def is_round_running() -> bool:
+    """True while a scheduled/manual backtest round holds the lock —
+    including live legs heartbeating progress right now (the lock file
+    can go stale mid-leg if the shell died; a fresh progress heartbeat
+    means a leg is still consuming the CPU the round owns).
+
+    Long-running research jobs (Kronos oracle etc.) call this BEFORE
+    starting so they never steal the machine from a round (the
+    2026-09-27 overnight oracle ran 16.3h against the scheduled round).
+    """
+    if _lock_active():
+        return True
+    from backtesting.progress import load_progress_files
+
+    for entry in load_progress_files():
+        if entry.get("status") == "running" and not entry.get(
+            "stale"
+        ):
+            # Fresh heartbeat: a leg is alive right now.
+            if entry.get("age_seconds", 1e18) < 180:
+                return True
+    return False
+
+
 def trade_ranking(trades, n=RANK_N) -> dict:
     """Best/worst trades and the exit-reason pnl split from trade_summaries."""
     rows = [

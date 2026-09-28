@@ -264,6 +264,11 @@ def _verdict(summary: dict) -> list[str]:
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument(
+        "--ignore-round",
+        action="store_true",
+        help="run even when a backtest round holds the machine (default: refuse)",
+    )
     parser.add_argument("--symbol", default="ETHUSD")
     parser.add_argument("--eval-points", type=int, default=40)
     parser.add_argument("--horizon", type=int, default=60)
@@ -271,6 +276,20 @@ def main(argv=None):
     parser.add_argument("--stride", type=int, default=0)
     parser.add_argument("--sample-count", type=int, default=8)
     args = parser.parse_args(argv)
+
+    # Round-window guard: an oracle run costs hours of CPU; overlapping
+    # a scheduled round doubles both runtimes (the 2026-09-27 BTC run
+    # took 16.3h against the round). Refuse by default.
+    if not args.ignore_round:
+        from backtesting.dated_export import is_round_running
+
+        if is_round_running():
+            print(
+                "REFUSED: a backtest round is running and owns the "
+                "machine. Re-run after the round finishes, or pass "
+                "--ignore-round to override."
+            )
+            return 2
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")

@@ -27,6 +27,11 @@ from datetime import datetime
 from core.paths import DATA_DIR
 
 PROGRESS_DIR = DATA_DIR / "backtests" / "progress"
+# The 2026-09-27 round-folder migration moved live heartbeats into the
+# round's dated folder under output/ (they mirror the exports). Readers
+# must check both: progress/ keeps the migrated history, output/<round>/
+# holds the runs in flight.
+OUTPUT_ROOT = DATA_DIR / "backtests" / "output"
 
 # Write the status file at most once per N analyzed candles (in
 # addition to the one-second wall-clock throttle in _write).
@@ -141,16 +146,12 @@ def load_progress_files():
     now = time.time()
     # rglob so both layouts are read: the current dated subfolders and
     # any pre-migration flat files (also migrated ones keep working).
-    for path in PROGRESS_DIR.rglob("*.json"):
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+    roots = [PROGRESS_DIR, OUTPUT_ROOT]
+    for root in roots:
+        if not root.exists():
             continue
-        age = now - path.stat().st_mtime
-        data["age_seconds"] = round(age, 1)
-        data["stale"] = data.get("status") == "running" and age > STALE_AFTER_SECONDS
-        data["path"] = str(path)
-        entries.append(data)
+        for path in root.rglob("*.json"):
+            _load_one(path, now, entries)
     entries.sort(
         key=lambda entry: (
             entry.get("updated_at", ""),
@@ -158,3 +159,20 @@ def load_progress_files():
         )
     )
     return entries
+
+
+def _load_one(path, now, entries):
+    """Read one progress file into `entries`; skip non-progress json
+    (run exports, comparisons) that share the round folders."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    # Progress heartbeats carry these keys; run exports do not.
+    if "status" not in data or "analyzed" not in data:
+        return
+    age = now - path.stat().st_mtime
+    data["age_seconds"] = round(age, 1)
+    data["stale"] = data.get("status") == "running" and age > STALE_AFTER_SECONDS
+    data["path"] = str(path)
+    entries.append(data)

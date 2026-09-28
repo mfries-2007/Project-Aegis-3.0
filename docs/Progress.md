@@ -1736,3 +1736,13 @@ validated issue.
   — it was starving on the same confidence drought as paper.
 - Tests: paper automation suite updated for the 65 floor; 43 targeted
   tests green.
+
+## 2026-09-28 (late night) — status surface restored + fixed, round guard
+
+- backtest_status.bat did not exist (docs referenced a file the
+  round-folder migration dropped). Recreated.
+- Live updates were invisible because load_progress_files() scanned
+  only data/backtests/progress/ while live heartbeats now live in
+  output/<round>/. Both trees scanned now; run exports filtered out.
+- Round-window guard: is_round_running() + kronos_oracle refuses
+  during rounds (--ignore-round overrides). Tests: test_round_guard.py.
