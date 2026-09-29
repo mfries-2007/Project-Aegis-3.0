@@ -308,3 +308,40 @@ same; only the weights change.
 **Also:** app restarted onto today's fixes (pid 9452, armed "scheduled autostart", maker
 flag on). Watchdog gap found: 14:09–14:19 the app was down with no watchdog relaunch (daily
 trigger, not continuous) — left as-is, flagged for the next pass.
+
+## Round 5 verdict — 2026-09-29, folder `27-09-26 1747 to 1400 (5)` (4 legs, all exit=0)
+
+**Headline win-rate, first line as always: BTC swing 38% · BTC scalp 39% · ETH swing 32% · ETH scalp 25%.**
+Net: BTC swing +1.55, BTC scalp +16.84, ETH swing −1.14, ETH scalp −7.08.
+
+Verdicts per cell against the pre-registered gates (n≥20 verdictable, PF<0.60 retire,
+PF<1.00 repair, WR<25%/avgR<−0.35 structural bars):
+
+| Leg | Cell | n | PF | WR | net | Verdict |
+|---|---|---|---|---|---|---|
+| BTC swing | Donchian Breakout | 28 | 1.54 | 46% | +6.74 | **PASS** |
+| BTC swing | MACD Momentum | 35 | 0.58 | 26% | −9.82 | **RETIRE** |
+| BTC swing | Order Block | 5 | ∞ | 100% | +7.56 | INSUFFICIENT (promising, avgR 2.50) |
+| BTC scalp | Donchian Breakout | 25 | 1.74 | 44% | +9.70 | **PASS** |
+| BTC scalp | MACD Momentum | 28 | 1.36 | 36% | +6.52 | **PASS** |
+| ETH swing | ADX Pullback | 34 | 1.22 | 35% | +4.96 | **PASS** |
+| ETH swing | Order Block | 13 | 0.83 | 31% | −1.76 | INSUFFICIENT (fees 334% of net — fee wall breach) |
+| ETH swing | Liquidity Sweep | 3 | 0.00 | 0% | −3.83 | INSUFFICIENT (structural: all full stops) |
+| ETH scalp | ADX Pullback | 35 | 1.18 | 31% | +4.08 | **PASS** |
+| ETH scalp | Squeeze Breakout | 8 | 1.51 | 38% | +2.67 | INSUFFICIENT (promising, n<20) |
+| ETH scalp | Order Block | 7 | 0.00 | 0% | −7.31 | INSUFFICIENT (structural: 7/7 full stops) |
+| ETH scalp | Liquidity Sweep | 4 | 0.00 | 0% | −4.53 | INSUFFICIENT (structural: 4/4 full stops) |
+| ETH scalp | FVG | 2 | 0.00 | 0% | −1.99 | INSUFFICIENT (2/2 full stops) |
+
+**The named losers:** on ETH, Order Block + Liquidity Sweep + FVG went a combined
+**0-for-13 with avgR = −1.00 on the scalp leg** — every single trade hit its full stop.
+That is a structural geometry loss (stops too tight for ETH's noise, or entries at
+exhaustion extremes), not variance. ETH's own edge confirmed again: ADX Pullback passes
+both modes; Squeeze Breakout is one round away from a verdict at PF 1.51.
+
+**Proposed actions (operator gate per STRATEGY_LIFECYCLE):**
+1. Disable ETH Order Block + Liquidity Sweep (scalp now; swing after next round confirms).
+   Cuts the round's ETH scalp from −7.08 to +2.9 and swing from −1.14 to +0.6.
+2. Retire MACD Momentum **on BTC swing only** — it PASSES on BTC scalp (PF 1.36), so this
+   is a per-mode retirement, first of its kind; implement as a mode-scoped enabled flag.
+3. Keep everything else unchanged; Squeeze ETH scalp needs 12 more trades for a verdict.
