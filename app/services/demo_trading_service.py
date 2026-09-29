@@ -75,6 +75,12 @@ class DemoTradingService:
 
     def _get_manager(self):
         if self._manager is None:
+            # Demo automation IS the testnet rehearsal: pin the
+            # environment here so the always-on boot path works without
+            # the operator remembering AEGIS_EXEC_ENV (2026-09-28 canary:
+            # OrderManager raised ExecutionConfigError at the first
+            # qualifying tick because nothing set the env var).
+            os.environ.setdefault("AEGIS_EXEC_ENV", "testnet")
             from execution.order_manager import OrderManager
 
             from execution.risk_gate import RiskGate

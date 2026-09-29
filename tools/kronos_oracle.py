@@ -42,6 +42,7 @@ OUT_DIR = DATA_DIR / "kronos_oracle"
 
 # Isolated-environment layout (created once by the install step).
 KRONOS_ROOT = Path(__file__).resolve().parents[1] / ".kronos_env"
+CKPT_DIR = KRONOS_ROOT / "ckpt"
 PKG_PATHS = [
     KRONOS_ROOT / "site-packages",
     KRONOS_ROOT / "pkg",
@@ -68,11 +69,22 @@ def _ensure_env():
     torch.set_grad_enabled(False)
 
 
-def load_predictor():
+def load_predictor(symbol: str | None = None):
     from model import Kronos, KronosPredictor, KronosTokenizer
 
     tokenizer = KronosTokenizer.from_pretrained(str(HF_TOKENIZER))
     model = Kronos.from_pretrained(str(HF_MINI))
+    if symbol is not None:
+        # Stage-1 fine-tuned weights, if the checkpoint exists (the
+        # same >=60% containment gate applies to the adapted model).
+        ckpt = CKPT_DIR / symbol / "predictor.pt"
+        if ckpt.exists():
+            import torch
+
+            model.load_state_dict(
+                torch.load(ckpt, map_location="cpu", weights_only=True)
+            )
+            print(f"loaded fine-tuned predictor: {ckpt.name}")
     return KronosPredictor(model, tokenizer, device="cpu", max_context=512)
 
 
@@ -100,7 +112,7 @@ def run_oracle(
         range(lookback, total - horizon, stride)
     )[-eval_points:]
 
-    predictor = load_predictor()
+    predictor = load_predictor(symbol)
 
     records = []
     t_begin = time.time()

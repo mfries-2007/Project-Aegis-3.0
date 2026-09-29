@@ -280,3 +280,31 @@ autostart environment and the 65+stamp floor, PAPER_SYSTEM entries and
 REST_PLACED events should appear in the ledger within the first hours;
 the round exports should show unchanged backtest numbers (these changes
 do not touch strategy math — only accrual, visibility, and scheduling).
+
+## 2026-09-29 — Demo autopilot unblocked end-to-end (canary proven), Kronos fine-tune live
+
+**Round:** `27-09-26 1747 to 1400 (5)` — all 4 legs completed 14:00 (ETH scalp finished after
+yesterday's restart; round_log confirms exit=0 on every leg).
+
+**What the canary proved (real testnet orders, real fills):**
+- Entry: buy 1 ETHUSD @ 2717.2 (fee $0.0144) → close: reduce-only market sell @ 2713 via
+  `close_position_market` (fee $0.0144). Position flat, loop closed.
+- Three autopilot blockers found and fixed on the way:
+  1. **Risk-gate deadlock** — brackets/close are exposure-*reducing*, but the gate ran the
+     same notional cap as entries → `RiskGateBlocked` on every close. Reduce-only orders now
+     run the limits check with closing notional and cannot raise on the entry cap.
+  2. **`AEGIS_EXEC_ENV` never set at boot** — OrderManager refused to construct at the first
+     qualifying tick. The arm path now pins it to `testnet` (live stays an explicit manual act).
+  3. **Testnet product-id roll** — ETHUSD testnet pid 3136 → 1699 (contract expiry). Production
+     already resolves dynamically; only my probe hardcoded the stale id. No fix needed.
+- Operational footgun noted: Delta testnet keys are IP-whitelisted; the dynamic ISP IP changed
+  mid-day → `ip_not_whitelisted` 401s until the dashboard whitelist is updated.
+
+**Kronos:** fine-tune is RUNNING (BTCUSD, 540 train / 60 val windows, 4.1M trainable params,
+tokenizer frozen). It respects the round guard. When it saves a checkpoint, the oracle
+auto-loads it (`--checkpoint` default: latest) — the Stage-0 gate (≥60% containment) is the
+same; only the weights change.
+
+**Also:** app restarted onto today's fixes (pid 9452, armed "scheduled autostart", maker
+flag on). Watchdog gap found: 14:09–14:19 the app was down with no watchdog relaunch (daily
+trigger, not continuous) — left as-is, flagged for the next pass.

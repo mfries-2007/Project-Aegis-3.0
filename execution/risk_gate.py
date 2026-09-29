@@ -39,6 +39,13 @@ class OrderRiskRequest:
     lots: Optional[int] = None  # requested size, validated against risk max
     leverage: float = 1.0
     risk_per_trade_pct: float = 0.01  # default 1%, inside the 2% cap
+    # Reduce-only closes shrink exposure — they cannot open risk. The
+    # 2026-09-28 canary rehearsal found a real deadlock: the $15 demo
+    # balance fails sizing for ANY 1-lot BTCUSD bracket, so a position
+    # opened earlier (before a balance drop / different geometry) could
+    # never be closed through the gate. Reduce-only orders skip sizing
+    # entirely but keep every other limit.
+    reduce_only: bool = False
 
 
 @dataclass
@@ -135,12 +142,46 @@ class RiskGate:
             raise RiskGateBlocked("order symbol missing")
         entry = float(request.entry or 0)
         stop = float(request.stop_loss or 0)
-        if entry <= 0 or stop <= 0 or entry == stop:
+        if entry <= 0:
+            raise RiskGateBlocked(f"invalid entry for risk sizing: {entry}")
+
+        state = self.require_state()
+        if request.reduce_only:
+            # Exposure-shrinking: no new risk, sizing is meaningless.
+            # Notional reflects the lots actually being closed.
+            from config.instruments import get_spec
+
+            lots = int(request.lots or 1)
+            lot_size = float(get_spec(symbol).lot_size)
+            close_notional = lots * lot_size * entry
+            try:
+                enforce_risk_limits(
+                    {
+                        "symbol": symbol,
+                        "risk_per_trade_pct": 0.0,
+                        "leverage": float(request.leverage or 1.0),
+                        "notional": close_notional,
+                    },
+                    state,
+                    self.limits,
+                )
+            except RiskViolation as error:
+                raise RiskGateBlocked(str(error)) from error
+            return {
+                "symbol": symbol,
+                "lots": lots,
+                "quantity": lots * lot_size,
+                "risk_amount": 0.0,
+                "stop_distance": abs(entry - stop) if stop else 0.0,
+                "notional": close_notional,
+                "lot_size": lot_size,
+                "reduce_only": True,
+            }
+        if stop <= 0 or entry == stop:
             raise RiskGateBlocked(
                 f"invalid entry/stop for risk sizing: entry={entry} stop={stop}"
             )
 
-        state = self.require_state()
         try:
             size = calculate_position_size(
                 state.balance,

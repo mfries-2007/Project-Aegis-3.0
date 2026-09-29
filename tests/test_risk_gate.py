@@ -53,13 +53,46 @@ def test_check_order_refuses_without_state():
 
 def test_check_order_refuses_bad_levels():
     gate = gate_with()
-    with pytest.raises(RiskGateBlocked, match="invalid entry/stop"):
+    with pytest.raises(RiskGateBlocked, match="invalid entry"):
         gate.check_order(
             OrderRiskRequest(symbol="BTCUSD", side="BUY", entry=0, stop_loss=100)
         )
     with pytest.raises(RiskGateBlocked, match="invalid entry/stop"):
         gate.check_order(
             OrderRiskRequest(symbol="BTCUSD", side="BUY", entry=100, stop_loss=100)
+        )
+
+
+def test_reduce_only_skips_sizing_but_keeps_limits():
+    """A close cannot open risk: sizing must not run (the $15-balance
+    deadlock found by the 2026-09-28 canary), but notional caps still
+    apply to the lots being closed."""
+    gate = gate_with(limits=RiskLimits(max_notional=100_000))
+    result = gate.check_order(
+        OrderRiskRequest(
+            symbol="BTCUSD",
+            side="SELL",
+            entry=84_000.0,
+            stop_loss=83_400.0,
+            lots=1,
+            reduce_only=True,
+        )
+    )
+    assert result["lots"] == 1
+    assert result["risk_amount"] == 0.0
+    assert result["reduce_only"] is True
+    # Notional cap still enforced on the closing lots: 2000 lots
+    # = 2000 * 0.001 BTC * 84k = $168k > the 100k cap.
+    with pytest.raises(RiskGateBlocked):
+        gate.check_order(
+            OrderRiskRequest(
+                symbol="BTCUSD",
+                side="SELL",
+                entry=84_000.0,
+                stop_loss=83_400.0,
+                lots=2000,
+                reduce_only=True,
+            )
         )
 
 

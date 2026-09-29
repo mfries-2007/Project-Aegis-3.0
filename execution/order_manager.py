@@ -378,6 +378,7 @@ class OrderManager:
                     stop_loss=float(stop_loss) if stop_loss else 0.5,
                     lots=int(lots) if lots is not None else None,
                     risk_per_trade_pct=float(risk_per_trade_pct),
+                    reduce_only=bool(reduce_only),
                 )
             )
         except RiskGateBlocked as error:
