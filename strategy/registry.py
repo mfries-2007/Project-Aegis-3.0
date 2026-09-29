@@ -24,6 +24,7 @@ from strategy.squeeze_breakout import SqueezeBreakoutStrategy
 from strategy.btc.adx_pullback import BTCADXPullback
 from strategy.btc.donchian_breakout import BTCDonchianBreakout
 from strategy.btc.macd_momentum import BTCMACDMomentum
+from strategy.btc.rsi_reversion import BTCRSIReversion
 from strategy.btc.roster_files import (
     BTCBreakout,
     BTCCHOCH,
@@ -35,6 +36,7 @@ from strategy.btc.roster_files import (
 from strategy.btc.squeeze_breakout import BTCSqueezeBreakout
 from strategy.eth.adx_pullback import ETHADXPullback
 from strategy.eth.order_block import ETHOrderBlock
+from strategy.eth.rsi_reversion import ETHRSIReversion
 from strategy.eth.roster_files import (
     ETHBreakout,
     ETHCHOCH,
@@ -64,9 +66,11 @@ SYMBOL_STRATEGY_CLASSES = {
         # Order Block keeps collecting on ETH only this cycle.
         BTCCHOCH,
         BTCVWAPReversion,
+        BTCRSIReversion,
     ],
     "ETHUSD": [
         ETHSqueezeBreakout,
+        ETHRSIReversion,
         ETHADXPullback,
         ETHBreakout,
         ETHRange,

@@ -18,10 +18,15 @@ class ETHADXPullback(ADXPullbackStrategy):
 
     name = "ETH ADX Pullback"
 
-    # ETH tuning (evidence: round-4 loss anatomy):
+    # ETH tuning (evidence: round-4 loss anatomy + round-5 profit
+    # anatomy, 2026-09-29):
     # - Trend bar 25 -> 28: only trade when the trend is UNAMBIGUOUS.
     # - Stop 1.25x -> 1.6x ATR: ETH pullbacks are deeper before
     #   continuation; 1.25x put the stop inside the noise band.
+    # - TP 2.0R -> 2.5R: winners were already paying +2.5R average
+    #   (round-5: 14/43 TP exits, avgWin $2.33 vs avgLoss $1.04) — the
+    #   target truncated the tail the trend strategies exist to catch.
+    #   Pre-registered for round 7: n>=20 per mode, retire if PF < 0.8.
     ADX_TREND_BAR = 28.0
     STOP_ATR_MULT = 1.6
-    TP_R = 2.0
+    TP_R = 2.5

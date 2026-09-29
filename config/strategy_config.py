@@ -47,7 +47,10 @@ DEFAULT_ENABLED_STRATEGIES = [
 
 STRATEGY_CONFIG = {
     "BTCUSD": {
-        "enabled": list(DEFAULT_ENABLED_STRATEGIES),
+        # BTC RSI Reversion: SCALP-only until first verdict (n>=20) —
+        # the archetype is a scalp engine; swing evidence would be
+        # diluted by holds the 1R target never intended.
+        "enabled": list(DEFAULT_ENABLED_STRATEGIES) + ["BTC RSI Reversion"],
         "min_confidence": {
             "MACD Momentum": 70,
             "Donchian Breakout": 75,
@@ -60,13 +63,19 @@ STRATEGY_CONFIG = {
             "Order Block": 70,
             "CHOCH": 70,
             "VWAP Reversion": 70,
+            # RSI Reversion (2026-09-29): Connors-style scalp reversion.
+            # High-frequency archetype — score caps at 86 by design, so
+            # the floor sits below trend strategies' floors on purpose.
+            # First verdict needs n>=20 (round 7+); floor 64 keeps the
+            # capitulation-scored entries while dropping bare extremes.
+            "BTC RSI Reversion": 64,
         },
         # Round-5 verdict (2026-09-29): MACD Momentum PF 0.58 n=35 on
         # SWING (RETIRE per pre-registered gate) while PF 1.36 n=28 on
         # SCALP (PASS). First mode-scoped retirement: the mode flag
         # below lets MACD keep collecting scalp evidence.
         "mode_disabled": {
-            "SWING": ["MACD Momentum"],
+            "SWING": ["MACD Momentum", "BTC RSI Reversion"],
         },
     },
     "ETHUSD": {
@@ -87,13 +96,20 @@ STRATEGY_CONFIG = {
             "Order Block",
             "CHOCH",
             "VWAP Reversion",
+            # ETH RSI Reversion (2026-09-29): the profit lever — ETH
+            # overshot-then-snapped every structure stop-out in round 5,
+            # so a fast reversion engine monetizes exactly that motion.
+            "ETH RSI Reversion",
         ],
         # Round-5 verdict (2026-09-29): ETH Order Block + Liquidity Sweep
         # went 0-for-13 on the scalp leg, avgR = -1.00 — every trade hit
         # its full stop (structural geometry loss). Disabled on SCALP
         # first; swing cells are n<20 and stay for one confirming round.
+        # ETH RSI Reversion: SCALP-only until first verdict, same rule
+        # as the BTC mould.
         "mode_disabled": {
             "SCALP": ["Order Block", "Liquidity Sweep"],
+            "SWING": ["ETH RSI Reversion"],
         },
         "min_confidence": {
             "MACD Momentum": 78,
@@ -107,6 +123,9 @@ STRATEGY_CONFIG = {
             "Order Block": 70,
             "CHOCH": 70,
             "VWAP Reversion": 70,
+            # ETH RSI Reversion: same high-frequency archetype; the ETH
+            # mould fires shallower extremes, floor keeps the scored ones.
+            "ETH RSI Reversion": 62,
         },
         # Mould params removed with the 09-27 disable (the 09-26 mould
         # — MACD STOP_ATR 1.6/TP_R 2.5, Donchian CHANNEL_PERIOD 34/
@@ -213,6 +232,11 @@ REGIME_MULTIPLIERS = {
         "CHOCH": 1.00,
         "VWAP Reversion": 1.08,
         "Donchian Breakout": 1.00,
+        # RSI Reversion (2026-09-29): reversion IS the ranging regime's
+        # native strategy — the boost mirrors Range's. VOLATILE maps to
+        # TRANSITION in the analysis layer, where the 1.00 default is
+        # neutral-until-evidence, matching the shared strategy's stance.
+        "RSI Reversion": 1.10,
     },
 }
 

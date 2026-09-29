@@ -20,4 +20,5 @@ BTC_ROSTER = [
     "Order Block",
     "CHOCH",
     "VWAP Reversion",
+    "BTC RSI Reversion",
 ]

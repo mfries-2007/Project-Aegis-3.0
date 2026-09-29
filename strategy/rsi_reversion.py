@@ -1,0 +1,226 @@
+"""RSI(2) Scalp Reversion — the high-frequency, high-winrate scalp engine.
+
+Evidence basis (research pass 2026-09-29): Larry Connors' RSI(2) mean
+reversion is the most widely replicated 70-79% win-rate short-horizon
+pattern (quantifiedstrategies.com, toptradingstrategy.com backtests):
+buy a stretch EXTREME against a calm tape, exit fast at a modest
+target. It is the complement of every trend strategy in the roster —
+it wants exhaustion, they want continuation.
+
+Why AEGIS needs it (round-5 scalp audit, 2026-09-29):
+  - "scalp" holds p50 100m / p90 23h — swing trades in scalp clothes
+  - 61-75% of scalp trades hit the full stop (geometry loses, not edge)
+  - the 81+ band exists only ~32-36 times per 90 days per symbol
+    (~50 trades/quarter total — the operator's rate complaint)
+
+Design targets: holds of tens of minutes (1R target on a 5m-ATR stop,
+fees ~25-35% of a win — survivable where sub-fee targets are not),
+entries many times a day (RSI(2) extremes are 1m-frequent), win rate
+>60% before moulding (Connors' edge is frequency x win rate, not R).
+
+Confidence honesty: mean reversion never earns "high conviction" —
+scores cap at 86 so this strategy cannot out-rank Donchian's breakouts
+in the blended decision.
+"""
+
+from strategy.base_strategy import BaseStrategy
+from strategy.helpers import (
+    clamp,
+    make_result,
+    num,
+    resolve_price,
+    safe_dict,
+    upper,
+)
+
+# --- Signal parameters (per-symbol subclasses mould these) ------------
+RSI_PERIOD = 2               # Connors' engine: RSI(2), not RSI(14)
+RSI_EXTREME_BUY = 10         # entry when RSI2 drops below (Connors: 10)
+RSI_EXTREME_SELL = 90
+STRETCH_ATR_MIN = 1.2        # price at least this far from EMA anchor
+EMA_ANCHOR_PERIOD = 50       # short-horizon fair value
+VOL_SPIKE_MULT = 1.4         # capitulation bar vs 30-bar average volume
+MIN_SCORE = 60
+MAX_SCORE = 86               # MR never out-ranks trend conviction
+
+# --- Geometry (1m bars in, 5m-ATR risk out) ---------------------------
+STOP_ATR_MULT = 1.5          # x 5m ATR14 — beyond the noise band
+TP_R = 1.0                   # 1R target: the high-winrate geometry
+
+
+def _rsi(closes, period):
+    """Wilder RSI as list (None until `period` deltas exist)."""
+    gains, losses = [], []
+    out = [None] * len(closes)
+    avg_gain = avg_loss = None
+    for i in range(1, len(closes)):
+        delta = closes[i] - closes[i - 1]
+        gain, loss = max(delta, 0.0), max(-delta, 0.0)
+        if avg_gain is None:
+            gains.append(gain)
+            losses.append(loss)
+            if len(gains) < period:
+                continue
+            avg_gain = sum(gains) / period
+            avg_loss = sum(losses) / period
+        else:
+            avg_gain = (avg_gain * (period - 1) + gain) / period
+            avg_loss = (avg_loss * (period - 1) + loss) / period
+        if avg_loss == 0:
+            out[i] = 100.0 if avg_gain > 0 else 50.0
+        else:
+            rs = avg_gain / avg_loss
+            out[i] = 100.0 - 100.0 / (1.0 + rs)
+    return out
+
+
+def _ema(values, period):
+    if len(values) < period:
+        return None
+    k = 2.0 / (period + 1)
+    ema = sum(values[:period]) / period
+    for v in values[period:]:
+        ema = v * k + ema * (1 - k)
+    return ema
+
+
+class RSIScalpReversionStrategy(BaseStrategy):
+
+    name = "RSI Reversion"
+
+    MIN_SCORE = MIN_SCORE
+
+    def evaluate(self, analysis):
+        analysis = safe_dict(analysis)
+
+        regime = upper(analysis.get("regime"))
+        # Ranges and volatility spikes are reversion fuel; a strong
+        # trend turns dips into knives (that loss mode belongs to the
+        # trend roster, not this one). TRANSITION is banned engine-wide.
+        if regime not in ("RANGING", "RANGE", "VOLATILE"):
+            return make_result(
+                self.name,
+                reason=f"Regime {regime or '?'} not reversion-friendly",
+            )
+
+        price = resolve_price(analysis)
+        if price is None:
+            return make_result(self.name, reason="No price")
+
+        candles = analysis.get("candles") or []
+        if len(candles) < 80:
+            return make_result(self.name, reason="Need 80+ candles")
+
+        closes = [
+            num(c.get("close")) for c in candles
+        ]
+        if any(v is None for v in closes):
+            return make_result(self.name, reason="Bad closes")
+
+        # -------------------------------------------------
+        # RSI(2) stretch extreme
+        # -------------------------------------------------
+        rsi2 = _rsi(closes, RSI_PERIOD)[-1]
+        if rsi2 is None:
+            return make_result(self.name, reason="RSI2 warming up")
+
+        if rsi2 <= RSI_EXTREME_BUY:
+            side = "BUY"
+        elif rsi2 >= RSI_EXTREME_SELL:
+            side = "SELL"
+        else:
+            return make_result(
+                self.name,
+                reason=f"RSI2 {rsi2:.0f} inside extreme band",
+            )
+
+        # -------------------------------------------------
+        # Stretch: price far from short-horizon fair value
+        # -------------------------------------------------
+        atr = num((safe_dict(analysis.get("indicators"))).get("atr14"))
+        if atr is None or atr <= 0:
+            return make_result(self.name, reason="Missing ATR")
+        anchor = _ema(closes, EMA_ANCHOR_PERIOD)
+        if anchor is None:
+            return make_result(self.name, reason="EMA anchor warming up")
+        stretch_atr = abs(price - anchor) / atr
+        if stretch_atr < STRETCH_ATR_MIN:
+            return make_result(
+                self.name,
+                reason=f"Stretch {stretch_atr:.2f} ATR below entry bar",
+            )
+
+        # -------------------------------------------------
+        # Confidence: extremes + capitulation + pin bar
+        # -------------------------------------------------
+        score = 55.0
+        reasons = []
+        if (side == "BUY" and rsi2 <= 5) or (side == "SELL" and rsi2 >= 95):
+            score += 8
+            reasons.append("RSI2 extreme")
+        if stretch_atr >= STRETCH_ATR_MIN + 0.5:
+            score += 6
+            reasons.append(f"stretch {stretch_atr:.1f} ATR")
+        vol_now = num(candles[-1].get("volume")) or 0.0
+        vol_avg = sum(
+            num(c.get("volume")) or 0.0 for c in candles[-31:-1]
+        ) / 30.0
+        if vol_avg > 0 and vol_now >= VOL_SPIKE_MULT * vol_avg:
+            score += 5
+            reasons.append("capitulation volume")
+        bar = candles[-1]
+        rng = (num(bar.get("high")) or 0.0) - (num(bar.get("low")) or 0.0)
+        if rng > 0:
+            body_low = max(
+                num(bar.get("open")) or 0.0, num(bar.get("close")) or 0.0
+            )
+            lower_wick = body_low - (num(bar.get("low")) or 0.0)
+            upper_wick = (num(bar.get("high")) or 0.0) - body_low
+            if side == "BUY" and lower_wick >= 0.6 * rng:
+                score += 5
+                reasons.append("rejection wick")
+            elif side == "SELL" and upper_wick >= 0.6 * rng:
+                score += 5
+                reasons.append("rejection wick")
+        if regime == "VOLATILE":
+            score += 4
+            reasons.append("volatile tape resolves stretches")
+
+        confidence = clamp(min(score, MAX_SCORE))
+        if confidence < self.MIN_SCORE:
+            return make_result(
+                self.name,
+                side=side,
+                confidence=confidence,
+                reason=f"Score {confidence:.0f} below floor {self.MIN_SCORE}",
+            )
+
+        # -------------------------------------------------
+        # Geometry: 5m-ATR risk (fee-wall safe), 1R target.
+        # Uses the 5m aggregate of the 1m window — the same
+        # anchor the engine's scalp_levels uses — so the stop
+        # sits outside 1m noise and TP clears the 0.118% fee.
+        # Emitted as structural levels: the decision engine
+        # prefers a strategy's own geometry over mode defaults
+        # when present.
+        # -------------------------------------------------
+        from decision.risk.scalp_geometry import atr_5m
+
+        atr5 = atr_5m(candles)
+        if atr5 is None or atr5 <= 0:
+            atr5 = atr  # warm-up fallback: 1m ATR, tighter but sane
+        stop_distance = STOP_ATR_MULT * atr5
+        if side == "BUY":
+            structural_sl = price - stop_distance
+            structural_tp = price + TP_R * stop_distance
+        else:
+            structural_sl = price + stop_distance
+            structural_tp = price - TP_R * stop_distance
+
+        return self._valid(
+            side,
+            confidence,
+            "; ".join(reasons) or "RSI2 extreme",
+            structural_sl=structural_sl,
+            structural_tp=structural_tp,
+        )

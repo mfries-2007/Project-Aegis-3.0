@@ -18,6 +18,12 @@ class BTCDonchianBreakout(DonchianBreakoutStrategy):
 
     # BTC keeps the turtle geometry: the shared constants were already
     # validated on BTC data (PF 1.53 scalp / ~1.2 swing across rounds).
+    # Round-7 pre-registration (2026-09-29): TP 2.0R -> 2.5R for the
+    # swing fine-tune the operator asked for. Donchian wins pay +2.5R
+    # average (round-5 BTC swing: 13/30 TP exits, avgWin 1.49 vs avgLoss
+    # 0.88) — letting winners run one more half-R is the lowest-risk
+    # lever on the roster's most reliable cell. Revert if round-7 PF
+    # drops below 1.2 on swing.
     CHANNEL_PERIOD = 20
     STOP_ATR_MULT = 1.5
-    TP_R = 2.0
+    TP_R = 2.5

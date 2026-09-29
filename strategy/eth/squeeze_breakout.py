@@ -16,6 +16,10 @@ class ETHSqueezeBreakout(SqueezeBreakoutStrategy):
 
     name = "ETH Squeeze Breakout"
 
+    # Round-7 pre-registration (2026-09-29): TP 2.0R -> 2.5R. Squeeze
+    # expansions are the highest-R archetype in the roster; round-5's
+    # ETH scalp cell paid PF 1.51 on 8 trades with the target capping
+    # the expansion. Wider target, same stop — the coil pays for it.
     COIL_ATR_MULT = 3.6
     STOP_ATR_MULT = 1.25
-    TP_R = 2.0
+    TP_R = 2.5

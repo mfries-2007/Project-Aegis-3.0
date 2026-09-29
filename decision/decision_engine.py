@@ -256,61 +256,79 @@ class DecisionEngine:
 
             atr = analysis["indicators"]["atr14"]
 
-            if trade_mode == "SCALP":
-                # Fee-wall redesign (docs/SCALP_FEE_REDESIGN.md): scalp
-                # stops anchor to the 5m chart (2.2 x 5m ATR14, TP 3R)
-                # so the 0.118% round-trip fee is no longer larger than
-                # the entire stop distance. Live/paper refuse the 1m
-                # fallback (too tight to clear fees); backtests keep it
-                # for warm-up continuity only.
-                sl, tp, _atr_5m = scalp_levels(
-                    side,
-                    current_price,
-                    candles,
-                    precomputed_5m=precomputed_5m,
-                )
-                if sl is None and not backtest:
-                    side = "WAIT"
-
-            if trade_mode != "SCALP" or sl is None:
-
-                # Swing fee-wall redesign (2026-09-20 round evidence):
-                # the 1m adaptive stop put ~0.28% of notional at risk on
-                # a multi-hour thesis — 361 of 561 BTC swing trades died
-                # within 15 minutes and fees ate ~42% of the risk per
-                # trade. Swing risk now anchors to the 15m chart
-                # (2.0 x 15m ATR14, TP unchanged at 2.5R); backtests fall
-                # back to the 1m path for warm-up continuity, live
-                # refuses the 1m fallback (same policy as scalp).
-                sl, tp, _atr_15m = swing_levels(
-                    side,
-                    current_price,
-                    candles,
-                    precomputed_15m=precomputed_15m,
-                )
-                if sl is None and not backtest:
-                    side = "WAIT"
-
-                if sl is None:
-
-                    # Warm-up safety: adaptive_stop_loss can return None
-                    # when the ATR is not yet computable. Downgrade to WAIT
-                    # instead of crashing adaptive_take_profit on a None
-                    # stop (found by the strategy-roster census probe,
-                    # 2026-09-20).
-                    sl = adaptive_stop_loss(
+            # Strategy-owned geometry seam (2026-09-29): a strategy may
+            # emit its own structural_sl/structural_tp (every trend and
+            # reversion strategy already computes them — they were
+            # produced for months but consumed by nothing). When present,
+            # they win: per-symbol tuning (ETH ATR mould, BTC MACD) and
+            # per-archetype geometry (RSI reversion's 1R scalp target)
+            # live with the strategy that earns them. Mode defaults apply
+            # only when the strategy expresses no opinion.
+            structural_sl = strategy.get("structural_sl")
+            structural_tp = strategy.get("structural_tp")
+            if (
+                structural_sl is not None
+                and structural_tp is not None
+            ):
+                # Strategy-owned geometry (see seam note above).
+                sl = float(structural_sl)
+                tp = float(structural_tp)
+            else:
+                if trade_mode == "SCALP":
+                    # Fee-wall redesign (docs/SCALP_FEE_REDESIGN.md): scalp
+                    # stops anchor to the 5m chart (2.2 x 5m ATR14, TP 3R)
+                    # so the 0.118% round-trip fee is no longer larger than
+                    # the entire stop distance. Live/paper refuse the 1m
+                    # fallback (too tight to clear fees); backtests keep it
+                    # for warm-up continuity only.
+                    sl, tp, _atr_5m = scalp_levels(
                         side,
                         current_price,
-                        atr,
+                        candles,
+                        precomputed_5m=precomputed_5m,
                     )
-                    if sl is None:
+                    if sl is None and not backtest:
                         side = "WAIT"
 
-                    tp = adaptive_take_profit(
+                if trade_mode != "SCALP" or sl is None:
+
+                    # Swing fee-wall redesign (2026-09-20 round evidence):
+                    # the 1m adaptive stop put ~0.28% of notional at risk on
+                    # a multi-hour thesis — 361 of 561 BTC swing trades died
+                    # within 15 minutes and fees ate ~42% of the risk per
+                    # trade. Swing risk now anchors to the 15m chart
+                    # (2.0 x 15m ATR14, TP unchanged at 2.5R); backtests fall
+                    # back to the 1m path for warm-up continuity, live
+                    # refuses the 1m fallback (same policy as scalp).
+                    sl, tp, _atr_15m = swing_levels(
                         side,
                         current_price,
-                        sl,
+                        candles,
+                        precomputed_15m=precomputed_15m,
                     )
+                    if sl is None and not backtest:
+                        side = "WAIT"
+
+                    if sl is None:
+
+                        # Warm-up safety: adaptive_stop_loss can return None
+                        # when the ATR is not yet computable. Downgrade to
+                        # WAIT instead of crashing adaptive_take_profit on a
+                        # None stop (found by the strategy-roster census
+                        # probe, 2026-09-20).
+                        sl = adaptive_stop_loss(
+                            side,
+                            current_price,
+                            atr,
+                        )
+                        if sl is None:
+                            side = "WAIT"
+
+                        tp = adaptive_take_profit(
+                            side,
+                            current_price,
+                            sl,
+                        )
 
             rr = risk_reward(
                 current_price,

@@ -11,6 +11,7 @@ with re-tuned geometry; they do NOT trade ETH until evidence says so.
 
 ETH_ROSTER = [
     "Squeeze Breakout",
+    "ETH RSI Reversion",
     "ADX Pullback",
     "Breakout",
     "Range",

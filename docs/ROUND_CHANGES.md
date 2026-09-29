@@ -382,3 +382,66 @@ evidence stream finally measures the real market.
 Order Block + Liquidity Sweep disabled on scalp; mode-scoped MACD enable via
 `is_strategy_enabled(symbol, mode)`), and the ETH ATR-scaled stop/target
 geometry experiment per docs/ETH_GEOMETRY_EXPERIMENT.md.
+## 2026-09-29 20:45 IST — Floor analysis + round-6 pre-flight (round-6 running)
+
+**Round-5 verdict recap (pre-registered gates, n≥20):** KEEP — Donchian (BTC both
+modes, PF 1.54/1.74), MACD BTC scalp (1.36), ADX Pullback (ETH both modes,
+1.22/1.18). RETIRE — MACD BTC swing (PF 0.58). ETH OB+LS+FVG scalp went 0-for-13
+(all full stops). Full tables in the round-5 block above.
+
+**Round-6 context (running now, folder `29-09-26 2039 to 2039 (6)`):** every fix
+landed AFTER round 5 completed — candle-ordering normalization, scanner phase-lock
+fix, ETH OB+LS scalp disable, mode-scoped MACD, and the ETH ATR geometry (stop
+1.25→1.6x). Tonight's round is therefore the FIRST post-fix evidence. Verdict
+against gates in the next pass.
+
+**Round-5 confidence-band pricing (the 65-floor question):**
+
+| Band (pooled, all legs) | n | WR | PF | avgR | net PnL |
+|---|---|---|---|---|---|
+| 75–77 | 64 | 23.4% | 0.64 | −0.13 | −16.90 |
+| 78–80 | 21 | 23.8% | 0.61 | −0.10 | −6.37 |
+| 81+ | 156 | 39.1% | 1.35 | +0.45 | +33.44 |
+| 75+ plain | 226 | 34.1% | 1.06 | +0.26 | +9.22 |
+| 75+ trig+vol | 199 | 35.7% | 1.13 | +0.31 | +16.83 |
+| 75+ trig+vol+mtf | 199 | 35.7% | 1.13 | +0.31 | +16.83 |
+
+Reading: confidence does carry information — 81+ nets +33 while 75–80 nets −23 —
+but the boundary is coarse and the live scanner's blended scores sit p50≈46,
+p90≈70, max 77. A 65 floor admits the live scores that backtests price at −0.10
+to −0.13 avgR. The stamp evidence is cleaner: dropping volume-unconfirmed trades
+lifts PF 1.06→1.13 (+81% net) for a 12% trade-count cut. MTF adds nothing on top
+(ETH swing trades already carried mtf=true; treat it as free evidence, not a gate).
+
+**Decision: keep the live floor at 65 — but make `volume_confirmed` a hard entry
+condition for accrual-tier entries, and plan a floor move to 70 only if round-6's
+81+ band confirms (n≥30 pooled, PF≥1.2).**
+
+## 2026-09-29 22:30 IST — Round-7 pre-registration: scalp rate engine + swing/ETH profit levers
+
+**Operator targets:** scalp winrate >50% with many more trades (BTC+ETH);
+BTC swing fine-tune toward 60%+ WR; ETH profits up sharply. Evidence first:
+
+**The scalp drought diagnosis (why ~50 trades/90d):**
+1. "Scalp" geometry was 2.2x-ATR stops with 3R targets — p50 hold 100m,
+   p90 = 23 HOURS. Swing trades in scalp clothes.
+2. The fee sweep (`tools/fee_geometry_model.py`, real candles) prices
+   RANDOM 5m entries negative net-of-fees at EVERY TP multiple — lowering
+   the mode TP was rejected as evidence-free. Edge must come from entry
+   selectivity, not target shrinkage.
+3. Conf bands: 81+ exists only ~32-36x/90d/symbol. High floors cap rate.
+
+**Changes (all pre-registered before round 7):**
+
+| Change | File | Rationale | Revert rule |
+|---|---|---|---|
+| NEW: RSI(2) scalp reversion (Connors-style), BTC mould (RSI2<8, 1.4 ATR stretch) + ETH mould (RSI2<12, 1.0 ATR), 5m-ATR stop 1.4-1.5x, **1R target**, score cap 86 | strategy/rsi_reversion.py + btc/ + eth/ | The most replicated 70-79% WR short-horizon pattern; fires on 1m extremes many times/day; 1R target = short holds + fee-survivable winrate | n>=20 then gates: PF<0.6 retire, WR<50% repair |
+| Engine seam: strategy-emitted structural_sl/tp now WIN over mode defaults (produced-but-unconsumed for months) | decision/decision_engine.py | Per-symbol moulds and 1R archetype geometry live with the strategy that earns them | test_strategy_geometry_seam.py pins it |
+| Donchian BTC TP 2.0R -> 2.5R (swing fine-tune) | strategy/btc/donchian_breakout.py | Winners already paid +2.5R avg (13/30 TP exits r5); let winners run half an R more | swing PF < 1.2 in round 7 |
+| ETH ADX Pullback TP 2.0R -> 2.5R | strategy/eth/adx_pullback.py | avgWin $2.33 vs avgLoss $1.04, TP exits 14/43 — target truncated the trend tail | PF < 0.8 either mode |
+| ETH Squeeze TP 2.0R -> 2.5R | strategy/eth/squeeze_breakout.py | Highest-R archetype; coil expansions pay for the wider target | scalp PF < 1.0 |
+| RSI Reversion registered both symbols, SCALP-only, floors 64/62, RANGING x1.10 | registry, rosters, strategy_config | Scalp-only until n>=20; RANGING boost mirrors Range's (reversion is that regime's native) | mode-scoped disable on failure |
+
+**Expected round-7 signals:** scalp trade count up sharply (RSI2 extremes
+fire ~5-20x/day/symbol vs 81+-band's 0.4x/day), scalp WR toward 55-65%
+(Connors band, 1R geometry), swing PF uplift on the three tuned cells.
