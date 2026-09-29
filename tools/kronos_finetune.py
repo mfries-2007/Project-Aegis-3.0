@@ -40,10 +40,10 @@ CKPT_DIR = KRONOS_ROOT / "ckpt"
 # the gate, the idea dies cleanly instead of eating the laptop.
 CONTEXT = 256
 PRED_LEN = 60
-EPOCHS = 2
-BATCH = 4
+EPOCHS = 4
+BATCH = 16
 LR = 1e-4
-MAX_WINDOWS = 600
+MAX_WINDOWS = 1200
 
 
 def _ensure_env():
@@ -63,7 +63,13 @@ def _load_candles(symbol: str) -> list[dict]:
 
 
 def _windows(symbol: str, max_windows: int = MAX_WINDOWS):
-    """(context, target) OHLCV windows sampled across the archive.
+    """(context, target) OHLCV+amount windows sampled across the archive.
+
+    SIX channels — the model's input projection is in_features=6
+    (open, high, low, close, volume, amount); feeding 5 crashes with
+    "mat1 and mat2 shapes cannot be multiplied (1024x5 and 6x256)".
+    KronosPredictor builds the amount column internally (close*volume);
+    training windows must match that layout exactly.
 
     Newest last so the val split (the tail) is strictly future data —
     the same walk-forward discipline as the oracle.
@@ -71,19 +77,12 @@ def _windows(symbol: str, max_windows: int = MAX_WINDOWS):
     import numpy as np
 
     candles = _load_candles(symbol)
-    arr = np.array(
-        [
-            [
-                float(c["open"]),
-                float(c["high"]),
-                float(c["low"]),
-                float(c["close"]),
-                float(c.get("volume") or 0.0),
-            ]
-            for c in candles
-        ],
-        dtype="float32",
-    )
+    rows = []
+    for c in candles:
+        o, h, l, cl = (float(c["open"]), float(c["high"]), float(c["low"]), float(c["close"]))
+        v = float(c.get("volume") or 0.0)
+        rows.append([o, h, l, cl, v, cl * v])
+    arr = np.array(rows, dtype="float32")
     total = len(arr)
     need = CONTEXT + PRED_LEN
     if total < need + 50:
@@ -96,6 +95,72 @@ def _windows(symbol: str, max_windows: int = MAX_WINDOWS):
     return arr, starts, starts[:split], starts[split:]
 
 
+def _pretokenize(tokenizer, arr, starts, batch: int, threads: int):
+    """Tokenize every window ONCE, before the epoch loop.
+
+    The tokenizer is frozen — recomputing its forward every step was
+    pure waste. encode(x, half=True) returns the model's two token
+    streams [s1, s2]: s1 = close-price tokens, s2 = aux-channel tokens.
+    Input is clipped to ±5 exactly like KronosPredictor does.
+    """
+    import torch
+
+    torch.set_num_threads(threads)
+    out = []
+    with torch.no_grad():
+        for i in range(0, len(starts), batch):
+            chunk = starts[i : i + batch]
+            x = torch.clip(
+                torch.stack(
+                    [
+                        torch.from_numpy(
+                            arr[s : s + CONTEXT]
+                            / max(arr[s + CONTEXT - 1, 3], 1e-9)
+                        )
+                        for s in chunk
+                    ]
+                ),
+                -5.0,
+                5.0,
+            )
+            y = torch.clip(
+                torch.stack(
+                    [
+                        torch.from_numpy(
+                            arr[
+                                s + CONTEXT : s + CONTEXT + PRED_LEN
+                            ]
+                            / max(arr[s + CONTEXT - 1, 3], 1e-9)
+                        )
+                        for s in chunk
+                    ]
+                ),
+                -5.0,
+                5.0,
+            )
+            s1x, s2x = tokenizer.encode(x, half=True)
+            s1y, s2y = tokenizer.encode(y, half=True)
+            out.extend(zip(zip(s1x, s2x), zip(s1y, s2y)))
+    return out
+
+
+def _span_loss(logits, targets, span_from: int):
+    """CE over the forecast span only (positions >= span_from).
+
+    logits[:, t] predicts targets[:, t] under the model's teacher-
+    forcing alignment; the first CONTEXT positions are pure context —
+    training on them would adapt the model to denoising history, not
+    to forecasting, which is what the oracle measures.
+    """
+    import torch
+    import torch.nn.functional as F
+
+    per_pos = F.cross_entropy(
+        logits.reshape(-1, logits.size(-1)), targets.reshape(-1), reduction="none"
+    ).view(targets.shape)
+    return per_pos[:, span_from:].mean()
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--symbol", default="BTCUSD")
@@ -104,6 +169,14 @@ def main(argv=None):
         "--ignore-round",
         action="store_true",
         help="run even when a backtest round holds the machine",
+    )
+    parser.add_argument("--max-windows", type=int, default=MAX_WINDOWS)
+    parser.add_argument("--batch", type=int, default=BATCH)
+    parser.add_argument(
+        "--threads",
+        type=int,
+        default=0,
+        help="torch threads; 0 = half the cores (app keeps the rest)",
     )
     args = parser.parse_args(argv)
 
@@ -118,15 +191,19 @@ def main(argv=None):
             return 2
 
     torch = _ensure_env()
+    import os
+
+    threads = args.threads or max(2, (os.cpu_count() or 4) - 1)
+    torch.set_num_threads(threads)
     import pandas as pd
     from model import Kronos, KronosPredictor, KronosTokenizer
 
     t0 = time.time()
     tokenizer = KronosTokenizer.from_pretrained(str(HF_TOKENIZER))
     model = Kronos.from_pretrained(str(HF_MINI))
-    print(f"weights loaded in {time.time()-t0:.0f}s")
+    print(f"weights loaded in {time.time()-t0:.0f}s, threads={threads}")
 
-    arr, starts, train_starts, val_starts = _windows(args.symbol)
+    arr, starts, train_starts, val_starts = _windows(args.symbol, args.max_windows)
     print(
         f"windows: train={len(train_starts)} val={len(val_starts)} "
         f"context={CONTEXT} pred={PRED_LEN}"
@@ -139,58 +216,109 @@ def main(argv=None):
     n_train = sum(p.numel() for p in trainable)
     print(f"trainable params: {n_train/1e6:.1f}M")
 
+    t0 = time.time()
+    train_pairs = _pretokenize(tokenizer, arr, train_starts, args.batch, threads)
+    print(f"pre-tokenized {len(train_pairs)} windows in {time.time()-t0:.0f}s")
+
     opt = torch.optim.AdamW(trainable, lr=LR)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(
-        opt, T_max=args.epochs * max(1, len(train_starts) // BATCH)
+        opt, T_max=args.epochs * max(1, len(train_pairs) // args.batch)
     )
 
     import torch.nn.functional as F
 
+    model.train()
     step = 0
     for epoch in range(args.epochs):
         ep_t = time.time()
-        for i in range(0, len(train_starts) - BATCH + 1, BATCH):
-            batch = train_starts[i : i + BATCH]
-            x = torch.stack(
-                [
-                    torch.from_numpy(
-                        arr[s : s + CONTEXT]
-                        / max(arr[s + CONTEXT - 1, 3], 1e-9)
-                    )
-                    for s in batch
-                ]
-            )
-            y = torch.stack(
-                [
-                    torch.from_numpy(
-                        arr[
-                            s + CONTEXT : s + CONTEXT + PRED_LEN
-                        ]
-                        / max(arr[s + CONTEXT - 1, 3], 1e-9)
-                    )
-                    for s in batch
-                ]
-            )
-            with torch.no_grad():
-                _, _, _, x_ids = tokenizer(x)
-                _, _, _, y_ids = tokenizer(y)
+        order = torch.randperm(len(train_pairs)).tolist()
+        ep_s1 = ep_s2 = nb = 0.0
+        for i in range(0, len(order) - args.batch + 1, args.batch):
+            chunk = [train_pairs[j] for j in order[i : i + args.batch]]
+            s1x = torch.stack([p[0][0] for p in chunk])
+            s2x = torch.stack([p[0][1] for p in chunk])
+            s1y = torch.stack([p[1][0] for p in chunk])
+            s2y = torch.stack([p[1][1] for p in chunk])
+            s1_full = torch.cat([s1x, s1y], dim=1)
+            s2_full = torch.cat([s2x, s2y], dim=1)
             opt.zero_grad()
-            out = model(
-                x_ids[:, :-1], s1_targets=y_ids[:, 1:]
+            s1_logits, s2_logits = model(
+                s1_full[:, :-1],
+                s2_full[:, :-1],
+                use_teacher_forcing=True,
+                s1_targets=s1_full[:, 1:],
             )
-            loss = out if torch.is_tensor(out) else out[0]
-            loss = loss.float().mean()
+            loss1 = _span_loss(s1_logits, s1_full[:, 1:], span_from=CONTEXT - 1)
+            loss2 = _span_loss(s2_logits, s2_full[:, 1:], span_from=CONTEXT - 1)
+            loss = loss1 + 0.5 * loss2
             loss.backward()
             torch.nn.utils.clip_grad_norm_(trainable, 1.0)
             opt.step()
             sched.step()
             step += 1
-            if step % 20 == 0:
+            ep_s1 += loss1.item()
+            ep_s2 += loss2.item()
+            nb += 1
+            if step % 10 == 0:
                 print(
                     f"  epoch {epoch+1}/{args.epochs} step {step} "
-                    f"loss {loss.item():.4f} "
-                    f"({time.time()-ep_t:.0f}s)"
+                    f"s1 {loss1.item():.4f} s2 {loss2.item():.4f} "
+                    f"({time.time()-ep_t:.0f}s)",
+                    flush=True,
                 )
+        if nb:
+            print(
+                f"epoch {epoch+1}/{args.epochs} done in {time.time()-ep_t:.0f}s "
+                f"mean s1 {ep_s1/nb:.4f} s2 {ep_s2/nb:.4f}",
+                flush=True,
+            )
+
+    model.eval()
+    with torch.no_grad():
+        vs1 = vs2 = vn = 0.0
+        for i in range(0, len(val_starts), args.batch):
+            chunk = val_starts[i : i + args.batch]
+            x = torch.clip(
+                torch.stack(
+                    [
+                        torch.from_numpy(
+                            arr[s : s + CONTEXT]
+                            / max(arr[s + CONTEXT - 1, 3], 1e-9)
+                        )
+                        for s in chunk
+                    ]
+                ),
+                -5.0,
+                5.0,
+            )
+            y = torch.clip(
+                torch.stack(
+                    [
+                        torch.from_numpy(
+                            arr[s + CONTEXT : s + CONTEXT + PRED_LEN]
+                            / max(arr[s + CONTEXT - 1, 3], 1e-9)
+                        )
+                        for s in chunk
+                    ]
+                ),
+                -5.0,
+                5.0,
+            )
+            s1x, s2x = tokenizer.encode(x, half=True)
+            s1y, s2y = tokenizer.encode(y, half=True)
+            s1_full = torch.cat([s1x, s1y], dim=1)
+            s2_full = torch.cat([s2x, s2y], dim=1)
+            s1_logits, s2_logits = model(
+                s1_full[:, :-1],
+                s2_full[:, :-1],
+                use_teacher_forcing=True,
+                s1_targets=s1_full[:, 1:],
+            )
+            vs1 += _span_loss(s1_logits, s1_full[:, 1:], span_from=CONTEXT - 1).item()
+            vs2 += _span_loss(s2_logits, s2_full[:, 1:], span_from=CONTEXT - 1).item()
+            vn += 1
+    if vn:
+        print(f"val (held-out tail): s1 {vs1/vn:.4f} s2 {vs2/vn:.4f}", flush=True)
 
     ckpt = CKPT_DIR / args.symbol
     ckpt.mkdir(parents=True, exist_ok=True)

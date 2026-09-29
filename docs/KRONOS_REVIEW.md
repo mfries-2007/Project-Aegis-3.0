@@ -143,3 +143,32 @@ no usable signal at the 1m/120m horizon.
   schedule, never interactive.
 - Artifacts: data/kronos_oracle/oracle_{ETHUSD,BTCUSD}_*.json,
   aggregator `tools/kronos_evidence.py` (prints this table on demand).
+
+## Stage-1 fine-tune result (2026-09-29) — FAIL, and the failure mode is now measured
+
+Fine-tuned Kronos-mini on AEGIS's own BTC 1m archive (1080 train / 120 val windows,
+context 256, pred 60, 4 epochs, teacher forcing on both token streams, tokenizer frozen,
+4.1M trainable params; train CE collapsed to ~0.03). Then re-ran the IDENTICAL Stage-0
+protocol (n=30, lookback 400, horizon 120, sample_count 4, same eval points):
+
+| Metric | Zero-shot | Fine-tuned | Gate |
+|---|---|---|---|
+| Raw containment (end) | 6.7% | **6.7%** | >= 60% |
+| Directional accuracy | 46.7% | **46.7%** | > 50% |
+| Median band width | 0.052% | 0.206% | — |
+
+Fine-tuning changed nothing on the metrics that matter. Split-conformal calibration
+(10 strictly-earlier windows, never eval points) needed a **4.9x** widening of the
+model's own bands to reach 70% containment — i.e. the model's self-declared
+uncertainty is ~5x too narrow, and even then the honest band is ~1.0% of price over
+2h, which is roughly what a plain ATR envelope already gives AEGIS for free.
+
+**Diagnosis:** teacher-forced fine-tuning collapses the model's output diversity
+(train CE 0.03 = near-deterministic tokens), so sampled paths barely diverge and the
+P10-P90 envelope loses all meaning. Direction was never learned (46.7% = coin flip).
+
+**Standing verdict:** Kronos stays BENCHED. The fine-tune was the last sanctioned
+resurrection path and it failed its gate. The durable asset from this work is the
+evaluation harness itself (tools/kronos_oracle.py: walk-forward containment +
+direction + conformal calibration + round-guard) — reusable on any future
+forecasting candidate at near-zero marginal cost.

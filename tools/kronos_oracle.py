@@ -100,8 +100,19 @@ def run_oracle(
     horizon: int = 60,
     stride: int = 0,
     sample_count: int = 8,
+    calibrate: int = 0,
 ) -> dict:
-    """Walk-forward over the archive; returns the evidence dict."""
+    """Walk-forward over the archive; returns the evidence dict.
+
+    calibrate > 0 enables split-conformal calibration: `calibrate`
+    windows strictly BEFORE the first eval point (same stride) measure
+    how far realized closes land outside the median, in half-band
+    units; the 90th percentile of that ratio becomes the scale factor
+    applied to the eval bands. The pre-registered >=60% gate is judged
+    on the RAW bands; the calibrated line shows what the same model is
+    worth once its confidence is honestly sized.
+    """
+    import numpy as np
     import pandas as pd
 
     candles = load_candles(symbol)
@@ -113,6 +124,71 @@ def run_oracle(
     )[-eval_points:]
 
     predictor = load_predictor(symbol)
+
+    def _band(t: int) -> dict | None:
+        """One walk-forward point: paths -> quantile band + realized."""
+        window = candles[t - lookback : t]
+        realized = candles[t : t + horizon]
+        df = pd.DataFrame(window)
+        for c in ("open", "high", "low", "close"):
+            df[c] = df[c].astype(float)
+        df["volume"] = 0.0
+        ts = pd.Series(pd.to_datetime(df["time"], unit="s"))
+        y_ts = pd.Series(
+            pd.date_range(
+                ts.iloc[-1] + pd.Timedelta(minutes=1),
+                periods=horizon,
+                freq="1min",
+            )
+        )
+        t0 = time.time()
+        close_paths: list = []
+        try:
+            for _ in range(max(sample_count, 1)):
+                pred = predictor.predict(
+                    df=df[["open", "high", "low", "close", "volume"]],
+                    x_timestamp=ts,
+                    y_timestamp=y_ts,
+                    pred_len=horizon,
+                    T=1.0,
+                    top_p=0.9,
+                    sample_count=1,
+                    verbose=False,
+                )
+                close_paths.append(pred["close"].astype(float))
+        except Exception as error:  # noqa: BLE001 - record, keep walking
+            return None
+        path_df = pd.concat(close_paths, axis=1)
+        realized_close = [float(c["close"]) for c in realized]
+        entry = float(window[-1]["close"])
+        p10 = path_df.quantile(0.10, axis=1)
+        p50 = path_df.quantile(0.50, axis=1)
+        p90 = path_df.quantile(0.90, axis=1)
+        return {
+            "entry": entry,
+            "realized_end": realized_close[-1],
+            "p10_end": float(p10.iloc[-1]),
+            "p50_end": float(p50.iloc[-1]),
+            "p90_end": float(p90.iloc[-1]),
+            "seconds": time.time() - t0,
+        }
+
+    conformal_scale = None
+    if calibrate > 0:
+        calib_starts = [starts[0] - stride * k for k in range(calibrate, 0, -1)]
+        calib_starts = [t for t in calib_starts if t >= lookback]
+        scores = []
+        print(f"conformal calibration on {len(calib_starts)} earlier windows")
+        for j, t in enumerate(calib_starts):
+            b = _band(t)
+            if b is None:
+                continue
+            half = max((b["p90_end"] - b["p10_end"]) / 2.0, 1e-9)
+            scores.append(abs(b["realized_end"] - b["p50_end"]) / half)
+            print(f"  calib [{j + 1}/{len(calib_starts)}] score={scores[-1]:.1f}", flush=True)
+        if scores:
+            conformal_scale = float(np.quantile(scores, 0.90))
+            print(f"conformal scale (p90 of miss ratio): {conformal_scale:.2f}x")
 
     records = []
     t_begin = time.time()
@@ -139,69 +215,57 @@ def run_oracle(
         # quantiles across the collected paths. T=1.0 / top_p=0.9 stay at
         # the pre-registered values (docs/KRONOS_REVIEW.md).
         t0 = time.time()
-        close_paths: list = []
-        try:
-            for _ in range(max(sample_count, 1)):
-                pred = predictor.predict(
-                    df=df[["open", "high", "low", "close", "volume"]],
-                    x_timestamp=ts,
-                    y_timestamp=y_ts,
-                    pred_len=horizon,
-                    T=1.0,
-                    top_p=0.9,
-                    sample_count=1,
-                    verbose=False,
-                )
-                close_paths.append(pred["close"].astype(float))
-        except Exception as error:  # noqa: BLE001 - record, keep walking
-            records.append({"t": t, "error": str(error)[:120]})
+        b = _band(t)
+        if b is None:
+            records.append({"t": t, "error": "predict failed"})
             continue
         elapsed = time.time() - t0
 
-        path_df = pd.concat(close_paths, axis=1)
-        p10 = path_df.quantile(0.10, axis=1)
-        p50 = path_df.quantile(0.50, axis=1)
-        p90 = path_df.quantile(0.90, axis=1)
-
-        realized_close = [float(c["close"]) for c in realized]
-        entry = float(window[-1]["close"])
+        p10_end, p50_end, p90_end = b["p10_end"], b["p50_end"], b["p90_end"]
+        entry = b["entry"]
+        realized_end = b["realized_end"]
 
         # 1) Calibration: realized close inside the P10-P90 band at the
         #    horizon midpoint AND at the horizon end.
-        mid = horizon // 2
-        in_mid = float(p10.iloc[mid]) <= realized_close[mid] <= float(p90.iloc[mid])
-        in_end = float(p10.iloc[-1]) <= realized_close[-1] <= float(p90.iloc[-1])
+        in_end = p10_end <= realized_end <= p90_end
 
         # 2) Directional edge: median path direction vs realized.
-        fc_up = float(p50.iloc[-1]) > entry
-        real_up = realized_close[-1] > entry
+        fc_up = p50_end > entry
+        real_up = realized_end > entry
         dir_hit = fc_up == real_up
 
         # Band width at horizon end, in price and in % of entry — the
         # evidence table reports it so a trivially-wide band (perfect
         # containment, zero usable signal) cannot masquerade as success.
-        width_end = float(p90.iloc[-1]) - float(p10.iloc[-1])
+        width_end = p90_end - p10_end
+        half_width = max(width_end / 2.0, 1e-9)
+        miss_ratio = abs(realized_end - p50_end) / half_width
+        cal_hit = (
+            conformal_scale is not None
+            and miss_ratio <= conformal_scale
+        )
 
         records.append(
             {
                 "t": t,
                 "entry": round(entry, 4),
-                "realized_end": round(realized_close[-1], 4),
-                "fc_median_end": round(float(p50.iloc[-1]), 4),
-                "fc_p10_end": round(float(p10.iloc[-1]), 4),
-                "fc_p90_end": round(float(p90.iloc[-1]), 4),
+                "realized_end": round(realized_end, 4),
+                "fc_median_end": round(p50_end, 4),
+                "fc_p10_end": round(p10_end, 4),
+                "fc_p90_end": round(p90_end, 4),
                 "band_width_end": round(width_end, 4),
                 "band_width_pct": round(100.0 * width_end / entry, 3),
-                "in_band_mid": bool(in_mid),
+                "miss_ratio": round(miss_ratio, 2),
                 "in_band_end": bool(in_end),
+                "calibrated_hit_end": bool(cal_hit),
                 "direction_hit": bool(dir_hit),
                 "seconds": round(elapsed, 1),
             }
         )
         print(
-            f"  [{i + 1}/{len(starts)}] t={t} in_band={in_mid}/{in_end} "
-            f"dir={dir_hit} width={100.0 * width_end / entry:.2f}% "
-            f"{elapsed:.1f}s",
+            f"  [{i + 1}/{len(starts)}] t={t} in_band={in_end} "
+            f"miss={miss_ratio:.1f}x cal={cal_hit} dir={dir_hit} "
+            f"width={100.0 * width_end / entry:.2f}% {elapsed:.1f}s",
             flush=True,
         )
 
@@ -214,9 +278,24 @@ def run_oracle(
         "sample_count": sample_count,
         "eval_points_requested": eval_points,
         "eval_points_ok": len(ok),
-        "calibration_mid": _pct([r["in_band_mid"] for r in ok]),
         "calibration_end": _pct([r["in_band_end"] for r in ok]),
         "directional_accuracy": _pct([r["direction_hit"] for r in ok]),
+        "conformal_scale": (
+            round(conformal_scale, 3) if conformal_scale is not None else None
+        ),
+        "calibrated_containment_end": (
+            _pct([r["calibrated_hit_end"] for r in ok])
+            if conformal_scale is not None
+            else None
+        ),
+        "calibrated_band_width_pct": (
+            round(
+                _median([r["band_width_pct"] for r in ok]) * conformal_scale,
+                3,
+            )
+            if conformal_scale is not None
+            else None
+        ),
         "median_band_width_pct": _median(
             [r["band_width_pct"] for r in ok]
         ),
@@ -287,6 +366,12 @@ def main(argv=None):
     parser.add_argument("--lookback", type=int, default=400)
     parser.add_argument("--stride", type=int, default=0)
     parser.add_argument("--sample-count", type=int, default=8)
+    parser.add_argument(
+        "--calibrate",
+        type=int,
+        default=0,
+        help="split-conformal calibration windows (strictly before eval)",
+    )
     args = parser.parse_args(argv)
 
     # Round-window guard: an oracle run costs hours of CPU; overlapping
@@ -306,6 +391,11 @@ def main(argv=None):
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
+    # Isolated-env bootstrap: `python -m tools.kronos_oracle` must add
+    # .kronos_env paths BEFORE run_oracle imports `model` (2026-09-29:
+    # ModuleNotFoundError when launched without a manual PYTHONPATH).
+    _ensure_env()
+
     print(f"Kronos Stage-0 oracle: {args.symbol} "
           f"({args.eval_points} pts, horizon {args.horizon})")
     summary = run_oracle(
@@ -315,6 +405,7 @@ def main(argv=None):
         horizon=args.horizon,
         stride=args.stride,
         sample_count=args.sample_count,
+        calibrate=args.calibrate,
     )
 
     out = OUT_DIR / f"oracle_{args.symbol}_{stamp}.json"
