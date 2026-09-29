@@ -92,6 +92,106 @@ def test_liveness_refires_after_window(monkeypatch):
     assert len(live) - before == 2
 
 
+def test_scan_analyzes_fresh_bar_at_any_timer_phase(monkeypatch):
+    """Phase-lock regression (2026-09-29).
+
+    The old end%60<=10 wall-clock gate phase-locked against the 30s
+    timer: each symbol's ticks landed on one fixed second-of-minute
+    forever, and when that phase fell outside the window the pair
+    skipped EVERY tick (18+ min of zero analyzed rows while LIVENESS
+    showed the timer alive). A tick landing at :55 — which the old
+    gate skipped for the whole process life — must analyze a fresh
+    bar, and the next tick on the same bar must dedupe.
+    """
+    import time as _time
+
+    ticks = {"n": 0}
+
+    class _FakePaper:
+        @staticmethod
+        def automation_enabled():
+            return True
+
+        @staticmethod
+        def update_price(symbol, price):
+            return None
+
+        @staticmethod
+        def automation_tick(payload):
+            return None
+
+    class _Candles:
+        @staticmethod
+        def history(symbol, tf, start, end):
+            # Newest complete 1m bar: window [1000000040, 1000000100)
+            # — the bar whose close landed at second 40, mid-minute.
+            return [{"time": 1_000_000_040, "open": 1, "high": 1,
+                     "low": 1, "close": 1, "volume": 1}]
+
+    class _Ticker:
+        @staticmethod
+        def price(symbol):
+            return 100.0
+
+    class _Bal:
+        balance = 10000.0
+
+    class _Portfolio:
+        @staticmethod
+        def build():
+            return _Bal()
+
+    class _Positions:
+        @staticmethod
+        def build():
+            return []
+
+        @staticmethod
+        def for_symbol(positions, symbol):
+            return None
+
+    class _FakeTerminal:
+        market = type("M", (), {"candles": _Candles})()
+        ticker = _Ticker
+        portfolio = _Portfolio
+        positions = _Positions
+
+    analyzed = []
+
+    def fake_analyze(*a, **k):
+        ticks["n"] += 1
+        analyzed.append(a)
+        return {"decision": {"trade_candidate": {}, "reasons": [],
+                             "timestamp": 1},
+                "analysis": {"symbol": "BTCUSD",
+                             "indicators": {"atr14": 1}}}
+
+    monkeypatch.setattr(scanner, "paper_trading_service", _FakePaper)
+    monkeypatch.setattr(scanner, "_services", _FakeTerminal())
+    monkeypatch.setattr(scanner, "_services_built_at", _time.time())
+    # Timer phase :55 of the minute — the OLD gate skipped this
+    # second-of-minute on every tick forever.
+    monkeypatch.setattr(scanner.time, "time", lambda: 1_000_000_055)
+    monkeypatch.setattr(
+        scanner, "validate_decision_payload", lambda d: None
+    )
+    monkeypatch.setattr(scanner._analysis, "analyze", fake_analyze)
+
+    first = scanner.scan_once()
+    assert "skipped" not in first, first
+    assert ticks["n"] == 1
+    # Second tick rotates to the next pair (ETHUSD) — the BTC pair
+    # itself dedupes when the rotation comes back around (third tick).
+    second = scanner.scan_once()
+    assert second["symbol"] == "ETHUSD"
+    assert ticks["n"] == 2
+    # Back to BTCUSD on the same bar: deduped, no re-analysis.
+    third = scanner.scan_once()
+    assert third == {"symbol": "BTCUSD", "mode": "SCALP",
+                     "skipped": "bar_seen"}
+    assert ticks["n"] == 2
+
+
 def test_scan_feeds_engine_price_for_scanned_symbol(monkeypatch):
     """SL/TP exits evaluate per SCANNED symbol (2026-09-27 tracker bug).
 

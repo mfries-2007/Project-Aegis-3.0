@@ -58,11 +58,11 @@ _consecutive_failures = 0
 # Maintenance ceiling: even without errors, an hours-old bundle is
 # rebuilt so connection rot can never silently accumulate.
 _SERVICES_MAX_AGE = 3600.0
-# Bar-close analysis window: ticks within this many seconds after a 1m
-# bucket rolls see a COMPLETE last candle (the backtest's evaluation
-# model). All other ticks skip — mid-bar analysis never produced an
-# execution_ready candidate (0/63 in the 2026-09-27 accrual audit).
-_BAR_CLOSE_WINDOW = 10
+# Per-pair bar dedupe: the last analyzed 1m bar time per
+# (symbol, mode). Replaces the wall-clock bar-close gate — see the
+# comment at the fetch site in scan_once for why wall-clock gating
+# cannot work against a fixed-interval timer.
+_last_bar_analyzed: dict = {}
 _index = 0
 _busy = False
 _last_liveness_at = 0
@@ -220,29 +220,33 @@ def scan_once(services=None):
 
         end = int(time.time())
         start = end - 1000 * 60
-        # BAR-CLOSE GATE (2026-09-27 accrual analysis): Delta's candle
-        # endpoint includes the FORMING bucket, and 663/749 ticks landed
-        # mid-bar. A strategy evaluated mid-bar sees a partial candle —
-        # the entry trigger (close beyond the previous bar's extreme
-        # WITH a completed body) essentially never passes on forming
-        # data, which is why 0/63 conf>=70 ticks ever reached
-        # execution_ready. The backtest evaluates bar-closes; live must
-        # too: analyze only in the first seconds after a 1m bucket
-        # rolls, when the last candle is complete. Off-bucket ticks are
-        # skipped (not errors); position management continues on the
-        # next fresh bar.
-        if end % 60 > _BAR_CLOSE_WINDOW:
+        candles_1m = terminal.market.candles.history(symbol, "1m", start, end)
+        if not candles_1m:
+            return {"symbol": symbol, "mode": mode, "skipped": "no_candles"}
+        # BAR DEDUPE, not a wall-clock gate (2026-09-29 phase-lock fix):
+        # the previous end%60<=10 window phase-locked against the 30s
+        # timer — each symbol's ticks landed on a fixed second-of-minute
+        # forever, and when that phase fell outside the window the pair
+        # skipped EVERY tick (proven: 18+ min of zero analyzed rows
+        # while LIVENESS rows showed the timer alive). Dedupe on the
+        # DATA instead: analyze a pair when its newest COMPLETE 1m bar
+        # (history() drops the forming bucket — the 2026-09-29 ordering
+        # fix) has not been analyzed yet. Whichever tick lands after the
+        # bar roll does the work, exactly once, at any timer phase —
+        # the backtest's bar-close evaluation model, without the lock.
+        bar_time = int(candles_1m[-1].get("time") or 0)
+        key = (symbol, mode)
+        if bar_time and bar_time == _last_bar_analyzed.get(key):
             return {
                 "symbol": symbol,
                 "mode": mode,
-                "skipped": "mid_bar",
+                "skipped": "bar_seen",
             }
-        candles_1m = terminal.market.candles.history(symbol, "1m", start, end)
         candles_5m = terminal.market.candles.history(symbol, "5m", start, end)
         candles_15m = terminal.market.candles.history(
             symbol, "15m", start, end
         )
-        if not (candles_1m and candles_5m and candles_15m):
+        if not (candles_5m and candles_15m):
             return {"symbol": symbol, "mode": mode, "skipped": "no_candles"}
 
         higher = {
@@ -287,6 +291,10 @@ def scan_once(services=None):
         except (RuntimeError, ValueError):
             pass
         paper_trading_service.automation_tick(payload)
+        # Mark only AFTER the tick was delivered: a failed analysis
+        # leaves the bar unmarked so the next timer tick (30 s later)
+        # retries it instead of silently dropping that bar forever.
+        _last_bar_analyzed[key] = bar_time
 
         ready = bool(payload.get("execution_ready"))
         if ready:
@@ -369,6 +377,7 @@ def reset_for_tests():
     _index = 0
     _busy = False
     _last_liveness_at = 0
+    _last_bar_analyzed.clear()
     _pairs_cache = None
     _pairs_cache_at = 0.0
     _services = None

@@ -1,6 +1,7 @@
 # ETH Stop/TP Geometry Experiment — ATR-scaled, pre-registered
 
-**Created 2026-09-27, after round 4.** Status: ARMED for round 5.
+**Created 2026-09-27, after round 4.** Status: **COMPLETED 2026-09-29 —
+4/4 gates PASS** (verdicts below, scored from round-5 exports).
 Owner: strategy/eth/*.py (the literal ETH files) + the round-5 exports.
 
 ## Why this experiment exists
@@ -54,6 +55,29 @@ export numbers alone:
    **net-positive on both modes**. If BTC regresses while ETH improves,
    the ETH change leaked across symbols — a wiring bug, revert and
    fix the isolation, not the constants.
+
+## Round-5 verdict (2026-09-29) — the mould WORKED
+
+Scored from `data/backtests/output/27-09-26 1747 to 1400 (5)/` against
+the pre-registered gates, exactly as written above:
+
+1. **ETH ADX Pullback scalp: PASS.** n=35 (expected drop did not even
+   materialize), net **+4.08** (round 4: n=24, net −0.80). Gross
+   positive → the falsification clause never triggered.
+2. **ETH Squeeze Breakout scalp: PASS.** n=8, net **+2.67** (round 4:
+   n=7, +0.22).
+3. **ETH swing overall: PASS.** n=57, WR **32%** (gate ≥20%), net
+   −1.14 — the ADX Pullback swing cell itself is +4.96; the swing net
+   is dragged by the structure cells, now scalp-disabled pending their
+   own n≥20 verdicts.
+4. **BTC control: PASS.** scalp +16.84 / swing +1.55, both
+   net-positive — no leak of the ETH tuning across symbols.
+
+**Decision:** the ATR-scaled stop stays in the ETH files as the
+standing geometry. ETH keeps swing. The structure cells (Order Block,
+Liquidity Sweep, FVG) that still lose are a different problem — entry
+exhaustion, not stop width — and are handled by the round-5 roster
+verdict (mode-scoped disable on ETH scalp), not by more stop widening.
 
 ## What would falsify the whole thesis
 

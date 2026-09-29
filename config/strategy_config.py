@@ -61,6 +61,13 @@ STRATEGY_CONFIG = {
             "CHOCH": 70,
             "VWAP Reversion": 70,
         },
+        # Round-5 verdict (2026-09-29): MACD Momentum PF 0.58 n=35 on
+        # SWING (RETIRE per pre-registered gate) while PF 1.36 n=28 on
+        # SCALP (PASS). First mode-scoped retirement: the mode flag
+        # below lets MACD keep collecting scalp evidence.
+        "mode_disabled": {
+            "SWING": ["MACD Momentum"],
+        },
     },
     "ETHUSD": {
         # 2026-09-27 verdict (overnight round, data/backtests/*_latest.json):
@@ -81,6 +88,13 @@ STRATEGY_CONFIG = {
             "CHOCH",
             "VWAP Reversion",
         ],
+        # Round-5 verdict (2026-09-29): ETH Order Block + Liquidity Sweep
+        # went 0-for-13 on the scalp leg, avgR = -1.00 — every trade hit
+        # its full stop (structural geometry loss). Disabled on SCALP
+        # first; swing cells are n<20 and stay for one confirming round.
+        "mode_disabled": {
+            "SCALP": ["Order Block", "Liquidity Sweep"],
+        },
         "min_confidence": {
             "MACD Momentum": 78,
             "Donchian Breakout": 80,
@@ -277,18 +291,29 @@ def _paused_strategies():
     return paused
 
 
-def is_strategy_enabled(symbol, strategy_name):
+def is_strategy_enabled(symbol, strategy_name, trade_mode=None):
     """Return True when ``strategy_name`` may trade ``symbol``.
 
     A strategy must pass both the static per-symbol config and the
     nightly memory's evidence-based pause gate. The force environment
     variable bypasses only the pause gate (never the static config).
+
+    ``trade_mode`` (SCALP/SWING) enables MODE-SCOPED retirements: round-5
+    evidence (2026-09-29) showed MACD Momentum PF 0.58 on BTC swing while
+    PASSING on BTC scalp (PF 1.36) — a per-symbol flag cannot express
+    that, a per-mode one can.
     """
 
     config = get_symbol_config(symbol)
     enabled = config.get("enabled", [])
 
     if enabled and strategy_name not in enabled:
+        return False
+
+    mode_scoped = config.get("mode_disabled", {}).get(
+        str(trade_mode or "").strip().upper(), []
+    )
+    if strategy_name in mode_scoped:
         return False
 
     force = os.environ.get(FORCE_ALL_STRATEGIES_ENV, "").strip().lower()

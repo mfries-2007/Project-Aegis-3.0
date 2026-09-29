@@ -13,6 +13,15 @@ from core.paths import DATA_DIR
 from storage.database.candle_database import CandleDatabase
 from exchange.market import MarketService
 
+# Candle width per resolution seconds — used to drop the forming bar.
+_BAR_SECONDS = {
+    "1m": 60,
+    "5m": 300,
+    "15m": 900,
+    "30m": 1800,
+    "1h": 3600,
+}
+
 
 class CandleService:
 
@@ -80,6 +89,28 @@ class CandleService:
             end,
         )
 
+        # Normalize the exchange boundary (2026-09-29, the no_side
+        # drought root cause): Delta's /v2/history/candles returns rows
+        # NEWEST-FIRST with the FORMING bucket first. Every consumer
+        # indexes candles[-1] for "the latest completed bar", so the
+        # un-normalized response made live analysis read a bar from
+        # hours ago — strategies never saw the market the ledger
+        # claimed to evaluate (0/63 conf>=70 live ticks vs a 53%
+        # historical trigger rate). The DB path already sorts ASC
+        # (candle_database ORDER BY time ASC) — live must match.
+        if candles:
+            candles = sorted(
+                candles,
+                key=lambda c: int(c.get("time") or 0),
+            )
+            # Drop the forming bucket: incomplete bars poison the entry
+            # trigger (close beyond previous extreme WITH a completed
+            # body) and the ATR. The bar-close gate in the scanner
+            # reduces mid-bar ticks, but any request after the roll can
+            # still carry one partial row.
+            candles = [
+                c for c in candles if int(c.get("time") or 0) + _BAR_SECONDS.get(resolution, 60) <= end
+            ]
 
         if candles:
 

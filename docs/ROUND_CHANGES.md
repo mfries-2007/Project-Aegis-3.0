@@ -345,3 +345,40 @@ both modes; Squeeze Breakout is one round away from a verdict at PF 1.51.
 2. Retire MACD Momentum **on BTC swing only** — it PASSES on BTC scalp (PF 1.36), so this
    is a per-mode retirement, first of its kind; implement as a mode-scoped enabled flag.
 3. Keep everything else unchanged; Squeeze ETH scalp needs 12 more trades for a verdict.
+
+## 2026-09-29 — Two live-pipeline root causes closed (no_side drought + scanner phase-lock)
+
+**1. The `no_side` drought was STALE DATA, not missing signals.** Tracing the
+overnight high-confidence rejects (conf 65-77, every one `no_side`) through
+candidate -> signal layers found nothing wrong with the decision logic — the
+probe exposed it: requesting the scanner's exact window returned bars ending
+**~16.6 hours before the request's `end`**. Root cause: `CandleService.history()`
+passed Delta's raw response through verbatim — newest-first, forming-bucket-first —
+while every consumer indexes `candles[-1]` as "the latest bar". Live analysis was
+judging yesterday's market; backtests read the DB path (sorted ascending), which is
+exactly why backtests print hundreds of trades and live produced zero.
+Fix at the one boundary exchange data enters: `history()` now normalizes to
+ascending order and drops the forming bucket (`tests/test_candle_history_order.py`
+pins it, including the mid-bar-request edge).
+
+**2. The scanner's bar-close gate phase-locked against its own timer.**
+`end % 60 <= 10` assumed the 30 s timer would eventually land in the window —
+it doesn't: each symbol's ticks hit ONE fixed second-of-minute forever, and when
+that phase fell outside the window the pair skipped every tick. Proven in the
+ledger: LIVENESS rows every hour (timer alive) with zero analyzed rows 14:09-18:17.
+Replaced with per-pair **bar dedupe**: analyze when the newest COMPLETE 1m bar
+(candles[-1] after the ordering fix) differs from the last analyzed bar for that
+(symbol, mode) — any timer phase works, each bar is analyzed exactly once, and
+mark-after-tick means a failed analysis retries on the next tick instead of
+dropping the bar. Regression test: `test_scan_analyzes_fresh_bar_at_any_timer_phase`.
+
+**Live verification (18:17 restart):** rotation rows accruing again — ETH SCALP
+:56 / BTC SWING :25 alternating each minute, every bar analyzed exactly once
+(14 rows in the first 7 minutes). The rejects now printed are honest market
+rejections (conf 33-46 vs floor 65), not stale-data artifacts — the accrual
+evidence stream finally measures the real market.
+
+**Also live from this pass (uncommitted until now):** round-5 verdicts (ETH
+Order Block + Liquidity Sweep disabled on scalp; mode-scoped MACD enable via
+`is_strategy_enabled(symbol, mode)`), and the ETH ATR-scaled stop/target
+geometry experiment per docs/ETH_GEOMETRY_EXPERIMENT.md.

@@ -108,6 +108,10 @@ class StrategyEngine:
         # baked in at construction may be stale by the time evaluate()
         # runs. The roster gate below keys off THIS value.
         symbol = symbol or self.symbol or analysis.get("symbol")
+        # trade_mode is stamped onto analysis before decide() runs — the
+        # mode-scoped roster (round-5: MACD off BTC swing, OB/LS off ETH
+        # scalp) keys off it.
+        trade_mode = analysis.get("trade_mode")
         self.apply_params(symbol)
 
         for strategy in self.strategies:
@@ -119,7 +123,7 @@ class StrategyEngine:
             gate_name = base_strategy_name(name)
 
             # Config layer decides whether this strategy runs at all.
-            if not is_strategy_enabled(symbol, gate_name):
+            if not is_strategy_enabled(symbol, gate_name, trade_mode):
                 continue
 
             result = strategy.evaluate(analysis)
