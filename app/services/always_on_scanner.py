@@ -58,6 +58,19 @@ _consecutive_failures = 0
 # Maintenance ceiling: even without errors, an hours-old bundle is
 # rebuilt so connection rot can never silently accumulate.
 _SERVICES_MAX_AGE = 3600.0
+# NETWORK-HEALTH GUARD (2026-09-30, after the DNS outage): a failing
+# network used to cost a rebuild + full analysis attempt every 30s tick
+# for the whole outage (the 2026-09-26 case: 220 straight DNS failures,
+# each one a wasted candle fetch + exception + log write). Now the
+# failure count buys exponential backoff (cap 10 min) and the outage is
+# VISIBLE: OUTAGE rows in the ledger while down, one RECOVERED row when
+# the first success lands, so "why did accrual stop 19:00-21:00" is
+# answerable from the ledger alone.
+_BACKOFF_MAX = 600.0  # 30s * 2^n capped: 30,60,120,240,480,600,600...
+# Analysis refuses data older than this: during an outage the candle
+# service can return its last cached window, and deciding on stale
+# prices would book phantom rows against prices that no longer exist.
+_DATA_MAX_AGE = 180.0
 # Per-pair bar dedupe: the last analyzed 1m bar time per
 # (symbol, mode). Replaces the wall-clock bar-close gate — see the
 # comment at the fetch site in scan_once for why wall-clock gating
@@ -68,6 +81,10 @@ _busy = False
 _last_liveness_at = 0
 _pairs_cache = None
 _pairs_cache_at = 0.0
+# Network-health guard state (see _BACKOFF_MAX above).
+_outage_started_at: float | None = None
+_outage_failures = 0
+_last_failure_at = 0.0  # owned by the guard; the rebuild must NOT clear it
 
 
 def _pairs():
@@ -166,10 +183,24 @@ def scan_once(services=None):
     {"symbol", "mode", "ready", "side", "strategy"} or {"error": ...}.
     """
     global _index, _busy, _consecutive_failures, _services_built_at
+    global _outage_started_at, _outage_failures, _services, _last_failure_at
     if _busy:
         return {"skipped": "busy"}
     if not paper_trading_service.automation_enabled():
         return {"skipped": "automation_disabled"}
+    # Backoff gate: during an outage every tick fails at the first
+    # network call. Skipping whole ticks (exponentially more of them)
+    # stops the failure storm from burning CPU and log bytes while the
+    # network is down — the watch-dogged app stays alive for the
+    # recovery tick either way.
+    if _consecutive_failures:
+        backoff = min(
+            _BACKOFF_MAX, INTERVAL_SECONDS * (2 ** min(_consecutive_failures, 6))
+        )
+        if _outage_started_at is None:
+            _outage_started_at = time.time()
+        if time.time() - _last_failure_at < backoff:
+            return {"skipped": "network_backoff"}
     # Paper accrual is mode-independent BY DESIGN: the operator's
     # ANALYSIS/PAPER/DEMO dropdown owns what the GUI reads and where
     # manual orders go — not whether background paper rows accrue.
@@ -199,7 +230,6 @@ def scan_once(services=None):
             # cache and hammered the exchange API (90s x 3 resolutions).
             # The bundle is not immortal though: when its connections
             # wedge, _rebuild_services() drops it (see _REBUILD_AFTER).
-            global _services, _services_built_at, _consecutive_failures
             if _services is None:
                 from app.services.terminal_state_service import (
                     TerminalStateService,
@@ -223,6 +253,18 @@ def scan_once(services=None):
         candles_1m = terminal.market.candles.history(symbol, "1m", start, end)
         if not candles_1m:
             return {"symbol": symbol, "mode": mode, "skipped": "no_candles"}
+        # Stale-data rejection (network-health guard): mid-outage the
+        # candle cache can serve the pre-outage window; analyzing it
+        # would book decisions against prices minutes dead. The newest
+        # bar must be younger than _DATA_MAX_AGE.
+        newest_bar_age = end - int(candles_1m[-1].get("time") or 0)
+        if newest_bar_age > _DATA_MAX_AGE:
+            return {
+                "symbol": symbol,
+                "mode": mode,
+                "skipped": "stale_candles",
+                "age_seconds": newest_bar_age,
+            }
         # BAR DEDUPE, not a wall-clock gate (2026-09-29 phase-lock fix):
         # the previous end%60<=10 window phase-locked against the 30s
         # timer — each symbol's ticks landed on a fixed second-of-minute
@@ -344,6 +386,17 @@ def scan_once(services=None):
                 }
             )
         _consecutive_failures = 0
+        if _outage_started_at is not None:
+            _log(
+                {
+                    "ts": int(time.time()),
+                    "event": "NETWORK_RECOVERED",
+                    "outage_seconds": int(time.time() - _outage_started_at),
+                    "failed_ticks": _outage_failures,
+                }
+            )
+            _outage_started_at = None
+            _outage_failures = 0
         return {
             "symbol": symbol,
             "mode": mode,
@@ -352,6 +405,21 @@ def scan_once(services=None):
             "strategy": payload.get("strategy"),        }
     except Exception as error:
         _consecutive_failures += 1
+        if _outage_started_at is None:
+            _outage_started_at = time.time()
+        _outage_failures += 1
+        _last_failure_at = time.time()
+        # One OUTAGE row at the start; the per-tick error + trace rows
+        # only continue while backoff lets ticks through (so a 2-hour
+        # outage costs a handful of rows, not 240 error dumps).
+        if _outage_failures == 1:
+            _log(
+                {
+                    "ts": int(time.time()),
+                    "event": "NETWORK_OUTAGE",
+                    "error": repr(error)[:200],
+                }
+            )
         _log(
             {
                 "ts": int(time.time()),
@@ -374,6 +442,7 @@ def reset_for_tests():
     global _index, _busy, _pairs_cache, _pairs_cache_at
     global _last_liveness_at
     global _services, _services_built_at, _consecutive_failures
+    global _outage_started_at, _outage_failures, _last_failure_at
     _index = 0
     _busy = False
     _last_liveness_at = 0
@@ -382,4 +451,7 @@ def reset_for_tests():
     _pairs_cache_at = 0.0
     _services = None
     _services_built_at = 0.0
+    _outage_started_at = None
+    _outage_failures = 0
+    _last_failure_at = 0.0
     _consecutive_failures = 0

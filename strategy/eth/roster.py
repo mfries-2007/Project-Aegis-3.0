@@ -20,4 +20,9 @@ ETH_ROSTER = [
     "Order Block",
     "CHOCH",
     "VWAP Reversion",
+    # 09-30 research ports — SCALP-only (mode_disabled on SWING),
+    # first evidence in round 7.
+    "ETH VWAP Band Scalp",
+    "ETH BB RSI Reversion",
+    "ETH Keltner Squeeze",
 ]

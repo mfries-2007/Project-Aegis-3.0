@@ -497,3 +497,52 @@ the pre-registered gates allow; the rest is evidence.
   indistinguishable from missed-while-off on this task — the round
   log remains the source of truth, and the watchdog heartbeat proves
   the machine state.
+
+## 2026-09-30 (evening) — entry-quality gate applied, network guard, round catch-up, research ports
+
+**1. Paper accrual entry-quality gate (pre-registered 09-29, applied now).**
+Round 6 confirmed the 81+ band (n=69, PF 1.38), unlocking the pre-registered
+condition. Pooled archive pricing (n=1257, rounds 1-6):
+75+ plain → n=1156, WR 32.1%, PF 1.04, +24.90; **70+ volume-confirmed →
+n=297, WR 36.7%, PF 1.13, +24.50** — same PnL from a quarter of the
+trades. `PAPER_ACCRUAL_MIN_CONFIDENCE` 65 → 70; volume confirmation was
+already hard via `PAPER_ACCRUAL_CONFIRMATIONS`. Tests updated + new
+volume-stamp rejection test (18 automation tests green).
+
+**2. DNS-outage damage audit: CLEAN.** Zero open paper positions across
+the outage window, zero journal rows (nothing to miss-close), zero
+execution events (no orphaned orders). The outage cost accrual rows only.
+
+**3. Network-health guard in the scanner** (three layers): exponential
+backoff on consecutive failures (30s→10min cap — stops the 220-failure
+storm pattern from burning CPU/log per tick), stale-data rejection
+(candle newer than 180s or the tick is skipped — no decisions on dead
+prices), and NETWORK_OUTAGE / NETWORK_RECOVERED ledger rows so outages
+are visible in the ledger alone. 9 scanner tests green including the
+new guard regressions.
+
+**4. Round catch-up** (`backtest_output/catchup_round.ps1`, wired into
+the watchdog's 5-min firing): a round is owed when past 19:55, no
+completion marker for today (`.round_done_<date>`, written by
+run_round.sh on completion), and no live round lock. Covers BOTH gap
+cases: laptop off at 19:55 (runs when the laptop frees up), and round
+died mid-run (re-runs FROM SCRATCH in the next serial folder — the
+partial folder keeps its exports; data is never deleted).
+
+**5. Research ports (SCALP-only, first evidence round 8)** — three new
+engines from the 09-30 research pass (details:
+`docs/STRATEGY_RESEARCH_2026_09_30.md`):
+- `VWAP Band Scalp` (BTC/ETH moulds) — session-VWAP band reversion,
+  the regime-caged VWAP Reversion finally un-caged for scalp.
+- `BB RSI Reversion` (BTC/ETH) — band breach + RSI filter, band-mid
+  target with fee-wall honesty (R<1 → skipped).
+- `Keltner Squeeze` (BTC/ETH) — channel coil + momentum expansion,
+  2R/2.5R trend geometry.
+Fire rates measured on our own 5m archives: VWAP Band 165/1534 (ETH),
+RSI(2) 250/1534 — the reversion family multiplies the scalp fire rate
+~4x over the round-6 roster. All SCALP-only (mode_disabled on SWING),
+floors 62/65, registry+roster+config wired, 9 unit tests.
+
+Not mid-round corruption note: round 7 launched 21:15 on the pre-port
+code; the new ports are inert for swing (disabled) and only load in
+freshly-spawned scalp legs — no A/B corruption this time.

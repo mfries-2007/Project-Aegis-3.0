@@ -22,7 +22,9 @@ from strategy.order_block import OrderBlockStrategy
 from strategy.squeeze_breakout import SqueezeBreakoutStrategy
 
 from strategy.btc.adx_pullback import BTCADXPullback
+from strategy.btc.bb_rsi_reversion import BTCBBRSIReversion
 from strategy.btc.donchian_breakout import BTCDonchianBreakout
+from strategy.btc.keltner_squeeze import BTCKeltnerSqueeze
 from strategy.btc.macd_momentum import BTCMACDMomentum
 from strategy.btc.rsi_reversion import BTCRSIReversion
 from strategy.btc.roster_files import (
@@ -34,7 +36,10 @@ from strategy.btc.roster_files import (
     BTCVWAPReversion,
 )
 from strategy.btc.squeeze_breakout import BTCSqueezeBreakout
+from strategy.btc.vwap_band_scalp import BTCVWAPBandScalp
 from strategy.eth.adx_pullback import ETHADXPullback
+from strategy.eth.bb_rsi_reversion import ETHBBRSIReversion
+from strategy.eth.keltner_squeeze import ETHKeltnerSqueeze
 from strategy.eth.order_block import ETHOrderBlock
 from strategy.eth.rsi_reversion import ETHRSIReversion
 from strategy.eth.roster_files import (
@@ -46,6 +51,7 @@ from strategy.eth.roster_files import (
     ETHVWAPReversion,
 )
 from strategy.eth.squeeze_breakout import ETHSqueezeBreakout
+from strategy.eth.vwap_band_scalp import ETHVWAPBandScalp
 
 
 # The ENGINE classes this symbol trades, in roster order. Each symbol's
@@ -67,6 +73,10 @@ SYMBOL_STRATEGY_CLASSES = {
         BTCCHOCH,
         BTCVWAPReversion,
         BTCRSIReversion,
+        # 09-30 research ports (SCALP-only, round-7 first evidence):
+        BTCVWAPBandScalp,
+        BTCBBRSIReversion,
+        BTCKeltnerSqueeze,
     ],
     "ETHUSD": [
         ETHSqueezeBreakout,
@@ -79,6 +89,10 @@ SYMBOL_STRATEGY_CLASSES = {
         ETHOrderBlock,
         ETHCHOCH,
         ETHVWAPReversion,
+        # 09-30 research ports (SCALP-only, round-7 first evidence):
+        ETHVWAPBandScalp,
+        ETHBBRSIReversion,
+        ETHKeltnerSqueeze,
     ],
 }
 

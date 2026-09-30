@@ -21,4 +21,9 @@ BTC_ROSTER = [
     "CHOCH",
     "VWAP Reversion",
     "BTC RSI Reversion",
+    # 09-30 research ports — SCALP-only (mode_disabled on SWING),
+    # first evidence in round 7.
+    "BTC VWAP Band Scalp",
+    "BTC BB RSI Reversion",
+    "BTC Keltner Squeeze",
 ]

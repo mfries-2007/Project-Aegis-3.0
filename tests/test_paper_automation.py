@@ -115,15 +115,30 @@ def test_accrual_tier_requires_trigger(tmp_path):
     assert not service.engine.positions
 
 
+def test_accrual_tier_requires_volume_stamp(tmp_path):
+    """Volume confirmation is the edge carrier (2026-09-30 gate): the
+    pooled archive shows 70+ volume-confirmed earns the same PnL as ALL
+    75+ plain trades from a quarter of the trades. A candidate without
+    the volume stamp is exactly the noise the gate exists to drop."""
+    service = make_service(tmp_path)
+    automation = PaperAutomation(service)
+    d = _accrual_decision(
+        confirmations={"trigger": True, "volume": False, "mtf": True}
+    )
+    assert automation.tick(d, "PAPER") is None
+    assert not service.engine.positions
+
+
 def test_accrual_tier_respects_confidence_floor(tmp_path):
     service = make_service(tmp_path)
     automation = PaperAutomation(service)
-    # Floor is 65 with trigger+volume stamps (2026-09-28 retune: live
-    # candidates only reach p90=73, so 75 collected nothing). Below
+    # Floor is 70 with trigger+volume stamps (2026-09-30 entry-quality
+    # gate: the pooled archive priced 70+ volume-confirmed at PF 1.13
+    # vs 1.04 plain — the stamp, not the raw floor, is the edge). Below
     # the floor is rejected even with a perfect stamp.
     assert automation.tick(_accrual_decision(confidence=60), "PAPER") is None
     assert not service.engine.positions
-    assert automation.tick(_accrual_decision(confidence=64), "PAPER") is None
+    assert automation.tick(_accrual_decision(confidence=69), "PAPER") is None
     assert not service.engine.positions
 
 

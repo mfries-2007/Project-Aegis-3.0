@@ -57,14 +57,23 @@ MAX_AUTO_ENTRIES_PER_DAY = 20
 # PAPER_SYSTEM entries are TRAINING DATA, not live capital at risk. The
 # production verdict tiers stay exactly where they are for real money;
 # paper accrual additionally accepts trigger-confirmed WATCH candidates
-# in the evidence-backed confidence band. The backtest band cut
-# (SOL/DOGE/ETH scalp, n=324) is unambiguous about WHERE the edge sits:
-# 70-74 net -9.13 (WR 19.7%), 75-79 net +9.08 (WR 33.7%), 80-84
-# -9.23, 85-89 +1.65 — so the accrual floor is 75, not 70. The
-# trigger-confirmation requirement additionally filters the one-bar
-# noise the production tiers were built to avoid. Guards unchanged:
-# per-symbol one-position, daily fee cap, loss-streak pause, kill switch.
-PAPER_ACCRUAL_MIN_CONFIDENCE = 65
+# in the evidence-backed confidence band.
+#
+# 2026-09-30 ENTRY-QUALITY GATE (pre-registered 09-29: "move to 70
+# only if the next round confirms the 81+ band"). Round 6 confirmed it
+# (81+ n=69 PF 1.38) AND the pooled archive priced the volume stamp
+# (n=1257, rounds 1-6):
+#
+#   75+ plain             n=1156 WR 32.1% PF 1.04  pnl +24.90
+#   70+ volume-confirmed  n= 297 WR 36.7% PF 1.13  pnl +24.50
+#
+# The volume-confirmed sub-band earns the SAME total PnL from a QUARTER
+# of the trades — the stamp, not the raw floor, is the edge carrier.
+# So the floor moves 65 -> 70 while the volume-confirmation hard
+# requirement (PAPER_ACCRUAL_CONFIRMATIONS below) does the filtering.
+# Guards unchanged: per-symbol one-position, daily fee cap,
+# loss-streak pause, kill switch.
+PAPER_ACCRUAL_MIN_CONFIDENCE = 70
 # Stricter confirmations compensate for the lower confidence floor:
 # the 2026-09-28 evidence pass showed live candidates only reach
 # p90 = 73 (a 75 floor ≈ never fires), while the backtest's profitable

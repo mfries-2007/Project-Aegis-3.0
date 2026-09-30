@@ -125,7 +125,9 @@ def test_scan_analyzes_fresh_bar_at_any_timer_phase(monkeypatch):
         def history(symbol, tf, start, end):
             # Newest complete 1m bar: window [1000000040, 1000000100)
             # — the bar whose close landed at second 40, mid-minute.
-            return [{"time": 1_000_000_040, "open": 1, "high": 1,
+            # Wall-clock-fresh so the stale-data guard passes: the
+            # dedupe test keys on _last_bar_analyzed, not on age.
+            return [{"time": int(_time.time()) - 5, "open": 1, "high": 1,
                      "low": 1, "close": 1, "volume": 1}]
 
     class _Ticker:
@@ -223,8 +225,10 @@ def test_scan_feeds_engine_price_for_scanned_symbol(monkeypatch):
     class _Candles:
         @staticmethod
         def history(symbol, tf, start, end):
-            return [{"time": 1, "open": 1, "high": 1, "low": 1,
-                     "close": 1, "volume": 1}]
+            # Fresh bar (now-anchored): the stale-data guard must not
+            # reject the fixture's candles.
+            return [{"time": int(_time.time()) - 5, "open": 1, "high": 1,
+                     "low": 1, "close": 1, "volume": 1}]
 
     class _Ticker:
         @staticmethod
@@ -284,3 +288,169 @@ def test_scan_feeds_engine_price_for_scanned_symbol(monkeypatch):
         s == "BTCUSD" and p == 84000.0 for s, p in calls
     ), calls
     assert all(p == 84000.0 for s, p in calls), calls  # no cross-feed
+
+
+# ---------------------------------------------------------------
+# Network-health guard (2026-09-30, after the DNS outage): backoff
+# during failures, stale-data rejection, OUTAGE/RECOVERED ledger rows.
+# ---------------------------------------------------------------
+
+
+def _fake_env(candles_time, fail=False):
+    """Wire the scanner to fake services: fresh candles at candles_time,
+    exchange calls raising when fail=True."""
+
+    class _Boom(Exception):
+        pass
+
+    class _Candles:
+        @staticmethod
+        def history(symbol, tf, start, end):
+            if fail:
+                raise _Boom("name resolution failed")
+            return [{"time": candles_time, "open": 1, "high": 1,
+                     "low": 1, "close": 1, "volume": 1}]
+
+    class _Market:
+        candles = _Candles()
+
+    class _Ticker:
+        @staticmethod
+        def price(symbol):
+            return 100.0
+
+    class _Bal:
+        balance = 10000.0
+
+    class _Portfolio:
+        @staticmethod
+        def build():
+            return _Bal()
+
+    class _Positions:
+        @staticmethod
+        def build():
+            return []
+
+        @staticmethod
+        def for_symbol(positions, symbol):
+            return None
+
+    class _Terminal:
+        market = _Market()
+        ticker = _Ticker()
+        portfolio = _Portfolio()
+        positions = _Positions()
+
+    return _Terminal()
+
+
+def _stub_analysis(monkeypatch):
+    """Skip real indicator work; the guard tests pin the network layers."""
+    monkeypatch.setattr(
+        scanner._analysis,
+        "timeframe_summary",
+        lambda *a, **k: {},
+    )
+
+
+def _stub_valid_decision(monkeypatch):
+    """A WAIT decision passing validate_decision_payload (full contract):
+    the recovery tick flows through validation into the ledger."""
+    from app.services.decision_contract import REQUIRED_DECISION_KEYS
+
+    def _fake_analyze(*a, **k):
+        # Mapping-typed fields need {} — the contract validates types,
+        # not contents (None passes only for optional/unknown fields).
+        mapping_keys = (
+            "lifecycle", "prediction", "narrative", "score_breakdown",
+            "market_pulse", "market_bias", "market_state", "risk",
+            "analysis", "position_status", "position_message",
+            "holding_confidence", "position", "trade_quality",
+            "trade_grade", "verdict", "trade_management", "targets",
+            "partial_exit", "entry_quality", "exit_signal",
+            "signal_history", "strategy", "side",
+        )
+        decision = {
+            key: ({}
+                  if key in mapping_keys or key in REQUIRED_DECISION_KEYS
+                  else None)
+            for key in REQUIRED_DECISION_KEYS
+        }
+        decision.update(
+            {
+                "confidence": 40,
+                "position_size": 0,
+                "reasons": [],
+                "analysis": {},
+                "targets": [],
+                "partial_exit": {"enabled": False, "targets": []},
+                "trade_management": {"status": "OPEN"},
+                "signal_history": [],
+                "position": {},
+                "leverage": 1,
+                # lifecycle's stage/message are explicitly required by
+                # the contract validator (validate_decision_payload).
+                "lifecycle": {"stage": "NO_POSITION", "message": "test"},
+            }
+        )
+        return {
+            "decision": decision,
+            "analysis": {"symbol": "BTCUSD", "indicators": {"atr14": 1}},
+        }
+
+    monkeypatch.setattr(scanner._analysis, "analyze", _fake_analyze)
+
+
+def test_stale_candles_are_rejected(monkeypatch):
+    """A mid-outage cache serving pre-outage bars must not be analyzed:
+    deciding on minutes-old prices books phantom rows."""
+    import time as _time
+
+    monkeypatch.setattr(
+        scanner.paper_trading_service, "automation_enabled",
+        staticmethod(lambda: True),
+    )
+    scanner._services = _fake_env(candles_time=int(_time.time()) - 600)
+    scanner._services_built_at = _time.time()
+    res = scanner.scan_once()
+    assert res.get("skipped") == "stale_candles"
+    assert res["age_seconds"] > 180
+
+
+def test_network_failure_backs_off_then_recovers(monkeypatch):
+    """Failure #1 rebuilds + logs NETWORK_OUTAGE; the immediate next tick
+    is skipped by backoff (no new failure); recovery clears the state
+    and logs NETWORK_RECOVERED once."""
+    import time as _time
+
+    monkeypatch.setattr(
+        scanner.paper_trading_service, "automation_enabled",
+        staticmethod(lambda: True),
+    )
+    scanner._services = _fake_env(int(_time.time()) - 5, fail=True)
+    scanner._services_built_at = _time.time()
+    _stub_analysis(monkeypatch)
+    _stub_valid_decision(monkeypatch)
+
+    first = scanner.scan_once()
+    assert "error" in first
+    assert scanner._consecutive_failures == 1
+
+    # Backoff: the next tick must not even attempt the network.
+    second = scanner.scan_once()
+    assert second.get("skipped") == "network_backoff"
+    assert scanner._consecutive_failures == 1
+
+    # Simulate the backoff elapsing, network healed.
+    scanner._last_failure_at = _time.time() - 999
+    scanner._services = _fake_env(int(_time.time()) - 5, fail=False)
+    ok = scanner.scan_once()
+    assert "error" not in ok
+    assert scanner._consecutive_failures == 0
+    assert scanner._outage_started_at is None
+
+    rows = _ledger_rows()
+    events = [r.get("event") for r in rows]
+    assert "NETWORK_OUTAGE" in events
+    assert "NETWORK_RECOVERED" in events
