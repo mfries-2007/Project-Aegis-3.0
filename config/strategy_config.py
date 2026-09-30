@@ -101,15 +101,17 @@ STRATEGY_CONFIG = {
             # so a fast reversion engine monetizes exactly that motion.
             "ETH RSI Reversion",
         ],
-        # Round-5 verdict (2026-09-29): ETH Order Block + Liquidity Sweep
-        # went 0-for-13 on the scalp leg, avgR = -1.00 — every trade hit
-        # its full stop (structural geometry loss). Disabled on SCALP
-        # first; swing cells are n<20 and stay for one confirming round.
+        # Round-5 scalp verdict (2026-09-29): OB + LS went 0-for-13 on
+        # ETH scalp, avgR = -1.00 — every trade hit its full stop.
+        # Round-6 verdict (2026-09-30): OB swing printed its SECOND
+        # consecutive sub-0.7 PF (0.83 -> 0.57, 0-for-7) — the repair
+        # round it was granted confirmed the structural loss. Disabled
+        # on SWING too; LS swing stays (n=4, still evidence-only).
         # ETH RSI Reversion: SCALP-only until first verdict, same rule
         # as the BTC mould.
         "mode_disabled": {
             "SCALP": ["Order Block", "Liquidity Sweep"],
-            "SWING": ["ETH RSI Reversion"],
+            "SWING": ["ETH RSI Reversion", "Order Block"],
         },
         "min_confidence": {
             "MACD Momentum": 78,

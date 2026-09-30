@@ -445,3 +445,55 @@ BTC swing fine-tune toward 60%+ WR; ETH profits up sharply. Evidence first:
 **Expected round-7 signals:** scalp trade count up sharply (RSI2 extremes
 fire ~5-20x/day/symbol vs 81+-band's 0.4x/day), scalp WR toward 55-65%
 (Connors band, 1R geometry), swing PF uplift on the three tuned cells.
+
+## 2026-09-30 — Round 6 verdict (first clean strategy-seam round)
+
+**Round 6** (`data/backtests/output/29-09-26 2039 to 2254 (6)/`, all 4 legs
+exit=0). Caveat carried from yesterday: the strategy-geometry seam landed
+mid-round (~21:12), so BTC swing ran pre-seam engine code and the three
+later legs ran post-seam. Sample sizes are small — verdicts only where
+the pre-registered gates allow; the rest is evidence.
+
+**Win rate (whole round, all legs): 97 trades, 43.3% WR, PF 1.16.**
+
+| Cell | n | WR | PF | PnL | Verdict vs gates |
+|---|---|---|---|---|---|
+| BTC swing Donchian | 34 | 44.1% | 1.66 | +11.98 | **PASS** — n≥20, PF≥1.2, the round's carry |
+| BTC swing Order Block | 7 | 71.4% | 5.15 | +8.34 | evidence (n<20), watch |
+| BTC swing LS / Squeeze | 2/2 | 0% | 0 | −4.66 | evidence only |
+| BTC scalp (all) | 16 | 25.0% | 0.41 | −6.82 | below repair floor; superseded by round-7 redesign |
+| ETH swing Order Block | 10 | 30.0% | 0.57 | −3.51 | **REPAIR CONFIRMED FAILED** — second consecutive PF<0.7 → disabled (SWING) |
+| ETH swing ADX Pullback | 10 | 50% | 1.43 | +2.48 | evidence — ATR geometry win (below) |
+| ETH swing Liquidity Sweep | 4 | 25% | 0.65 | −1.21 | n=4, one more round |
+| ETH scalp ADX Pullback | 10 | 50% | 1.34 | +1.93 | evidence — n<20 but the A/B answer is in stop-rate (below) |
+
+**A/B answers (the questions round 6 was run to answer):**
+
+1. **ETH ATR-scaled geometry: WORKS.** ADX stop-out rate 69% → 50%
+   (round-5: 24/35 full stops; round-6: 5/10 per cell), R:R now 1:2
+   (was 1:3), and both ETH ADX cells flipped net-positive for the first
+   time (+1.93 scalp, +2.48 swing vs −0.6 class before). The geometry
+   experiment is promoted from "experiment" to the ADX mould's default.
+2. **ETH scalp OB+LS disable: HELD.** Zero OB/LS trades on ETH scalp —
+   the mode-disabled gate worked; the leg's WR rose 27%→45.5% and PF
+   0.34→1.12 round-over-round.
+3. **MACD mode-scoping: WORKS** — zero MACD trades on BTC swing
+   (config `mode_disabled` + engine gate both live).
+4. **BTC swing Donchian fine-tune (2R→2.5R partial): PASS** — 34
+   trades, PF 1.66, +11.98 (best BTC swing cell in any round so far).
+
+**Actions taken today:**
+
+- ETH swing Order Block **disabled** (second consecutive sub-0.7 PF
+  consumed its repair round). Tuning preserved in comments for
+  re-enable; LS swing (n=4) stays one more round.
+- Round 7 **started manually** 21:15 IST (the 19:55 trigger could not
+  fire — laptop was off 15:42→21:12; StartWhenAvailable only catches
+  up when the machine is on at some point after the window, which
+  19:55→21:12 was not). Round 7 is the first round with everything:
+  RSI Reversion moulds (scalp frequency + WR lever), strategy-owned
+  geometry on every cell, ETH OB disabled on both modes.
+- Noted: `LastTaskResult 0x41303`-style "never ran" states are
+  indistinguishable from missed-while-off on this task — the round
+  log remains the source of truth, and the watchdog heartbeat proves
+  the machine state.
