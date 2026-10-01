@@ -7,10 +7,14 @@ tests/test_indicator_numpy_equiv.py) without building a DataFrame or
 Series per call. Built for the backtest engine, where the analysis
 window slides one candle at a time and only the FINAL value of each
 indicator is ever read.
+
+2026-10-01: the last pandas ewm Series constructions (EMA/MACD tails)
+replaced by direct numpy recursions — pandas' per-call machinery was
+~11s of a 75s 3k-candle profile slice (see
+backtesting/VECTORISATION.md).
 """
 
 import numpy as np
-import pandas as pd
 
 
 def arrays_from_candles(candles):
@@ -43,11 +47,26 @@ def _rolling_mean_last(values, period):
 
 
 def _ema_last(values, span):
-    """Last value of the pandas adjust=False EWM mean (pandas' Cython
-    kernel — same recursion as the removed Python loop, C speed)."""
-    return float(
-        pd.Series(values).ewm(span=span, adjust=False).mean().iloc[-1]
-    )
+    """Last value of the pandas adjust=False EWM mean.
+
+    Numpy recursion (2026-10-01): pandas' Cython ewm computes the same
+    adjust=False recursion r = v*alpha + r*(1-alpha), r0 = v0 — but a
+    per-call pd.Series + EWM machinery cost ~0.16 ms while the recursion
+    over the ≤1500-candle window costs ~10 us. Identity verified by
+    tests/test_indicator_numpy_equiv.py (1e-9).
+    """
+    values = np.asarray(values, dtype=float)
+    if values.shape[0] == 0:
+        return None
+    alpha = 2.0 / (span + 1.0)
+    out = np.empty_like(values)
+    out[0] = values[0]
+    # Scalar carry loop: no pandas objects, no allocation per step.
+    prev = out[0]
+    for i in range(1, values.shape[0]):
+        prev = values[i] * alpha + prev * (1.0 - alpha)
+        out[i] = prev
+    return float(out[-1])
 
 
 def calculate(candles):
@@ -196,14 +215,37 @@ def _macd_last(closes):
     candle's histogram) supports cross-EVENT detection — with only the
     current value, "macd above signal and histogram > 0" is one
     condition written twice (histogram = macd - signal), a persistent
-    STATE that fires entries for hours after the actual cross."""
-    e12 = pd.Series(closes).ewm(span=12, adjust=False).mean()
-    e26 = pd.Series(closes).ewm(span=26, adjust=False).mean()
+    STATE that fires entries for hours after the actual cross.
+
+    Numpy recursion (2026-10-01) replaces the three pandas ewm Series
+    per call (profiled: 7.9s of a 75s 3k-candle slice, ~3.7 ms/candle
+    of pandas machinery). Same adjust=False recursion as _ema_last.
+    """
+    closes = np.asarray(closes, dtype=float)
+    n = closes.shape[0]
+    if n == 0:
+        return {
+            "macd": None, "signal": None, "histogram": None,
+            "histogram_prev": None,
+        }
+
+    def _ewm(values, span):
+        alpha = 2.0 / (span + 1.0)
+        out = np.empty_like(values)
+        out[0] = values[0]
+        prev = out[0]
+        for i in range(1, values.shape[0]):
+            prev = values[i] * alpha + prev * (1.0 - alpha)
+            out[i] = prev
+        return out
+
+    e12 = _ewm(closes, 12)
+    e26 = _ewm(closes, 26)
     line = e12 - e26
-    sig = line.ewm(span=9, adjust=False).mean()
-    line_f = float(line.iloc[-1])
-    sig_f = float(sig.iloc[-1])
-    hist_prev = float(line.iloc[-2] - sig.iloc[-2])
+    sig = _ewm(line, 9)
+    line_f = float(line[-1])
+    sig_f = float(sig[-1])
+    hist_prev = float(line[-2] - sig[-2]) if n >= 2 else None
     return {
         "macd": line_f,
         "signal": sig_f,

@@ -539,7 +539,18 @@ class DecisionEngine:
             analysis,
         )
 
-        session = self.session.calculate()
+        # Session derived from the ANALYZED CANDLE's timestamp, not the
+        # wall clock: a backtest crossing real midnight must not flip
+        # ASIA→LONDON mid-run (this was the A/B signature instability,
+        # 2026-10-01 — 2124 vs 2128 decisions on identical data because
+        # the baseline and rerun straddled a UTC session boundary). For
+        # live ticks the last candle is the current minute, so this is
+        # the same answer the wall clock gave, minus the nondeterminism.
+        last_ts = analysis["candles"][-1].get("time")
+        if last_ts is not None:
+            session = self.session.calculate_at(last_ts)
+        else:
+            session = self.session.calculate()
 
         regime_score = self.calculate_regime_score(
             analysis,

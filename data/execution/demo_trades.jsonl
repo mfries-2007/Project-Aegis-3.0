@@ -1,0 +1,2 @@
+{"at": "2026-09-29T17:21:45+00:00", "entry": 2673.5, "event": "ENTRY", "order_id": 2174020114, "side": "BUY", "state": "closed", "stop_loss": 2659.4436104950887, "strategy": "VWAP Reversion", "symbol": "ETHUSD", "take_profit": 2694.584584257367}
+{"at": "2026-09-29T17:21:46+00:00", "event": "BRACKET", "stop_loss": 2659.4436104950887, "symbol": "ETHUSD", "take_profit": 2694.584584257367}

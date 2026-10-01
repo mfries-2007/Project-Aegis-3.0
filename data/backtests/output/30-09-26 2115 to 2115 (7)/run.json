@@ -3,9 +3,9 @@
   "dataset_manifest": {
     "candle_count": 0,
     "candle_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-    "code_revision": "d41a205ea357afdf59cdc32bce190d0532fc67f1",
+    "code_revision": "f170a3007723f6080515399be3199414c39bbcb8",
     "exchange": "Delta Exchange",
-    "manifest_hash": "1a8e5883641296f70a6fe228d6707fc0c7caf5575ce80761ea7efd44c848b8a8",
+    "manifest_hash": "0206046fd0b14762ded39b22ab48a38ff5697077b088863bc75b52cad962e3b0",
     "resolution": null,
     "source_hash": null,
     "source_path": null,
@@ -24,7 +24,7 @@
     "sufficient": false,
     "trades": 1
   },
-  "experiment_id": "9336e04d8ad34ffba75ca4a23da20a60",
+  "experiment_id": "d124a8c3edf04de099bf23a78476d623",
   "instrument": {
     "lot_size": 0.001,
     "tick_size": 0.5

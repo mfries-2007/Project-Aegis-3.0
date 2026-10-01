@@ -1,0 +1,68 @@
+{
+  "cost_model": {
+    "fee_instrument_source": "config.instruments",
+    "fee_per_trade": 0.15328839,
+    "slippage_est": null,
+    "total_fees": 8.73743849
+  },
+  "created_at": "2026-09-28T17:31:34+00:00",
+  "dataset_manifest": {
+    "candle_count": 131314,
+    "candle_hash": "586c41f5c965231c922134b6f13faf3e5bb5781251e31aba4e4a6e1abab2e5c9",
+    "code_revision": "0deed615f3d1a7a7585409efe2b649f81f57c288",
+    "exchange": "Delta Exchange",
+    "manifest_hash": "2884a93411324a7e49c046522e4245a65aa26bb0431e86df83828a8f27f1c6ae",
+    "resolution": "1m",
+    "source_hash": null,
+    "source_path": null,
+    "symbol": "BTCUSD",
+    "timezone": "UTC"
+  },
+  "experiment_id": "4d6e318f0a134a2693ee0f5d758a45f8",
+  "mode": "SCALP",
+  "parameters": {
+    "mode": "SCALP",
+    "symbol": "BTCUSD"
+  },
+  "result_summary": {
+    "average_duration_minutes": 409.39,
+    "average_r": 0.5439,
+    "breakeven": 0,
+    "ending_balance": 66.83646151,
+    "expectancy": 0.29537652,
+    "fee_per_trade": 0.15328839,
+    "fee_share_of_move": 34.17,
+    "gross_pnl": 25.5739,
+    "long_losses": 19,
+    "long_pnl": 23.62968721,
+    "long_trades": 37,
+    "long_win_rate": 48.65,
+    "long_wins": 18,
+    "losses": 35,
+    "max_drawdown": 13.04057284,
+    "net_pnl": 16.83646151,
+    "p_values": {
+      "net_expectancy_positive": 0.0859
+    },
+    "profit_factor": 1.4986,
+    "return_percent": 33.6729,
+    "short_losses": 16,
+    "short_pnl": -6.79322571,
+    "short_trades": 20,
+    "short_win_rate": 20.0,
+    "short_wins": 4,
+    "skipped": 130235,
+    "slippage_est": null,
+    "starting_balance": 50.0,
+    "total_decisions": 130435,
+    "total_fees": 8.73743849,
+    "total_notional": 14809.21778571,
+    "total_r": 31.0,
+    "total_trades": 57,
+    "turnover": 296.1844,
+    "win_rate": 38.6,
+    "wins": 22
+  },
+  "status": "COMPLETED",
+  "symbol": "BTCUSD"
+}

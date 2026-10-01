@@ -30,6 +30,16 @@ class StrategyEngine:
     def __init__(self, symbol=None):
 
         self.symbol = symbol
+        # Which symbol the current self.strategies roster serves. A
+        # shared engine (symbol=None at construction — DecisionEngine's
+        # instance) FOLLOWS the caller's symbol at evaluate() time:
+        # 2026-10-01 round-7 autopsy found every backtest leg running
+        # the shared fallback roster because this list was frozen at
+        # construction, so the per-symbol classes (and their literal
+        # tuning) never traded a single backtest candle. Rebuild on
+        # symbol change only; fresh stateless instances keep semantics
+        # identical to constructing per symbol.
+        self._roster_symbol = symbol
 
         # Roster (2026-09-20 evidence pass, see decision/strategy_gates.py
         # and Decisions.md): Trend Following (PF 0.38 over 1072 trades) and
@@ -108,6 +118,10 @@ class StrategyEngine:
         # baked in at construction may be stale by the time evaluate()
         # runs. The roster gate below keys off THIS value.
         symbol = symbol or self.symbol or analysis.get("symbol")
+        # Roster follows the resolved symbol (see __init__ comment).
+        if (symbol or None) != (self._roster_symbol or None):
+            self.strategies = classes_for_symbol(symbol)
+            self._roster_symbol = symbol or None
         # trade_mode is stamped onto analysis before decide() runs — the
         # mode-scoped roster (round-5: MACD off BTC swing, OB/LS off ETH
         # scalp) keys off it.

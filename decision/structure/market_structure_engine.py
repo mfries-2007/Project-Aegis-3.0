@@ -26,6 +26,7 @@ class MarketStructureEngine:
 
         analysis,
 
+        swings=None,
     ):
 
         candles = analysis["candles"]
@@ -34,11 +35,18 @@ class MarketStructureEngine:
 
         trend = analysis["trend"]
 
-        swings = self.swing.detect(
+        # Swings reuse: the analysis service runs the SAME SwingDetector
+        # on the SAME candles a few lines earlier (profiled 2026-10-01:
+        # two identical full detections per candle, 9.2s of a 75s slice).
+        # `swings` passed in = trusted precomputed (same detector, same
+        # candles); None = compute, so standalone callers are unaffected.
+        if swings is None:
 
-            candles,
+            swings = self.swing.detect(
 
-        )
+                candles,
+
+            )
 
         bos = self.bos.detect(
 

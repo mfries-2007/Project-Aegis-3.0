@@ -1,11 +1,11 @@
 {
   "candles": null,
   "dataset_manifest": {
-    "candle_count": 129725,
-    "candle_hash": "ad72cfb6b29067853f31bd9a1ff6d1c964f24f71cd80d07ebee34d3e6510df24",
-    "code_revision": "eba34a17c4c3f288fdc7db5ed8e8d36e5aaf912d",
+    "candle_count": 131252,
+    "candle_hash": "a7a7962b0308ba7d62cbf397dcfca9eb9d3748f9075ca07c4c24c775aed96433",
+    "code_revision": "bde16bb00cd7267519f7c27cfa447b23c57308ba",
     "exchange": "Delta Exchange",
-    "manifest_hash": "6cfdfcdf448b11fcf41c40cee64985b9fc020a3b315c3bbad91b355561752df9",
+    "manifest_hash": "59032b943e5c044aa76e97ec446ec611ae899309404e9a59a6b03a70af1fe0cb",
     "resolution": "1m",
     "source_hash": null,
     "source_path": null,
@@ -13,18 +13,18 @@
     "timezone": "UTC"
   },
   "expectancy_ci": {
-    "ci_lower": -0.26624494278188954,
-    "ci_upper": 0.28069693854208877,
+    "ci_lower": -0.24463554654753636,
+    "ci_upper": 0.2995075714679283,
     "confidence": 0.95,
-    "expectancy": 0.002113828137752757,
+    "expectancy": 0.02185698208249254,
     "iterations": 10000,
     "note": null,
-    "prob_expectancy_leq_zero": 0.5073,
+    "prob_expectancy_leq_zero": 0.4542,
     "seed": 0,
     "sufficient": true,
-    "trades": 70
+    "trades": 71
   },
-  "experiment_id": "510af754a63a46b4a36aebc67d331050",
+  "experiment_id": "cc1fa1da6b0144ce9e4c7d6a91ace322",
   "instrument": {
     "lot_size": 0.001,
     "tick_size": 0.5
@@ -34,9 +34,9 @@
     "baselines": {
       "buy_and_hold": {
         "baseline": "buy_and_hold",
-        "entry": 83914.5,
-        "exit": 84796.0,
-        "pnl": 0.781960805,
+        "entry": 84554.0,
+        "exit": 83207.0,
+        "pnl": -1.44597899,
         "quantity": 0.001,
         "sufficient": true,
         "trades": 1
@@ -51,217 +51,217 @@
         "baseline": "random_entry",
         "detail": [
           {
-            "entry": 83925.5,
-            "exit": 83953.14285714287,
+            "entry": 84385.0,
+            "exit": 84465.42857142858,
             "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.0714055421,
+            "pnl": -0.0191931814,
             "side": "BUY"
           },
           {
-            "entry": 83979.5,
-            "exit": 83967.64285714287,
-            "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.0872316714,
+            "entry": 84409.5,
+            "exit": 84435.67857142857,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1257972268,
             "side": "SELL"
           },
           {
-            "entry": 83960.5,
-            "exit": 83974.71428571429,
-            "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.0848674907,
+            "entry": 84427.0,
+            "exit": 84396.35714285714,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1302486379,
             "side": "BUY"
           },
           {
-            "entry": 83990.0,
-            "exit": 83970.71428571429,
-            "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.0798111071,
-            "side": "SELL"
-          },
-          {
-            "entry": 83970.0,
-            "exit": 83980.10714285714,
+            "entry": 84457.0,
+            "exit": 84483.28571428571,
             "exit_reason": "STOP_LOSS",
-            "pnl": -0.1091977061,
+            "pnl": -0.1259604829,
             "side": "SELL"
           },
           {
-            "entry": 84010.0,
-            "exit": 83988.71428571429,
+            "entry": 84542.0,
+            "exit": 84478.07142857142,
             "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.0778335271,
+            "pnl": -0.0357932707,
             "side": "SELL"
           },
           {
-            "entry": 83994.0,
-            "exit": 83985.67857142857,
+            "entry": 84599.0,
+            "exit": 84546.35714285713,
+            "exit_reason": "TAKE_PROFIT",
+            "pnl": -0.0471529036,
+            "side": "SELL"
+          },
+          {
+            "entry": 84547.0,
+            "exit": 84514.53571428571,
             "exit_reason": "STOP_LOSS",
-            "pnl": -0.1074294389,
+            "pnl": -0.1322105918,
             "side": "BUY"
           },
           {
-            "entry": 83985.5,
-            "exit": 83996.60714285714,
+            "entry": 84461.5,
+            "exit": 84501.21428571429,
             "exit_reason": "STOP_LOSS",
-            "pnl": -0.1102165861,
+            "pnl": -0.1394022871,
             "side": "SELL"
           },
           {
-            "entry": 83986.5,
-            "exit": 83995.57142857143,
-            "exit_reason": "STOP_LOSS",
-            "pnl": -0.1081808507,
-            "side": "SELL"
-          },
-          {
-            "entry": 83979.5,
-            "exit": 83988.03571428571,
-            "exit_reason": "STOP_LOSS",
-            "pnl": -0.1076365604,
-            "side": "SELL"
-          },
-          {
-            "entry": 83996.0,
-            "exit": 84002.89285714286,
-            "exit_reason": "STOP_LOSS",
-            "pnl": -0.1060122039,
-            "side": "SELL"
-          },
-          {
-            "entry": 83992.5,
-            "exit": 83979.5,
+            "entry": 84440.0,
+            "exit": 84355.71428571429,
             "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.08610348,
+            "pnl": -0.0153037571,
             "side": "SELL"
           },
           {
-            "entry": 84009.5,
-            "exit": 84024.35714285713,
+            "entry": 84354.5,
+            "exit": 84401.25,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1463158925,
+            "side": "SELL"
+          },
+          {
+            "entry": 84398.0,
+            "exit": 84436.78571428571,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1383982379,
+            "side": "SELL"
+          },
+          {
+            "entry": 84432.5,
+            "exit": 84384.21428571429,
             "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.0842828329,
+            "pnl": -0.0513161471,
+            "side": "SELL"
+          },
+          {
+            "entry": 84360.5,
+            "exit": 84331.71428571429,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1283141207,
             "side": "BUY"
           },
           {
-            "entry": 84118.0,
-            "exit": 84106.89285714286,
-            "exit_reason": "STOP_LOSS",
-            "pnl": -0.1103598296,
+            "entry": 84395.0,
+            "exit": 84461.21428571429,
+            "exit_reason": "TAKE_PROFIT",
+            "pnl": -0.0334108807,
             "side": "BUY"
           },
           {
-            "entry": 84141.5,
-            "exit": 84109.28571428571,
-            "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.0670536779,
+            "entry": 84459.0,
+            "exit": 84476.75,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1174220925,
             "side": "SELL"
           },
           {
-            "entry": 84091.0,
-            "exit": 84050.5,
-            "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.058703485,
+            "entry": 84500.0,
+            "exit": 84513.39285714286,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1131107589,
             "side": "SELL"
           },
           {
-            "entry": 84042.5,
-            "exit": 84074.21428571429,
+            "entry": 84514.0,
+            "exit": 84543.07142857142,
             "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.0674745757,
+            "pnl": -0.0706722436,
             "side": "BUY"
           },
           {
-            "entry": 84092.5,
-            "exit": 84111.10714285714,
+            "entry": 84530.5,
+            "exit": 84539.57142857143,
             "exit_reason": "STOP_LOSS",
-            "pnl": -0.1178472711,
+            "pnl": -0.1088227707,
             "side": "SELL"
           },
           {
-            "entry": 84111.0,
-            "exit": 84075.0,
+            "entry": 84565.0,
+            "exit": 84576.35714285714,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1111505436,
+            "side": "SELL"
+          },
+          {
+            "entry": 84649.5,
+            "exit": 84668.96428571429,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1193621796,
+            "side": "SELL"
+          },
+          {
+            "entry": 84693.5,
+            "exit": 84649.14285714287,
             "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.06322974,
+            "pnl": -0.0555550164,
             "side": "SELL"
           },
           {
-            "entry": 84103.0,
-            "exit": 84082.57142857142,
+            "entry": 84650.5,
+            "exit": 84703.28571428571,
             "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.0788009157,
-            "side": "SELL"
-          },
-          {
-            "entry": 84088.5,
-            "exit": 84097.39285714286,
-            "exit_reason": "STOP_LOSS",
-            "pnl": -0.1081225339,
-            "side": "SELL"
-          },
-          {
-            "entry": 84080.5,
-            "exit": 84076.32142857143,
-            "exit_reason": "STOP_LOSS",
-            "pnl": -0.1033910961,
+            "pnl": -0.0471330193,
             "side": "BUY"
           },
           {
-            "entry": 84079.5,
-            "exit": 84066.92857142858,
-            "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.0866349643,
+            "entry": 84695.5,
+            "exit": 84720.0,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.124455145,
             "side": "SELL"
           },
           {
-            "entry": 84075.0,
-            "exit": 84092.71428571429,
-            "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.0815046657,
+            "entry": 84736.0,
+            "exit": 84712.78571428571,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1231890693,
             "side": "BUY"
           },
           {
-            "entry": 84109.5,
-            "exit": 84092.92857142858,
-            "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.0826680043,
-            "side": "SELL"
-          },
-          {
-            "entry": 84109.0,
-            "exit": 84114.21428571429,
+            "entry": 84708.5,
+            "exit": 84729.82142857143,
             "exit_reason": "STOP_LOSS",
-            "pnl": -0.1044659821,
+            "pnl": -0.1212900382,
             "side": "SELL"
           },
           {
-            "entry": 84073.5,
-            "exit": 84082.0,
+            "entry": 84764.5,
+            "exit": 84786.92857142857,
             "exit_reason": "STOP_LOSS",
-            "pnl": -0.107711745,
+            "pnl": -0.1224639143,
             "side": "SELL"
           },
           {
-            "entry": 84073.0,
-            "exit": 84041.35714285713,
-            "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.0675446136,
+            "entry": 84733.0,
+            "exit": 84756.89285714286,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1238918939,
             "side": "SELL"
           },
           {
-            "entry": 84049.5,
-            "exit": 84017.0,
-            "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.066659235,
+            "entry": 84753.5,
+            "exit": 84771.39285714286,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1179125439,
             "side": "SELL"
           },
           {
-            "entry": 84049.0,
-            "exit": 84020.5,
+            "entry": 84788.5,
+            "exit": 84801.07142857143,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1126292757,
+            "side": "SELL"
+          },
+          {
+            "entry": 84778.0,
+            "exit": 84755.14285714287,
             "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.070661005,
+            "pnl": -0.0771674114,
             "side": "SELL"
           }
         ],
-        "pnl": -2.6630423374,
+        "pnl": -2.9350455345,
         "seed": 0,
         "sufficient": true,
         "trades": 30,
@@ -271,248 +271,256 @@
         "baseline": "simple_trend",
         "detail": [
           {
-            "entry": 83927.5,
-            "exit": 83915.03571428571,
+            "entry": 84433.5,
+            "exit": 84474.53571428571,
             "exit_reason": "STOP_LOSS",
-            "pnl": -0.1114913818,
-            "side": "BUY",
-            "stop": 83915.03571428571
+            "pnl": -0.1406914554,
+            "side": "SELL",
+            "stop": 84474.53571428571
           },
           {
-            "entry": 83986.5,
-            "exit": 84004.64285714287,
+            "entry": 84364.5,
+            "exit": 84394.75,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1298179575,
+            "side": "SELL",
+            "stop": 84394.75
+          },
+          {
+            "entry": 84480.5,
+            "exit": 84508.92857142858,
             "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.0809719171,
+            "pnl": -0.0712751914,
             "side": "BUY",
-            "stop": 83977.42857142857
+            "stop": 84466.28571428571
           },
           {
-            "entry": 84088.5,
-            "exit": 84079.78571428571,
-            "exit_reason": "STOP_LOSS",
-            "pnl": -0.1079335743,
-            "side": "BUY",
-            "stop": 84079.78571428571
-          },
-          {
-            "entry": 84016.5,
-            "exit": 84031.21428571429,
-            "exit_reason": "STOP_LOSS",
-            "pnl": -0.1138624371,
-            "side": "SELL",
-            "stop": 84031.21428571429
-          },
-          {
-            "entry": 84097.5,
-            "exit": 84110.35714285713,
+            "entry": 84695.5,
+            "exit": 84745.14285714287,
             "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.0863854929,
+            "pnl": -0.0503271221,
             "side": "BUY",
-            "stop": 84091.07142857143
+            "stop": 84670.67857142857
           },
           {
-            "entry": 83964.0,
-            "exit": 83977.75,
+            "entry": 84644.5,
+            "exit": 84667.71428571429,
             "exit_reason": "STOP_LOSS",
-            "pnl": -0.1128356325,
+            "pnl": -0.1231084921,
             "side": "SELL",
-            "stop": 83977.75
+            "stop": 84667.71428571429
           },
           {
-            "entry": 83968.0,
-            "exit": 83978.21428571429,
-            "exit_reason": "STOP_LOSS",
-            "pnl": -0.1093025521,
-            "side": "SELL",
-            "stop": 83978.21428571429
-          },
-          {
-            "entry": 83846.0,
-            "exit": 83866.0,
-            "exit_reason": "STOP_LOSS",
-            "pnl": -0.11895008,
-            "side": "SELL",
-            "stop": 83866.0
-          },
-          {
-            "entry": 84182.5,
-            "exit": 84162.46428571429,
-            "exit_reason": "STOP_LOSS",
-            "pnl": -0.1193592432,
-            "side": "BUY",
-            "stop": 84162.46428571429
-          },
-          {
-            "entry": 84256.0,
-            "exit": 84293.85714285713,
+            "entry": 84587.5,
+            "exit": 84545.21428571429,
             "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.0615872729,
-            "side": "BUY",
-            "stop": 84237.07142857143
-          },
-          {
-            "entry": 84329.0,
-            "exit": 84365.64285714287,
-            "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.0628869821,
-            "side": "BUY",
-            "stop": 84310.67857142857
-          },
-          {
-            "entry": 84291.0,
-            "exit": 84256.14285714287,
-            "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.0645856714,
+            "pnl": -0.0575025871,
             "side": "SELL",
-            "stop": 84308.42857142857
+            "stop": 84608.64285714286
           },
           {
-            "entry": 84304.0,
-            "exit": 84308.89285714286,
+            "entry": 84631.5,
+            "exit": 84615.57142857143,
             "exit_reason": "STOP_LOSS",
-            "pnl": -0.1043744639,
-            "side": "SELL",
-            "stop": 84308.89285714286
-          },
-          {
-            "entry": 84443.0,
-            "exit": 84409.92857142857,
-            "exit_reason": "STOP_LOSS",
-            "pnl": -0.1326946564,
+            "pnl": -0.1157843436,
             "side": "BUY",
-            "stop": 84409.92857142857
+            "stop": 84615.57142857143
           },
           {
-            "entry": 84362.5,
-            "exit": 84340.57142857142,
+            "entry": 84351.5,
+            "exit": 84408.57142857143,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1566398707,
+            "side": "SELL",
+            "stop": 84408.57142857143
+          },
+          {
+            "entry": 84100.5,
+            "exit": 84137.75,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1365105675,
+            "side": "SELL",
+            "stop": 84137.75
+          },
+          {
+            "entry": 84497.0,
+            "exit": 84466.03571428571,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1306524768,
+            "side": "BUY",
+            "stop": 84466.03571428571
+          },
+          {
+            "entry": 84133.0,
+            "exit": 84205.17857142857,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1714980968,
+            "side": "SELL",
+            "stop": 84205.17857142857
+          },
+          {
+            "entry": 83800.0,
+            "exit": 83676.64285714287,
             "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.0776062407,
+            "pnl": 0.0245459236,
             "side": "SELL",
-            "stop": 84373.46428571429
+            "stop": 83861.67857142857
           },
           {
-            "entry": 84318.0,
-            "exit": 84292.57142857142,
+            "entry": 83424.5,
+            "exit": 83478.75,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1527229175,
+            "side": "SELL",
+            "stop": 83478.75
+          },
+          {
+            "entry": 83249.5,
+            "exit": 83308.25,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1570190725,
+            "side": "SELL",
+            "stop": 83308.25
+          },
+          {
+            "entry": 83444.0,
+            "exit": 83406.03571428571,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1364058068,
+            "side": "BUY",
+            "stop": 83406.03571428571
+          },
+          {
+            "entry": 83197.5,
+            "exit": 83112.92857142858,
             "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.0740516657,
+            "pnl": -0.0135517243,
             "side": "SELL",
-            "stop": 84330.71428571429
+            "stop": 83239.78571428571
           },
           {
-            "entry": 84360.5,
-            "exit": 84358.35714285714,
+            "entry": 83221.5,
+            "exit": 83187.60714285714,
             "exit_reason": "STOP_LOSS",
-            "pnl": -0.1016869829,
+            "pnl": -0.1320742304,
             "side": "BUY",
-            "stop": 84358.35714285714
+            "stop": 83187.60714285714
           },
           {
-            "entry": 84538.5,
-            "exit": 84572.28571428571,
+            "entry": 83126.5,
+            "exit": 83091.46428571429,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1331043132,
+            "side": "BUY",
+            "stop": 83091.46428571429
+          },
+          {
+            "entry": 82932.5,
+            "exit": 82975.14285714286,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1405283664,
+            "side": "SELL",
+            "stop": 82975.14285714286
+          },
+          {
+            "entry": 82892.5,
+            "exit": 82941.28571428571,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1466276479,
+            "side": "SELL",
+            "stop": 82941.28571428571
+          },
+          {
+            "entry": 82616.0,
+            "exit": 82658.28571428571,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1397975429,
+            "side": "SELL",
+            "stop": 82658.28571428571
+          },
+          {
+            "entry": 82882.5,
+            "exit": 82846.25,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1340299625,
+            "side": "BUY",
+            "stop": 82846.25
+          },
+          {
+            "entry": 83033.0,
+            "exit": 83002.14285714286,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1288178771,
+            "side": "BUY",
+            "stop": 83002.14285714286
+          },
+          {
+            "entry": 83316.5,
+            "exit": 83266.64285714286,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1481411971,
+            "side": "BUY",
+            "stop": 83266.64285714286
+          },
+          {
+            "entry": 83472.0,
+            "exit": 83434.85714285714,
+            "exit_reason": "STOP_LOSS",
+            "pnl": -0.1356179029,
+            "side": "BUY",
+            "stop": 83434.85714285714
+          },
+          {
+            "entry": 83538.0,
+            "exit": 83360.35714285713,
             "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.0659896493,
-            "side": "BUY",
-            "stop": 84521.60714285714
-          },
-          {
-            "entry": 84503.0,
-            "exit": 84484.92857142858,
-            "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.0816314493,
+            "pnl": 0.0791728264,
             "side": "SELL",
-            "stop": 84512.03571428571
+            "stop": 83626.82142857143
           },
           {
-            "entry": 84756.0,
-            "exit": 84833.85714285713,
-            "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.0222008729,
-            "side": "BUY",
-            "stop": 84717.07142857143
-          },
-          {
-            "entry": 84571.0,
-            "exit": 84591.07142857143,
+            "entry": 82809.0,
+            "exit": 82916.67857142857,
             "exit_reason": "STOP_LOSS",
-            "pnl": -0.1198770507,
+            "pnl": -0.2054567218,
             "side": "SELL",
-            "stop": 84591.07142857143
-          },
-          {
-            "entry": 84890.0,
-            "exit": 84952.5,
-            "exit_reason": "TAKE_PROFIT",
-            "pnl": -0.037707075,
-            "side": "BUY",
-            "stop": 84858.75
-          },
-          {
-            "entry": 84807.5,
-            "exit": 84828.21428571429,
-            "exit_reason": "STOP_LOSS",
-            "pnl": -0.1207993571,
-            "side": "SELL",
-            "stop": 84828.21428571429
-          },
-          {
-            "entry": 84822.5,
-            "exit": 84843.67857142857,
-            "exit_reason": "STOP_LOSS",
-            "pnl": -0.1212816168,
-            "side": "SELL",
-            "stop": 84843.67857142857
-          },
-          {
-            "entry": 84958.5,
-            "exit": 84949.07142857143,
-            "exit_reason": "STOP_LOSS",
-            "pnl": -0.1096740386,
-            "side": "BUY",
-            "stop": 84949.07142857143
-          },
-          {
-            "entry": 84965.0,
-            "exit": 84929.03571428571,
-            "exit_reason": "STOP_LOSS",
-            "pnl": -0.1362017668,
-            "side": "BUY",
-            "stop": 84929.03571428571
+            "stop": 82916.67857142857
           }
         ],
-        "pnl": -2.4559291235000003,
+        "pnl": -3.0839846942999998,
         "sufficient": true,
-        "trades": 26,
-        "win_rate": 0.0
+        "trades": 27,
+        "win_rate": 7.41
       }
     },
     "bootstrap": {
-      "ci_lower": -0.26624494278188954,
-      "ci_upper": 0.28069693854208877,
+      "ci_lower": -0.24463554654753636,
+      "ci_upper": 0.2995075714679283,
       "confidence": 0.95,
-      "expectancy": 0.002113828137752757,
+      "expectancy": 0.02185698208249254,
       "iterations": 10000,
       "note": null,
-      "prob_expectancy_leq_zero": 0.5073,
+      "prob_expectancy_leq_zero": 0.4542,
       "seed": 0,
       "sufficient": true,
-      "trades": 70
+      "trades": 71
     },
     "regime_adjusted": {
-      "alpha_per_trade": -0.009057,
-      "bh_per_trade": 0.011171,
-      "strategy_expectancy": 0.002114,
-      "strategy_trades": 70
+      "alpha_per_trade": 0.042223,
+      "bh_per_trade": -0.020366,
+      "strategy_expectancy": 0.021857,
+      "strategy_trades": 71
     },
     "sensitivity": {
       "best_cell": {
-        "atr_mult": 3.0,
-        "pnl": -1.5582,
+        "atr_mult": 2.5,
+        "pnl": 1.0429,
         "prob_sharpe_above_zero": null,
-        "profit_factor": 0.134,
+        "profit_factor": 1.801,
         "sharpe_per_trade": null,
-        "tp_r": 3.0,
+        "tp_r": 2.5,
         "trades": 17,
-        "win_rate": 17.65
+        "win_rate": 52.94
       },
       "best_cell_dsr": {
         "note": "only 17 trades (< 20); PSR unreliable",
@@ -522,253 +530,253 @@
       "cells": [
         {
           "atr_mult": 1.0,
-          "pnl": -2.9116,
+          "pnl": -2.6336,
           "prob_sharpe_above_zero": 0.0,
           "profit_factor": 0.0,
-          "sharpe_per_trade": -4.974364,
+          "sharpe_per_trade": -1.847415,
           "tp_r": 1.0,
           "trades": 28,
           "win_rate": 0.0
         },
         {
           "atr_mult": 1.0,
-          "pnl": -2.7734,
+          "pnl": -2.5178,
           "prob_sharpe_above_zero": 0.0,
-          "profit_factor": 0.0,
-          "sharpe_per_trade": -4.328124,
+          "profit_factor": 0.021,
+          "sharpe_per_trade": -1.539505,
           "tp_r": 1.5,
-          "trades": 28,
-          "win_rate": 0.0
+          "trades": 27,
+          "win_rate": 3.7
         },
         {
           "atr_mult": 1.0,
-          "pnl": -2.4559,
-          "prob_sharpe_above_zero": 0.0,
-          "profit_factor": 0.0,
-          "sharpe_per_trade": -3.276722,
+          "pnl": -3.084,
+          "prob_sharpe_above_zero": 0.0003,
+          "profit_factor": 0.033,
+          "sharpe_per_trade": -1.874759,
           "tp_r": 2.0,
-          "trades": 26,
-          "win_rate": 0.0
+          "trades": 27,
+          "win_rate": 7.41
         },
         {
           "atr_mult": 1.0,
-          "pnl": -2.5571,
-          "prob_sharpe_above_zero": 0.0,
-          "profit_factor": 0.0,
-          "sharpe_per_trade": -3.215609,
+          "pnl": -3.1277,
+          "prob_sharpe_above_zero": 0.0023,
+          "profit_factor": 0.056,
+          "sharpe_per_trade": -1.68023,
           "tp_r": 2.5,
-          "trades": 26,
-          "win_rate": 0.0
-        },
-        {
-          "atr_mult": 1.0,
-          "pnl": -2.6285,
-          "prob_sharpe_above_zero": 0.0,
-          "profit_factor": 0.0,
-          "sharpe_per_trade": -3.212074,
-          "tp_r": 3.0,
-          "trades": 26,
-          "win_rate": 3.85
-        },
-        {
-          "atr_mult": 1.5,
-          "pnl": -2.608,
-          "prob_sharpe_above_zero": 0.0,
-          "profit_factor": 0.0,
-          "sharpe_per_trade": -3.068873,
-          "tp_r": 1.0,
           "trades": 27,
-          "win_rate": 0.0
-        },
-        {
-          "atr_mult": 1.5,
-          "pnl": -2.8339,
-          "prob_sharpe_above_zero": 0.0,
-          "profit_factor": 0.0,
-          "sharpe_per_trade": -2.670594,
-          "tp_r": 1.5,
-          "trades": 27,
-          "win_rate": 0.0
-        },
-        {
-          "atr_mult": 1.5,
-          "pnl": -2.721,
-          "prob_sharpe_above_zero": 0.0,
-          "profit_factor": 0.0,
-          "sharpe_per_trade": -2.182174,
-          "tp_r": 2.0,
-          "trades": 27,
-          "win_rate": 0.0
-        },
-        {
-          "atr_mult": 1.5,
-          "pnl": -2.4968,
-          "prob_sharpe_above_zero": 0.0,
-          "profit_factor": 0.013,
-          "sharpe_per_trade": -1.796795,
-          "tp_r": 2.5,
-          "trades": 26,
-          "win_rate": 7.69
-        },
-        {
-          "atr_mult": 1.5,
-          "pnl": -2.7611,
-          "prob_sharpe_above_zero": 0.0,
-          "profit_factor": 0.0,
-          "sharpe_per_trade": -2.730835,
-          "tp_r": 3.0,
-          "trades": 25,
-          "win_rate": 0.0
-        },
-        {
-          "atr_mult": 2.0,
-          "pnl": -2.6135,
-          "prob_sharpe_above_zero": 0.0,
-          "profit_factor": 0.007,
-          "sharpe_per_trade": -2.297978,
-          "tp_r": 1.0,
-          "trades": 26,
-          "win_rate": 3.85
-        },
-        {
-          "atr_mult": 2.0,
-          "pnl": -2.9229,
-          "prob_sharpe_above_zero": 0.0,
-          "profit_factor": 0.0,
-          "sharpe_per_trade": -2.20862,
-          "tp_r": 1.5,
-          "trades": 25,
-          "win_rate": 0.0
-        },
-        {
-          "atr_mult": 2.0,
-          "pnl": -3.0371,
-          "prob_sharpe_above_zero": 0.0,
-          "profit_factor": 0.003,
-          "sharpe_per_trade": -2.534441,
-          "tp_r": 2.0,
-          "trades": 24,
-          "win_rate": 4.17
-        },
-        {
-          "atr_mult": 2.0,
-          "pnl": -3.1208,
-          "prob_sharpe_above_zero": 0.0,
-          "profit_factor": 0.0,
-          "sharpe_per_trade": -3.026687,
-          "tp_r": 2.5,
-          "trades": 25,
-          "win_rate": 0.0
-        },
-        {
-          "atr_mult": 2.0,
-          "pnl": -2.8972,
-          "prob_sharpe_above_zero": 0.0,
-          "profit_factor": 0.0,
-          "sharpe_per_trade": -2.684275,
-          "tp_r": 3.0,
-          "trades": 22,
-          "win_rate": 0.0
-        },
-        {
-          "atr_mult": 2.5,
-          "pnl": -2.3823,
-          "prob_sharpe_above_zero": 0.0001,
-          "profit_factor": 0.022,
-          "sharpe_per_trade": -1.894269,
-          "tp_r": 1.0,
-          "trades": 22,
-          "win_rate": 4.55
-        },
-        {
-          "atr_mult": 2.5,
-          "pnl": -2.5938,
-          "prob_sharpe_above_zero": 0.0,
-          "profit_factor": 0.0,
-          "sharpe_per_trade": -2.465548,
-          "tp_r": 1.5,
-          "trades": 23,
-          "win_rate": 0.0
-        },
-        {
-          "atr_mult": 2.5,
-          "pnl": -2.4913,
-          "prob_sharpe_above_zero": 0.0,
-          "profit_factor": 0.01,
-          "sharpe_per_trade": -1.86718,
-          "tp_r": 2.0,
-          "trades": 23,
-          "win_rate": 4.35
-        },
-        {
-          "atr_mult": 2.5,
-          "pnl": -2.4754,
-          "prob_sharpe_above_zero": 0.0005,
-          "profit_factor": 0.017,
-          "sharpe_per_trade": -2.225406,
-          "tp_r": 2.5,
-          "trades": 21,
-          "win_rate": 4.76
-        },
-        {
-          "atr_mult": 2.5,
-          "pnl": -2.2806,
-          "prob_sharpe_above_zero": 0.0011,
-          "profit_factor": 0.03,
-          "sharpe_per_trade": -1.835014,
-          "tp_r": 3.0,
-          "trades": 20,
-          "win_rate": 5.0
-        },
-        {
-          "atr_mult": 3.0,
-          "pnl": -2.5409,
-          "prob_sharpe_above_zero": 0.0001,
-          "profit_factor": 0.029,
-          "sharpe_per_trade": -1.664509,
-          "tp_r": 1.0,
-          "trades": 21,
-          "win_rate": 4.76
-        },
-        {
-          "atr_mult": 3.0,
-          "pnl": -2.603,
-          "prob_sharpe_above_zero": 0.0,
-          "profit_factor": 0.001,
-          "sharpe_per_trade": -2.244699,
-          "tp_r": 1.5,
-          "trades": 22,
-          "win_rate": 4.55
-        },
-        {
-          "atr_mult": 3.0,
-          "pnl": -2.0218,
-          "prob_sharpe_above_zero": null,
-          "profit_factor": 0.04,
-          "sharpe_per_trade": null,
-          "tp_r": 2.0,
-          "trades": 18,
           "win_rate": 11.11
         },
         {
-          "atr_mult": 3.0,
-          "pnl": -2.3125,
-          "prob_sharpe_above_zero": 0.0004,
-          "profit_factor": 0.029,
-          "sharpe_per_trade": -1.733502,
+          "atr_mult": 1.0,
+          "pnl": -3.0241,
+          "prob_sharpe_above_zero": 0.0046,
+          "profit_factor": 0.086,
+          "sharpe_per_trade": -1.415009,
+          "tp_r": 3.0,
+          "trades": 27,
+          "win_rate": 11.11
+        },
+        {
+          "atr_mult": 1.5,
+          "pnl": -2.0012,
+          "prob_sharpe_above_zero": 0.0,
+          "profit_factor": 0.071,
+          "sharpe_per_trade": -0.953843,
+          "tp_r": 1.0,
+          "trades": 26,
+          "win_rate": 15.38
+        },
+        {
+          "atr_mult": 1.5,
+          "pnl": -2.6596,
+          "prob_sharpe_above_zero": 0.0002,
+          "profit_factor": 0.076,
+          "sharpe_per_trade": -1.120095,
+          "tp_r": 1.5,
+          "trades": 26,
+          "win_rate": 11.54
+        },
+        {
+          "atr_mult": 1.5,
+          "pnl": -2.193,
+          "prob_sharpe_above_zero": 0.0032,
+          "profit_factor": 0.198,
+          "sharpe_per_trade": -0.768369,
+          "tp_r": 2.0,
+          "trades": 25,
+          "win_rate": 24.0
+        },
+        {
+          "atr_mult": 1.5,
+          "pnl": -1.7562,
+          "prob_sharpe_above_zero": 0.0151,
+          "profit_factor": 0.309,
+          "sharpe_per_trade": -0.55807,
+          "tp_r": 2.5,
+          "trades": 25,
+          "win_rate": 32.0
+        },
+        {
+          "atr_mult": 1.5,
+          "pnl": -2.2531,
+          "prob_sharpe_above_zero": 0.0042,
+          "profit_factor": 0.226,
+          "sharpe_per_trade": -0.699279,
+          "tp_r": 3.0,
+          "trades": 25,
+          "win_rate": 28.0
+        },
+        {
+          "atr_mult": 2.0,
+          "pnl": -1.8748,
+          "prob_sharpe_above_zero": 0.0002,
+          "profit_factor": 0.154,
+          "sharpe_per_trade": -0.674439,
+          "tp_r": 1.0,
+          "trades": 25,
+          "win_rate": 24.0
+        },
+        {
+          "atr_mult": 2.0,
+          "pnl": -1.6885,
+          "prob_sharpe_above_zero": 0.01,
+          "profit_factor": 0.273,
+          "sharpe_per_trade": -0.560377,
+          "tp_r": 1.5,
+          "trades": 21,
+          "win_rate": 33.33
+        },
+        {
+          "atr_mult": 2.0,
+          "pnl": -2.936,
+          "prob_sharpe_above_zero": 0.0029,
+          "profit_factor": 0.149,
+          "sharpe_per_trade": -0.986109,
+          "tp_r": 2.0,
+          "trades": 23,
+          "win_rate": 17.39
+        },
+        {
+          "atr_mult": 2.0,
+          "pnl": -1.6991,
+          "prob_sharpe_above_zero": 0.0383,
+          "profit_factor": 0.349,
+          "sharpe_per_trade": -0.507981,
           "tp_r": 2.5,
           "trades": 20,
-          "win_rate": 5.0
+          "win_rate": 25.0
+        },
+        {
+          "atr_mult": 2.0,
+          "pnl": -1.2039,
+          "prob_sharpe_above_zero": null,
+          "profit_factor": 0.497,
+          "sharpe_per_trade": null,
+          "tp_r": 3.0,
+          "trades": 19,
+          "win_rate": 26.32
+        },
+        {
+          "atr_mult": 2.5,
+          "pnl": -1.1939,
+          "prob_sharpe_above_zero": 0.0084,
+          "profit_factor": 0.284,
+          "sharpe_per_trade": -0.39499,
+          "tp_r": 1.0,
+          "trades": 22,
+          "win_rate": 36.36
+        },
+        {
+          "atr_mult": 2.5,
+          "pnl": -1.275,
+          "prob_sharpe_above_zero": null,
+          "profit_factor": 0.406,
+          "sharpe_per_trade": null,
+          "tp_r": 1.5,
+          "trades": 18,
+          "win_rate": 38.89
+        },
+        {
+          "atr_mult": 2.5,
+          "pnl": -0.9707,
+          "prob_sharpe_above_zero": null,
+          "profit_factor": 0.557,
+          "sharpe_per_trade": null,
+          "tp_r": 2.0,
+          "trades": 16,
+          "win_rate": 43.75
+        },
+        {
+          "atr_mult": 2.5,
+          "pnl": 1.0429,
+          "prob_sharpe_above_zero": null,
+          "profit_factor": 1.801,
+          "sharpe_per_trade": null,
+          "tp_r": 2.5,
+          "trades": 17,
+          "win_rate": 52.94
+        },
+        {
+          "atr_mult": 2.5,
+          "pnl": -0.7333,
+          "prob_sharpe_above_zero": null,
+          "profit_factor": 0.651,
+          "sharpe_per_trade": null,
+          "tp_r": 3.0,
+          "trades": 13,
+          "win_rate": 30.77
         },
         {
           "atr_mult": 3.0,
-          "pnl": -1.5582,
+          "pnl": -2.805,
+          "prob_sharpe_above_zero": 0.0,
+          "profit_factor": 0.101,
+          "sharpe_per_trade": -0.859519,
+          "tp_r": 1.0,
+          "trades": 22,
+          "win_rate": 31.82
+        },
+        {
+          "atr_mult": 3.0,
+          "pnl": -1.3503,
           "prob_sharpe_above_zero": null,
-          "profit_factor": 0.134,
+          "profit_factor": 0.428,
+          "sharpe_per_trade": null,
+          "tp_r": 1.5,
+          "trades": 19,
+          "win_rate": 42.11
+        },
+        {
+          "atr_mult": 3.0,
+          "pnl": -1.0953,
+          "prob_sharpe_above_zero": null,
+          "profit_factor": 0.576,
+          "sharpe_per_trade": null,
+          "tp_r": 2.0,
+          "trades": 17,
+          "win_rate": 35.29
+        },
+        {
+          "atr_mult": 3.0,
+          "pnl": -2.2233,
+          "prob_sharpe_above_zero": null,
+          "profit_factor": 0.309,
+          "sharpe_per_trade": null,
+          "tp_r": 2.5,
+          "trades": 17,
+          "win_rate": 23.53
+        },
+        {
+          "atr_mult": 3.0,
+          "pnl": -1.2164,
+          "prob_sharpe_above_zero": null,
+          "profit_factor": 0.549,
           "sharpe_per_trade": null,
           "tp_r": 3.0,
-          "trades": 17,
-          "win_rate": 17.65
+          "trades": 16,
+          "win_rate": 31.25
         }
       ],
       "engine": "fast_sweep (numba)",
@@ -789,7 +797,7 @@
         ]
       },
       "note": "stability_share = % of grid cells with pnl > 0; vectorbt-style array kernel, equivalence-tested against the reference engine",
-      "stability_share": 0.0,
+      "stability_share": 4.0,
       "sufficient": true
     }
   },
@@ -831,13 +839,13 @@
       "win_rate": 0.0
     },
     {
-      "average_r": -0.1765,
-      "pnl": -11.22794251,
-      "profit_factor": 0.5153,
+      "average_r": -0.1,
+      "pnl": -9.82406475,
+      "profit_factor": 0.5759,
       "rank": 5,
       "strategy": "MACD Momentum",
-      "trades": 34,
-      "win_rate": 23.53
+      "trades": 35,
+      "win_rate": 25.71
     }
   ],
   "strategy_stats": {
@@ -886,26 +894,26 @@
       "wins": 0
     },
     "MACD Momentum": {
-      "average_pnl": -0.33023360329832213,
-      "average_r": -0.17647058823529443,
+      "average_pnl": -0.28068756439796216,
+      "average_r": -0.09999999999999995,
       "breakeven": 0,
-      "fees": 4.566442512142858,
-      "gross_pnl": -6.661500000000092,
+      "fees": 4.664886182500001,
+      "gross_pnl": -5.159178571428671,
       "long_pnl": -5.763179909285812,
       "long_trades": 28,
       "long_win_rate": 28.57,
       "long_wins": 8,
       "losses": 26,
-      "pnl": -11.227942512142953,
-      "profit_factor": 0.5153,
-      "r": -6.000000000000011,
-      "short_pnl": -5.46476260285714,
-      "short_trades": 6,
-      "short_win_rate": 0.0,
-      "short_wins": 0,
-      "trades": 34,
-      "win_rate": 23.52941176470588,
-      "wins": 8
+      "pnl": -9.824064753928676,
+      "profit_factor": 0.5759,
+      "r": -3.4999999999999982,
+      "short_pnl": -4.060884844642862,
+      "short_trades": 7,
+      "short_win_rate": 14.29,
+      "short_wins": 1,
+      "trades": 35,
+      "win_rate": 25.71428571428571,
+      "wins": 9
     },
     "Order Block": {
       "average_pnl": 1.5114492232857049,
@@ -953,14 +961,14 @@
     }
   },
   "summary": {
-    "average_duration_minutes": 638.54,
-    "average_r": 0.3,
+    "average_duration_minutes": 633.52,
+    "average_r": 0.331,
     "breakeven": 0,
-    "ending_balance": 50.14796797,
-    "expectancy": 0.00211383,
-    "fee_per_trade": 0.12052954,
-    "fee_share_of_move": 98.28,
-    "gross_pnl": 8.58503571,
+    "ending_balance": 51.55184573,
+    "expectancy": 0.02185698,
+    "fee_per_trade": 0.12021847,
+    "fee_share_of_move": 84.62,
+    "gross_pnl": 10.08735714,
     "long_losses": 28,
     "long_pnl": 7.53107649,
     "long_trades": 50,
@@ -968,25 +976,25 @@
     "long_wins": 22,
     "losses": 44,
     "max_drawdown": 9.93910686,
-    "net_pnl": 0.14796797,
-    "profit_factor": 1.0038,
-    "return_percent": 0.2959,
+    "net_pnl": 1.55184573,
+    "profit_factor": 1.0401,
+    "return_percent": 3.1037,
     "short_losses": 16,
-    "short_pnl": -7.38310852,
-    "short_trades": 20,
-    "short_win_rate": 20.0,
-    "short_wins": 4,
-    "skipped": 128643,
+    "short_pnl": -5.97923077,
+    "short_trades": 21,
+    "short_win_rate": 23.81,
+    "short_wins": 5,
+    "skipped": 130169,
     "slippage_est": null,
     "starting_balance": 50.0,
-    "total_decisions": 128846,
-    "total_fees": 8.43706774,
-    "total_notional": 14300.11482143,
-    "total_r": 21.0,
-    "total_trades": 70,
-    "turnover": 286.0023,
-    "win_rate": 37.14,
-    "wins": 26
+    "total_decisions": 130373,
+    "total_fees": 8.53551142,
+    "total_notional": 14466.9685,
+    "total_r": 23.5,
+    "total_trades": 71,
+    "turnover": 289.3394,
+    "win_rate": 38.03,
+    "wins": 27
   },
   "symbol": "BTCUSD",
   "trade_ranking": {
@@ -1098,8 +1106,8 @@
         "pnl": -38.688335310714315
       },
       "TAKE PROFIT": {
-        "count": 26,
-        "pnl": 38.83630328035702
+        "count": 27,
+        "pnl": 40.2401810385713
       }
     },
     "worst": [
@@ -4845,6 +4853,58 @@
       "timeframe": "1m",
       "total_fees": 0.09897924285714287,
       "trade_number": 70
+    },
+    {
+      "backtest": true,
+      "balance_after": 51.55184572785697,
+      "balance_before": 50.14796796964269,
+      "closed_at": 1790573880,
+      "confidence": 82.0,
+      "duration_hours": 4.7,
+      "duration_minutes": 282.0,
+      "duration_seconds": 16920.0,
+      "entry": 84178.0,
+      "entry_factors": {
+        "atr14": 72.178571,
+        "confidence": 82.0,
+        "ema20": 84368.557024,
+        "ema50": 84409.238295,
+        "entry": 84178.0,
+        "macd": -32.634101,
+        "mtf_confirmed": true,
+        "risk_score": 25.0,
+        "rsi14": 47.675963,
+        "stop_loss": 84778.928571,
+        "take_profit": 82675.678571,
+        "trigger_confirmed": true,
+        "volume_confirmed": true
+      },
+      "entry_fee": 0.049665020000000004,
+      "exit": 82675.67857142858,
+      "exit_fee": 0.048778650357142864,
+      "exit_reason": "TAKE PROFIT",
+      "gross_pnl": 1.5023214285714204,
+      "leverage": "--",
+      "lot_size": 0.001,
+      "lots": 1,
+      "mode": "SWING",
+      "opened_at": 1790556960,
+      "outcome": "WIN",
+      "pnl": 1.4038777582142774,
+      "quantity": 0.001,
+      "r_multiple": 2.5000000000000124,
+      "regime": "EXPANSION",
+      "risk_amount": 0.6009285714285652,
+      "risk_per_unit": 600.9285714285652,
+      "side": "SELL",
+      "signal_id": "BT-BTCUSD-SWING-1790556960",
+      "stop_loss": 84778.92857142857,
+      "strategy": "MACD Momentum",
+      "symbol": "BTCUSD",
+      "take_profit": 82675.67857142858,
+      "timeframe": "1m",
+      "total_fees": 0.09844367035714287,
+      "trade_number": 71
     }
   ]
 }

@@ -21,6 +21,8 @@ AEGIS adaptations (documented deviations):
 """
 
 import numpy as np
+from scipy.signal import lfilter
+
 import pandas as pd
 
 from strategy.base_strategy import BaseStrategy
@@ -87,25 +89,26 @@ def _wilder_series(values, period):
     the SMA prepended (ewm passes its first input through).
 
     The equality is asserted against pandas' ewm in
-    tests/test_research_ports.py. Numba is deliberately NOT used here:
-    its per-decision typing machinery retained ~1.2 GB over a 93k-candle
-    run (2026-09-24 — the round's working set died at 1.77 GB) while
-    buying nothing measurable end to end (1400 candles: 10.9s with the
-    JIT kernel, 10.8s without; ~0.7 ms/candle of 18 ms). Its 7 us
-    kernel is not worth a run that cannot finish; the no-JIT contract is
-    pinned by test_adx_evaluate_creates_no_jit_dispatchers.
+    tests/test_research_ports.py. Implemented as an IIR filter via
+    scipy.signal.lfilter (2026-10-01): y[i] = a*x[i] + (1-a)*y[i-1] is
+    exactly lfilter([a], [1, -(1-a)], x) with zi=[(1-a)*seed] — same
+    numbers, C loop instead of pandas' Series/ewm machinery, which the
+    profiled round-7 slice spent 11.9s of 75s on (pandas overhead per
+    scalar call, 3x per candle). No JIT: numba's typing machinery
+    retained ~1.2 GB over a 93k-candle run (2026-09-24), so the
+    no-JIT contract stays and is pinned by
+    test_adx_evaluate_creates_no_jit_dispatchers.
     """
     if len(values) < period:
         return None
     vals = np.asarray(values, dtype=float)
     seed = vals[:period].mean()
     ext = np.concatenate(([seed], vals[period:]))
-    return (
-        pd.Series(ext)
-        .ewm(alpha=1.0 / period, adjust=False)
-        .mean()
-        .to_numpy()
+    alpha = 1.0 / period
+    smoothed, _ = lfilter(
+        [alpha], [1.0, -(1.0 - alpha)], ext, zi=[ext[0] * (1.0 - alpha)]
     )
+    return smoothed
 
 
 def _wilder_components(candles):

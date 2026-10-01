@@ -297,11 +297,15 @@ class AnalysisService:
             candles
         )
 
+        # Swings computed above are handed in — the structure engine
+        # used to re-run the identical detection per candle (profiled
+        # 2026-10-01: 2 detects/candle, 9.2s of a 75s 3k-candle slice).
         structure = self.structure.analyze(
             {
                 "candles": candles,
                 "trend": analysis["trend"],
-            }
+            },
+            swings=swings,
         )
 
         # -----------------------------------------------------

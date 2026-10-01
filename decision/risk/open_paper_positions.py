@@ -28,6 +28,17 @@ from core.paths import DATA_DIR
 
 PAPER_TRADES_PATH = DATA_DIR / "paper_trading" / "trades.jsonl"
 
+# Per-call stat+read was measured inside the backtest hot path
+# (tools/profile_backtest_slice.py, 2026-10-01): one decide() per candle
+# paid a stat + 256 KB tail read for data that changes at most once per
+# paper tick — 2,131 file reads in a 3,000-candle slice. mtime-keyed
+# memoization: backtests (which never touch the file) pay exactly one
+# stat per run, live ticks stay fresh because any engine append bumps
+# the mtime and invalidates the cache. pycache mtime granularity is
+# coarse on some filesystems, but paper fills arrive seconds-to-minutes
+# apart, far above that floor.
+_cache = {"mtime": None, "size": None, "positions": []}
+
 # Tail window: far more than one engine's per-symbol latest records.
 _TAIL_BYTES = 262_144
 
@@ -40,9 +51,18 @@ def open_paper_positions(path=None):
     """
     path = Path(path) if path else PAPER_TRADES_PATH
     if not path.exists():
+        _cache.update(mtime=None, size=None, positions=[])
         return []
     try:
-        size = path.stat().st_size
+        stat = path.stat()
+        signature = (stat.st_mtime, stat.st_size)
+        if (
+            _cache["mtime"] == stat.st_mtime
+            and _cache["size"] == stat.st_size
+            and path == PAPER_TRADES_PATH
+        ):
+            return _cache["positions"]
+        size = stat.st_size
         with path.open("rb") as stream:
             if size > _TAIL_BYTES:
                 stream.seek(-_TAIL_BYTES, 2)
@@ -69,4 +89,11 @@ def open_paper_positions(path=None):
         side = str(record.get("side") or "").strip().upper()
         if status == "OPEN" and side in ("BUY", "SELL"):
             positions.append({"symbol": symbol, "side": side})
+
+    if path == PAPER_TRADES_PATH:
+        _cache.update(
+            mtime=signature[0],
+            size=signature[1],
+            positions=positions,
+        )
     return positions
