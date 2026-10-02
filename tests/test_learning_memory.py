@@ -175,10 +175,15 @@ def test_nightly_chain_writes_memory(tmp_path, monkeypatch):
         database=FakeDB(),
         log_path=tmp_path / "nightly.log",
         train=False,
+        artifacts_dir=tmp_path / "artifacts",
     )
     assert result["ok"] is True
     assert result["paused_strategies"] == []
     assert "memory_path" in result
+    # Every artefact must land inside tmp — never data/learning/ (this
+    # exact call polluted the real evidence.json on 2026-10-02).
+    assert str(tmp_path) in str(result["memory_path"])
+    assert str(tmp_path) in str(result["evidence_path"])
 
 
 def test_nightly_chain_runs_drift_check(tmp_path, monkeypatch):
@@ -236,10 +241,14 @@ def test_nightly_chain_runs_drift_check(tmp_path, monkeypatch):
         database=FakeDB(),
         log_path=tmp_path / "nightly.log",
         train=False,
+        artifacts_dir=tmp_path / "artifacts",
     )
     assert result["ok"] is True
     # The drift block is wired: either it evaluated (verdict + multiplier)
     # or it deferred on the tiny sample and said so. A missing key or an
     # error means the wiring itself broke.
     assert "drift_verdict" in result
+    # Drift artefacts (report + reference for the NEXT run) must live
+    # under tmp, never the real drift_report.json.
+    assert str(tmp_path) in str(result["drift_path"]) if result.get("drift_path") else True
     assert result.get("drift_error") is None

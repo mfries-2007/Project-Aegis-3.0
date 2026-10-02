@@ -28,6 +28,14 @@ from reports.excel_export import (
 
 
 LEARNING_DIR = DATA_DIR / "learning"
+
+# Test/probe strategy names that must never reach the evidence table,
+# the ML frame, memory/decay or bayesian cells (load_all filters them).
+# Exact match only — a real strategy that merely contains one of these
+# words is unaffected.
+POISON_STRATEGIES = frozenset(
+    {"TEST", "SMOKE_TEST", "GUI_PROOF", "S"}
+)
 INDEX_FILE = LEARNING_DIR / "index.jsonl"
 
 
@@ -306,7 +314,16 @@ class LearningDatabase:
     # -------------------------------------------------
 
     def load_all(self):
-        """Load every stored trade record, oldest index entry first."""
+        """Load every stored trade record, oldest index entry first.
+
+        Test/probe artefacts (POISON_STRATEGIES) are filtered HERE — the
+        single read choke point every consumer (evidence table, ML
+        frame, memory/decay scans, bayesian cells, stats) goes through.
+        The 'S' row of 2026-09-27 and the SMOKE_TEST/TEST/GUI_PROOF rows
+        had poisoned win-rate cells (a 100%-WR 'Pullback' group built
+        purely from fixtures). Exact-match so a real strategy whose name
+        merely CONTAINS one of these tokens is unaffected.
+        """
         records = {}
         for entry in _load_jsonl(self.index_path):
             trade_id = entry.get("trade_id")
@@ -318,7 +335,11 @@ class LearningDatabase:
                 records[trade_id] = json.loads(
                     path.read_text(encoding="utf-8")
                 )
-        return list(records.values())
+        return [
+            record
+            for record in records.values()
+            if str(record.get("strategy") or "") not in POISON_STRATEGIES
+        ]
 
     def stats(self):
         """Aggregate outcome statistics over all stored records."""

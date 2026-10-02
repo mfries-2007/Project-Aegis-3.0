@@ -19,13 +19,27 @@ from core.paths import DATA_DIR, LOG_DIR
 LOG_FILE = LOG_DIR / "learning_nightly.log"
 
 
-def run_nightly_learning(database=None, log_path=LOG_FILE, train=True):
+def run_nightly_learning(
+    database=None, log_path=LOG_FILE, train=True, artifacts_dir=None
+):
     """
-    Run ingest + stats + (optional) train + evidence save.
+    Run ingest + stats + (optional train) + evidence save.
+
+    artifacts_dir: when set, EVERY artefact — evidence, memory, drift,
+    decay, both bayesian reports and both model trainers' outputs —
+    lands under this directory instead of data/learning/. Production
+    (None) is unchanged. Added 2026-10-02 after pytest polluted the real
+    evidence.json (35-row FakeDB fixture), model metadata and drift
+    reference from test_learning_memory's nightly-chain tests.
 
     Returns a summary dict; never raises — callers (the shutdown hook)
     must not break app exit, and a failed run is logged instead.
     """
+    from pathlib import Path
+
+    artifacts = Path(artifacts_dir) if artifacts_dir else None
+    if artifacts is not None:
+        artifacts.mkdir(parents=True, exist_ok=True)
     result = {"ok": False, "added": 0, "duplicate": 0, "skipped": 0}
     try:
         from learning.database import LearningDatabase
@@ -43,6 +57,24 @@ def run_nightly_learning(database=None, log_path=LOG_FILE, train=True):
         stats = db.stats()
         result["trades"] = stats.get("trades")
         result["win_rate"] = stats.get("win_rate")
+
+        # Redirect both model trainers' output paths when artifacts_dir
+        # is set; restored right after the train block (module globals).
+        _redirect_before = None
+        if artifacts is not None:
+            import learning.model_trainer as _mt
+            import learning.training as _tr
+
+            _redirect_before = (
+                _mt.MODEL_DIR,
+                _mt.MODEL_PATH,
+                _mt.METADATA_PATH,
+                _tr.MODELS_DIR,
+            )
+            _mt.MODEL_DIR = artifacts / "model"
+            _mt.MODEL_PATH = _mt.MODEL_DIR / "gbm_latest.pkl"
+            _mt.METADATA_PATH = _mt.MODEL_DIR / "metadata.json"
+            _tr.MODELS_DIR = artifacts / "models"
 
         try:
             from learning.model_trainer import train_nightly
@@ -68,19 +100,40 @@ def run_nightly_learning(database=None, log_path=LOG_FILE, train=True):
             report = train_and_save()
             result["trained_rows"] = report.get("rows", 0)
 
+        if _redirect_before is not None:
+            import learning.model_trainer as _mt
+            import learning.training as _tr
+
+            (
+                _mt.MODEL_DIR,
+                _mt.MODEL_PATH,
+                _mt.METADATA_PATH,
+                _tr.MODELS_DIR,
+            ) = _redirect_before
+
         try:
             from learning.evidence import build_evidence, save_evidence
 
             evidence = build_evidence(db.load_all())
-            result["evidence_path"] = str(save_evidence(evidence))
+            result["evidence_path"] = str(
+                save_evidence(
+                    evidence,
+                    destination=(artifacts / "evidence.json")
+                    if artifacts
+                    else None,
+                )
+            )
         except Exception as error:  # noqa: BLE001 - evidence is best-effort
             result["evidence_error"] = str(error)
 
         try:
             from learning.memory import build_memory, save_memory
 
-            snapshot = build_memory(db.load_all())
-            result["memory_path"] = str(save_memory(snapshot))
+            memory_dest = (
+                (artifacts / "memory.json") if artifacts else None
+            )
+            snapshot = build_memory(db.load_all(), memory_dest)
+            result["memory_path"] = str(save_memory(snapshot, memory_dest))
             result["paused_strategies"] = snapshot.get("paused", [])
             result["verdict_changes"] = snapshot.get(
                 "verdict_changes", []
@@ -107,12 +160,16 @@ def run_nightly_learning(database=None, log_path=LOG_FILE, train=True):
             )
             from learning.model_trainer import build_frame
 
-            previous = load_latest() or {}
+            drift_dest = (
+                (artifacts / "drift_report.json") if artifacts else None
+            )
+            previous = load_latest(drift_dest) or {}
             frame, _bad = build_frame(db.load_all())
             report = check_frame(
                 frame, reference_stats=previous.get("reference_stats")
             )
-            save_drift_report(report)
+            save_drift_report(report, path=drift_dest)
+            result["drift_path"] = str(drift_dest or "")
             result["drift_verdict"] = report.get("verdict")
             result["drift_multiplier"] = report.get(
                 "confidence_multiplier"
@@ -132,7 +189,12 @@ def run_nightly_learning(database=None, log_path=LOG_FILE, train=True):
             )
 
             decay = check_records(db.load_all())
-            save_decay_report(decay)
+            save_decay_report(
+                decay,
+                path=(artifacts / "decay_report.json")
+                if artifacts
+                else None,
+            )
             result["decay_verdicts"] = {
                 "fading": decay.get("fading"),
                 "watch": decay.get("watch"),
@@ -157,7 +219,12 @@ def run_nightly_learning(database=None, log_path=LOG_FILE, train=True):
             )
 
             posteriors = build_posteriors(db.load_all())
-            save_bayesian_report(posteriors)
+            save_bayesian_report(
+                posteriors,
+                destination=(artifacts / "bayesian_expectancy.json")
+                if artifacts
+                else None,
+            )
             result["bayesian_cells"] = len(posteriors)
             result["bayesian_credible_edge"] = sorted(
                 key
@@ -182,7 +249,12 @@ def run_nightly_learning(database=None, log_path=LOG_FILE, train=True):
 
             recommendations = group_recommendations(db.load_all())
             if recommendations:
-                save_recommendations(recommendations)
+                save_recommendations(
+                    recommendations,
+                    destination=(artifacts / "bayes.json")
+                    if artifacts
+                    else None,
+                )
             result["bayes_kelly_cells"] = len(recommendations)
             result["bayes_kelly_sized"] = sorted(
                 key
@@ -197,6 +269,7 @@ def run_nightly_learning(database=None, log_path=LOG_FILE, train=True):
         # candles. Consumed as a decision-context feature
         # (volume_bucket_ratio) and for session research. Best-effort.
         try:
+            from config.constants import DEFAULT_SYMBOLS
             from learning.periodicity import (
                 build_volume_profile,
                 save_volume_profile,
@@ -228,6 +301,7 @@ def run_nightly_learning(database=None, log_path=LOG_FILE, train=True):
         # prior for how tradeable the current regime is. Persisted to
         # data/learning/touch_profile.json. Best-effort, never fatal.
         try:
+            from config.constants import DEFAULT_SYMBOLS
             from decision.risk.touch_probability import (
                 touch_probability_from_window,
             )
