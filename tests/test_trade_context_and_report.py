@@ -3,6 +3,9 @@
 import io
 from contextlib import redirect_stdout
 
+import pytest
+
+import backtesting.dated_export as dated_export
 from backtesting.backtest_engine import (
     BacktestEngine,
     _entry_factors,
@@ -12,6 +15,24 @@ from backtesting.launcher_report import MAX_LEDGER_ROWS, print_strategy_report
 from backtesting.run_export import build_export, save_run_export
 from core.quiet import backtest_quiet, quiet_backtest
 from reports.excel_export import TRADE_COLUMNS
+
+
+@pytest.fixture(autouse=True)
+def _isolated_round_root(tmp_path, monkeypatch):
+    """save_run_export archives into dated_export.round_dir() — without
+    this, unpatched tests write fixture junk into the REAL active round
+    folder (2026-10-02: run.json + a hollow BTCUSD_SCALP_latest.json
+    landed in the live round folder at 12:22)."""
+    out = tmp_path / "output"
+    out.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(dated_export, "OUTPUT_ROOT", out)
+    monkeypatch.setattr(
+        dated_export, "ROUND_STATE", out / ".round_state.json"
+    )
+    monkeypatch.setattr(
+        dated_export, "RUNNER_LOCK", tmp_path / "round.lock"
+    )
+    return out
 
 
 # ---------------------------------------------------------------
@@ -187,6 +208,9 @@ def _run_result(trades):
         "result": {
             "symbol": "BTCUSD",
             "mode": "SCALP",
+            # Non-empty candle window: the hollow-export guard refuses
+            # trade-claiming exports without one (2026-10-02).
+            "total_candles": 1000,
             "starting_balance": 2.0,
             "ending_balance": 2.0 + sum(t["pnl"] for t in trades),
             "net_pnl": sum(t["pnl"] for t in trades),
@@ -267,6 +291,7 @@ def test_save_run_export_writes_json(tmp_path):
         "mode": "SCALP",
         "net_pnl": 1.0,
         "total_trades": 1,
+        "win_rate": 100.0,
         # Hollow guard: the ledger must match the claimed total_trades.
         "trade_summaries": [{"pnl": 1.0}],
     }
@@ -290,6 +315,7 @@ def test_save_run_export_default_destination(tmp_path, monkeypatch):
         "mode": "SCALP",
         "net_pnl": 1.0,
         "total_trades": 1,
+        "win_rate": 100.0,
         # Hollow guard: the ledger must match the claimed total_trades.
         "trade_summaries": [{"pnl": 1.0}],
     }

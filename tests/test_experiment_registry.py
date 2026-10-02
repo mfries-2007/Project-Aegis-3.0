@@ -1,8 +1,28 @@
 import json
 
+import pytest
+
+import backtesting.dated_export as dated_export
 from backtesting.dataset_manifest import build_dataset_manifest
 from backtesting.experiment_registry import register_experiment
 from backtesting.run_export import save_run_export
+
+
+@pytest.fixture(autouse=True)
+def _isolated_round_root(tmp_path, monkeypatch):
+    """save_run_export archives into dated_export.round_dir() — keep
+    the archive inside tmp so tests can never write into the REAL active
+    round folder (2026-10-02 incident)."""
+    out = tmp_path / "output"
+    out.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(dated_export, "OUTPUT_ROOT", out)
+    monkeypatch.setattr(
+        dated_export, "ROUND_STATE", out / ".round_state.json"
+    )
+    monkeypatch.setattr(
+        dated_export, "RUNNER_LOCK", tmp_path / "round.lock"
+    )
+    return out
 
 
 def test_dataset_manifest_is_deterministic_for_same_candles():

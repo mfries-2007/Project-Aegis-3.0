@@ -55,6 +55,24 @@ def _guard_hollow_export(export, result):
             f"carries {len(ledger)} trade_summaries but "
             f"total_trades=0 — summary/ledger mismatch"
         )
+    # 2026-10-02 second hollow shape: a fixture-quality result passed the
+    # ledger check (1 trade, 1 row) but arrived with NO candle window and
+    # an INCOMPLETE summary (win_rate absent) — the written file had
+    # candles:null, candle_count:0 and a wall of nulls. A real run always
+    # knows both; refuse those too.
+    if total_trades > 0 and not export.get("candles"):
+        raise HollowExportError(
+            f"export for {export.get('symbol')} {export.get('mode')} "
+            f"claims total_trades={total_trades} but the candle window "
+            f"is EMPTY — refusing to write a hollow file (result keys: "
+            f"{sorted((result or {}).keys())})"
+        )
+    if total_trades > 0 and summary.get("win_rate") is None:
+        raise HollowExportError(
+            f"export for {export.get('symbol')} {export.get('mode')} "
+            f"claims total_trades={total_trades} but win_rate is missing "
+            f"— the summary is incomplete; refusing hollow write"
+        )
 
 
 def build_export(result, include_decisions=False):

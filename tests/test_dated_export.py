@@ -13,19 +13,49 @@ happen silently again).
 """
 import json
 
+import pytest
+
+import backtesting.dated_export as dated_export
 from backtesting.dated_export import OUTPUT_ROOT, round_dir, trade_ranking
 from backtesting.run_export import save_run_export
+
+
+@pytest.fixture(autouse=True)
+def _isolated_round_root(tmp_path, monkeypatch):
+    """Run every test in this file against a tmp round root.
+
+    save_run_export's archive step writes into dated_export.round_dir(),
+    which resolves to the REAL active round folder when unpatched — on
+    2026-10-02 pytest created a real round folder mid-day, rewrote the
+    real .round_state.json (serial 7, 10:30:53) and dropped fixture
+    junk (run.json + a hollow BTCUSD_SCALP_latest.json) into the live
+    round folder.
+    """
+    out = tmp_path / "output"
+    out.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(dated_export, "OUTPUT_ROOT", out)
+    monkeypatch.setattr(
+        dated_export, "ROUND_STATE", out / ".round_state.json"
+    )
+    monkeypatch.setattr(
+        dated_export, "RUNNER_LOCK", tmp_path / "round.lock"
+    )
+    return out
 
 
 def _result():
     return {
         "symbol": "BTCUSD",
         "mode": "SCALP",
+        # The hollow-export guard needs a candle window + complete
+        # summary whenever trades are claimed (2026-10-02 rules).
+        "result": {"total_candles": 500},
         "report": {
             # The real BacktestReport shape: summary keys FLAT on report.
             "net_pnl": 5.0,
             "total_fees": 1.0,
             "total_trades": 2,
+            "win_rate": 50.0,
             "trade_summaries": [
                 {
                     "trade_number": 1,
@@ -68,7 +98,9 @@ def test_trade_ranking_empty_safe():
 
 def test_round_dir_is_timestamped_under_output_root():
     rd = round_dir()
-    assert rd.parent == OUTPUT_ROOT
+    # dated_export.OUTPUT_ROOT (patched per-test by the isolation
+    # fixture) — the module-level import above is the REAL path.
+    assert rd.parent == dated_export.OUTPUT_ROOT
     # Serial-first 'n dd-mm-yy HHMM to HHMM' (2026-10-02): serial
     # leads, then dd-mm-yy(8) + ' ' + HHMM(4) + ' to '(4) + HHMM(4).
     name = rd.name
