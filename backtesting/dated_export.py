@@ -8,17 +8,19 @@ Every backtest export lands in TWO places:
   (the operator's archive: ONE folder per ROUND — every leg of an
   N-leg round sits together, never one folder per leg)
 
-Round folder format (operator spec, 2026-09-27):
+Round folder format (operator spec, 2026-10-02 — serial FIRST so a
+plain filename sort orders rounds by number):
 
-    dd-mm-yy HHMM to HHMM (n)
+    n dd-mm-yy HHMM to HHMM
 
+- n is the ROUND SERIAL: 1, 2, 3 ... counting every round from the
+  very start (monotonic, persisted in data/backtests/output/
+  .round_state.json). It leads the name so '10 ...' sorts after
+  '9 ...' without zero-padding games.
 - the two stamps are the round's START and END wall-clock (local).
   While the round runs the end stamp trails the current time; when
   the runner finishes it calls end_round(), which renames the folder
   (and the progress mirror) to the final window.
-- n is the ROUND SERIAL: 1, 2, 3 ... counting every round from the
-  very start (monotonic, persisted in data/backtests/output/
-  .round_state.json).
 
 Round identity binds on the RUNNER'S LOCKFILE (backtest_output/
 round.lock, written by run_round.sh and removed by its EXIT trap) —
@@ -54,10 +56,12 @@ def _stamp(moment: datetime) -> str:
 
 
 def _folder_name(start: datetime, end: datetime, serial: int) -> str:
+    """Serial-first (2026-10-02): '7 30-09-26 2115 to 2205' — the
+    round number leads so name-sort == number-sort."""
     end_display = end if end >= start else start
     return (
-        f"{start.strftime('%d-%m-%y')} {_stamp(start)} "
-        f"to {_stamp(end_display)} ({serial})"
+        f"{serial} {start.strftime('%d-%m-%y')} "
+        f"{_stamp(start)} to {_stamp(end_display)}"
     )
 
 
@@ -139,18 +143,24 @@ def _reclaim_incomplete_round(last_serial: int) -> int | None:
     stale: list[int] = []
     for folder in candidates:
         name = folder.name
+        # Provisional round names only: 'n dd-mm-yy HHMM to HHMM'.
         head, _, rest = name.partition(" ")
-        # Provisional round names only: 'DD-MM-YY HHMM to HHMM (n)'.
-        if len(head) != 8 or " to " not in rest:
+        if not head.isdigit():
             continue
-        stamps = rest.split(" to ")
-        if len(stamps) != 2 or stamps[0][:4] != stamps[1][:4]:
+        date_part, _, stamps = rest.strip().partition(" ")
+        if (
+            len(date_part) != 8
+            or date_part[2] != "-"
+            or date_part[5] != "-"
+        ):
+            continue
+        parts = stamps.split(" to ")
+        if len(parts) != 2 or parts[0][:4] != parts[1][:4]:
             continue  # real end stamp — round closed normally
         if (folder / "_complete.json").exists():
             continue
-        tail = rest.rsplit("(", 1)[-1].rstrip(")")
         try:
-            serial = int(tail)
+            serial = int(head)
         except ValueError:
             continue
         if serial > last_serial:

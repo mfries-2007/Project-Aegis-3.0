@@ -87,6 +87,16 @@ class DemoTradingService:
 
             manager = OrderManager(execution_safety_service._safety)
             gate = RiskGate()
+            # Demo-rehearsal floor: on the ~$10 testnet wallet, 1% risk
+            # ($0.10) can never fund one BTC/ETH lot at realistic stop
+            # distances ($0.30-0.50), so pure risk-sizing refuses every
+            # autopilot order (93 RISK_REFUSED rows on 2026-10-02 with
+            # zero fills). The gate may fall back to the requested lot
+            # when one-lot risk stays within 10% of wallet balance —
+            # a capped, survivable rehearsal of the real order path.
+            # Live money never sets this attribute, so its sizing is
+            # untouched (pure risk-based, fail-closed).
+            gate.min_risk_fraction = 0.10
             try:
                 gate.load_state_from_balance(self._wallet_balance_fn())
             except Exception as error:  # noqa: BLE001

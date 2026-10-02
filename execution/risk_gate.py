@@ -191,7 +191,40 @@ class RiskGate:
                 symbol,
             )
         except RiskViolation as error:
-            raise RiskGateBlocked(f"sizing refused: {error}") from error
+            # Demo-rehearsal floor (2026-10-02): the testnet wallet's
+            # real balance (~$10) can never fund one lot of a BTC/ETH
+            # bracket at 1% risk ($0.10 budget vs $0.30-0.50 per-lot
+            # risk), so the autopilot rehearsal was refused 93 times in
+            # a row and never traded. On TESTNET ONLY (the demo service
+            # sets min_risk_fraction; live never does), a 0-lot sizing
+            # falls back to the requested 1 lot PROVIDED the one-lot
+            # risk is survivable (<= fraction of balance AND <= the
+            # whole balance). Live keeps pure risk sizing, fail-closed.
+            from config.instruments import get_spec
+
+            fallback_fraction = getattr(self, "min_risk_fraction", None)
+            one_lot = float(get_spec(symbol).lot_size)
+            one_lot_risk = one_lot * abs(entry - stop)
+            if (
+                fallback_fraction is not None
+                and "cannot fund one lot" in str(error)
+                and int(request.lots or 1) >= 1
+                and state.balance > 0
+                and one_lot_risk <= state.balance
+                and one_lot_risk / state.balance <= float(fallback_fraction)
+            ):
+                size = {
+                    "symbol": symbol,
+                    "lots": 1,
+                    "quantity": one_lot,
+                    "risk_amount": one_lot_risk,
+                    "stop_distance": abs(entry - stop),
+                    "notional": one_lot * entry,
+                    "lot_size": one_lot,
+                    "demo_min_lot_fallback": True,
+                }
+            else:
+                raise RiskGateBlocked(f"sizing refused: {error}") from error
 
         requested_lots = request.lots
         if requested_lots is not None:

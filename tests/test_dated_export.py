@@ -4,7 +4,9 @@ save_run_export must keep writing the <SYMBOL>_<MODE>_latest.json the
 scorecard reads, AND archive the same export under
 data/backtests/output/<round folder>/ with a trade_ranking block
 (operator request: every round's full history preserved, ONE folder
-per round holding all legs, named 'dd-mm-yy HHMM to HHMM (n)').
+per round holding all legs, named 'n dd-mm-yy HHMM to HHMM' —
+serial FIRST, 2026-10-02, so a filename sort orders rounds by
+number).
 The dataset_manifest assignment must survive (it was accidentally
 deleted once and nothing failed — this file exists so that can't
 happen silently again).
@@ -67,12 +69,13 @@ def test_trade_ranking_empty_safe():
 def test_round_dir_is_timestamped_under_output_root():
     rd = round_dir()
     assert rd.parent == OUTPUT_ROOT
-    # 'dd-mm-yy HHMM to HHMM (n)': dd-mm-yy(8) + ' '(1) + HHMM(4) +
-    # ' to '(4) + HHMM(4) + ' (n)'(>= 4)
+    # Serial-first 'n dd-mm-yy HHMM to HHMM' (2026-10-02): serial
+    # leads, then dd-mm-yy(8) + ' ' + HHMM(4) + ' to '(4) + HHMM(4).
     name = rd.name
-    assert len(name) >= 25 and name[2] == name[5] == "-"
-    assert name[9:13].isdigit() and " to " in name
-    assert name.endswith(")") and name[name.rfind("(") + 1:-1].isdigit()
+    head, _, rest = name.partition(" ")
+    assert head.isdigit() and len(name) >= 23
+    assert rest[2] == rest[5] == "-"
+    assert rest[9:13].isdigit() and " to " in rest
 
 
 def test_save_run_export_archives_and_ranks(tmp_path, monkeypatch):
@@ -116,9 +119,10 @@ def test_round_serial_is_monotonic_and_folders_reuse_name(tmp_path, monkeypatch)
     begin_round()
     nxt = round_dir()
     # Serial strictly increases across rounds (the minute-stamps can
-    # coincide in a fast test; the serial in parens is the identity).
-    n1 = int(first.name[first.name.rfind("(") + 1:-1])
-    n2 = int(nxt.name[nxt.name.rfind("(") + 1:-1])
+    # coincide in a fast test; the leading serial is the identity in
+    # the serial-first name 'n dd-mm-yy HHMM to HHMM').
+    n1 = int(first.name.partition(" ")[0])
+    n2 = int(nxt.name.partition(" ")[0])
     assert n2 == n1 + 1
 
 
