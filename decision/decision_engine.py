@@ -53,6 +53,32 @@ from decision.risk.scalp_geometry import scalp_levels
 from decision.risk.maker_entry import decide as maker_entry_decide
 from decision.risk.swing_geometry import swing_levels
 from decision.risk.fee_wall import clears_fee_wall
+from config.strategy_config import get_min_confidence
+from strategy.registry import base_strategy_name
+from collections import Counter
+
+# Decision funnel (round-8 autopsy, 2026-10-02): "why no trades" needs
+# numbers, not vibes. decide() counts every gate crossing here; a bench
+# or backtest run prints decision_engine.funnel_report() and you see
+# exactly which gate kills the candidates.
+FUNNEL = Counter()
+
+
+def funnel_report():
+    """Snapshot of the funnel counters (and a reset, for isolation)."""
+    snapshot = dict(FUNNEL)
+    FUNNEL.clear()
+    return snapshot
+
+# Swing-structural allowlist (round-8 autopsy, 2026-10-02): strategies
+# whose own geometry is VALIDATED for swing and may therefore override
+# the swing defaults. ETH ADX Pullback's ATR-scaled geometry is the
+# only member — it printed PF 1.34/1.38 in round 8 under exactly these
+# levels. Everything else on swing uses the mode geometry that earned
+# round 6's evidence (Donchian wide stops, PF 1.66, 34 trades).
+SWING_STRUCTURAL_STRATEGIES = {
+    "ETH ADX Pullback",
+}
 
 from decision.trend_strength import TrendStrength
 from decision.volatility_classifier import VolatilityClassifier
@@ -248,6 +274,8 @@ class DecisionEngine:
             side,
         )
 
+        FUNNEL["strategy_fired"] += 1 if side in ("BUY", "SELL") else 0
+
         # -------------------------------------------------
         # Stop Loss / Take Profit
         # -------------------------------------------------
@@ -256,19 +284,62 @@ class DecisionEngine:
 
             atr = analysis["indicators"]["atr14"]
 
-            # Strategy-owned geometry seam (2026-09-29): a strategy may
-            # emit its own structural_sl/structural_tp (every trend and
-            # reversion strategy already computes them — they were
-            # produced for months but consumed by nothing). When present,
-            # they win: per-symbol tuning (ETH ATR mould, BTC MACD) and
-            # per-archetype geometry (RSI reversion's 1R scalp target)
-            # live with the strategy that earns them. Mode defaults apply
-            # only when the strategy expresses no opinion.
+            # Strategy-owned geometry seam (2026-09-29, AMENDED 2026-10-02
+            # after the round-8 autopsy):
+            #
+            # Round 8 proved the original seam was mode-blind and it
+            # gutted swing: Donchian emits 1m-ATR stops (~0.5% of
+            # price); honoring them on SWING replaced the wide
+            # adaptive/15m swing stops (median 0.81%, TP 2.5R) and the
+            # fee-distance gate then killed most swing candidates —
+            # BTC swing Donchian collapsed 34 -> 7 trades and the wide
+            # stop-out edge that made round 6's PF 1.66 died with it.
+            # The trades that survived were byte-identical to the scalp
+            # leg's (swing had lost its own geometry).
+            #
+            # amended contract:
+            # - SWING: strategy levels are trusted only for strategies
+            #   on the explicit swing-structural allowlist (ETH ADX —
+            #   the validated ATR-geometry experiment, PF 1.34/1.38 in
+            #   round 8). Everyone else gets the mode defaults that
+            #   earned the round-6 evidence.
+            # - SCALP: strategy levels are accepted only when they clear
+            #   the fee wall AND the TP-distance floor; otherwise the
+            #   fee-viable 5m scalp geometry takes over so the SIGNAL
+            #   still trades instead of dying to economics. This is what
+            #   un-blocks the reversion ports (their 0.1%-stop signals
+            #   now fire with viable geometry instead of being silently
+            #   dropped).
             structural_sl = strategy.get("structural_sl")
             structural_tp = strategy.get("structural_tp")
-            if (
+            structural_ok = (
                 structural_sl is not None
                 and structural_tp is not None
+                and (
+                    trade_mode != "SWING"
+                    or strategy.get("strategy")
+                    in SWING_STRUCTURAL_STRATEGIES
+                )
+            )
+            if structural_ok:
+                # Economics check (fee wall + TP-distance floor). A
+                # geometry that cannot pay its fees is not a strategy
+                # opinion worth honoring — fall through to mode
+                # defaults so the trade still happens.
+                try:
+                    _stop_frac = abs(float(current_price) - float(structural_sl)) / float(current_price)
+                    _tp_frac = abs(float(structural_tp) - float(structural_sl)) / float(structural_sl)
+                except (TypeError, ValueError, ZeroDivisionError):
+                    _stop_frac = 0.0
+                    _tp_frac = 0.0
+                structural_viable = (
+                    clears_fee_wall(current_price, abs(float(current_price) - float(structural_sl)))
+                    and _tp_frac >= 0.0045
+                )
+                if trade_mode == "SCALP" and not structural_viable:
+                    structural_ok = False
+            if (
+                structural_ok
             ):
                 # Strategy-owned geometry (see seam note above).
                 sl = float(structural_sl)
@@ -419,6 +490,7 @@ class DecisionEngine:
 
         if directional_conflict:
 
+            FUNNEL["gate_confluence_conflict"] += 1
             side = "WAIT"
 
         # -------------------------------------------------
@@ -437,6 +509,7 @@ class DecisionEngine:
             except (TypeError, ValueError, ZeroDivisionError):
                 tp_dist_pct = 0
             if tp_dist_pct < 0.0045:
+                FUNNEL["gate_tp_distance_floor"] += 1
                 side = "WAIT"
             else:
                 # Fee-to-risk wall (2026-09-20 round evidence): reject
@@ -450,10 +523,12 @@ class DecisionEngine:
                 except (TypeError, ValueError):
                     stop_distance = 0.0
                 if not clears_fee_wall(current_price, stop_distance):
+                    FUNNEL["gate_fee_wall"] += 1
                     side = "WAIT"
             if side in ("BUY", "SELL"):
                 reasons = confluence.get("reasons", []) or []
                 if len(reasons) < 2:
+                    FUNNEL["gate_confluence_count"] += 1
                     side = "WAIT"
 
         # -------------------------------------------------
@@ -462,7 +537,12 @@ class DecisionEngine:
 
         if strategy.get("valid") is False:
 
+            FUNNEL["gate_strategy_invalid_late"] += 1
             side = "WAIT"
+
+        if side == "WAIT":
+
+            FUNNEL["decided_wait"] += 1
 
         if side == "WAIT":
 
@@ -904,6 +984,14 @@ class DecisionEngine:
             ),
             confidence=confidence,
             verdict=verdict,
+            # Per-strategy floor from config (round-8 autopsy): the
+            # candidate layer previously enforced a hardcoded 70 over
+            # every strategy, silently voiding the configured floors
+            # (62-65 for the reversion ports) and zeroing their trades.
+            minimum_confidence=get_min_confidence(
+                analysis.get("symbol"),
+                base_strategy_name(strategy.get("strategy") or ""),
+            ),
         )
 
         candidate["symbol"] = analysis.get("symbol")
@@ -965,6 +1053,12 @@ class DecisionEngine:
         p("===================================\n")
 
         execution_side = "WAIT"
+
+        FUNNEL["candidate_valid"] += 1 if candidate.get("valid") else 0
+        FUNNEL["candidate_invalid"] += 0 if candidate.get("valid") else 1
+        FUNNEL["verdict_execute_grade"] += 1 if verdict.get("verdict") in (
+            "EXECUTE", "HIGH CONVICTION", "GOOD"
+        ) else 0
 
         if candidate["valid"]:
 
@@ -1030,6 +1124,7 @@ class DecisionEngine:
                 and not confirmation_ready
             ):
 
+                FUNNEL["gate_confirmations"] += 1
                 execution_side = "WAIT"
 
         # -------------------------------------------------

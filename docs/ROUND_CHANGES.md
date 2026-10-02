@@ -600,3 +600,68 @@ gate PF ≥ 1.2, n ≥ 15. ETH ADX geometry must repeat green (PF ≥ 1.2 both
 modes) to stay. First honest look at the moulded rosters end-to-end: if
 BTC swing still prints PF < 1.0 under its OWN code, the partial-profit
 tune gets revisited — not the geometry seam.
+
+---
+
+## Round 8.1 — trade-collapse autopsy & fixes (2026-10-02, post-round-8)
+
+**Operator's charge: "10 trades in a 94-day scalp leg is not scalping."
+Verdict: correct — three pipeline bugs were strangling the funnel. All
+three found with the new decision funnel, all fixed, 933 tests green.**
+
+**Instrument built first:** `decision_engine.FUNNEL` — a counter at every
+gate (strategy_fired / confluence_conflict / tp_distance_floor /
+fee_wall / confluence_count / candidate_valid / verdict_execute_grade /
+confirmations). `funnel_report()` prints exactly where candidates die.
+No more guessing: every future "why no trades" is one function call.
+
+**Bug 1 — the geometry seam was mode-blind (root cause of the collapse).
+** The 09-29 seam let strategy-emitted levels win in BOTH modes. Donchian
+emits 1m-ATR stops (~0.5%); honored on swing, they replaced the wide
+15m/adaptive swing stops (round 6 median 0.81%, TP 2.5R) and the
+fee-distance gate then killed most swing candidates. BTC swing Donchian:
+34 -> 7 trades; the survivors were byte-identical to the scalp leg's
+trades (swing had literally lost its own geometry). FIX: swing honors
+structural levels only from the SWING_STRUCTURAL_STRATEGIES allowlist
+(ETH ADX Pullback — validated PF 1.34/1.38 in round 8); scalp accepts
+structural levels only when they clear the fee wall, else falls through
+to the fee-viable 5m geometry so the SIGNAL still trades.
+
+**Bug 2 — config keys never matched the gate lookups.** The four 09-30
+research ports were registered in config under per-symbol names
+("BTC RSI Reversion") but every gate lookup strips the prefix first
+(base_strategy_name -> "RSI Reversion"). is_strategy_enabled returned
+False for all four — they were silently DROPPED from every backtest leg
+and paper tick since creation. Zero trades was a keying bug, not weak
+signals. FIX: config keys moved to the shared base names.
+
+**Bug 3 — a hardcoded confidence-70 wall overrode the configured
+floors.** trade_candidate.py enforced minimum_confidence = 70 on every
+candidate, voiding the config's per-strategy floors (62-65). RSI
+Reversion fired 768 times in a 20k-candle probe at median score 69 —
+all killed right there. FIX: the candidate layer now takes the
+configured floor (get_min_confidence via the base-name translation);
+70 stays the default for unconfigured strategies.
+
+**Bug 4 — the engine refused geometry it produced itself.** The funnel
+probe: 801 of 1,207 scalp fires died at the fee wall because 2.2x
+5m-ATR (~0.26% in quiet regimes) sits below the 0.47% taker-economics
+floor. The trade was never signal-poor — its geometry just couldn't
+pay taker fees. FIX: both geometry modules now clamp the stop to
+MIN_VIABLE_STOP_FRACTION (0.48%) — candidates are viable BY
+CONSTRUCTION; quiet regimes get the fee-floor stop, volatile regimes
+keep the wider ATR stop (487 swing fires rescued the same way).
+
+**Measured effect (8k-candle probes, same data):** scalp 4 -> 8 trades
+(~136 projected per 134k leg vs round 8's actual 10, a >10x recovery);
+fee-wall gate hits on scalp: 801 -> 0. Swing: 487 fee-wall deaths -> 0;
+the remaining swing bottleneck is the verdict grade gate (3/42), which
+is the anti-churn quality bar — deliberately NOT loosened without
+round evidence. The reversion ports now actually run: their fire
+rates (RSI2 768/20k, VWAP Band 180/20k) finally reach the decision
+layer, with round-9 as their first honest verdict window.
+
+**933 tests pass.** Round 9 pre-registration unchanged: this is the
+first round where BTC/ETH trade their own moulded rosters AND the
+ports actually evaluate — trade counts will not be comparable to any
+previous round.

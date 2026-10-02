@@ -1,5 +1,6 @@
 """Swing 15m geometry: bucket alignment, fallback, SL/TP sides."""
 from decision.risk.swing_geometry import (
+    MIN_VIABLE_STOP_FRACTION,
     SWING_STOP_ATR_MULT,
     SWING_TP_R,
     aggregate_15m_candles,
@@ -48,11 +49,25 @@ def test_swing_levels_geometry():
     assert sl is not None and tp is not None
     assert sl < 64000.0 < tp
     risk = 64000.0 - sl
-    assert abs(risk - SWING_STOP_ATR_MULT * atr_value) < 1e-9
+    # Viability clamp (round-8 autopsy): the stop is the WIDER of the
+    # ATR distance and the fee-wall floor — never below the floor.
+    expected = max(SWING_STOP_ATR_MULT * atr_value,
+                   64000.0 * MIN_VIABLE_STOP_FRACTION)
+    assert abs(risk - expected) < 1e-9
     assert abs((tp - 64000.0) - SWING_TP_R * risk) < 1e-9
 
     sl, tp, _ = swing_levels("SELL", 64000.0, _candles(20 * 15))
     assert tp < 64000.0 < sl
+
+
+def test_swing_stop_never_below_fee_wall():
+    """Round-8 regression: quiet regimes shrank the 15m-ATR stop below
+    the 0.47% fee wall and the decision layer refused the geometry its
+    own fallback produced (487/952 fires). The clamp keeps every
+    candidate viable by construction."""
+    sl, tp, _ = swing_levels("BUY", 64000.0, _candles(20 * 15))
+    risk = 64000.0 - sl
+    assert risk >= 64000.0 * MIN_VIABLE_STOP_FRACTION - 1e-9
 
 
 def test_swing_levels_fallback_tuple_when_short():

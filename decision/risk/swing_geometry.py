@@ -26,6 +26,13 @@ from indicators.atr import atr as atr14
 SWING_STOP_ATR_MULT = 2.0
 SWING_TP_R = 2.5
 
+# Fee-wall floor, same math as scalp_geometry.MIN_VIABLE_STOP_FRACTION:
+# 2 x 0.059% taker / stop_fraction <= 0.25 => stop >= 0.472% of price.
+# Round-8 autopsy: 487 of 952 swing fires died on the fee wall in an
+# 8k-candle probe because the 15m-ATR stop contracted below the wall in
+# quiet regimes. Same viability-by-construction clamp as scalp.
+MIN_VIABLE_STOP_FRACTION = 0.0048
+
 # ATR14 on the 15m aggregate needs 15 buckets = 225 one-minute candles.
 SWING_MIN_1M_CANDLES = 225
 
@@ -82,10 +89,18 @@ def atr_15m(candles, precomputed=None):
 
 
 def swing_stop_loss(side, entry, atr_15m_value):
-    """SL = entry -/+ SWING_STOP_ATR_MULT x 15m ATR."""
+    """SL = entry -/+ max(SWING_STOP_ATR_MULT x 15m ATR, fee-wall floor).
+
+    The same viability-by-construction clamp as the scalp geometry:
+    quiet regimes get the fee-floor stop instead of producing geometry
+    the decision layer then refuses (round-8 funnel: 487/952 fires).
+    """
     if atr_15m_value is None:
         return None
-    distance = atr_15m_value * SWING_STOP_ATR_MULT
+    distance = max(
+        atr_15m_value * SWING_STOP_ATR_MULT,
+        entry * MIN_VIABLE_STOP_FRACTION,
+    )
     if side == "BUY":
         return entry - distance
     return entry + distance

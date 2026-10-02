@@ -18,6 +18,7 @@ class TradeCandidateEngine:
         take_profit,
         confidence,
         verdict=None,
+        minimum_confidence=None,
     ):
 
         reasons = []
@@ -291,7 +292,14 @@ class TradeCandidateEngine:
 
         # Minimum confidence required for a trade candidate.
         # Weak candidates must not enter execution/backtesting.
-        minimum_confidence = 70
+        # Round-8 autopsy (2026-10-02): this was a HARDCODED 70 that
+        # silently overrode the config's per-strategy floors — the
+        # reversion ports (floors 62-65, scores median 69) had their
+        # 768 fires in a 20k-candle window killed right here, zero
+        # trades. The configured floor wins; 70 stays the default for
+        # strategies without an explicit entry.
+        if minimum_confidence is None:
+            minimum_confidence = 70
 
         if confidence < minimum_confidence:
             reasons.append(

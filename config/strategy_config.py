@@ -62,11 +62,19 @@ STRATEGY_CONFIG = {
         # diluted by holds the 1R target never intended.
         "enabled": list(DEFAULT_ENABLED_STRATEGIES)
         + [
-            "BTC RSI Reversion",
-            # 09-30 research ports: SCALP-only until first verdict.
-            "BTC VWAP Band Scalp",
-            "BTC BB RSI Reversion",
-            "BTC Keltner Squeeze",
+            # RESEARCH PORT KEY FIX (round-8 autopsy, 2026-10-02): these
+            # are keyed by the SHARED base names, matching the gate
+            # lookups (base_strategy_name strips the per-symbol prefix
+            # before is_strategy_enabled / get_min_confidence /
+            # get_regime_multiplier run). The previous per-symbol keys
+            # ("BTC RSI Reversion") never matched any gate lookup, so
+            # the four reversion ports were silently DROPPED from every
+            # backtest leg and paper tick — zero trades was a keying
+            # bug, not weak signals.
+            "RSI Reversion",
+            "VWAP Band Scalp",
+            "BB RSI Reversion",
+            "Keltner Squeeze",
         ],
         "min_confidence": {
             "MACD Momentum": 70,
@@ -85,13 +93,10 @@ STRATEGY_CONFIG = {
             # the floor sits below trend strategies' floors on purpose.
             # First verdict needs n>=20 (round 7+); floor 64 keeps the
             # capitulation-scored entries while dropping bare extremes.
-            "BTC RSI Reversion": 64,
-            # 09-30 research ports: MR engines never earn high
-            # conviction (scores cap at 86); floors sit below their
-            # typical fire scores so the stamps/floor do the filtering.
-            "BTC VWAP Band Scalp": 62,
-            "BTC BB RSI Reversion": 62,
-            "BTC Keltner Squeeze": 65,
+            "RSI Reversion": 64,
+            "VWAP Band Scalp": 62,
+            "BB RSI Reversion": 62,
+            "Keltner Squeeze": 65,
         },
         # Round-5 verdict (2026-09-29): MACD Momentum PF 0.58 n=35 on
         # SWING (RETIRE per pre-registered gate) while PF 1.36 n=28 on
@@ -100,10 +105,10 @@ STRATEGY_CONFIG = {
         "mode_disabled": {
             "SWING": [
                 "MACD Momentum",
-                "BTC RSI Reversion",
-                "BTC VWAP Band Scalp",
-                "BTC BB RSI Reversion",
-                "BTC Keltner Squeeze",
+                "RSI Reversion",
+                "VWAP Band Scalp",
+                "BB RSI Reversion",
+                "Keltner Squeeze",
             ],
         },
     },
@@ -127,11 +132,11 @@ STRATEGY_CONFIG = {
             # ETH RSI Reversion (2026-09-29): the profit lever — ETH
             # overshot-then-snapped every structure stop-out in round 5,
             # so a fast reversion engine monetizes exactly that motion.
-            "ETH RSI Reversion",
+            "RSI Reversion",
             # 09-30 research ports: SCALP-only until first verdict.
-            "ETH VWAP Band Scalp",
-            "ETH BB RSI Reversion",
-            "ETH Keltner Squeeze",
+            "VWAP Band Scalp",
+            "BB RSI Reversion",
+            "Keltner Squeeze",
         ],
         # Round-5 scalp verdict (2026-09-29): OB + LS went 0-for-13 on
         # ETH scalp, avgR = -1.00 — every trade hit its full stop.
@@ -144,11 +149,11 @@ STRATEGY_CONFIG = {
         "mode_disabled": {
             "SCALP": ["Order Block", "Liquidity Sweep"],
             "SWING": [
-                "ETH RSI Reversion",
+                "RSI Reversion",
                 "Order Block",
-                "ETH VWAP Band Scalp",
-                "ETH BB RSI Reversion",
-                "ETH Keltner Squeeze",
+                "VWAP Band Scalp",
+                "BB RSI Reversion",
+                "Keltner Squeeze",
             ],
         },
         "min_confidence": {
@@ -163,13 +168,10 @@ STRATEGY_CONFIG = {
             "Order Block": 70,
             "CHOCH": 70,
             "VWAP Reversion": 70,
-            # ETH RSI Reversion: same high-frequency archetype; the ETH
-            # mould fires shallower extremes, floor keeps the scored ones.
-            "ETH RSI Reversion": 62,
-            # Same MR-floor rule as BTC's ports.
-            "ETH VWAP Band Scalp": 62,
-            "ETH BB RSI Reversion": 62,
-            "ETH Keltner Squeeze": 65,
+            "RSI Reversion": 62,
+            "VWAP Band Scalp": 62,
+            "BB RSI Reversion": 62,
+            "Keltner Squeeze": 65,
         },
         # Mould params removed with the 09-27 disable (the 09-26 mould
         # — MACD STOP_ATR 1.6/TP_R 2.5, Donchian CHANNEL_PERIOD 34/

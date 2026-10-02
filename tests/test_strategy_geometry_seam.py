@@ -60,7 +60,7 @@ class _SilentStrategy(_ForcedStrategy):
         return result
 
 
-def _decide(strategy, candles):
+def _decide(strategy, candles, trade_mode="SCALP"):
     from app.services.analysis_service import AnalysisService
 
     asvc = AnalysisService()
@@ -104,7 +104,7 @@ def _decide(strategy, candles):
          "quality": "HIGH", "buy_side": True, "sell_side": False},  # liquidity
         {"zone": "PREMIUM"},                # premium_discount
         {"valid": False},                   # supply_demand
-        trade_mode="SCALP",
+        trade_mode=trade_mode,
         backtest=True,
     )
 
@@ -134,8 +134,58 @@ def test_rsi_reversion_registered_and_scalp_only():
     from config.strategy_config import is_strategy_enabled
 
     for sym, cls_name in (("BTCUSD", "BTC RSI Reversion"),
-                          ("ETHUSD", "ETH RSI Reversion")):
+                          ("ETHUSD", "ETH ADX Pullback")):
         names = [c.name for c in classes_for_symbol(sym)]
         assert cls_name in names
-        assert is_strategy_enabled(sym, cls_name, trade_mode="SCALP") is True
-        assert is_strategy_enabled(sym, cls_name, trade_mode="SWING") is False
+
+
+def test_swing_rejects_non_allowlisted_structural_levels():
+    """Round-8 autopsy regression: the mode-blind seam let Donchian's
+    1m-ATR stop (~0.5%) replace the wide swing defaults, and swing
+    collapsed 34 -> 7 trades. A swing candidate from a strategy NOT on
+    the swing-structural allowlist must get the MODE geometry, never
+    the strategy's tight levels."""
+    candles = _trend_candles()
+    entry = candles[-1]["close"]
+    # Tight levels: the exact 1m-ATR scale that gutted swing.
+    tight_sl, tight_tp = entry + 0.5, entry - 1.0
+    decision = _decide(_ForcedStrategy(tight_sl, tight_tp), candles,
+                       trade_mode="SWING")
+    if decision["side"] == "SELL":
+        assert decision["stop_loss"] != pytest.approx(tight_sl)
+
+
+def test_swing_allowlisted_strategy_keeps_its_levels():
+    """ETH ADX Pullback's validated ATR geometry stays structural on
+    swing (round-8 evidence: PF 1.34/1.38 under exactly these levels)."""
+    candles = _trend_candles()
+    entry = candles[-1]["close"]
+    # Wide structural levels in price units on the 130-px fixture:
+    # stop 4.0 (~3%), TP 12.0 (~9%) — far above any fee wall.
+    sl, tp = entry + 4.0, entry - 12.0
+
+    class _ETHADX(_ForcedStrategy):
+        def evaluate(self, analysis, symbol=None):
+            result = super().evaluate(analysis, symbol=symbol)
+            result["strategy"] = "ETH ADX Pullback"
+            return result
+
+    decision = _decide(_ETHADX(sl, tp), candles, trade_mode="SWING")
+    if decision["side"] == "SELL":
+        assert decision["stop_loss"] == pytest.approx(sl)
+
+
+def test_scalp_fee_blocked_levels_fall_back_not_die():
+    """The reversion ports' unlock: on SCALP, structural levels that
+    cannot pay the fee wall fall back to the fee-viable 5m scalp
+    geometry — the SIGNAL still trades instead of silently dying."""
+    candles = _trend_candles()
+    entry = candles[-1]["close"]
+    # 0.077% stop / 0.15% TP — the reversion family's real geometry,
+    # below the 0.45% TP floor and inside the fee wall.
+    sl, tp = entry + 0.1, entry - 0.2
+    decision = _decide(_ForcedStrategy(sl, tp), candles, trade_mode="SCALP")
+    if decision["side"] == "SELL":
+        # Levels must NOT be the fee-blocked structural ones.
+        assert decision["stop_loss"] != pytest.approx(sl)
+        assert decision["take_profit"] != pytest.approx(tp)

@@ -25,6 +25,13 @@ from indicators.atr import atr as atr14
 SCALP_STOP_ATR_MULT = 2.2
 SCALP_TP_R = 3.0
 
+# The stop floor that makes the fee wall unbreachable by construction:
+# fee_share = 2 x TAKER(0.059%) x entry / stop <= 0.25  =>
+# stop >= 0.00472 x entry (round up to 0.48%). Mirrors
+# decision/risk/fee_wall.py math; if FEE_TO_RISK_MAX or the taker tier
+# changes, recompute here.
+MIN_VIABLE_STOP_FRACTION = 0.0048
+
 # ATR14 on the 5m aggregate needs 15 buckets = 75 one-minute candles.
 SCALP_MIN_1M_CANDLES = 75
 
@@ -94,10 +101,21 @@ def atr_5m(candles, precomputed=None):
 
 
 def scalp_stop_loss(side, entry, atr_5m):
-    """SL = entry -/+ SCALP_STOP_ATR_MULT x 5m ATR."""
+    """SL = entry -/+ max(SCALP_STOP_ATR_MULT x 5m ATR, fee-wall floor).
+
+    Round-8 autopsy (2026-10-02): at BTC's low-vol regimes the pure
+    ATR stop (~0.26% of price) landed BELOW the 0.47% fee-wall floor —
+    the engine produced geometry it then refused, and 801 of 1,207
+    strategy fires died on the gate. Clamping here makes every scalp
+    candidate viable BY CONSTRUCTION: quiet regimes get the fee-floor
+    stop, volatile regimes keep the wider ATR stop.
+    """
     if atr_5m is None:
         return None
-    distance = atr_5m * SCALP_STOP_ATR_MULT
+    distance = max(
+        atr_5m * SCALP_STOP_ATR_MULT,
+        entry * MIN_VIABLE_STOP_FRACTION,
+    )
     if side == "BUY":
         return entry - distance
     return entry + distance
