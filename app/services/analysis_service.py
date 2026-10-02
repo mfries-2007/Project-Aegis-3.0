@@ -285,6 +285,24 @@ class AnalysisService:
 
         analysis["candles"] = candles
 
+        # Zero-copy window arrays (2026-10-01): when the precomputed
+        # series covers this window, strategies can read (closes, highs,
+        # lows) as numpy SLICES of the archive arrays instead of
+        # re-extracting floats from candle dicts every candle (profiled
+        # at ~9.7s of a 75s 3k-candle slice). Identical values — both
+        # sources read the same dicts. Live path (series=None) simply
+        # omits the key and strategies keep their fromiter fallback.
+        if series is not None and series_index is not None:
+            closes_arr = getattr(series, "closes", None)
+            if closes_arr is not None:
+                start = series_index + 1 - len(candles)
+                if 0 <= start and len(candles):
+                    analysis["window_arrays"] = (
+                        closes_arr[start : series_index + 1],
+                        series.highs[start : series_index + 1],
+                        series.lows[start : series_index + 1],
+                    )
+
         analysis["support"] = sr["support"]
 
         analysis["resistance"] = sr["resistance"]

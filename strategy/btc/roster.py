@@ -15,7 +15,11 @@ BTC_ROSTER = [
     "ADX Pullback",
     "Breakout",
     "Range",
-    "Liquidity Sweep",
+    # Liquidity Sweep RETIRED 2026-10-02 (round-8 verdict): three rounds
+    # of evidence, −19.65 cumulative, ZERO green cells (BTC swing 0/5
+    # twice, ETH swing 1/5, BTC scalp 0/1). Same retirement standard as
+    # Pullback (PF 0.47). Class kept in strategy/liquidity_sweep.py as
+    # research tree; min_confidence entry retained for re-enable.
     "FVG",
     "Order Block",
     "CHOCH",

@@ -111,17 +111,34 @@ def _wilder_series(values, period):
     return smoothed
 
 
-def _wilder_components(candles):
+def _wilder_components(candles, arrays=None):
     """One pass over the window: (adx, atr, plus_di, minus_di).
 
     The single owner of DM/TR + smoothing; _adx_and_atr and _di_lines
     are views over this. (None, ...) component-wise per the original
     None-safety contract.
+
+    `arrays` is an optional (closes, highs, lows) pre-extracted from
+    the SAME candles — the backtest analysis path attaches zero-copy
+    SeriesCalculator slices (analysis["window_arrays"]) so the
+    per-candle dict→numpy re-extraction disappears (profiled 2026-10-
+    01: the fromiter path cost ~9.7s of a 75s 3k-candle slice). Values
+    are identical — both sources read the same dicts' same floats.
     """
-    arrays = _hlc_arrays(candles)
+    if arrays is not None:
+        try:
+            closes, highs, lows = (np.asarray(a, dtype=float) for a in arrays)
+            if len(closes) == len(candles) and len(candles) >= 2:
+                pass
+            else:
+                arrays = None
+        except (TypeError, ValueError):
+            arrays = None
     if arrays is None:
-        return None
-    highs, lows, closes = arrays
+        extracted = _hlc_arrays(candles)
+        if extracted is None:
+            return None
+        highs, lows, closes = extracted
     if len(candles) < 2:
         return None
 
@@ -236,7 +253,9 @@ class ADXPullbackStrategy(BaseStrategy):
         # TREND STRENGTH — in-house Wilder ADX (one numpy pass also
         # feeding the DI lines below)
         # -------------------------------------------------
-        components = _wilder_components(candles)
+        components = _wilder_components(
+            candles, analysis.get("window_arrays")
+        )
         if components is None:
             return make_result(self.name, reason="Missing ATR")
         adx, atr = components["adx"], components["atr"]

@@ -23,7 +23,9 @@ class BTCDonchianBreakout(DonchianBreakoutStrategy):
     # average (round-5 BTC swing: 13/30 TP exits, avgWin 1.49 vs avgLoss
     # 0.88) — letting winners run one more half-R is the lowest-risk
     # lever on the roster's most reliable cell. Revert if round-7 PF
-    # drops below 1.2 on swing.
+    # drops below 1.2 on swing. ROUND 8 (2026-10-02): trigger FIRED —
+    # swing PF 1.10 on n=18 (round-6 geometry did PF 1.66 +11.98).
+    # Reverting to TP 2.0R.
     CHANNEL_PERIOD = 20
     STOP_ATR_MULT = 1.5
-    TP_R = 2.5
+    TP_R = 2.0

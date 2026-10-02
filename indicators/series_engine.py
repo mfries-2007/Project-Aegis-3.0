@@ -105,6 +105,16 @@ class SeriesCalculator:
         volumes = np.array(
             [float(c.get("volume", 0.0) or 0.0) for c in candles]
         )
+        # Exposed so the per-candle analysis path can hand strategies
+        # ZERO-COPY window slices instead of re-extracting float arrays
+        # from candle dicts every candle (profiled 2026-10-01:
+        # arrays_from_candles/fromiter was 9.7s of a 75s 3k-candle
+        # slice — the 1500-window slides by one dict per candle but
+        # reconverts ALL of it each time).
+        self.closes = closes
+        self.highs = highs
+        self.lows = lows
+        self.volumes = volumes
 
         # Rolling means / stats: exact trailing windows.
         self.sma20 = _rolling_mean_series(closes, 20)

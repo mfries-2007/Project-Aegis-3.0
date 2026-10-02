@@ -546,3 +546,57 @@ floors 62/65, registry+roster+config wired, 9 unit tests.
 Not mid-round corruption note: round 7 launched 21:15 on the pre-port
 code; the new ports are inert for swing (disabled) and only load in
 freshly-spawned scalp legs — no A/B corruption this time.
+
+---
+
+## Round 8 — 2026-10-02 verdict (folder `01-10-26 1654 to 0643 (8)`)
+
+**Overall winrate: 32.0% (16 of 50 trades). Net −10.97 (189.03 from 200.00).**
+
+**Speed first, because it was the emergency:** all four legs ran 26–32 min
+(round 7's BTC swing took 1h45m for the same data) — the vectorization pass
+held in production. Bench post-fix: BTC swing 9.3 / BTC scalp 8.7 / ETH
+swing 7.6 / ETH scalp 6.2 ms per candle → **the 15 min/leg @150k target is
+hit**. One overnight anomaly (ETH scalp 8.5h wall) was the laptop SLEEPING
+mid-leg, not compute; it resumed on wake. Root causes fixed this cycle:
+(a) the backtest ran the SHARED roster — `DecisionEngine` constructed
+`StrategyEngine()` with no symbol, so per-symbol moulds never ran in any
+backtest (engine now re-resolves the roster on symbol change); (b) the
+session engine read the WALL CLOCK per decide(), so a run crossing real
+midnight flipped ASIA→LONDON mid-backtest and silently shifted confidence
+(session now derives from the candle's own timestamp — runs are
+deterministic and byte-reproducible); (c) per-candle file I/O + double
+swing-detection + pandas ewm churn replaced with mtime-cached reads, one
+detection, and scipy lfilter kernels (bit-identical output).
+
+**Why BTC lost money: NOT fees (−2.66 of the round-7 loss), NOT geometry —
+the wrong roster ran.** Round 7's 18 BTC swing trades were shared-class
+code (no partial-profit tune, no BTC moulds): WR 22.2%, PF 0.35, 14
+stop-outs vs 4 TPs. The roster-follow fix means round 9 is the first
+round where BTC/ETH trade their own moulded files end-to-end.
+
+**Cell verdicts:**
+
+| Cell | Verdict |
+|---|---|
+| ETH ADX Pullback (ATR geometry) | **HOLDS — the roster's only consistent green**: +1.93 scalp / +2.15 swing, PF 1.34/1.38, WR 50% both modes, n=10 per mode |
+| BTC Donchian swing TP 2.5R | **REVERT FIRED (pre-registered)**: PF 1.10 < 1.2 gate on n=7 → TP back to 2.0R (round-6 geometry: PF 1.66, +11.98) |
+| Liquidity Sweep (every cell) | **RETIRED from BTC + ETH**: round-8 −7.81 (BTC swing 0/5, ETH swing 1/5, BTC scalp 0/1), cumulative −19.65 over three rounds with zero green cells — same retirement standard as Pullback. `RETIRED_STRATEGIES` list added to config; min_confidence kept for future re-enable |
+| Reversion ports (VWAP Band, BB RSI, Keltner, RSI2) | **ZERO trades — structurally fee-blocked, not signal-blocked**: taker round-trip 0.118% + the 25%-of-risk fee wall forces stops ≥~0.47% of price; the ports' 5m-ATR stops are ~0.1%. Their unlock is the maker-entry path (~10x cheaper fills), not softer filters |
+| Trade count | 50 trades/round across 4 legs is still the binding constraint — next lever: maker fills for the reversion family |
+
+**Changes made after this round:** (1) `strategy/btc/donchian_breakout.py`
+TP_R 2.5 → 2.0 (revert comment records the trigger); (2) Liquidity Sweep
+removed from BTC/ETH rosters, registry class lists, and both symbols'
+enabled lists — `RETIRED_STRATEGIES = ["Pullback", "Liquidity Sweep"]` now
+documents the retirement ledger; (3) Case-B folder reclaim shipped
+(incomplete round's serial is reused by the next round; stale folder moved
+to `_abandoned/`; round 8's folder auto-renamed on completion, `_complete.json`
+marker written); (4) double-start guard verified live (round-8 catch-up
+no-op'd against the running round) + `$now` bug in catchup_round.ps1 fixed.
+
+**Round-9 pre-registration:** BTC swing Donchian reverts to TP 2.0R — pass
+gate PF ≥ 1.2, n ≥ 15. ETH ADX geometry must repeat green (PF ≥ 1.2 both
+modes) to stay. First honest look at the moulded rosters end-to-end: if
+BTC swing still prints PF < 1.0 under its OWN code, the partial-profit
+tune gets revisited — not the geometry seam.

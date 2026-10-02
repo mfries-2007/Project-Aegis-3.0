@@ -104,6 +104,69 @@ def _active_state() -> dict | None:
     return active
 
 
+def _reclaim_incomplete_round(last_serial: int) -> int | None:
+    """Case-B rule (operator spec, 2026-10-01): an ABORTED round hands
+    its serial to the NEXT round — the folder is rewritten with the new
+    round's start/end times and exports, the round number stays the
+    same.
+
+    "Aborted" = a round folder still carrying its provisional name
+    (start stamp == end stamp — end_round() never renamed it) with no
+    completion marker. The stale partial exports are PRESERVED by
+    moving the folder under output/_abandoned/ (nothing is deleted;
+    the 2026-09-26 operator order stands). Completed rounds are immune:
+    end_round() stamps _complete.json into the folder, and closed
+    folders carry a real end stamp anyway (grandfathers pre-marker
+    folders).
+
+    The reclaim targets the HIGHEST stale serial <= last_serial: when
+    an aborted round is followed by a later COMPLETED round (7 aborted,
+    8 completes), the next round after 8 must still sweep 7 — so it
+    takes serial 7 and renormalizes last_serial to 7. Multiple stale
+    folders are all preserved; the newest one defines the reused
+    number.
+
+    Returns the serial to reuse, or None to advance normally.
+    """
+    try:
+        candidates = [
+            p
+            for p in OUTPUT_ROOT.iterdir()
+            if p.is_dir() and p is not (OUTPUT_ROOT / "_abandoned")
+        ]
+    except OSError:
+        return None
+    stale: list[int] = []
+    for folder in candidates:
+        name = folder.name
+        head, _, rest = name.partition(" ")
+        # Provisional round names only: 'DD-MM-YY HHMM to HHMM (n)'.
+        if len(head) != 8 or " to " not in rest:
+            continue
+        stamps = rest.split(" to ")
+        if len(stamps) != 2 or stamps[0][:4] != stamps[1][:4]:
+            continue  # real end stamp — round closed normally
+        if (folder / "_complete.json").exists():
+            continue
+        tail = rest.rsplit("(", 1)[-1].rstrip(")")
+        try:
+            serial = int(tail)
+        except ValueError:
+            continue
+        if serial > last_serial:
+            continue  # from a rolled-back counter; leave it alone
+        try:
+            abandoned = OUTPUT_ROOT / "_abandoned"
+            abandoned.mkdir(parents=True, exist_ok=True)
+            folder.rename(abandoned / name)
+            stale.append(serial)
+        except OSError:
+            continue
+    if not stale:
+        return None
+    return max(stale)
+
+
 def begin_round() -> dict:
     """Open the round if none is running; otherwise join the active
     one. The runner calls this once at round start (round_control
@@ -121,6 +184,12 @@ def begin_round() -> dict:
             return active
     now = datetime.now()
     serial = int(state.get("last_serial", 0)) + 1
+    # Case-B serial reuse: when a previous round aborted, ITS number is
+    # handed to THIS round instead of being consumed (the counter is
+    # renormalized down with it).
+    reclaimed = _reclaim_incomplete_round(serial - 1)
+    if reclaimed is not None:
+        serial = reclaimed
     active = {
         "serial": serial,
         "start": now.isoformat(timespec="seconds"),
@@ -231,6 +300,26 @@ def end_round() -> Path | None:
                 renamed = renamed or src
         else:
             renamed = renamed or dst
+    # Completion marker: proves this serial's folder is a CLOSED round
+    # (the Case-B reclaim must never touch it, even when a round starts
+    # and ends within the same wall-clock minute and its stamps match).
+    if renamed is not None:
+        try:
+            (renamed / "_complete.json").write_text(
+                json.dumps(
+                    {
+                        "serial": int(active["serial"]),
+                        "start": active["start"],
+                        "completed": datetime.now().isoformat(
+                            timespec="seconds"
+                        ),
+                    },
+                    indent=2,
+                ),
+                encoding="utf-8",
+            )
+        except OSError:
+            pass
     return renamed
 
 

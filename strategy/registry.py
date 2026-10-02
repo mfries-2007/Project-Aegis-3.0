@@ -31,7 +31,6 @@ from strategy.btc.roster_files import (
     BTCBreakout,
     BTCCHOCH,
     BTCFVG,
-    BTCLiquiditySweep,
     BTCRange,
     BTCVWAPReversion,
 )
@@ -46,7 +45,6 @@ from strategy.eth.roster_files import (
     ETHBreakout,
     ETHCHOCH,
     ETHFVG,
-    ETHLiquiditySweep,
     ETHRange,
     ETHVWAPReversion,
 )
@@ -65,11 +63,11 @@ SYMBOL_STRATEGY_CLASSES = {
         BTCADXPullback,
         BTCBreakout,
         BTCRange,
-        BTCLiquiditySweep,
         BTCFVG,
         # Pullback retired 2026-09-26 (verdict: frequency reduction
         # insufficient) — not in BTC_ROSTER, not traded.
-        # Order Block keeps collecting on ETH only this cycle.
+        # Liquidity Sweep retired 2026-10-02 (round-8: −19.65 cumulative,
+        # zero green cells). Order Block keeps collecting on ETH only.
         BTCCHOCH,
         BTCVWAPReversion,
         BTCRSIReversion,
@@ -84,7 +82,6 @@ SYMBOL_STRATEGY_CLASSES = {
         ETHADXPullback,
         ETHBreakout,
         ETHRange,
-        ETHLiquiditySweep,
         ETHFVG,
         ETHOrderBlock,
         ETHCHOCH,

@@ -15,7 +15,10 @@ ETH_ROSTER = [
     "ADX Pullback",
     "Breakout",
     "Range",
-    "Liquidity Sweep",
+    # Liquidity Sweep RETIRED 2026-10-02 (round-8 verdict): cumulative
+    # −19.65 over three rounds with no green cell on either symbol —
+    # the sweep signal does not pay its fees in this regime. Class kept
+    # as research tree; min_confidence entry retained for re-enable.
     "FVG",
     "Order Block",
     "CHOCH",

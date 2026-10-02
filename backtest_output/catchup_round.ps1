@@ -45,6 +45,10 @@ $out  = Join-Path $root 'data\backtests\output'
 
 # "After the designated launch has passed": never run today's round
 # BEFORE 19:55 - a 06:30 boot waits for the task's own trigger.
+# ($now was left undefined on 2026-10-01: $null -lt $null is $false, so
+# the cutoff guard silently no-op'd and a morning boot could fire the
+# round hours early.)
+$now = Get-Date
 $cutoff = $now.Date.AddHours(19).AddMinutes(55)
 if ($now -lt $cutoff) { exit 0 }
 

@@ -163,16 +163,20 @@ def test_get_symbol_params_shape():
 def test_shared_engine_rotation_does_not_leak():
     # The live pipeline builds ONE engine and the rotation scanner feeds
     # it alternating symbols: evaluate() must honour the CALLER's symbol
-    # for the roster gate, never leak across calls.
+    # for the roster gate, never leak across calls. Rosters carry the
+    # per-symbol mould names since the literal strategy/ files landed
+    # (strategy/btc/*, strategy/eth/*).
     engine = StrategyEngine()
     selected_btc = engine.evaluate(
         {"symbol": "BTCUSD", "regime": "TRENDING_BULL"}
     )
     names_btc = {r["strategy"] for r in selected_btc["strategies"]}
-    assert "Donchian Breakout" in names_btc
+    assert "BTC Donchian Breakout" in names_btc
+    assert "ETH Donchian Breakout" not in names_btc
 
     selected_eth = engine.evaluate(
         {"symbol": "ETHUSD", "regime": "TRENDING_BULL"}
     )
     names_eth = {r["strategy"] for r in selected_eth["strategies"]}
-    assert "Donchian Breakout" not in names_eth
+    assert "ETH ADX Pullback" in names_eth
+    assert "BTC Donchian Breakout" not in names_eth

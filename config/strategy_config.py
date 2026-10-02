@@ -37,11 +37,21 @@ DEFAULT_ENABLED_STRATEGIES = [
     "ADX Pullback",
     "Breakout",
     "Range",
-    "Liquidity Sweep",
     "FVG",
     "Order Block",
     "CHOCH",
     "VWAP Reversion",
+]
+
+# 2026-10-02 round-8 verdict: Liquidity Sweep RETIRED from BTC and ETH
+# (same standard as Pullback's 2026-09-25 retirement). Three rounds of
+# evidence: BTC swing 0/5 twice, ETH swing 1/5, BTC scalp 0/1 —
+# −19.65 cumulative with no green cell on either symbol. min_confidence
+# entries are retained so a future repair round can re-enable it with
+# fresh geometry without re-tuning from scratch.
+RETIRED_STRATEGIES = [
+    "Pullback",  # 2026-09-25: PF 0.47, WR 17.5%, n=57
+    "Liquidity Sweep",  # 2026-10-02: −19.65 cumulative, zero green cells
 ]
 
 
@@ -110,7 +120,6 @@ STRATEGY_CONFIG = {
             "ADX Pullback",
             "Breakout",
             "Range",
-            "Liquidity Sweep",
             "FVG",
             "Order Block",
             "CHOCH",
