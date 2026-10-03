@@ -2,17 +2,29 @@
 AEGIS Professional Trading Terminal
 """
 
+import logging
+
 from PySide6.QtWidgets import (
     QApplication,
     QWidget,
     QVBoxLayout,
 )
 from PySide6.QtCore import QThread, QTimer, Qt, QMetaObject
+from PySide6.QtWidgets import QSystemTrayIcon
 
 from app.layout.terminal_layout import TerminalLayout
 from app.managers.module_manager import ModuleManager
 
 from app.workers.terminal_worker import TerminalWorker
+
+logger = logging.getLogger("aegis.terminal")
+
+# Consecutive refresh failures before the operator is told once. The
+# timer fires every 3s; a single blip is not worth an interruption, but
+# a run of them means the panels are showing stale data and the operator
+# has to know (2026-10-02: failures used to go to `print` only, so they
+# were invisible in a windowed/packaged build).
+FAIL_NOTIFY_AFTER = 5
 
 
 class Terminal(QWidget):
@@ -30,6 +42,8 @@ class Terminal(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.layout_manager)
         self._latest_state = None
+        self._consecutive_failures = 0
+        self._failure_notified = False
         self.module.toolbar.paper_entry_requested.connect(self.open_paper_trade)
         self.module.toolbar.export_xlsx_requested.connect(self.export_trades_workbook)
         self.module.toolbar.paper_close_requested.connect(self.close_paper_trade)
@@ -49,7 +63,7 @@ class Terminal(QWidget):
 
         self.worker.updated.connect(self.update_terminal)
 
-        self.worker.failed.connect(print)
+        self.worker.failed.connect(self.on_refresh_failed)
 
         self.thread.start()
 
@@ -76,6 +90,11 @@ class Terminal(QWidget):
 
     def update_terminal(self, state):
         self._latest_state = state
+        # A successful build clears the failure streak. The portfolio
+        # cards go back to live numbers here because the state they
+        # receive carries available=True again.
+        self._consecutive_failures = 0
+        self._failure_notified = False
 
         # =======================
         # Toolbar
@@ -91,7 +110,7 @@ class Terminal(QWidget):
         )
 
         # =======================
-        # Left Column — money + tracking
+        # Left Column - money + tracking
         # =======================
 
         self.module.portfolio.update_portfolio(
@@ -110,12 +129,23 @@ class Terminal(QWidget):
             state.maker_trial
         )
 
+        self.module.funnel.update_funnel(
+            state.funnel
+        )
+
+        self.module.latency.update_latency(
+            # Sourced from the sanctioned demo service, not from
+            # execution.latency directly — app/widgets/ must not
+            # import the execution layer.
+            self.module.toolbar.demo_trading_service.latency_verdict()
+        )
+
         self.module.uptime.update_snapshot(
             state.uptime
         )
 
         # =======================
-        # Right Column — trading + positions
+        # Right Column - trading + positions
         # =======================
 
         self.module.ai_decision.update_panel(
@@ -134,11 +164,53 @@ class Terminal(QWidget):
             state.positions
         )
 
+        self.module.closed_trades.update_closed(
+            state.recently_closed
+        )
+
+    def on_refresh_failed(self, error):
+        """A refresh raised: log it, and tell the operator if it persists.
+
+        The worker still re-emits the last good state, so panels keep
+        rendering instead of freezing - but what is on screen is now
+        stale, and a panel that looks live is acted on. After a short
+        streak we say so explicitly rather than letting the operator
+        read old numbers as current.
+        """
+        self._consecutive_failures += 1
+        logger.warning(
+            "refresh failure %d: %s", self._consecutive_failures, error
+        )
+        if (
+            self._consecutive_failures >= FAIL_NOTIFY_AFTER
+            and not self._failure_notified
+        ):
+            self._failure_notified = True
+            message = (
+                "AEGIS could not complete %d refreshes in a row. The "
+                "panels are showing the last good reading and it may be "
+                "stale.\n\nLast error: %s"
+                % (self._consecutive_failures, error)
+            )
+            try:
+                tray = getattr(self, "_tray", None)
+                if tray is not None:
+                    tray.showMessage(
+                        "AEGIS data feed degraded",
+                        message,
+                        QSystemTrayIcon.Warning,
+                        6000,
+                    )
+                else:
+                    print("[REFRESH DEGRADED]", message)
+            except Exception:  # noqa: BLE001 - never trap the handler
+                print("[REFRESH DEGRADED]", message)
+
     def on_kill_switch_engaged(self, note):
         """Operator-facing confirmation of the hard stop."""
         print()
         print("=" * 60)
-        print("KILL SWITCH ENGAGED — EXECUTION HARD STOP")
+        print("KILL SWITCH ENGAGED - EXECUTION HARD STOP")
         print(note)
         print("=" * 60)
         print()
@@ -268,11 +340,33 @@ class Terminal(QWidget):
                 QMessageBox.information(
                     self,
                     "AEGIS",
-                    "System tray unavailable — closing will stop the "
+                    "System tray unavailable - closing will stop the "
                     "app. (Set AEGIS_CLOSE_QUITS=1 to skip this dialog.)",
                 )
             except Exception as error:  # noqa: BLE001 - never trap the close
                 print("[CLOSE-TO-TRAY] failed:", error)
+
+        self.stop_workers()
+        super().closeEvent(event)
+
+    def stop_workers(self):
+        """Stop and join the refresh thread. Safe to call more than once.
+
+        Qt aborts the process ("QThread: Destroyed while thread is still
+        running") if a running QThread is destroyed, and that surfaces as a
+        hard native crash: pythonw.exe, faulting module Qt6Core.dll,
+        exception 0xc0000409, always at the same offset. The Windows event
+        log shows those crashes going back to 2026-08-31, clustered around
+        22:00 — which is when AEGIS_UptimeStop closes the app.
+
+        A widget closeEvent is not enough on its own: quitting through the
+        application (aboutToQuit) can tear the window down without every
+        child widget seeing a close event. MainWindow.closeEvent and the
+        application-level shutdown hook both call this instead.
+        """
+        if getattr(self, "_workers_stopped", False):
+            return
+        self._workers_stopped = True
 
         self.timer.stop()
 
@@ -296,8 +390,6 @@ class Terminal(QWidget):
 
         self.thread.deleteLater()
 
-        super().closeEvent(event)
-
     def _ensure_tray_icon(self):
         """Create the tray icon + menu once; True when the tray is live."""
         if getattr(self, "_tray", None) is not None:
@@ -319,7 +411,7 @@ class Terminal(QWidget):
             act_quit = menu.addAction("Exit AEGIS (stop trading)")
             act_quit.triggered.connect(QApplication.quit)
             self._tray.setContextMenu(menu)
-            self._tray.setToolTip("AEGIS — accrual running (click to restore)")
+            self._tray.setToolTip("AEGIS - accrual running (click to restore)")
             self._tray.activated.connect(
                 lambda reason: self._restore_from_tray()
                 if reason == QSystemTrayIcon.Trigger

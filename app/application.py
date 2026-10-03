@@ -168,8 +168,45 @@ def run():
     # current regardless of which session collected the trades.
     from app.services.nightly_learning import run_nightly_learning
 
-    app.aboutToQuit.connect(
-        lambda: run_nightly_learning()
-    )
+    def _shutdown():
+        """Stop worker threads, THEN run the nightly chain.
+
+        Order matters. run_nightly_learning() takes minutes. If it runs
+        while the refresh or scanner thread is still alive, Qt destroys a
+        running QThread during teardown and aborts the process: pythonw.exe,
+        faulting module Qt6Core.dll, exception 0xc0000409, same offset
+        every time. The Windows event log shows that crash daily, clustered
+        at 22:00 when AEGIS_UptimeStop closes the app.
+
+        aboutToQuit is the reliable hook for this: a widget closeEvent is
+        not guaranteed to fire when the application quits, and this is the
+        path the STOP_NOW poller uses.
+        """
+        try:
+            _scanner_timer.stop()
+            _scanner_worker.stop()
+            _scanner_thread.quit()
+            if not _scanner_thread.wait(5000):
+                _scanner_thread.terminate()
+                _scanner_thread.wait()
+            _scanner_worker.deleteLater()
+            _scanner_thread.deleteLater()
+        except Exception as error:  # noqa: BLE001 - shutdown must not raise
+            print("[SHUTDOWN] scanner stop failed:", error)
+
+        try:
+            terminal = window.centralWidget().widget()
+            stop = getattr(terminal, "stop_workers", None)
+            if callable(stop):
+                stop()
+        except Exception as error:  # noqa: BLE001 - shutdown must not raise
+            print("[SHUTDOWN] terminal stop failed:", error)
+
+        try:
+            run_nightly_learning()
+        except Exception as error:  # noqa: BLE001 - app exit must not raise
+            print("[SHUTDOWN] nightly learning failed:", error)
+
+    app.aboutToQuit.connect(_shutdown)
 
     sys.exit(app.exec())
