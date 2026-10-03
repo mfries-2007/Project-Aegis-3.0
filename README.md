@@ -128,6 +128,8 @@ table only summarizes it.
 | `docs/Progress.md` | Phase-keyed changelog of delivered work | a phase or milestone is delivered |
 | `docs/Decisions.md` | Decision log (context/decision/alternatives/why) | a significant engineering decision is made |
 | `docs/Bugs.md` | Bug register with regression-test links | a bug is found or fixed |
+| `docs/FRONTEND_HEALTH_ISSUES.md` | Desktop app and `.exe` defect register: responsiveness, stability, build | a frontend defect is found or fixed |
+| `docs/BACKTEST_PROCESS_AND_VECTORIZATION_PLAN.md` | Backtest round procedure, result layout, loss analysis, speed plan | the round pipeline or speed work changes |
 | `docs/Testing.md` | Suite facts, gaps, definition of done | tooling or test policy changes |
 | `docs/Design.md` | UI design system (colors, type, spacing) | theme tokens or component conventions change |
 | `docs/Environment.md` | Environment variables, setup, logging, troubleshooting | setup or configuration changes |
