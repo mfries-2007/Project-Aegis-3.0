@@ -27,6 +27,7 @@ is consumed on read.
 
 import json
 import os
+import threading
 from datetime import datetime, timezone
 
 from app.services.execution_safety_service import execution_safety_service
@@ -108,6 +109,67 @@ def always_on_requested():
     return os.environ.get(ALWAYS_ON_ENV, "").strip() == "1"
 
 
+BOOT_MODE_ENV = "AEGIS_BOOT_EXECUTION_MODE"
+
+
+def boot_execution_mode():
+    """The execution mode this process should boot into, or None.
+
+    Execution mode is in-memory only (trade_mode_service holds a plain
+    attribute), so every process otherwise starts in ANALYSIS and needs
+    a human to click the dropdown before it will trade anything. For a
+    hands-off accrual machine that is fatal: the window opens, nobody
+    is there to arm it, and the day accrues nothing.
+
+    This is what lets two unattended instances run side by side - one
+    PAPER, one DEMO - each booting straight into its own mode through
+    the same sanctioned service the toolbar uses. It arms nothing the
+    toolbar would not arm; it only removes the click.
+    """
+    mode = os.environ.get(BOOT_MODE_ENV, "").strip().upper()
+    return mode if mode in ("ANALYSIS", "PAPER", "DEMO") else None
+
+
+def apply_boot_execution_mode():
+    """Boot into AEGIS_BOOT_EXECUTION_MODE and arm that mode's automation.
+
+    Returns a note, or None when no boot mode was requested. Never
+    raises: a failure here must leave the app usable, just unarmed.
+    """
+    mode = boot_execution_mode()
+    if mode is None:
+        return None
+    try:
+        if execution_safety_service.is_engaged():
+            return (
+                f"boot mode {mode} NOT applied: kill switch engaged"
+            )
+
+        from app.services.trade_mode_service import execution_mode_service
+
+        if execution_mode_service.current() != mode:
+            execution_mode_service.set(mode)
+
+        if mode == "PAPER":
+            from app.services.paper_trading_service import (
+                paper_trading_service,
+            )
+
+            paper_trading_service.set_automation(True)
+            return "boot mode PAPER + paper automation ON"
+        if mode == "DEMO":
+            from app.services.demo_trading_service import (
+                demo_trading_service,
+            )
+
+            demo_trading_service.set_enabled(True)
+            return "boot mode DEMO + demo automation ON"
+        return f"boot mode {mode} (no automation to arm)"
+    except Exception as error:  # noqa: BLE001 - never block startup
+        print("[BOOT MODE] failed:", error)
+        return f"boot mode {mode} failed: {error}"
+
+
 def _enable_paper_automation():
     """PAPER mode + paper automation, via the sanctioned services.
 
@@ -151,6 +213,20 @@ def check_stop_now(window):
             pass
 
 
+def _run_nightly_pass(today):
+    """Do the actual nightly-learning work. Runs off the GUI thread."""
+    try:
+        from app.services.nightly_learning import run_nightly_learning
+
+        summary = run_nightly_learning()
+        MAINTENANCE_STATE.parent.mkdir(parents=True, exist_ok=True)
+        MAINTENANCE_STATE.write_text(today, encoding="utf-8")
+        return summary
+    except Exception as error:  # noqa: BLE001 - never break the tick
+        print("[MAINTENANCE]", error)
+        return None
+
+
 def maybe_daily_maintenance():
     """Run the nightly-learning pass once per local day, in-app.
 
@@ -158,6 +234,14 @@ def maybe_daily_maintenance():
     graceful stop, and the evidence chain (ingest, train, drift,
     decay, bayes) only ran on shutdown. Once past 01:45 each day —
     and not already run today — it fires in-process. Best-effort.
+
+    2026-10-03: this is invoked from a QTimer on the GUI thread, so the
+    whole chain (minutes of ingest, stats, training and report writing)
+    used to run with the event loop blocked, freezing the window. The
+    date gate below is cheap and stays here; the heavy pass is handed to
+    a daemon thread. The completion marker is written only after the pass
+    finishes, so a crashed pass is retried tomorrow rather than silently
+    marked done.
     """
     try:
         now = datetime.now()
@@ -169,12 +253,13 @@ def maybe_daily_maintenance():
                 return None  # already ran today
         except OSError:
             pass
-        from app.services.nightly_learning import run_nightly_learning
-
-        summary = run_nightly_learning()
-        MAINTENANCE_STATE.parent.mkdir(parents=True, exist_ok=True)
-        MAINTENANCE_STATE.write_text(today, encoding="utf-8")
-        return summary
+        threading.Thread(
+            target=_run_nightly_pass,
+            args=(today,),
+            name="nightly-learning",
+            daemon=True,
+        ).start()
+        return None
     except Exception as error:  # noqa: BLE001 - never break the tick
         print("[MAINTENANCE]", error)
         return None

@@ -66,6 +66,7 @@ def run():
     # toolbar buttons; without the env var this is a no-op. Also
     # installs the stop-now poller for the scheduled STOP task.
     from app.services.autostart_service import (
+        apply_boot_execution_mode,
         autostart_requested,
         consume_stop_now,
         install_stop_poller,
@@ -77,6 +78,15 @@ def run():
     consume_stop_now()
     if autostart_requested():
         run_autostart()
+    # Boot straight into AEGIS_BOOT_EXECUTION_MODE and arm that mode's
+    # automation. Independent of autostart_requested(): an unattended
+    # instance launched by the logon task has no human to click the
+    # execution-mode dropdown, and an unarmed process accrues nothing
+    # all day (the 2026-10-02 finding — rows by month had fallen
+    # 35 -> 13 -> 2 while the machine sat idle between sessions).
+    _boot_note = apply_boot_execution_mode()
+    if _boot_note:
+        print("[BOOT]", _boot_note)
     install_stop_poller(window)
 
     # Always-on rotation scanner (docs/DATA_ACCRUAL_PLAN.md lever 2):
@@ -86,9 +96,10 @@ def run():
     # The automation's own gates (cap, arming, kill switch) stay the
     # owners of what actually trades. Runs on the Qt main thread —
     # serialized with the GUI refresh, never overlapping it.
-    from PySide6.QtCore import QTimer
+    from PySide6.QtCore import QMetaObject, QThread, Qt, QTimer
 
-    from app.services.always_on_scanner import INTERVAL_SECONDS, scan_once
+    from app.services.always_on_scanner import INTERVAL_SECONDS
+    from app.workers.scanner_worker import ScannerWorker
 
     # Always-on paper accrual: a MANUAL launch (no autostart env) must
     # still collect paper rows — that was the silent zero-trade bug (the
@@ -125,10 +136,32 @@ def run():
     except Exception as error:  # noqa: BLE001 - startup must not die
         print("[ALWAYS-ON] paper accrual setup failed:", error)
 
+    # The tick itself runs on a worker thread; the timer below only
+    # enqueues. That keeps the GUI thread free for paint and input during
+    # a slow scan, and — because autostart_service writes
+    # data/execution/app_heartbeat.json from a main-thread timer — it also
+    # keeps the watchdog heartbeat fresh, so a busy app is no longer
+    # mistaken for a dead one. See app/workers/scanner_worker.py.
+    _scanner_thread = QThread()
+    _scanner_worker = ScannerWorker()
+    _scanner_worker.moveToThread(_scanner_thread)
+    _scanner_thread.start()
+
     _scanner_timer = QTimer(window)
     _scanner_timer.setInterval(INTERVAL_SECONDS * 1000)
-    _scanner_timer.timeout.connect(lambda: scan_once())
+    _scanner_timer.timeout.connect(
+        lambda: QMetaObject.invokeMethod(
+            _scanner_worker,
+            "scan",
+            Qt.QueuedConnection,
+        )
+    )
     _scanner_timer.start()
+
+    # Keep both alive for the process lifetime: a QThread with no Python
+    # reference can be garbage-collected and stop mid-tick.
+    window._scanner_thread = _scanner_thread
+    window._scanner_worker = _scanner_worker
 
     # Nightly learning maintenance: ingest + stats + train + evidence
     # save when the app closes, so the evidence table is always
