@@ -28,6 +28,20 @@ def run():
     # guard's allowlist single-holed.
     from app.services.execution_safety_service import execution_safety_service
 
+    # Heartbeat FIRST, before MainWindow is built (2026-10-03). The
+    # watchdog treats data/execution/app_heartbeat.json as older than 10
+    # minutes as a dead app and relaunches it. install_stop_poller() only
+    # runs near the end of run(), so until then the file still described
+    # the PREVIOUS process. During a slow start the watchdog therefore saw
+    # a stale heartbeat, launched another copy, and the copies piled up
+    # (four observed at once) - which double-counted every trade.
+    try:
+        from app.services.autostart_service import write_heartbeat as _early_hb
+
+        _early_hb()
+    except Exception as error:  # noqa: BLE001 - never block startup
+        print("[STARTUP] early heartbeat failed:", error)
+
     if execution_safety_service.is_engaged():
         notification_service.notify(
             "KILL SWITCH ENGAGED",

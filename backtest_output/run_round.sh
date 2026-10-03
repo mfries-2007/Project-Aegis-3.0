@@ -28,7 +28,33 @@ if [ -f "$LOCK" ]; then
   note "=== stale round lock (pid $lockpid dead) — replacing ==="
 fi
 echo $$ > "$LOCK"
-trap 'rm -f "$LOCK"' EXIT
+
+# The 2026-10-03 incident: this bash lock only ever guarded THIS script.
+# tools/run_round_legs.py never looked at it, so at 20:47 it started a
+# second full engine while this round had been running since 19:57. Two
+# engines on 4 cores with 1.16 GB free RAM; the locked ETH swing leg
+# fell to 4.4% of one core and ran 11h49m to get through a third of its
+# own logged candle rate.
+#
+# So this script now takes the SAME lock the Python side takes, via
+# tools.engine_lock_cli. One implementation, two callers -- rather than a
+# second bash lock that would drift out of sync with the first.
+"$PY" -m tools.engine_lock_cli acquire >> "$LOG" 2>&1
+case $? in
+  75) rm -f "$LOCK"
+      note "=== round SKIPPED: a backtest engine is already running ==="
+      exit 0 ;;
+  *)  note "=== engine lock acquired ===" ;;
+esac
+
+# Release both, engine lock first: the shell lock marks "a round is
+# starting", the engine lock marks "an engine is resident", so it is the
+# narrower of the two and the one a second starter must trip on.
+cleanup() {
+  "$PY" -m tools.engine_lock_cli release >> "$LOG" 2>&1
+  rm -f "$LOCK"
+}
+trap cleanup EXIT
 
 # Round folder opens BEFORE the first leg (start stamp = round start)
 # and closes after the loop (end stamp = round end): one folder per
@@ -49,6 +75,28 @@ do
   label="${job%%:*}"
   module="$(echo "$job" | cut -d: -f2 | xargs)"
   outfile="$(echo "$job" | cut -d: -f3 | xargs)"
+
+  # Scalp legs are OFF by default (2026-10-03).
+  #
+  # Both scalp legs sit below break-even on the last measured round and
+  # cannot pay the cost model: BTC scalp PF 0.911 with fees at 151.8% of
+  # gross movement on 956x turnover; ETH scalp PF 0.976 at 114.1%. Break
+  # even at the 2.5R payoff is 28.6% win rate; both legs came in at 30.2%
+  # and 31.6% BEFORE that toll. The swing legs are above it (PF 1.108 and
+  # 1.356), so the round keeps those and drops the structural negative.
+  #
+  # This is a cost-structure verdict, not a tuning judgement, and it is
+  # deliberately reversible: set AEGIS_ENABLE_SCALP=1 to restore both legs
+  # without editing this file. The existing exports under data/backtests/
+  # are left untouched, so the last scalp numbers remain auditable.
+  case "$label" in
+    *scalp*)
+      if [ "${AEGIS_ENABLE_SCALP:-0}" != "1" ]; then
+        note "=== $label SKIPPED (scalp legs disabled; set AEGIS_ENABLE_SCALP=1 to re-enable) ==="
+        continue
+      fi
+      ;;
+  esac
 
   note "=== $label start ==="
   "$PY" -u -m "$module" > "$outfile" 2>&1
