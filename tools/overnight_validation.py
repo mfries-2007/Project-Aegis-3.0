@@ -15,7 +15,9 @@ Writes data/backtests/frontend_validation.json and prints a summary.
 """
 
 import json
+import os
 import re
+import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -27,6 +29,35 @@ OUT = ROOT / "data" / "backtests" / "frontend_validation.json"
 # When the blocking work moved off the GUI thread.
 FIX_APPLIED = datetime(2026, 10, 3, 14, 10, tzinfo=timezone.utc)
 STALE_SECONDS = 600
+# A healthy app rewrites the heartbeat every 60s
+# (autostart_service.HEARTBEAT_INTERVAL_MS). Anything much older is a
+# warning long before the watchdog acts, and must not be called "fresh".
+HEARTBEAT_INTERVAL_SECONDS = 60
+DEGRADED_SECONDS = HEARTBEAT_INTERVAL_SECONDS * 3
+
+
+def _pid_alive(pid):
+    """True if the recorded app pid still exists.
+
+    The heartbeat file survives its writer, so it cannot by itself tell a
+    healthy app from a crashed one.
+    """
+    if not pid:
+        return None
+    if os.name == "nt":
+        try:
+            out = subprocess.run(
+                ["tasklist", "/FI", "PID eq %s" % pid, "/NH"],
+                capture_output=True, text=True, timeout=20,
+            ).stdout
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return str(pid) in out
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except (OSError, ValueError, TypeError):
+        return False
 
 
 def _parse(line):
@@ -102,14 +133,30 @@ def main():
             "was not the only cause."
         ),
     }
+    alive = _pid_alive(hb.get("pid"))
+    report["app_process_alive"] = alive
+    report["heartbeat_degraded"] = (
+        None if hb_age is None else hb_age > DEGRADED_SECONDS
+    )
+
     if after:
-        report["verdict"] = "FAIL - relaunched after the fix"
+        report["verdict"] = "FAIL - relaunched since the current instance started"
     elif hb_age is None:
         report["verdict"] = "INCONCLUSIVE - no heartbeat file"
-    elif hb_age <= STALE_SECONDS:
-        report["verdict"] = "PASS - no relaunch after the fix, heartbeat fresh"
+    elif alive is False:
+        # The heartbeat file outlives the process that wrote it. Without
+        # this check a CRASHED app reads as PASS right up until the
+        # watchdog's 600s staleness limit fires.
+        report["verdict"] = "FAIL - app process is gone (crashed, not stalled)"
+    elif hb_age > STALE_SECONDS:
+        report["verdict"] = "FAIL - heartbeat past the watchdog staleness limit"
+    elif hb_age > DEGRADED_SECONDS:
+        report["verdict"] = (
+            "DEGRADED - no relaunch, but the heartbeat is behind its 60s "
+            "cadence; the main thread may still be blocking"
+        )
     else:
-        report["verdict"] = "INCONCLUSIVE - heartbeat stale right now"
+        report["verdict"] = "PASS - no relaunch since the current instance started"
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(report, indent=2), encoding="utf-8")
@@ -126,7 +173,9 @@ def main():
         print("   ->", t)
     print("app started (UTC)          :", report["app_started_at"])
     print("heartbeat age (s)          :", report["heartbeat_age_seconds"])
-    print("heartbeat fresh            :", report["heartbeat_is_fresh"])
+    print("app process alive          :", report["app_process_alive"])
+    print("heartbeat fresh (<=600s)   :", report["heartbeat_is_fresh"])
+    print("heartbeat degraded (>180s) :", report["heartbeat_degraded"])
     print("VERDICT                    :", report["verdict"])
     print("saved                      :", OUT)
     print("=" * 58)
