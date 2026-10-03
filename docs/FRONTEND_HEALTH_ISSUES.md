@@ -7,6 +7,10 @@
 **Audited:** 2026-10-03 against the running app, `data/logs/aegis.log`,
 `backtest_output/watchdog.log`, `AEGIS.spec`, `tools/build_exe.py`, and git.
 
+**Status (2026-10-03):** #1, #2, #8, #9 are **fixed and verified** — see
+"Fixes landed" below. #3, #4, #5, #10, #11 remain open. #6 and #7 are open but
+#6 is now expected to resolve as a consequence of the #1 fix.
+
 Every finding below is evidence-backed with the file and line it came from.
 Where a cause is unconfirmed, it is marked as such rather than asserted.
 
@@ -14,19 +18,48 @@ Where a cause is unconfirmed, it is marked as such rather than asserted.
 
 ## Summary
 
-| # | Area | Problem | Severity |
-| --- | --- | --- | --- |
-| 1 | Responsiveness | Always-on scanner runs on the Qt main thread | **Critical** |
-| 2 | Responsiveness | Nightly learning chain runs on the Qt main thread | **Critical** |
-| 3 | Responsiveness | Terminal refresh runs at 2.87 s against a 3 s timer | High |
-| 4 | Responsiveness | Startup ingests the learning database before first paint | Medium |
-| 5 | Stability | No failure backoff — a network drop floods the log | High |
-| 6 | Stability | App is being relaunched by the watchdog 5x/day | **Critical** |
-| 7 | Stability | Candle persist fails with `Errno 22` | Medium |
-| 8 | .exe | Spec references a stylesheet that no longer exists — build fails | **Critical** |
-| 9 | .exe | Spec output name disagrees with the build script | **Critical** |
-| 10 | .exe | Deployed binary is 15 days stale | High |
-| 11 | Repo | `_internal/` (937 files) and `AEGIS.exe` are committed to git | High |
+| # | Area | Problem | Severity | Status |
+| --- | --- | --- | --- | --- |
+| 1 | Responsiveness | Always-on scanner runs on the Qt main thread | **Critical** | **Fixed** |
+| 2 | Responsiveness | Nightly learning chain runs on the Qt main thread | **Critical** | **Fixed** |
+| 3 | Responsiveness | Terminal refresh runs at 2.87 s against a 3 s timer | High | Open |
+| 4 | Responsiveness | Startup ingests the learning database before first paint | Medium | Open |
+| 5 | Stability | No failure backoff — a network drop floods the log | High | Open |
+| 6 | Stability | App is being relaunched by the watchdog 5x/day | **Critical** | Open (expect fixed by #1) |
+| 7 | Stability | Candle persist fails with `Errno 22` | Medium | Open |
+| 8 | .exe | Spec references a stylesheet that no longer exists — build fails | **Critical** | **Fixed** |
+| 9 | .exe | Spec output name disagrees with the build script | **Critical** | **Fixed** |
+| 10 | .exe | Deployed binary is 15 days stale | High | **Fixed** (rebuilt) |
+| 11 | Repo | `_internal/` (937 files) and `AEGIS.exe` are committed to git | High | Open |
+
+### Fixes landed (2026-10-03)
+
+**#1 — scanner moved to a worker thread.** New `app/workers/scanner_worker.py`;
+`app/application.py` now enqueues via `QMetaObject.invokeMethod(...,
+QueuedConnection)` instead of calling `scan_once()` from a main-thread timer.
+Verified by thread identity: the tick executes on a different thread id than
+the Qt main thread, and repeated ticks emit without error.
+
+Because `data/execution/app_heartbeat.json` is written by `autostart_service`
+from the same main-thread timer, freeing the main thread also restores the
+heartbeat cadence — this is the expected mechanism behind the #6 restarts.
+
+**#2 — nightly learning moved to a daemon thread.**
+`maybe_daily_maintenance()` keeps the cheap date gate and hands
+`_run_nightly_pass()` to a daemon thread. The completion marker is written
+only after the pass finishes, so a crashed pass is retried rather than marked
+done.
+
+**#8 / #9 / #10 — the build works again.** `datas=[]` (the theme is generated in
+code by `ui/theme.py`), and both `EXE` and `COLLECT` are named `AEGIS`. The
+stale `strategy.atrsqueeze` hidden import was removed — that module no longer
+exists, and the squeeze strategies are `strategy.squeeze_breakout` and
+`strategy.keltner_squeeze`.
+
+Verified end to end: PyInstaller 6.22.3 built `dist/AEGIS/AEGIS.exe` with no
+errors, and the binary boots and logs "AEGIS initialized successfully" with no
+traceback. Note the build takes roughly 17 minutes on this machine, so it needs
+the scheduler rather than a foreground shell.
 
 ---
 

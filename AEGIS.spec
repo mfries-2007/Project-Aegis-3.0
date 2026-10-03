@@ -22,10 +22,11 @@ a = Analysis(
     ["main.py"],
     pathex=[],
     binaries=[],
-    datas=[
-        # The Qt stylesheet is read at runtime from app/themes/.
-        ("app/themes/dark.qss", "app/themes"),
-    ],
+    # No runtime data files: the theme is generated in code by
+    # ui/theme.py (theme().qss() -> app.setStyleSheet), so the old
+    # app/themes/dark.qss no longer exists and a datas entry pointing at
+    # it made PyInstaller fail the build outright (2026-10-03).
+    datas=[],
     hiddenimports=[
         # Belt-and-braces for function-level imports PyInstaller's static
         # scan does catch, but cheap to pin explicitly.
@@ -35,7 +36,10 @@ a = Analysis(
         "learning.statistical_validation",
         "learning.memory",
         "strategy.vwap_reversion",
-        "strategy.atrsqueeze",
+        # Was "strategy.atrsqueeze" — that module no longer exists (the
+        # squeeze strategies are strategy.squeeze_breakout and
+        # strategy.keltner_squeeze), so PyInstaller logged
+        # "Hidden import ... not found" on every build.
         "indicators.bollinger",
         "backtesting.evidence_comparison",
     ],
@@ -59,7 +63,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="Project AEGIS",
+    name="AEGIS",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -77,5 +81,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="Project Aegis",
+    name="AEGIS",
 )
