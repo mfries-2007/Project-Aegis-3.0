@@ -177,3 +177,55 @@ jobs:
             fi
           done
           exit $failed
+
+  safety-gate:
+    name: risk caps and kill switch are reachable
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    # Why a separate job rather than steps in the pytest sweep: every
+    # check here is BEHAVIOURAL, not a payload assertion. The risk-gate
+    # audit drives the real check_order and asks whether a breach is
+    # actually refused; a refactor that disconnects the position source
+    # leaves every other test green while the aggregate caps stop firing.
+    # That is exactly the failure this job exists to catch, and it
+    # passed CI undetected for the whole life of the bug.
+    #
+    # No third-party dependencies: these modules import only the stdlib,
+    # so the job still gives a verdict when the environment is what broke.
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Run the risk gate audit
+        # Exit 0 = every aggregate cap is reachable and every order path
+        # is gated. Exit 1 = UNFIT, with the responsible finding named.
+        run: python -X utf8 tools/risk_gate_audit.py
+
+      - name: Run the safety contract tests
+        run: |
+          python -X utf8 -m pytest \
+            tests/test_risk_gate_aggregate.py \
+            tests/test_risk_gate_audit_tool.py \
+            tests/test_watchdog_autohalt.py \
+            tests/test_execution_safety_service.py \
+            -p no:randomly -q --tb=short
+
+      # A human-triggered halt is the backstop for everything the machine
+      # cannot detect. It must never re-arm itself, so a green build here
+      # also means "no code deletes the kill-switch file".
+      - name: No code auto-clears the kill switch
+        run: |
+          failed=0
+          while IFS= read -r line; do
+            file="${line%%:*}"
+            echo "::error file=$file::this line can delete KILL_SWITCH, so an auto-halt would not stick"
+            failed=1
+          done <<EOF
+          $(grep -rn "KILL_SWITCH" --include=*.py . \
+              | grep -E "unlink|os\.remove|rmtree" || true)
+          EOF
+          exit $failed
