@@ -193,10 +193,62 @@ def test_maker_entry_and_offer_stack(offer_on):
     maker entry (0.0236%) + free close is a 0.0236% round trip -- a
     quarter of the taker/taker schedule and a twentieth of what the
     round-8 legs actually paid.
+
+    p=1.0 is REQUIRED and is the whole point of this test: since
+    2026-10-04 `entry_leg="maker"` means "rests post-only and fills at
+    the maker rate with probability p", so asking for the maker floor
+    without stating p asks for a rest that never fills as maker. This
+    version of the test omitted p entirely and therefore demanded a
+    floor the module had deliberately stopped returning by default.
     """
     assert fw.min_stop_fraction(
-        "BTCUSD", entry_leg=fw.ENTRY_MAKER
+        "BTCUSD", entry_leg=fw.ENTRY_MAKER, maker_fill_probability=1.0
     ) == pytest.approx(0.000944, rel=1e-6)
+
+
+def test_a_maker_rest_at_zero_fill_probability_costs_the_taker_price(
+    offer_on
+):
+    """The defect fixed on 2026-10-04, pinned so it cannot return.
+
+    `entry_leg="maker"` used to price a GUARANTEED maker fill and
+    ignore `maker_fill_probability` entirely -- the module printed a
+    warning about exactly that inversion eleven lines above the code
+    that shipped it. Every fill probability returned an identical
+    0.3304% maker floor, which admits geometry that can pay 0.357 of
+    risk on a 0.25 budget.
+
+    So the maker floor must MOVE with p. That is the regression test.
+    """
+    maker_at = lambda p: fw.min_stop_fraction(
+        "BTCUSD", entry_leg=fw.ENTRY_MAKER, maker_fill_probability=p
+    )
+    at_zero = maker_at(0.0)
+    at_one = maker_at(1.0)
+    assert at_zero == pytest.approx(0.00236, rel=1e-6), (
+        "p=0 must degrade to the taker entry price"
+    )
+    assert at_zero > at_one, "the maker floor must fall as p rises"
+    assert at_zero == pytest.approx(
+        fw.min_stop_fraction("BTCUSD"), rel=1e-6
+    ), "a maker rest that never fills is priced exactly like a taker"
+    values = {maker_at(p) for p in (0.0, 0.5, 1.0)}
+    assert len(values) == 3, (
+        f"every fill probability returned the same floor {values}; the "
+        f"probability is not being read"
+    )
+
+
+def test_rest_and_maker_price_identically(offer_on):
+    """`maker` and `rest` are the same intent under two names, so they
+    must not price differently. They used to: p was honoured for one and
+    ignored for the other."""
+    kwargs = {"symbol": "BTCUSD", "maker_fill_probability": 0.7}
+    assert fw.min_stop_fraction(
+        entry_leg=fw.ENTRY_MAKER, **kwargs
+    ) == pytest.approx(
+        fw.min_stop_fraction(entry_leg=fw.ENTRY_REST, **kwargs), rel=1e-9
+    )
 
 
 def test_an_explicit_exit_leg_overrides_the_account(offer_on):
@@ -411,3 +463,76 @@ def test_nothing_is_dropped_while_the_account_is_not_enrolled(offer_off):
     assert _offer_waived(
         {"leg": "exit", "modelled_rate": 0.00059, "realised_rate": 0.0}
     ) is False
+
+
+# -------------------------------------------------------------
+# The two paths that were still charging the close
+# -------------------------------------------------------------
+
+def test_the_paper_engine_stops_charging_the_close(offer_on, tmp_path):
+    """fee_rate=None is the PRODUCTION path (per-symbol lookup).
+
+    That path had the exit leg hardcoded to the list taker rate, so the
+    paper journal claimed a closing fee the exchange does not bill --
+    and every R-multiple in the terminal was understated by it.
+    """
+    from paper_trading.engine import PaperTradingEngine
+    from paper_trading.storage import PaperTradeStorage
+
+    engine = PaperTradingEngine(
+        initial_balance=10_000,
+        storage=PaperTradeStorage(tmp_path / "trades.jsonl"),
+    )
+    engine.open_position(
+        symbol="ETHUSD", side="BUY", quantity=1.0,
+        entry_price=1_000.0, stop_loss=900.0, take_profit=1_100.0,
+    )
+    closed = engine.update_price("ETHUSD", 1_100.0)
+    entry_only = 1_000.0 * fee_rate("ETHUSD", "taker")
+    assert closed.fees == pytest.approx(entry_only, rel=1e-9)
+    assert closed.realized_pnl == pytest.approx(100.0 - entry_only)
+
+
+def test_an_explicit_flat_override_still_wins_over_the_offer(
+    offer_on, tmp_path
+):
+    """A test that pins a fee is entitled to pin it."""
+    from paper_trading.engine import PaperTradingEngine
+    from paper_trading.storage import PaperTradeStorage
+
+    engine = PaperTradingEngine(
+        initial_balance=10_000,
+        fee_rate=0.001,
+        storage=PaperTradeStorage(tmp_path / "trades.jsonl"),
+    )
+    engine.open_position(
+        symbol="ETHUSD", side="BUY", quantity=2.0,
+        entry_price=100.0, stop_loss=95.0, take_profit=110.0,
+    )
+    closed = engine.update_price("ETHUSD", 110.0)
+    assert closed.fees == pytest.approx((100.0 + 110.0) * 2.0 * 0.001)
+
+
+def test_journal_fees_waive_the_exit_leg(offer_on, offer_off):
+    """``compute_correction`` holds ONE flat rate for both legs.
+
+    It cannot price two legs separately, so the offer reaches it as a
+    multiplier on the exit term. Without that, every paper and journal
+    R-multiple shown in the terminal overstates its own costs.
+    """
+    from config.constants import DEFAULT_FEE_RATE
+    from storage.size_math import compute_correction
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.delenv(SCALPER_OFFER_ENV, raising=False)
+        before = compute_correction(
+            "BUY", 1_000.0, 1_100.0, symbol="ETHUSD", quantity=1.0
+        )["fees"]
+        mp.setenv(SCALPER_OFFER_ENV, "1")
+        after = compute_correction(
+            "BUY", 1_000.0, 1_100.0, symbol="ETHUSD", quantity=1.0
+        )["fees"]
+    assert before == pytest.approx(
+        (1_000.0 + 1_100.0) * DEFAULT_FEE_RATE, rel=1e-9
+    )
+    assert after == pytest.approx(1_000.0 * DEFAULT_FEE_RATE, rel=1e-9)
