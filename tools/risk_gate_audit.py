@@ -199,8 +199,18 @@ def check_per_order_refresh():
     gate.attach_position_source(lambda: list(live["positions"]))
     request = _probe_request()
 
-    gate.check_order(request)          # nothing open: must be allowed
-    first_ok = True
+    # The control: with a source attached and NOTHING open, this order
+    # must be allowed. Measured rather than assumed -- a gate that
+    # refuses every order is a different defect from one that misses a
+    # breach, and conflating them would hide both.
+    try:
+        gate.check_order(request)
+        first_ok = True
+        first_reason = None
+    except Exception as error:  # noqa: BLE001
+        first_ok = False
+        first_reason = str(error)
+
     live["positions"] = _open_positions()   # the venue now holds $200
     try:
         gate.check_order(request)
@@ -211,6 +221,13 @@ def check_per_order_refresh():
         reason = str(error)
 
     problems = []
+    if not first_ok:
+        problems.append(
+            "an order was REFUSED with no open positions and a working "
+            f"source ({first_reason}); the gate would block all trading, "
+            "which is a different failure from missing a breach and is "
+            "not evidence that the cap works"
+        )
     if not caught:
         problems.append(
             "a position opened AFTER the gate was armed did not affect "
@@ -220,7 +237,8 @@ def check_per_order_refresh():
     return {
         "per_order": caught,
         "reason": reason,
-        "boot_order_allowed": first_ok,
+        "control_allowed": first_ok,
+        "control_reason": first_reason,
         "problems": problems,
     }
 
@@ -350,6 +368,8 @@ def render(result):
     lines += [
         "",
         "FRESHNESS",
+        f"  control order allowed (nothing open) : "
+        f"{'YES' if per_order.get('control_allowed') else 'NO'}",
         f"  position opened after boot is caught : "
         f"{'YES' if per_order['per_order'] else 'NO'}",
     ]

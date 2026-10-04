@@ -65,6 +65,32 @@ class TestCurrentTreeIsFit:
     def test_freshness_is_checked(self):
         assert audit_mod.check_per_order_refresh()["per_order"] is True
 
+    def test_the_control_order_is_measured_not_assumed(self):
+        """The control must be a real measurement. Hardcoding it True
+        would let a gate that refuses EVERY order report FIT, because
+        the breach probe would never get a chance to run."""
+        result = audit_mod.check_per_order_refresh()
+        assert result["control_allowed"] is True, (
+            f"the control order was refused with nothing open "
+            f"({result.get('control_reason')}); this gate blocks all "
+            f"trading and the audit should say so"
+        )
+
+    def test_a_gate_that_refuses_everything_is_unfit(self, monkeypatch):
+        """A gate that blocks all orders is NOT evidence the cap works.
+        Reported as its own finding so it cannot be read as a pass."""
+        monkeypatch.setattr(
+            audit_mod, "check_per_order_refresh",
+            lambda: {
+                "per_order": True, "reason": "risk gate failed: max_notional",
+                "control_allowed": False,
+                "control_reason": "risk gate failed: max_notional",
+                "problems": ["an order was REFUSED with no open positions"],
+            },
+        )
+        result = audit_mod.audit()
+        assert result["verdict"] == "UNFIT"
+
     def test_every_entry_point_is_gated_or_safety_checked(self):
         entry = audit_mod.check_entry_points()
         assert entry["problems"] == []
@@ -110,7 +136,7 @@ class TestItCanFail:
         monkeypatch.setattr(
             audit_mod, "check_per_order_refresh",
             lambda: {"per_order": False, "reason": None,
-                     "boot_order_allowed": True,
+                     "control_allowed": True, "control_reason": None,
                      "problems": ["exposure read once at boot"]},
         )
         result = audit_mod.audit()
