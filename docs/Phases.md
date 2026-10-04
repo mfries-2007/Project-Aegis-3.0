@@ -126,8 +126,11 @@ run by every backtest launcher), and the terminal analytics panel
 reports). Paper automation (`paper_trading/automation.py`, AUTO toggle)
 scales PAPER_SYSTEM evidence collection deterministically.
 **Exit:** each strategy has minimum-sample, positive-expectancy,
-out-of-sample evidence under the current validation target (75% win rate,
+out-of-sample evidence under the current validation target (80% win rate,
 minimum sample, realistic fees/slippage) before any "validated" label.
+(80% is what the code enforces: `ValidationThresholds.target_win_rate`
+in `backtesting/strategy_validator.py`. An earlier draft of this line
+said 75%, which matched nothing — see docs/REAL_MONEY_READINESS.md.)
 **Status:** substantial progress. Learning records, evidence grouping,
 source comparison, and the research Naive Bayes model with threshold
 buckets are delivered and tested. Both upstream trade feeds (SQLite

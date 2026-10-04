@@ -116,6 +116,11 @@ class DemoTradingService:
             # Live money never sets this attribute, so its sizing is
             # untouched (pure risk-based, fail-closed).
             gate.min_risk_fraction = 0.10
+            # Live open positions, read-only, so the aggregate gates
+            # (max_notional / max_open_positions / correlation_exposure)
+            # see what the venue actually holds. Without this the gate
+            # sized every order against an empty account.
+            gate.attach_position_source(self._open_positions_fn())
             try:
                 gate.load_state_from_balance(self._wallet_balance_fn())
             except Exception as error:  # noqa: BLE001
@@ -144,6 +149,33 @@ class DemoTradingService:
                 if code in ("USD", "USDT"):
                     return float(row.get("available_balance") or 0.0)
             return 0.0
+
+        return read
+
+    def _open_positions_fn(self):
+        """Read-only live positions for the risk gate's aggregate caps.
+
+        Delegates normalisation to execution.live_state, so the gate and
+        any other consumer cannot disagree about what a position row
+        means. Returns None on failure: the gate then keeps its last
+        known list rather than silently treating the account as flat,
+        which is the failure this wiring exists to remove.
+        """
+        from exchange.client import ExchangeClient
+
+        from execution.live_state import _cluster_positions
+
+        client = ExchangeClient()
+        client.base_url = self._testnet_base()
+        client.api_key = os.environ.get("DELTA_TESTNET_API_KEY", "")
+        client.api_secret = os.environ.get("DELTA_TESTNET_API_SECRET", "")
+
+        def read():
+            payload = client.get("/v2/positions") or {}
+            rows = payload.get("result") or []
+            if not isinstance(rows, list):
+                return None
+            return _cluster_positions(rows)
 
         return read
 

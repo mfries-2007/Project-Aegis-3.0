@@ -118,10 +118,56 @@ class RiskGate:
     def __init__(self, limits=None, state=None):
         self.limits = limits or RiskLimits()
         self.state = state
+        self._position_source = None
 
     def load_state_from_balance(self, balance_fn: Callable[[], float]):
         self.state = build_state_from_balance(balance_fn)
         return self.state
+
+    def attach_position_source(self, source):
+        """Register the callable that reports live open positions.
+
+        THE POINT. `load_state_from_balance` builds its state with
+        `open_positions=[]`, and nothing in production ever filled that
+        list -- `live_state.refresh_state` populates a separate
+        AccountStateProvider that the gate never reads. Three gates
+        read this list: max_notional, max_open_positions and
+        correlation_exposure. With it permanently empty, all three
+        passed on an empty account no matter what the venue held:
+        measured, a $2,200 aggregate was accepted against a $250 cap.
+
+        `source` must return position dicts shaped
+        {"symbol", "side", "quantity", "notional"}. Returning None or
+        raising leaves the last known list in place, so a transient
+        exchange read cannot silently reopen the cap.
+        """
+        self._position_source = source
+        return self
+
+    def refresh_positions(self):
+        """Pull live positions into the gate's state. Never raises.
+
+        Returns True when positions were refreshed, False when the
+        source was unavailable -- so a caller can log a gate that is
+        running on stale exposure rather than pretending otherwise.
+        """
+        source = getattr(self, "_position_source", None)
+        if source is None or self.state is None:
+            return False
+        try:
+            positions = source()
+        except Exception:  # noqa: BLE001 - a bad read must not arm trading
+            return False
+        if positions is None:
+            # "No data" is NOT "no positions". Treating it as a flat
+            # account would reopen the very cap this method exists to
+            # hold, so the last known list stands.
+            return False
+        try:
+            self.state.open_positions = list(positions)
+        except TypeError:
+            return False
+        return True
 
     def require_state(self) -> AccountState:
         if self.state is None:
@@ -140,6 +186,9 @@ class RiskGate:
         symbol = str(request.symbol or "").strip().upper()
         if not symbol:
             raise RiskGateBlocked("order symbol missing")
+        # Refresh BEFORE sizing, so the aggregate gates see what the
+        # venue actually holds rather than what it held at boot.
+        self.refresh_positions()
         entry = float(request.entry or 0)
         stop = float(request.stop_loss or 0)
         if entry <= 0:
