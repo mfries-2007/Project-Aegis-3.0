@@ -49,3 +49,33 @@ Thumbs.db
 # is never a reason to commit either.
 /data/locks/
 /data/backtest_engine.lock
+
+# Cached funding-rate snapshot (config/funding_rates.py). Regenerable in
+# one command -- `python -X utf8 -m config.funding_rates --refresh` --
+# and it carries a `fetched_at` stamp, so committing it pins a clone to
+# whatever Delta was quoting on someone else's afternoon. It is worse
+# than stale, not merely stale: once AEGIS_FUNDING_INTERVAL_HOURS is
+# set, a committed snapshot silently becomes the rate every backtest
+# in that checkout prices funding at, with no record of when it was
+# taken. /data/exports/ and /data/learning/ are ignored for the same
+# reason -- generated evidence, not source.
+/data/execution/funding_rates.json
+
+# Build output (2026-10-04). Frozen PyInstaller tree + the executable:
+# 938 files under _internal/ plus AEGIS.exe are currently TRACKED, which
+# is why the working tree shows constant churn on binaries. Ignoring
+# stops new ones being added; removing the existing ones from the index
+# is a separate, deliberate step (git rm --cached -r _internal AEGIS.exe)
+# that must not be done as a side effect of an unrelated change.
+_internal/
+AEGIS.exe
+build/
+dist/
+*.spec
+
+# SQLite side-car files. These change on every write while the database
+# is open -- aegis.db-wal and aegis.db-shm are machine state, not source,
+# and a diff on them is always noise. The .db itself stays tracked: it
+# is the actual record and belongs in the audit trail.
+*.db-wal
+*.db-shm
