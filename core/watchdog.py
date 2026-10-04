@@ -38,6 +38,7 @@ asked. That matches the execution layer's import-hygiene rules.
 """
 
 import json
+import logging
 import os
 import time
 from datetime import datetime, timezone
@@ -239,6 +240,80 @@ def write_status(report, path=None):
     return report
 
 
+# Only HUNG auto-engages the kill switch, and that is a deliberate
+# restriction of what a machine may do to a trading system.
+#
+# HUNG means a tick is running but has blown past HUNG_AFTER_SECONDS --
+# a real malfunction, with the process still alive to honour a halt.
+#
+# DEAD is NOT auto-engaged: the process is gone, so a halt does nothing
+# useful, and nothing in this codebase ever deletes the KILL_SWITCH
+# file. An auto-engage on DEAD would therefore leave a file that blocks
+# every order after the next restart until a human removes it.
+#
+# NO_TRADES is NOT auto-engaged because it is not a fault. No trades is
+# the normal state of a quiet market, so halting on it would stop a
+# healthy system.
+#
+# Auto-engage never self-clears, for the same reason: re-arming while
+# the fault that triggered it is still present is worse than staying
+# stopped.
+AUTO_ENGAGE_STATUSES = frozenset({HUNG})
+
+# Set once a machine-engaged halt has been issued this process, so a
+# wedged-but-alive tick cannot re-write the file on every poll.
+_auto_engaged = False
+
+
+def engage_kill_switch_on_hung(report, engage=None, reason_prefix=None):
+    """Halt order placement if `report` says the engine is hung.
+
+    Separate from evaluate() on purpose: evaluate is pure and its tests
+    depend on that. This is the only side-effecting step, called by the
+    poller that owns the verdict.
+
+    Returns the engage note, or None when no halt was warranted. Never
+    raises: a failure to halt must not take down the poller that would
+    have reported it.
+    """
+    global _auto_engaged
+
+    # A malformed verdict is not a halt condition. Checked before any
+    # attribute access so a None or non-dict report returns quietly
+    # rather than raising out of the poller.
+    if not isinstance(report, dict):
+        return None
+    if not AUTO_ENGAGE_STATUSES or report.get("status") not in (
+        AUTO_ENGAGE_STATUSES
+    ):
+        return None
+    if _auto_engaged:
+        return None
+    try:
+        if engage is None:
+            from app.services.execution_safety_service import (
+                execution_safety_service,
+            )
+
+            engage = execution_safety_service.engage_kill_switch
+        note = engage(
+            reason=reason_prefix
+            or f"watchdog: {report.get('status')} -- {report.get('detail')}"
+        )
+    except Exception as error:  # noqa: BLE001
+        return f"AUTO-HALT FAILED: {error}"
+    _auto_engaged = True
+    logger = logging.getLogger("aegis.watchdog")
+    logger.error("[WATCHDOG] auto-halted on %s: %s", report.get("status"), note)
+    return note
+
+
+def reset_auto_engage():
+    """Test seam: allow a fresh halt in a later test."""
+    global _auto_engaged
+    _auto_engaged = False
+
+
 def notify(report):
     """Emit the verdict where a human will see it.
 
@@ -248,8 +323,6 @@ def notify(report):
     the status file, and returns the report for the caller to surface
     however it likes (the terminal status bar reads it).
     """
-    import logging
-
     logger = logging.getLogger("aegis.watchdog")
     line = f"[WATCHDOG] {report['status']}: {report['detail']}"
     if report["status"] != OK:

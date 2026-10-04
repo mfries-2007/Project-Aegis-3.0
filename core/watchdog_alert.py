@@ -58,6 +58,7 @@ from core.watchdog import (
     HUNG,
     NO_TRADES,
     OK,
+    engage_kill_switch_on_hung,
     evaluate,
     notify,
 )
@@ -151,11 +152,18 @@ def alert(report, state_path=STATE_PATH, force=False, now=None):
     detail = str(report.get("detail") or "")
     state = _load_state(state_path)
 
+    # Auto-halt BEFORE notifying: order placement stops first, and a
+    # notification that fails to deliver must not be the reason trading
+    # continues on a hung engine.
+    halt_note = engage_kill_switch_on_hung(report)
+
     result = {
         "status": status,
         "alerted": False,
         "reason": "",
         "level": LEVELS.get(status, "info"),
+        "halted": bool(halt_note),
+        "halt_note": halt_note or "",
     }
 
     previous = state.get("status")
