@@ -57,6 +57,7 @@ from __future__ import annotations
 import argparse
 import inspect
 import json
+import os
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -313,15 +314,270 @@ def check_source_wiring():
     return {"call_sites": report, "problems": problems}
 
 
+class _NoNetworkClient:
+    """Any request attempt is an audit FAILURE, never a real call.
+
+    The kill-switch probes below are supposed to be blocked before they
+    reach a venue. If a future refactor removed the check, an audit
+    tool that then placed a real order would be a spectacular way to
+    find out. Injecting this makes the failure loud and offline.
+    """
+
+    def _refuse(self, *args, **kwargs):
+        raise AssertionError(
+            "the audit attempted a network request: the kill switch did "
+            "not block an order before it was sent"
+        )
+
+    get = post = put = delete = patch = _refuse
+    _request = _refuse
+
+
+def check_kill_switch_blocks_every_path():
+    """Does the kill switch actually stop every path to the venue?
+
+    Behavioural, like the cap check: the kill-switch file is written to
+    a temp location and a real ExecutionSafety is asked, per entry
+    point, whether the order may proceed. Reading `check_order_allowed`
+    in the source would prove only that the function mentions the
+    switch.
+
+    This is the backstop for everything automatic cannot detect, so it
+    matters that it is reachable from all of them.
+    """
+    import tempfile
+    from pathlib import Path
+
+    import execution.safety as safety_module
+    from execution.order_manager import OrderManager
+    from execution.safety import ExecutionBlocked, ExecutionSafety
+
+    original = safety_module.KILL_SWITCH_PATH
+    previous_armed = os.environ.get("AEGIS_EXEC_ARMED")
+    holder = {}
+    try:
+        safety_module.KILL_SWITCH_PATH = (
+            Path(tempfile.mkdtemp()) / "KILL_SWITCH"
+        )
+        safety_module.KILL_SWITCH_PATH.write_text("", encoding="utf-8")
+
+        # arm() deliberately requires an operator-set env var. Setting it
+        # here is safe precisely because every probe below is blocked
+        # before it reaches _NoNetworkClient.
+        os.environ["AEGIS_EXEC_ARMED"] = "1"
+        safety = ExecutionSafety(component="audit")
+        safety.arm("kill-switch audit")
+        # Placeholders: the client is injected and refuses everything, so
+        # resolve_environment's credential check is the only thing these
+        # satisfy. Real keys are deliberately NOT required to audit.
+        previous_keys = {
+            key: os.environ.get(key)
+            for key in ("DELTA_TESTNET_API_KEY", "DELTA_TESTNET_API_SECRET")
+        }
+        os.environ["DELTA_TESTNET_API_KEY"] = "audit-not-a-key"
+        os.environ["DELTA_TESTNET_API_SECRET"] = "audit-not-a-secret"
+        manager = OrderManager(
+            safety, env="testnet", client=_NoNetworkClient()
+        )
+        # A gate with a verified-empty source, so the kill switch is the
+        # ONLY thing that can refuse. Without it, a refusal could be the
+        # risk gate and the probe would prove nothing about the switch.
+        manager.attach_risk_gate(_build_gate(positions=[]))
+
+        results = {}
+        problems = []
+        # (name, callable) for each path that can move or touch an order.
+        probes = {
+            "place_limit_order": lambda: manager.place_limit_order(
+                "BTCUSD", "BUY", 1, 100.0,
+                entry=100.0, stop_loss=99.0,
+            ),
+            "place_market_order": lambda: manager.place_market_order(
+                "BTCUSD", "BUY", 1,
+                entry=100.0, stop_loss=99.0,
+            ),
+            "place_bracket_order": lambda: manager.place_bracket_order(
+                "BTCUSD", "BUY", 1, 100.0, 110.0, 90.0,
+                confirm_bracket=True,
+            ),
+            "close_position_market": lambda: manager.close_position_market(
+                "BTCUSD"
+            ),
+            "cancel_order": lambda: manager.cancel_order("BTCUSD", 1),
+            "cancel_all": lambda: manager.cancel_all("BTCUSD"),
+        }
+        for name, probe in probes.items():
+            try:
+                probe()
+                results[name] = {"blocked": False, "reason": ""}
+                problems.append(
+                    f"{name} was NOT blocked while the kill switch was "
+                    f"engaged; an order can still reach the venue"
+                )
+            except ExecutionBlocked as error:
+                results[name] = {"blocked": True, "reason": str(error)}
+            except Exception as error:  # noqa: BLE001
+                # Some other refusal is not evidence the switch worked:
+                # a bad argument would block just as convincingly.
+                results[name] = {"blocked": False, "reason": str(error)}
+                problems.append(
+                    f"{name} raised {type(error).__name__} rather than "
+                    f"ExecutionBlocked while the kill switch was engaged; "
+                    f"it may be refusing for an unrelated reason"
+                )
+        holder["results"] = results
+    finally:
+        safety_module.KILL_SWITCH_PATH = original
+        for key, value in list(previous_keys.items()):
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+        if previous_armed is None:
+            os.environ.pop("AEGIS_EXEC_ARMED", None)
+        else:
+            os.environ["AEGIS_EXEC_ARMED"] = previous_armed
+
+    return {"entry_points": holder.get("results", {}), "problems": problems}
+
+
+def check_kill_switch_cancels_resting_orders():
+    """Engaging the switch must sweep resting orders, per symbol.
+
+    This is a behavioural check because the defect it guards against
+    was invisible: engage_kill_switch called `manager.cancel_all()` with
+    no arguments, the signature requires a symbol, and the TypeError
+    was swallowed into a note that still read as though a sweep had been
+    sent. Every resting order stayed live.
+    """
+    import inspect
+    import tempfile
+    from pathlib import Path
+
+    from app.services.execution_safety_service import ExecutionSafetyService
+    import execution.safety as safety_module
+
+    problems = []
+    original = safety_module.KILL_SWITCH_PATH
+    previous_armed = os.environ.get("AEGIS_EXEC_ARMED")
+    try:
+        safety_module.KILL_SWITCH_PATH = (
+            Path(tempfile.mkdtemp()) / "KILL_SWITCH"
+        )
+        # engage_kill_switch only sweeps when the execution layer is
+        # armed. Without this the sweep is legitimately skipped and the
+        # audit would report "cancelled nothing" as a defect when it is
+        # really just an unarmed service.
+        os.environ["AEGIS_EXEC_ARMED"] = "1"
+        service = ExecutionSafetyService()
+        ok, message = service.try_arm("audit")
+        if not ok:
+            problems.append(f"the safety service refused to arm: {message}")
+
+        seen = []
+
+        class RecordingManager:
+            environment = type("E", (), {"env": "testnet"})()
+
+            def cancel_all(self, symbol, context=None):
+                seen.append(symbol)
+
+        service.set_manager(RecordingManager())
+        note = service.engage_kill_switch(reason="audit")
+
+        if not seen:
+            problems.append(
+                "engaging the kill switch cancelled nothing; resting "
+                "orders would stay live on the venue"
+            )
+        if None in seen:
+            problems.append(
+                "cancel_all was called with no symbol, which leaves every "
+                "resting order live"
+            )
+        if "RESTING ORDERS MAY STILL BE LIVE" in note:
+            problems.append(
+                f"the sweep resolved no symbols: {note.splitlines()[0][:80]}"
+            )
+    finally:
+        safety_module.KILL_SWITCH_PATH = original
+        if previous_armed is None:
+            os.environ.pop("AEGIS_EXEC_ARMED", None)
+        else:
+            os.environ["AEGIS_EXEC_ARMED"] = previous_armed
+
+    # Guard the arity directly, so a future refactor that makes `symbol`
+    # optional cannot quietly re-open the symbol-less call this defect
+    # came from: a default would let `cancel_all()` compile again.
+    from execution.order_manager import OrderManager
+
+    parameters = inspect.signature(OrderManager.cancel_all).parameters
+    symbol = parameters.get("symbol")
+    if symbol is None:
+        problems.append(
+            "OrderManager.cancel_all has no `symbol` parameter; a "
+            "venue-wide cancel needs to know which product to cancel"
+        )
+    elif symbol.default is not inspect.Parameter.empty:
+        problems.append(
+            "OrderManager.cancel_all's `symbol` has a default, so a "
+            "symbol-less call would compile again and silently cancel "
+            "nothing"
+        )
+
+    return {"cancel_calls": seen, "problems": problems}
+
+
+def check_kill_switch_has_no_autoclear():
+    """No code may delete the kill-switch file.
+
+    An auto-halt that a later process clears is worse than none: it
+    re-enables trading while the fault that triggered it may still be
+    present. Enforced in CI too, because this is a property of the whole
+    repository rather than of any one module.
+    """
+    import pathlib
+
+    root = pathlib.Path(__file__).resolve().parent.parent
+    skip = {"worktree", ".kronos_env", "site-packages", "build",
+            "_internal", ".git", "__pycache__"}
+    offenders = []
+    for path in root.rglob("*.py"):
+        if skip & set(path.parts):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8-sig", errors="ignore")
+        except OSError:
+            continue
+        if "KILL_SWITCH" not in text:
+            continue
+        for line in text.splitlines():
+            if "KILL_SWITCH" not in line:
+                continue
+            if any(v in line for v in ("unlink", "os.remove", "rmtree",
+                                       "remove(")):
+                offenders.append(f"{path.name}: {line.strip()[:60]}")
+    problems = [
+        f"this line can delete the kill-switch file, so an auto-halt "
+        f"would not stick: {offender}"
+        for offender in offenders
+    ]
+    return {"offenders": offenders, "problems": problems}
+
+
 def audit():
     reachable = check_cap_reachable()
     per_order = check_per_order_refresh()
     entry = check_entry_points()
     wiring = check_source_wiring()
+    blocks = check_kill_switch_blocks_every_path()
+    sweeps = check_kill_switch_cancels_resting_orders()
+    autoclear = check_kill_switch_has_no_autoclear()
 
     problems = (
         reachable["problems"] + per_order["problems"]
         + entry["problems"] + wiring["problems"]
+        + blocks["problems"] + sweeps["problems"] + autoclear["problems"]
     )
     if problems:
         verdict = "UNFIT"
@@ -335,6 +591,9 @@ def audit():
         "per_order_refresh": per_order,
         "entry_points": entry,
         "source_wiring": wiring,
+        "kill_switch_blocks": blocks,
+        "kill_switch_sweep": sweeps,
+        "kill_switch_autoclear": autoclear,
         "problems": problems,
     }
 
@@ -395,6 +654,24 @@ def render(result):
             "NO SOURCE" if info["arms_gate"] else "does not arm a gate"
         )
         lines.append(f"  {name:<44} {mark}")
+
+    blocks = result.get("kill_switch_blocks") or {}
+    sweep = result.get("kill_switch_sweep") or {}
+    autoclear = result.get("kill_switch_autoclear") or {}
+    lines += ["", "KILL SWITCH"]
+    for name, info in (blocks.get("entry_points") or {}).items():
+        mark = "blocked" if info.get("blocked") else "NOT BLOCKED"
+        lines.append(f"  {name:<24} {mark}")
+    canceled = sweep.get("cancel_calls") or []
+    lines.append(
+        f"  resting-order sweep       "
+        f"{len(canceled)} symbol(s) cancelled"
+        + ("" if canceled else "  (NOTHING CANCELLED)")
+    )
+    lines.append(
+        f"  nothing auto-clears it    "
+        f"{'yes' if not autoclear.get('offenders') else 'NO -- see problems'}"
+    )
 
     if result["problems"]:
         lines += ["", "problems:"]

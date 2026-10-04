@@ -264,8 +264,9 @@ class TestInARealSubprocess:
         mini = tmp_path / "repo"
         mini.mkdir()
         # Minimal package skeleton: the audit imports these by name.
-        for pkg in ("core", "decision", "execution", "risk", "tools"):
-            (mini / pkg).mkdir()
+        for pkg in ("core", "decision", "execution", "risk", "tools",
+                    "app", "app/services", "config"):
+            (mini / pkg).mkdir(parents=True, exist_ok=True)
             (mini / pkg / "__init__.py").write_text("", encoding="utf-8")
         for name in ("core/paths.py",):
             (mini / name).write_text(
@@ -282,8 +283,39 @@ class TestInARealSubprocess:
             "DATA_DIR = Path(__file__).resolve().parent.parent / 'data'\n",
             encoding="utf-8",
         )
-        (mini / "config").mkdir()
+        (mini / "config").mkdir(exist_ok=True)
         (mini / "config" / "__init__.py").write_text("", encoding="utf-8")
+        # The sweep check drives the app-facing kill-switch service.
+        (mini / "app" / "services" / "execution_safety_service.py").write_text(
+            "import execution.safety as safety_module\n"
+            "from execution.order_manager import resolve_product_ids\n"
+            "from execution.safety import ExecutionSafety\n"
+            "class ExecutionSafetyService:\n"
+            "    def __init__(self):\n"
+            "        self._safety = ExecutionSafety(component='app')\n"
+            "        self._manager = None\n"
+            "        self._last_engage_note = ''\n"
+            "    def try_arm(self, reason=''):\n"
+            "        return True, 'armed'\n"
+            "    def set_manager(self, manager):\n"
+            "        self._manager = manager\n"
+            "    def is_engaged(self):\n"
+            "        return safety_module.kill_switch_present()\n"
+            "    def engage_kill_switch(self, reason=''):\n"
+            "        safety_module.KILL_SWITCH_PATH.parent.mkdir(\n"
+            "            parents=True, exist_ok=True)\n"
+            "        safety_module.KILL_SWITCH_PATH.write_text('')\n"
+            "        manager = self._manager\n"
+            "        seen = []\n"
+            "        for symbol in sorted(\n"
+            "            resolve_product_ids(getattr(\n"
+            "                getattr(manager, 'environment', None), 'env', None))):\n"
+            "            manager.cancel_all(symbol)\n"
+            "            seen.append(symbol)\n"
+            "        return 'cancel-all sent for %d symbol(s)' % len(seen)\n"
+            "execution_safety_service = ExecutionSafetyService()\n",
+            encoding="utf-8",
+        )
 
         # A gate that never refreshes: the pre-fix defect, reproduced.
         (mini / "execution" / "risk_gate.py").write_text(textwrap.dedent('''
@@ -346,9 +378,45 @@ class TestInARealSubprocess:
                     return {"notional": notional}
         ''').lstrip(), encoding="utf-8")
         (mini / "execution" / "order_manager.py").write_text(
+            "def resolve_product_ids(env):\n"
+            "    return {'BTCUSD': 27, 'ETHUSD': 3136}\n"
             "class OrderManager:\n"
+            "    def __init__(self, safety, env=None, client=None,\n"
+            "                 risk_gate=None):\n"
+            "        self.safety = safety\n"
+            "        self._risk_gate = risk_gate\n"
+            "    @property\n"
+            "    def risk_gate(self):\n"
+            "        return self._risk_gate\n"
+            "    def attach_risk_gate(self, gate):\n"
+            "        self._risk_gate = gate\n"
             "    def place_market_order(self):\n"
-            "        return self.risk_gate.check_order(1)\n",
+            "        return self.risk_gate.check_order(1)\n"
+            "    def cancel_all(self, symbol, context=None):\n"
+            "        return self.safety.check_order_allowed('cancel_all')\n",
+            encoding="utf-8",
+        )
+        # The kill-switch checks need a real safety module. This one
+        # blocks nothing, so the audit reports it as UNFIT -- which is
+        # the outcome the surrounding assertions expect.
+        (mini / "execution" / "safety.py").write_text(
+            "from pathlib import Path\n"
+            "KILL_SWITCH_PATH = Path('KILL_SWITCH')\n"
+            "class ExecutionBlocked(RuntimeError):\n"
+            "    pass\n"
+            "def kill_switch_present():\n"
+            "    return False\n"
+            "class ExecutionSafety:\n"
+            "    def __init__(self, component='x'):\n"
+            "        self.component = component\n"
+            "        self._armed = True\n"
+            "    @property\n"
+            "    def armed(self):\n"
+            "        return self._armed\n"
+            "    def arm(self, reason=''):\n"
+            "        self._armed = True\n"
+            "    def check_order_allowed(self, action, context=None):\n"
+            "        return dict(context or {})\n",
             encoding="utf-8",
         )
         (mini / "tools" / "risk_gate_audit.py").write_text(
@@ -369,3 +437,44 @@ class TestInARealSubprocess:
         assert "VERDICT       UNFIT" in proc.stdout
         assert "ACCEPTED (cap dead)" in proc.stdout
         assert "max_notional" in proc.stdout
+
+class TestKillSwitchChecks:
+    def test_every_order_path_is_blocked_while_engaged(self):
+        result = audit_mod.check_kill_switch_blocks_every_path()
+        assert result["problems"] == []
+        for name in ("place_limit_order", "place_market_order",
+                     "place_bracket_order", "close_position_market",
+                     "cancel_order", "cancel_all"):
+            info = result["entry_points"][name]
+            assert info["blocked"] is True, (
+                f"{name} was not blocked by the kill switch: "
+                f"{info['reason'][:80]}"
+            )
+
+    def test_the_probes_never_reach_the_network(self):
+        """An audit that could place a real order would be a spectacular
+        way to discover the kill switch is broken."""
+        client = audit_mod._NoNetworkClient()
+        with pytest.raises(AssertionError, match="network request"):
+            client.get("/v2/orders")
+        with pytest.raises(AssertionError):
+            client.post("/v2/orders")
+
+    def test_engaging_cancels_resting_orders_per_symbol(self):
+        result = audit_mod.check_kill_switch_cancels_resting_orders()
+        assert result["problems"] == []
+        assert result["cancel_calls"], "no symbol was cancelled"
+        assert None not in result["cancel_calls"]
+
+    def test_nothing_can_auto_clear_the_switch(self):
+        result = audit_mod.check_kill_switch_has_no_autoclear()
+        assert result["offenders"] == []
+
+    def test_the_audit_still_passes_as_a_whole(self):
+        assert audit_mod.audit()["verdict"] == "FIT"
+
+    def test_kill_switch_sections_are_rendered(self):
+        text = audit_mod.render(audit_mod.audit())
+        assert "KILL SWITCH" in text
+        assert "place_market_order" in text
+        assert "resting-order sweep" in text
