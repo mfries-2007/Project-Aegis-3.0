@@ -171,13 +171,42 @@ class TestFailsClosedOnBadReads:
             "which reopens the cap it exists to hold"
         )
 
-    def test_a_gate_with_no_source_still_works(self):
-        """Order paths that never registered a source (tools, tests)
-        must not start failing at the new refresh call."""
+    def test_a_gate_with_no_source_refuses_to_size(self):
+        """A gate with no position source must REFUSE an opening order.
+
+        It is the state in which every aggregate cap is vacuous, so it
+        is indistinguishable from having no caps at all. Only reduce-only
+        is exempt -- see the next test.
+        """
         gate = RiskGate(limits=replace(RiskLimits(), max_open_positions=99))
         gate.load_state_from_balance(lambda: 10_000.0)
         assert gate.refresh_positions() is False
+        with pytest.raises(Exception, match="no position source attached"):
+            gate.check_order(_request(lots=1))
+
+    def test_the_offline_escape_hatch_still_allows_sizing(self):
+        """A caller that cannot reach a venue -- backtest, replay, a
+        sizing unit test -- declares that in words, which is greppable
+        and auditable, rather than passing a bare flag."""
+        gate = RiskGate(
+            limits=replace(RiskLimits(), max_open_positions=99),
+            unverified_exposure_reason="backtest: no venue",
+        )
+        gate.load_state_from_balance(lambda: 10_000.0)
         assert gate.check_order(_request(lots=1))["notional"] > 0
+
+    def test_a_reduce_only_close_is_never_refused(self):
+        """A close shrinks exposure. Refusing it would strand a position
+        exactly when the system is least able to reduce it."""
+        gate = RiskGate(limits=replace(RiskLimits(), max_open_positions=99))
+        gate.load_state_from_balance(lambda: 10_000.0)
+        from execution.risk_gate import OrderRiskRequest
+
+        close = OrderRiskRequest(
+            symbol=XRP["symbol"], side="SELL", lots=1,
+            entry=XRP["entry"], stop_loss=XRP["stop"], reduce_only=True,
+        )
+        assert gate.check_order(close)["reduce_only"] is True
 
     def test_refresh_before_state_is_a_no_op_not_a_crash(self):
         gate = RiskGate(limits=replace(RiskLimits(), max_open_positions=99))

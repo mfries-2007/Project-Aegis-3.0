@@ -82,6 +82,11 @@ def armed_manager(tmp_path, monkeypatch, transport=None, env="testnet"):
 
     gate = RiskGate()
     gate.load_state_from_balance(lambda: 10_000.0)
+    # An empty source, not a missing one: the gate refuses to size an
+    # opening order it cannot verify exposure for. These tests are
+    # about payload/lot validation, so "no open positions" is the
+    # accurate account state here.
+    gate.attach_position_source(lambda: [])
     manager.attach_risk_gate(gate)
     return manager
 

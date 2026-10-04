@@ -22,6 +22,13 @@ def gate_with(limits=None, **state_overrides):
     state = AccountStateProvider(**base)
     gate = RiskGate(limits=limits)
     gate.state = state
+    # A source that REPORTS the positions under test, not an empty one.
+    # These tests isolate sizing, drawdown, streak and correlation
+    # arithmetic; a source returning [] would silently overwrite the
+    # open_positions the correlation test sets, and the gate would then
+    # never see the cluster it is meant to reject.
+    positions = list(base.get("open_positions") or [])
+    gate.attach_position_source(lambda: positions)
     return gate
 
 

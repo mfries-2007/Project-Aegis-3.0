@@ -28,6 +28,20 @@ def _state(balance):
     return state
 
 
+def _gate_with_empty_source(balance):
+    """A gate with an EMPTY position source, not a missing one.
+
+    These tests isolate the min-lot sizing fallback, not exposure. The
+    gate now refuses to size an opening order it cannot verify exposure
+    for, and an empty source says "I checked, nothing is open" -- which
+    is the accurate account state for a sizing unit test. A missing
+    source would mean the opposite: that nothing is known.
+    """
+    gate = RiskGate(state=_state(balance))
+    gate.attach_position_source(lambda: [])
+    return gate
+
+
 def _request(lots=1):
     return OrderRiskRequest(
         symbol="BTCUSD",
@@ -42,7 +56,7 @@ def _request(lots=1):
 def test_live_gate_keeps_pure_risk_sizing():
     """Without min_risk_fraction (live), a $10 wallet cannot trade:
     1% risk = $0.10 < $0.50 per-lot risk -> floors to 0 lots -> refuse."""
-    gate = RiskGate(state=_state(10.0))
+    gate = _gate_with_empty_source(10.0)
     with pytest.raises(RiskGateBlocked):
         gate.check_order(_request())
 
@@ -50,7 +64,7 @@ def test_live_gate_keeps_pure_risk_sizing():
 def test_demo_fallback_trades_one_survivable_lot():
     """With min_risk_fraction set (demo), the same $10 wallet trades
     exactly 1 lot: $0.50 risk = 5% of balance, inside the 10% cap."""
-    gate = RiskGate(state=_state(10.0))
+    gate = _gate_with_empty_source(10.0)
     gate.min_risk_fraction = 0.10
     size = gate.check_order(_request())
     assert size["lots"] == 1
@@ -62,12 +76,12 @@ def test_demo_fallback_trades_one_survivable_lot():
 def test_demo_fallback_refuses_unsurvivable_lot():
     """Fallback is still fail-closed: a lot risking more than the
     fraction of balance (or the whole balance) must refuse."""
-    gate = RiskGate(state=_state(4.0))  # $0.50 risk = 12.5% > 10%
+    gate = _gate_with_empty_source(4.0)  # $0.50 risk = 12.5% > 10%
     gate.min_risk_fraction = 0.10
     with pytest.raises(RiskGateBlocked):
         gate.check_order(_request())
 
-    gate2 = RiskGate(state=_state(0.30))  # lot risk exceeds balance itself
+    gate2 = _gate_with_empty_source(0.30)  # lot risk exceeds balance itself
     gate2.min_risk_fraction = 0.10
     with pytest.raises(RiskGateBlocked):
         gate2.check_order(_request())
@@ -76,7 +90,7 @@ def test_demo_fallback_refuses_unsurvivable_lot():
 def test_demo_fallback_never_exceeds_risk_max_when_rich():
     """A wallet that risk-sizes to >= 1 lot bypasses the fallback
     entirely (normal path), and the requested-lots cap still applies."""
-    gate = RiskGate(state=_state(100_000.0))
+    gate = _gate_with_empty_source(100_000.0)
     gate.min_risk_fraction = 0.10
     size = gate.check_order(_request(lots=1))
     assert size["lots"] >= 1

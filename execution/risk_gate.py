@@ -115,10 +115,17 @@ def build_state_from_balance(balance_fn: Callable[[], float]) -> AccountState:
 class RiskGate:
     """Per-session gate: limits + current account state, fail-closed."""
 
-    def __init__(self, limits=None, state=None):
+    def __init__(self, limits=None, state=None,
+                 unverified_exposure_reason=None):
         self.limits = limits or RiskLimits()
         self.state = state
         self._position_source = None
+        # Escape hatch for OFFLINE callers only -- backtests, replay,
+        # unit tests that isolate sizing math from exposure. It requires a
+        # reason string, so the choice is greppable and cannot be reached
+        # by passing a bare flag. Never set this on a venue path: it is
+        # exactly the state in which the aggregate caps cannot fire.
+        self.unverified_exposure_reason = unverified_exposure_reason
 
     def load_state_from_balance(self, balance_fn: Callable[[], float]):
         self.state = build_state_from_balance(balance_fn)
@@ -195,6 +202,31 @@ class RiskGate:
             raise RiskGateBlocked(f"invalid entry for risk sizing: {entry}")
 
         state = self.require_state()
+        # Fail closed on an OPENING order with no position source. Placed
+        # AFTER require_state so a missing account state keeps reporting
+        # as the more fundamental fault it is.
+        #
+        # The aggregate caps read open_positions; with no source that list
+        # is empty forever, so max_notional / max_open_positions /
+        # correlation_exposure would pass on an account the gate believes
+        # is flat. Measured before this guard: $200 open plus $200 more
+        # was accepted against a $250 cap.
+        #
+        # Reduce-only is EXEMPT on purpose. A close shrinks exposure and
+        # cannot open risk, so refusing it would strand a position
+        # precisely when the system is least able to reduce it.
+        if (
+            self._position_source is None
+            and not request.reduce_only
+            and not self.unverified_exposure_reason
+        ):
+            raise RiskGateBlocked(
+                "no position source attached: the aggregate caps "
+                "(max_notional, max_open_positions, correlation_exposure) "
+                "would read an account this gate believes is flat. Call "
+                "attach_position_source(...) before arming, or pass "
+                "unverified_exposure_reason for an offline caller only."
+            )
         if request.reduce_only:
             # Exposure-shrinking: no new risk, sizing is meaningless.
             # Notional reflects the lots actually being closed.
