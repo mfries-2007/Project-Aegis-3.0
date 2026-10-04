@@ -57,8 +57,7 @@ class ExecutionSafetyService:
         if self._safety.armed:
             try:
                 manager = self._get_manager()
-                manager.cancel_all()
-                canceled = "cancel-all sent for all mapped symbols"
+                canceled = self._cancel_all_open_orders(manager)
             except ExecutionBlocked as error:
                 canceled = f"cancel-all blocked: {error}"
             except Exception as error:  # noqa: BLE001
@@ -70,6 +69,51 @@ class ExecutionSafetyService:
             f"Kill switch ENGAGED ({reason}). {canceled}. {_KILL_SWITCH_NOTE}"
         )
         return self._last_engage_note
+
+    def _cancel_all_open_orders(self, manager):
+        """Cancel resting orders for EVERY mapped product.
+
+        This used to call `manager.cancel_all()` with no arguments, but
+        that signature requires a symbol: `cancel_all(self, symbol,
+        context=None)`. The call raised TypeError, which the surrounding
+        except turned into "cancel-all failed: ..." in the engage note --
+        so engaging the kill switch blocked new orders while leaving
+        every resting order live on the venue, and the note still read
+        as though the sweep had been sent.
+
+        Symbols come from resolve_product_ids, the same mapping
+        `_product_id` resolves against, so this cannot drift from what
+        the order path can actually trade.
+        """
+        from execution.order_manager import resolve_product_ids
+
+        symbols = sorted(resolve_product_ids(self._manager_env(manager)))
+        if not symbols:
+            return (
+                "no product ids resolved: RESTING ORDERS MAY STILL BE "
+                "LIVE (block new orders, but nothing was cancelled)"
+            )
+
+        sent, failed = [], []
+        for symbol in symbols:
+            try:
+                manager.cancel_all(symbol)
+                sent.append(symbol)
+            except ExecutionBlocked as error:
+                failed.append(f"{symbol}: blocked ({error})")
+            except Exception as error:  # noqa: BLE001 - one symbol must
+                # not stop the rest of the sweep.
+                failed.append(f"{symbol}: {error}")
+
+        note = f"cancel-all sent for {len(sent)}/{len(symbols)} symbol(s)"
+        if failed:
+            note += f"; FAILED {len(failed)}: " + "; ".join(failed[:5])
+        return note
+
+    @staticmethod
+    def _manager_env(manager):
+        environment = getattr(manager, "environment", None)
+        return getattr(environment, "env", None)
 
     def is_engaged(self):
         try:
