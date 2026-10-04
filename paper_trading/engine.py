@@ -1,9 +1,11 @@
 """Safe, deterministic paper-trading account and position lifecycle."""
 
 import time
-from typing import Dict, Optional
+from typing import Callable, Dict, Optional
 
 from config.instruments import fee_rate as instrument_fee_rate
+from config.instruments import lot_size
+from decision.debug_gate import emit
 from paper_trading.metrics import (
     calculate_metrics,
     group_by_session,
@@ -86,6 +88,8 @@ class PaperTradingEngine:
         fee_rate: Optional[float] = None,
         storage: Optional[PaperTradeStorage] = None,
         maker_fee_rate: Optional[float] = None,
+        fee_capture_open: Optional[Callable] = None,
+        fee_capture_close: Optional[Callable] = None,
     ):
         if initial_balance <= 0:
             raise ValueError("initial_balance must be positive")
@@ -108,6 +112,21 @@ class PaperTradingEngine:
         self.positions: Dict[str, PaperPosition] = {}
         self.prices: Dict[str, float] = {}
         self.resting: Dict[str, RestingEntry] = {}
+        # ---- Realised fee capture wiring (2026-10-04) ----
+        # open_position()/close_position() read these two callbacks,
+        # but __init__ never assigned them, so EVERY position open
+        # raised AttributeError (46 tests red). The read sites were
+        # added without the wiring that feeds them.
+        #
+        # They stay INJECTED, never imported: the engine is forbidden
+        # from importing execution/ (Phase 12 architectural boundary),
+        # which is precisely why the capture was designed as a
+        # callback. The default is a no-op rather than a real writer
+        # for that reason -- an engine constructed directly (tests,
+        # replay, backtest) must not append to the live fee journal.
+        # The service layer passes the real writer explicitly.
+        self._fee_capture_open = fee_capture_open
+        self._fee_capture_close = fee_capture_close
         self._recover()
 
     def open_position(self, **kwargs) -> PaperPosition:
@@ -121,6 +140,33 @@ class PaperTradingEngine:
         self.prices[position.symbol] = position.entry_price
         self._persist(position)
         self._event("OPENED", position)
+        # ---- Realised fee capture (2026-10-03) ----
+        # Delegate to the optional callback provided by the service layer.
+        # The engine itself must not import execution/ (Phase 12).
+        if self._fee_capture_open:
+            try:
+                entry_leg = position.metadata.get("entry_order_type", "taker")
+                self._fee_capture_open(
+                    position_id=position.id,
+                    symbol=position.symbol,
+                    price=position.entry_price,
+                    size=position.quantity,
+                    side=position.side.value.lower() if hasattr(position.side, "value") else str(position.side).lower(),
+                    commission=str(position.entry_price * position.quantity * (
+                        instrument_fee_rate(position.symbol, entry_leg)
+                    )),
+                    commission_currency="USD",
+                    role=entry_leg,
+                    # `leg` names WHICH leg of the round trip this is.
+                    # `role` names taker/maker. Without this the entry
+                    # and exit rows both carry role="taker", the
+                    # journal groups them into one leg, and the exit
+                    # fee rate gets averaged into the entry one.
+                    leg="entry",
+                    lot_size=lot_size(position.symbol),
+                )
+            except Exception:  # noqa: BLE001
+                pass
         return position
 
     def open_candidate(self, candidate: Dict, quantity: float, **metadata) -> PaperPosition:
@@ -563,6 +609,24 @@ class PaperTradingEngine:
         position.fees += fee
         position.remaining_quantity -= quantity
         position.exits.append(ExitEvent(price, quantity, reason, net))
+        # ---- Realised fee capture (2026-10-03) ----
+        # Delegate to the optional callback provided by the service layer.
+        if self._fee_capture_close:
+            try:
+                self._fee_capture_close(
+                    position_id=position.id,
+                    symbol=position.symbol,
+                    price=price,
+                    size=quantity,
+                    side="sell" if position.side == TradeDirection.BUY else "buy",
+                    commission=str(price * quantity * exit_rate),
+                    commission_currency="USD",
+                    role="taker",
+                    leg="exit",
+                    lot_size=lot_size(position.symbol),
+                )
+            except Exception:  # noqa: BLE001
+                pass
         return net
 
     def _persist(self, position: PaperPosition) -> None:
@@ -581,6 +645,7 @@ class PaperTradingEngine:
 
     def _recover(self) -> None:
         records = self.storage.load_latest()
+        skipped = []
         for record in records:
             if record.get("status") != TradeStatus.OPEN.value:
                 continue
@@ -591,9 +656,38 @@ class PaperTradingEngine:
             record["side"] = record["side"]
             record["status"] = record["status"]
             record["exits"] = exits
-            position = PaperPosition(**record)
+            # 2026-10-02: a single unrestorable record used to raise
+            # out of the constructor and abort the WHOLE app start (the
+            # paper service is a module-level singleton, so the failure
+            # took down every importer). Recovery is best-effort by
+            # nature — it reads state written by an older build — so an
+            # unrepresentable record is quarantined and the rest of the
+            # book still loads. Silent skip is NOT an option: the bad
+            # record is named on stderr and in the events stream.
+            try:
+                position = PaperPosition(**record)
+            except (TypeError, ValueError) as error:
+                skipped.append(
+                    {
+                        "symbol": record.get("symbol"),
+                        "id": record.get("id"),
+                        "entry_price": record.get("entry_price"),
+                        "stop_loss": record.get("stop_loss"),
+                        "reason": str(error),
+                    }
+                )
+                continue
             self.positions[position.symbol] = position
             self.prices[position.symbol] = position.entry_price
+        if skipped:
+            emit(
+                f"[paper] SKIPPED {len(skipped)} unrestorable open "
+                f"position(s) during recovery: "
+                + "; ".join(
+                    f"{item['symbol']}({item['reason']})"
+                    for item in skipped
+                )
+            )
         self.balance = self.initial_balance + sum(
             float(record.get("realized_pnl", 0.0))
             for record in records

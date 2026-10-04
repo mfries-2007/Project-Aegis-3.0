@@ -263,3 +263,71 @@ def test_demo_tick_wires_the_service(monkeypatch, tmp_path):
     note = service.tick({"symbol": "BTCUSD"})
     assert calls == [{"symbol": "BTCUSD"}]
     assert note == {"status": "resting", "symbol": "BTCUSD"}
+
+
+def test_terminal_events_carry_order_id_so_outcomes_can_be_paired(
+    monkeypatch, tmp_path
+):
+    """Every terminal event must name the order REST_PLACED recorded.
+
+    tools/maker_fill_report.py pairs outcomes by order_id (see its
+    "Pair each REST_PLACED with its outcome by order_id"). If the
+    terminal events omit order_id, no placement can EVER be resolved
+    and the fill rate reads "0 resolved yet" forever -- which is
+    exactly what A1 reported while this was broken.
+    """
+    service, _manager = make_service(monkeypatch, tmp_path)
+    service.on_decision(_decision())                       # REST_PLACED
+    placed_id = _events(tmp_path)[0]["order_id"]
+    assert placed_id is not None
+
+    events = _events(tmp_path)
+
+    # Filled
+    service, _ = make_service(monkeypatch, tmp_path)
+    service.on_decision(_decision())
+    service._position_open = lambda pid: True
+    service.on_decision(_decision())
+    events = _events(tmp_path)
+    filled = [e for e in events if e["event"] == "REST_FILLED"]
+    assert filled and filled[0]["order_id"] is not None
+
+    # Crossed (+ its TAKER_FALLBACK)
+    service, _ = make_service(monkeypatch, tmp_path)
+    service.on_decision(_decision())
+    service.on_decision(
+        _decision(price=98_000.0, stop_loss=99_000.0)
+    )
+    events = _events(tmp_path)
+    crossed = [e for e in events if e["event"] == "REST_CANCELLED_CROSSED"]
+    fallback = [e for e in events if e["event"] == "TAKER_FALLBACK"]
+    assert crossed and crossed[0]["order_id"] is not None
+    assert fallback and fallback[0]["order_id"] is not None
+    assert crossed[0]["order_id"] == fallback[0]["order_id"]
+
+    # Timed out (+ its MISSED_OPPORTUNITY)
+    service, _ = make_service(monkeypatch, tmp_path)
+    service.on_decision(_decision())
+    for _ in range(MAKER_REST_TIMEOUT_TICKS + 1):
+        service.on_decision(_decision(price=99_800.0))
+    events = _events(tmp_path)
+    timed_out = [e for e in events if e["event"] == "REST_CANCELLED_TIMEOUT"]
+    missed = [e for e in events if e["event"] == "MISSED_OPPORTUNITY"]
+    assert timed_out and timed_out[0]["order_id"] is not None
+    assert missed and missed[0]["order_id"] is not None
+
+
+def test_every_recorded_event_names_an_order_id(monkeypatch, tmp_path):
+    """Blanket guard: no event may be emitted without an order_id."""
+    service, _ = make_service(monkeypatch, tmp_path)
+    service.on_decision(_decision())                        # placed
+    service.on_decision(
+        _decision(price=98_000.0, stop_loss=99_000.0)      # crossed+fallback
+    )
+    service.on_decision(_decision())
+    for _ in range(MAKER_REST_TIMEOUT_TICKS + 1):
+        service.on_decision(_decision(price=99_800.0))     # timeout+missed
+    events = _events(tmp_path)
+    assert events
+    missing = [e["event"] for e in events if e.get("order_id") is None]
+    assert not missing, f"events emitted without order_id: {missing}"

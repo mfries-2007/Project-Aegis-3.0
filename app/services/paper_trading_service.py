@@ -46,11 +46,50 @@ class PaperTradingService:
             initial_balance=initial_balance,
             fee_rate=fee_rate,
             storage=storage,
+            # Realised-fee capture (2026-10-04). The engine cannot
+            # import execution/ itself (Phase 12), so the writer is
+            # injected HERE, at the one place that is allowed to know
+            # about both layers.
+            #
+            # The adapter shape matters: the engine's callbacks pass a
+            # SINGLE flat fill, while the fee journal reader
+            # (learning/realised_fee_tier._leg_row) expects a
+            # per-leg SUMMARY carrying realised_rate, modelled_rate
+            # and a notional total. Appending the engine's flat row
+            # verbatim would produce a leg the reader cannot use -- a
+            # silent no-op that looks like "no fees were measured".
+            # capture() does the summarise+append, so the adapter is
+            # just "one fill, one leg".
+            fee_capture_open=self._capture_fee_leg,
+            fee_capture_close=self._capture_fee_leg,
         )
         self._enabled = False
         self._close_listeners = []
         self._automation = None
         self._automation_enabled = False
+
+    def _capture_fee_leg(self, **fill):
+        """Ask the sanctioned execution-safety owner to journal one leg.
+
+        This module may not import execution/ (Phase 12); the
+        disconnection guard in tests/test_execution_safety.py enforces
+        it. So the writer is reached through
+        execution_safety_service, which is one of the sanctioned
+        owners -- the same pattern as the demo service's
+        `testnet_client()`.
+
+        The unit conversion and the leg naming both happen on the far
+        side of that boundary, in one place, so there is no second
+        implementation to drift.
+        """
+        try:
+            from app.services.execution_safety_service import (
+                execution_safety_service,
+            )
+
+            return execution_safety_service.realised_fee_capture(**fill)
+        except Exception:  # noqa: BLE001 - fee capture never breaks a trade
+            return None
 
     def enabled(self) -> bool:
         return self._enabled

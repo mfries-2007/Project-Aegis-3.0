@@ -2,7 +2,9 @@
 Professional Decision Engine
 """
 
+import os
 import strategy
+import time
 from strategy.strategy_engine import StrategyEngine
 from decision.debug_gate import debug_enabled, maybe_print
 from decision import confidence_ai
@@ -52,8 +54,11 @@ from decision.risk.risk_reward import risk_reward
 from decision.risk.scalp_geometry import scalp_levels
 from decision.risk.maker_entry import decide as maker_entry_decide
 from decision.risk.swing_geometry import swing_levels
-from decision.risk.fee_wall import clears_fee_wall
+from decision.risk.fee_wall import clears_fee_wall, min_stop_fraction
+from decision import collection_mode as _collection
+from decision import research_hook as _research_hook
 from config.strategy_config import get_min_confidence
+from decision.collection_mode import collection_confidence_floor
 from strategy.registry import base_strategy_name
 from collections import Counter
 
@@ -70,6 +75,34 @@ def funnel_report():
     FUNNEL.clear()
     return snapshot
 
+
+def funnel_snapshot():
+    """Cumulative counters WITHOUT clearing.
+
+    funnel_report() resets on read, which is right for a backtest
+    (each run isolated) and wrong for a live GUI panel: a panel
+    refreshing every few seconds would zero the evidence it just read
+    and always show near-empty numbers. The terminal reads this
+    cumulative view; the backtest launchers keep using the clearing
+    one. Consumers that want per-tick deltas subtract their own
+    previous snapshot.
+    """
+    return dict(FUNNEL)
+
+
+def funnel_delta(previous, current):
+    """Per-tick deltas between two cumulative snapshots.
+
+    Counter keys are never removed by the pipeline, but a new key can
+    appear, so union both sides and floor at zero rather than assuming
+    the key sets match.
+    """
+    keys = set(previous or {}) | set(current or {})
+    return {
+        key: max(0, int(current.get(key, 0)) - int(previous.get(key, 0)))
+        for key in keys
+    }
+
 # Swing-structural allowlist (round-8 autopsy, 2026-10-02): strategies
 # whose own geometry is VALIDATED for swing and may therefore override
 # the swing defaults. ETH ADX Pullback's ATR-scaled geometry is the
@@ -79,6 +112,148 @@ def funnel_report():
 SWING_STRUCTURAL_STRATEGIES = {
     "ETH ADX Pullback",
 }
+
+
+# -------------------------------------------------
+# Maker-aware fee floor (2026-10-03)
+# -------------------------------------------------
+#
+# The fee wall prices a taker/taker round trip. A post-only entry is a
+# maker fill 60% of the time per side, which would move the stop floor
+# from 0.472% to 0.330% of price and admit tighter geometry.
+#
+# It is OFF unless an operator has set a measured fill probability,
+# because the floor is a CLAIM about fills, not an arithmetic fact:
+# under take-if-crossed a rest that gets crossed is cancelled and
+# taken at TAKER, so admitting geometry on a p=1.0 maker floor admits
+# trades that can pay 0.357 of risk in fees against a 0.25 budget --
+# the wall silently inverted. The expected round trip is priced at the
+# stated p instead, which degrades to the taker floor at p=0.
+#
+# Backtests are excluded on purpose: the backtest engine already owns
+# the fill decision per trade (backtesting/cost_model.py), and letting
+# the decision layer widen stops on a SIMULATED fill probability would
+# let two models disagree about the same trade.
+_MAKER_FILL_PROBABILITY_ENV = "AEGIS_MAKER_FILL_PROBABILITY"
+
+
+def _maker_fill_probability(backtest=False):
+    """The maker fill probability to plan against, or 0.0 for "unmeasured".
+
+    0.0 is the safe answer in BOTH directions: it yields the taker
+    floor (current behaviour, unchanged) and it makes the maker path a
+    no-op rather than a guess. A value outside [0, 1] is a typo and
+    must not silently become 0.0, which would read as "measured, and
+    the answer is never" — raise instead, matching cost_model's rule.
+
+    MEASURED BEFORE ASSUMED (2026-10-03)
+    -----------------------------------
+    Precedence:
+
+    1. ``AEGIS_MAKER_FILL_PROBABILITY`` set -- the operator or the
+       pre-registered trial value. Always wins, so the 30-fill gate in
+       decision/maker_trial.py keeps meaning what it was written to
+       mean.
+    2. Otherwise the MEASURED maker share from the journal
+       (learning/realised_fee_tier.py): the share of filled notional
+       that was maker, once at least MIN_FILLS_FOR_MAKER_SHARE fills
+       exist. This is the value that used to be assumed.
+    3. Otherwise 0.0 -- unchanged.
+
+    THE UPPER-BOUND CAVEAT, WHICH IS WHY #1 STILL WINS: the journal
+    only ever sees FILLS. A rest that times out leaves no trace, so the
+    measured share is the maker fraction of fills that happened, which
+    can only overstate the probability that a placed rest fills as
+    maker. It is an honest upper bound and a much better number than an
+    assumption, and it is why it is allowed to plan stops only when
+    nothing has been pinned. The unbiased denominator -- rests that
+    were placed and never filled -- lives in
+    decision/maker_evidence.py over maker_events.jsonl.
+    """
+    if backtest:
+        return 0.0
+    raw = os.environ.get(_MAKER_FILL_PROBABILITY_ENV, "").strip()
+    if not raw:
+        measured = _measured_fill_probability()
+        return 0.0 if measured is None else measured
+    try:
+        value = float(raw)
+    except ValueError:
+        raise ValueError(
+            f"{_MAKER_FILL_PROBABILITY_ENV}={raw!r} is not a number"
+        ) from None
+    if not 0.0 <= value <= 1.0:
+        raise ValueError(
+            f"{_MAKER_FILL_PROBABILITY_ENV}={raw!r} must be in [0, 1]"
+        )
+    return value
+
+
+def _measured_fill_probability():
+    """The journal's measured maker share, or None when not earned.
+
+    Fail-open by construction: any failure to read or aggregate the
+    journal returns None, which is "no opinion", and the caller falls
+    back to 0.0. A measurement layer that can raise into a trading
+    decision would be worse than no measurement layer at all.
+    """
+    try:
+        from learning.realised_fee_tier import measured_fill_probability
+
+        value = measured_fill_probability()
+    except Exception:  # noqa: BLE001 - measurement never blocks a decision
+        return None
+    if value is None:
+        return None
+    return max(0.0, min(float(value), 1.0))
+
+
+def _maker_stop_floor(symbol=None, strategy=None, current_price=None,
+                      atr=None, backtest=False):
+    """The stop floor for THIS candidate's expected entry leg.
+
+    Returns ``(floor, probability)``. ``probability`` is None when no
+    maker fill rate is configured OR when this candidate will not rest
+    — the signal to every geometry caller to use its own taker floor,
+    which keeps the default path byte-identical.
+
+    When a probability IS configured, the verdict is evaluated with the
+    same function and the same three inputs the maker stamp further down
+    uses, so the floor and the rest decision cannot disagree.
+    """
+    probability = _maker_fill_probability(backtest=backtest)
+    if probability <= 0.0:
+        return None, None
+    verdict = maker_entry_decide(
+        (strategy or {}).get("side") or "",
+        level=(strategy or {}).get("rest_level") or current_price,
+        price=current_price,
+        atr=atr,
+    )
+    if not verdict or verdict.get("action") != "MAKER_REST":
+        # This candidate will not rest, so it pays taker on the entry.
+        return None, None
+    return (
+        min_stop_fraction(
+            symbol,
+            entry_leg="rest",
+            maker_fill_probability=probability,
+        ),
+        probability,
+    )
+
+
+def _maker_wall_kwargs(probability):
+    """The fee_wall kwargs matching a resolved maker fill probability.
+
+    None means "no maker leg" -> the legacy two-argument call, so an
+    unconfigured process takes the identical code path it took before
+    this existed.
+    """
+    if not probability:
+        return {}
+    return {"entry_leg": "rest",
+            "maker_fill_probability": probability}
 
 from decision.trend_strength import TrendStrength
 from decision.volatility_classifier import VolatilityClassifier
@@ -233,6 +408,44 @@ class DecisionEngine:
         side = strategy_side
 
         # -------------------------------------------------
+        # SHORT-SIDE KILL SWITCH (2026-10-03)
+        # -------------------------------------------------
+        # The short side is correctly SPECIFIED and correctly
+        # EXECUTED -- it is not broken. Measured across every stored
+        # export (1,596 trades):
+        #
+        #   * stops and targets sit on the correct side of entry for
+        #     528/528 shorts and 1068/1068 longs. No inversion.
+        #   * configured geometry is identical both ways: median 2.5R,
+        #     same 3.0/2.5/2.0 distribution.
+        #   * stop distance matches to 5% (0.850% long / 0.806% short).
+        #
+        # It simply loses. Shorts hit 1R on 50.6% of attempts but the
+        # fee toll needs 57.9% to break even at that shape -- a 7.3pp
+        # gap. Replaying all 528 shorts forward against the real 1m
+        # archive across 42 geometry points found ZERO profitable
+        # shapes under taker AND under maker fees (0/25 comparable
+        # points positive either way).
+        #
+        # So the fix is not to tune the short side; there is no
+        # profitable shape to tune toward. It is to stop taking it.
+        # Pooled over stored exports that is worth +196.45 -- shorts
+        # have consumed essentially the whole of the long side's
+        # +202.01.
+        #
+        # Default OFF. Set AEGIS_DISABLE_SHORT_SIDE=1 to engage. It is
+        # a kill switch, not a strategy change: every other path is
+        # untouched, so flipping it back needs no round to re-derive.
+        if side == "SELL" and os.environ.get(
+            "AEGIS_DISABLE_SHORT_SIDE", "0"
+        ) == "1":
+            side = "WAIT"
+            strategy_side = "WAIT"
+            FUNNEL["short_side_blocked"] = (
+                FUNNEL.get("short_side_blocked", 0) + 1
+            )
+
+        # -------------------------------------------------
         # Volume Confirmation
         # -------------------------------------------------
 
@@ -284,6 +497,64 @@ class DecisionEngine:
 
             atr = analysis["indicators"]["atr14"]
 
+            # ---------------------------------------------
+            # MAKER-AWARE FEE FLOOR (2026-10-03)
+            #
+            # Resolved HERE, before geometry, because the geometry
+            # clamp is what actually sets the stop distance: every
+            # stop is clamped UP to the fee floor before the wall
+            # ever sees it. Making only the wall maker-aware admits
+            # nothing -- measured 662/662 recorded trades already
+            # sit at or above the taker floor (min 0.4743%).
+            #
+            # The inputs are exactly the ones the maker verdict uses
+            # further down (strategy.rest_level, current_price,
+            # atr14), so this and the verdict cannot disagree about
+            # which level a rest would sit at.
+            #
+            # DEFAULT IS UNCHANGED: with no fill probability
+            # configured this is the taker floor and every stop is
+            # byte-identical to before. The floor only widens the
+            # tradable set when an operator has actually measured a
+            # maker fill rate and set it.
+            # ---------------------------------------------
+            _maker_floor, _maker_probability = _maker_stop_floor(
+                symbol=analysis.get("symbol"),
+                strategy=strategy,
+                current_price=current_price,
+                atr=atr,
+                backtest=backtest,
+            )
+
+            # ---------------------------------------------
+            # DATA-COLLECTION MODE (2026-10-03)
+            # ---------------------------------------------
+            # The project's motto is to collect trade data so
+            # the model can learn to decide. That goal is not
+            # the same as maximising pnl, and the economic
+            # gates are exactly the ones that are wrong for
+            # it: they answer "will this trade pay its fees",
+            # which is not the question being asked.
+            #
+            # Collection mode stands the fee wall, the
+            # TP-distance floor and the geometry stop clamp
+            # down, and leaves the roster, the confidence
+            # floors, regime alignment and every dampener
+            # exactly where they are. The gates that remain
+            # are the ones that ask whether the setup looks
+            # like anything -- which is the question the
+            # labels are meant to teach the model.
+            #
+            # 0.0, not None: None means "use the default
+            # floor", and the default is the floor being
+            # switched off.
+            _collecting = _collection.economics_relaxed(
+                backtest=backtest,
+            )
+            if _collecting:
+                _maker_floor = 0.0
+                _maker_probability = None
+
             # Strategy-owned geometry seam (2026-09-29, AMENDED 2026-10-02
             # after the round-8 autopsy):
             #
@@ -333,11 +604,87 @@ class DecisionEngine:
                     _stop_frac = 0.0
                     _tp_frac = 0.0
                 structural_viable = (
-                    clears_fee_wall(current_price, abs(float(current_price) - float(structural_sl)))
-                    and _tp_frac >= 0.0045
+                    _collecting
+                    or (
+                        clears_fee_wall(
+                            current_price,
+                            abs(float(current_price) - float(structural_sl)),
+                            symbol=analysis.get("symbol"),
+                            **_maker_wall_kwargs(_maker_probability),
+                        )
+                        and _tp_frac >= 0.0045
+                    )
                 )
+
+
                 if trade_mode == "SCALP" and not structural_viable:
                     structural_ok = False
+            # RESEARCH CAPTURE (2026-10-03)
+            # -----------------------------
+            # Record what the strategy PROPOSED and which rule
+            # refused it, BEFORE the verdict is applied. This is
+            # the only place that knows the answer.
+            #
+            # The engine-level recorder sits after `approved`, by
+            # which point the fee wall has already discarded
+            # ~99% of candidates -- it measured 0 on 12,000
+            # candles. Capturing here is what turns "18 samples
+            # per quarter" into thousands of labelled ones.
+            #
+            # No-op unless a recorder is installed (see
+            # decision/research_hook.py). NO LOOK-AHEAD: this fires on
+            # the current candle and knows nothing about what follows.
+            if _research_hook.get_recorder() is not None:
+                _research_hook.capture(
+                    symbol=analysis.get("symbol") or "",
+                    trade_mode=trade_mode,
+                    price=current_price,
+                    side=side,
+                    strategy=strategy.get("strategy"),
+                    # The strategy's own confidence, not the engine's
+                    # final `confidence`, which is assigned further
+                    # down and does not exist yet at the seam.
+                    confidence=strategy.get("confidence"),
+                    structural_sl=structural_sl,
+                    structural_tp=structural_tp,
+                    # Computed here rather than reused from the block
+                    # above: the arithmetic is the same, but this
+                    # hook also runs for candidates the strategy never
+                    # gave geometry to -- which is itself a finding.
+                    stop_fraction=(
+                        abs(float(current_price) - float(structural_sl))
+                        / float(current_price)
+                        if (structural_sl is not None and current_price)
+                        else 0.0
+                    ),
+                    tp_fraction=(
+                        abs(float(structural_tp) - float(structural_sl))
+                        / float(structural_sl)
+                        if (structural_sl and structural_tp)
+                        else 0.0
+                    ),
+                    # Recomputed here, not reused from the block
+                    # below: `structural_viable` is only assigned
+                    # inside `if structural_ok:`, and this hook also
+                    # runs when the strategy proposed no geometry --
+                    # which is precisely the case worth recording.
+                    fee_wall_ok=(
+                        clears_fee_wall(
+                            current_price,
+                            abs(float(current_price) - float(structural_sl)),
+                        )
+                        if structural_sl is not None
+                        else False
+                    ),
+                    tp_floor_ok=(
+                        (abs(float(structural_tp) - float(structural_sl))
+                         / float(structural_sl)) >= 0.0045
+                        if (structural_sl and structural_tp)
+                        else False
+                    ),
+                    structural_ok=structural_ok,
+                    time=(candles[-1].get("time") if candles else None),
+                )
             if (
                 structural_ok
             ):
@@ -357,6 +704,7 @@ class DecisionEngine:
                         current_price,
                         candles,
                         precomputed_5m=precomputed_5m,
+                        min_stop_fraction=_maker_floor,
                     )
                     if sl is None and not backtest:
                         side = "WAIT"
@@ -376,6 +724,7 @@ class DecisionEngine:
                         current_price,
                         candles,
                         precomputed_15m=precomputed_15m,
+                        min_stop_fraction=_maker_floor,
                     )
                     if sl is None and not backtest:
                         side = "WAIT"
@@ -508,9 +857,28 @@ class DecisionEngine:
                 )
             except (TypeError, ValueError, ZeroDivisionError):
                 tp_dist_pct = 0
-            if tp_dist_pct < 0.0045:
+            # Collection mode stands this down: it is an ECONOMIC gate
+            # (fees must stay <=25% of a win), and standing the economic
+            # gates down is the entire point of the mode. The 0.0045 was
+            # hardcoded here, so the documented "TP-distance floor
+            # removed in collection mode" was not actually true -- the
+            # funnel showed gate_tp_distance_floor rejecting every
+            # remaining candidate before it could be collected.
+            tp_floor = (
+                0.0
+                if _collection.economics_relaxed(backtest=backtest)
+                else 0.0045
+            )
+            if tp_dist_pct < tp_floor:
                 FUNNEL["gate_tp_distance_floor"] += 1
                 side = "WAIT"
+            elif _collecting:
+                # Collection mode: the fee wall does not get a vote.
+                # It sat in the `else` branch of the TP floor, so once
+                # the TP floor was relaxed it became the next blocker
+                # -- collection mode widened one gate only to hit the
+                # one immediately behind it. Skip it explicitly.
+                FUNNEL["gate_fee_wall_waived_collection"] += 1
             else:
                 # Fee-to-risk wall (2026-09-20 round evidence): reject
                 # entries whose round-trip fees exceed 25% of the stop
@@ -522,7 +890,12 @@ class DecisionEngine:
                     )
                 except (TypeError, ValueError):
                     stop_distance = 0.0
-                if not clears_fee_wall(current_price, stop_distance):
+                if not clears_fee_wall(
+                    current_price,
+                    stop_distance,
+                    symbol=analysis.get("symbol"),
+                    **_maker_wall_kwargs(_maker_probability),
+                ):
                     FUNNEL["gate_fee_wall"] += 1
                     side = "WAIT"
             if side in ("BUY", "SELL"):
@@ -988,9 +1361,10 @@ class DecisionEngine:
             # candidate layer previously enforced a hardcoded 70 over
             # every strategy, silently voiding the configured floors
             # (62-65 for the reversion ports) and zeroing their trades.
-            minimum_confidence=get_min_confidence(
+            minimum_confidence=collection_confidence_floor(
                 analysis.get("symbol"),
                 base_strategy_name(strategy.get("strategy") or ""),
+                backtest=backtest,
             ),
         )
 
@@ -1001,11 +1375,21 @@ class DecisionEngine:
         # this entry rests post-only at the level (maker fee) or takes
         # (market). Dampen-only: informational for the execution layer
         # — it never changes execution_ready or the verdict itself.
-        # Only meaningful when there is a real entry level.
-        if candidate.get("entry"):
+        #
+        # A strategy's `rest_level` WINS over the decision entry price
+        # when present. Reversion strategies enter AT the extreme, so
+        # entry == current price and the arithmetic below saw distance
+        # 0 on every single candle -> TAKER, always. They never had a
+        # maker path at all. rest_level is the flush/fade price they
+        # are genuinely willing to wait for, which is what a resting
+        # limit needs.
+        _maker_level = (
+            (strategy or {}).get("rest_level") or candidate.get("entry")
+        )
+        if _maker_level and current_price:
             candidate["maker_entry"] = maker_entry_decide(
                 candidate.get("side") or "",
-                level=candidate["entry"],
+                level=_maker_level,
                 price=current_price,
                 atr=(analysis.get("indicators") or {}).get("atr14"),
             )
@@ -1540,6 +1924,24 @@ class DecisionEngine:
             "account_projection": account_projection,
 
             "trade_candidate": candidate,
+
+            # -----------------------------------------------------
+            # DECISION LATENCY ORIGIN (2026-10-02)
+            #
+            # The instant the FINAL decision is taken. Everything
+            # downstream - queueing, pre-trade reads, submission, ack,
+            # fill - is measured against this, which is the only
+            # definition of "latency" that means anything operationally:
+            # how long after we KNEW did the order reach the exchange?
+            #
+            # Wall-clock epoch ms (not perf_counter) on purpose: this
+            # stamp must survive being written to disk and compared
+            # across process restarts and across the separate recorder
+            # poll that catches the fill. Intra-tick phase spans use
+            # perf_counter instead, where monotonicity matters more
+            # than absolute comparability.
+            # -----------------------------------------------------
+            "decided_at_epoch_ms": time.time() * 1000.0,
         }
 
     def calculate_regime_score(self, analysis, side):

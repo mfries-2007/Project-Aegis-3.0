@@ -56,7 +56,11 @@ SEAM_OVERLAP = 60  # seconds re-fetched on each chunk boundary
 
 DEFAULT_DAYS = 60
 DEFAULT_RESOLUTIONS = ("1m",)
-DEFAULT_SYMBOLS = ("BTCUSD", "ETHUSD", "SOLUSD", "DOGEUSD")
+# 2026-10-03: sourced from config.constants.DEFAULT_SYMBOLS rather than
+# restated here. The two lists had already drifted once (this one
+# omitted nothing, but a separate literal is a second place to forget
+# a symbol); the autopilot roster and the backfiller must agree.
+from config.constants import DEFAULT_SYMBOLS  # noqa: E402
 
 REQUEST_PAUSE = 0.35  # seconds between API calls (public rate limits)
 MAX_RETRIES = 4

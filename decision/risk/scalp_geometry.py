@@ -20,17 +20,92 @@ wall. When the 1m window is too short to build 5m ATR14, the caller
 falls back to the 1m path rather than refusing to trade.
 """
 
+import math
+
+from decision.risk.fee_wall import min_stop_fraction
 from indicators.atr import atr as atr14
 
 SCALP_STOP_ATR_MULT = 2.2
 SCALP_TP_R = 3.0
 
+# Granularity the derived floor is rounded UP to. See _round_up().
+STOP_FLOOR_DECIMALS = 4
+
+
+def _round_up(value, decimals=STOP_FLOOR_DECIMALS):
+    """Round a stop fraction UP to a whole 0.01% of price.
+
+    Never down. A stop placed at exactly the floor leaves
+    ``clears_fee_wall`` comparing floats at equality, where a
+    one-ulp overshoot reads as "over the wall" and refuses the very
+    trade the clamp exists to save. Rounding up keeps the clamp
+    strictly on the paying side of the boundary.
+    """
+    step = 10.0 ** decimals
+    return math.ceil(float(value) * step) / step
+
+
 # The stop floor that makes the fee wall unbreachable by construction:
 # fee_share = 2 x TAKER(0.059%) x entry / stop <= 0.25  =>
-# stop >= 0.00472 x entry (round up to 0.48%). Mirrors
-# decision/risk/fee_wall.py math; if FEE_TO_RISK_MAX or the taker tier
-# changes, recompute here.
-MIN_VIABLE_STOP_FRACTION = 0.0048
+# stop >= 0.00472 x entry.
+#
+# DERIVED, NOT HARDCODED (2026-10-03). This used to be the literal
+# 0.0048 written here, which was a second, hand-copied copy of
+# decision/risk/fee_wall.py's arithmetic. The two could disagree, and
+# they did in the only direction that matters: 0.48% is wider than the
+# 0.472% the wall actually requires, so every quiet-regime scalp paid a
+# wider stop than its own fee schedule required — and a fee tier
+# (AEGIS_FEE_DISCOUNT, or Delta changing the tier) would have moved
+# the wall while this constant silently stayed put, admitting trades
+# the wall no longer cleared or padding stops the tier had already
+# paid for. It now resolves from the wall itself, so the floor scales
+# with the fee tier by construction. At Delta's list tier the derived
+# value is still 0.0048, so no stop on disk moves.
+#
+# MAKER-AWARE: this clamp is the ONE place the maker lever actually
+# moves the stop distance. The wall itself (fee_wall.py) only REFUSES
+# geometry; every scalp stop here is clamped UP to this floor before
+# the wall ever sees it, so a maker-aware wall over a taker-clamped
+# floor admits nothing at all — measured: 662 of 662 recorded trades
+# already sit above the taker floor, min 0.4743%.
+#
+# Kept as a module constant because the swing twin, three strategy
+# modules and tests/test_swing_geometry.py all read it by name. It is
+# the import-time value only: scalp_stop_loss() re-derives per call,
+# so a tier change takes effect without a restart. The leg-aware value
+# is available per call via ``min_stop_fraction``; pass it in rather
+# than editing this line.
+
+
+def stop_fraction_floor(entry_leg="taker", maker_fill_probability=0.0,
+                        symbol=None):
+    """The stop floor for the entry leg this candidate will actually use.
+
+    Resolves decision/risk/fee_wall.min_stop_fraction and rounds it UP
+    (see _round_up). Defaults to the taker floor, so every existing
+    caller that omits the argument produces the stop it produced before.
+    A rest entry at fill probability p widens the tradable set:
+
+        p=0.0 -> 0.0048   (taker/taker, unchanged)
+        p=1.0 -> 0.0034   (maker entry, taker exit)
+
+    The maker value is the EXPECTED round trip, not 2 x maker: the
+    exit leg stays taker and a rest that gets crossed is taken at
+    taker. See decision/risk/fee_wall.py for the full argument.
+    """
+    return _round_up(
+        min_stop_fraction(
+            symbol,
+            entry_leg=entry_leg,
+            maker_fill_probability=maker_fill_probability,
+        )
+    )
+
+
+# The taker floor, resolved from the wall at import time for the
+# readers that want a named constant. scalp_stop_loss() calls
+# stop_fraction_floor() per decision instead.
+MIN_VIABLE_STOP_FRACTION = stop_fraction_floor()
 
 # ATR14 on the 5m aggregate needs 15 buckets = 75 one-minute candles.
 SCALP_MIN_1M_CANDLES = 75
@@ -100,7 +175,7 @@ def atr_5m(candles, precomputed=None):
     return atr14(buckets, 14)
 
 
-def scalp_stop_loss(side, entry, atr_5m):
+def scalp_stop_loss(side, entry, atr_5m, min_stop_fraction=None):
     """SL = entry -/+ max(SCALP_STOP_ATR_MULT x 5m ATR, fee-wall floor).
 
     Round-8 autopsy (2026-10-02): at BTC's low-vol regimes the pure
@@ -109,12 +184,22 @@ def scalp_stop_loss(side, entry, atr_5m):
     strategy fires died on the gate. Clamping here makes every scalp
     candidate viable BY CONSTRUCTION: quiet regimes get the fee-floor
     stop, volatile regimes keep the wider ATR stop.
+
+    ``min_stop_fraction`` overrides the floor for a maker entry; None
+    (the default) re-derives the taker floor from
+    decision/risk/fee_wall on every call, so the clamp tracks the
+    configured fee tier instead of a stale literal.
     """
     if atr_5m is None:
         return None
+    floor = (
+        stop_fraction_floor()
+        if min_stop_fraction is None
+        else float(min_stop_fraction)
+    )
     distance = max(
         atr_5m * SCALP_STOP_ATR_MULT,
-        entry * MIN_VIABLE_STOP_FRACTION,
+        entry * floor,
     )
     if side == "BUY":
         return entry - distance
@@ -131,7 +216,8 @@ def scalp_take_profit(side, entry, stop):
     return entry - risk * SCALP_TP_R
 
 
-def scalp_levels(side, entry, candles, precomputed_5m=None):
+def scalp_levels(side, entry, candles, precomputed_5m=None,
+                 min_stop_fraction=None):
     """
     Full scalp SL/TP pair from a 1m candle window.
 
@@ -145,5 +231,7 @@ def scalp_levels(side, entry, candles, precomputed_5m=None):
     value = atr_5m(candles, precomputed=precomputed_5m)
     if value is None:
         return None, None, None
-    stop = scalp_stop_loss(side, entry, value)
+    stop = scalp_stop_loss(
+        side, entry, value, min_stop_fraction=min_stop_fraction
+    )
     return stop, scalp_take_profit(side, entry, stop), value

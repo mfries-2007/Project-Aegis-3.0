@@ -102,6 +102,55 @@ class ExecutionSafetyService:
         return self._safety.armed
 
     # -------------------------------------------------
+    # Realised-fee journal (the sanctioned path)
+    # -------------------------------------------------
+
+    def realised_fee_capture(self, **fill):
+        """Append one realised-fee leg to the measurement journal.
+
+        THE SANCTIONED PATH. The Phase 12 guard
+        (tests/test_execution_safety.py) forbids any module under
+        app/services/ except this file, demo_trading_service.py and
+        maker_rest_service.py from importing execution/. Paper trading
+        needs to record what its fills actually cost -- that is the
+        input to the measured fee tier, and without it the tier can
+        only ever be an assumption -- but it may not reach into the
+        execution layer to do it.
+
+        So the writer lives here, in one of the three sanctioned
+        owners, and paper_trading_service asks this service for the
+        callable rather than importing execution/ itself. Same pattern
+        as `_get_manager` below and the demo service's
+        `testnet_client()`.
+
+        UNIT CONVERSION happens here, once. Paper trading reports size
+        in BASE UNITS; execution/realised_fees.py computes notional as
+        price x size x lot_size because venue fills report size in
+        CONTRACTS. Feeding base units straight in divides BTC notional
+        by 1000 and inflates the measured fee rate exactly 1000x --
+        which is what produced the bogus "24x the modelled rate"
+        reading config/instruments.py warns about at import.
+        """
+        try:
+            from execution import realised_fees
+
+            leg = str(fill.pop("leg", None) or fill.get("role") or "fill")
+            lot = fill.get("lot_size")
+            row = dict(fill, id=fill.get("position_id"))
+            try:
+                size = float(row.get("size"))
+                lot_value = float(lot)
+                if size and lot_value > 0:
+                    row["size"] = size / lot_value
+            except (TypeError, ValueError):
+                pass
+            return realised_fees.capture(
+                [row], fill.get("symbol"), lot, leg,
+            )
+        except Exception:  # noqa: BLE001 - fee capture never breaks a trade
+            return None
+
+    # -------------------------------------------------
     # Order manager (lazy; env resolution may fail)
     # -------------------------------------------------
 

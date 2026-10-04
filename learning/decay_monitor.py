@@ -131,7 +131,26 @@ def check_cell(records):
 
 
 def check_records(records):
-    """Decay report across every strategy|regime|symbol cell in the store."""
+    """
+    Decay report across every strategy|regime|symbol cell in the store.
+
+    DATA-COLLECTION TRADES ARE EXCLUDED (2026-10-03)
+    -------------------------------------------------
+    Collection-mode trades are taken deliberately without the fee wall
+    (decision/collection_mode.py). This report is what decision/
+    decay_gate.py reads to dampen live candidates, so including them
+    would let trades that were chosen for ignoring the economics
+    suppress the strategies that actually respect them.
+
+    Filtered here, at the consumer, for the same reason as
+    learning/evidence.py: a filter at the loader is one new caller away
+    from being bypassed, and this report decides whether real money
+    takes a trade.
+    """
+    from decision.collection_mode import strip_collection
+
+    records = strip_collection(records)
+
     report = {
         "generated_at": _utc_now_iso(),
         "evaluated": False,

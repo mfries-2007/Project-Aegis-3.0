@@ -57,7 +57,27 @@ def build_evidence(
     discriminating: Donchian +4.02 net on BTC swing vs -4.81 on ETH
     swing, identical rules). Records missing strategy or regime are
     grouped under "unknown" so no observation is silently dropped.
+
+    DATA-COLLECTION TRADES ARE EXCLUDED (2026-10-03)
+    -------------------------------------------------
+    decision/collection_mode.py takes trades specifically BECAUSE they
+    ignore the fee wall, and this table is what decision/
+    regime_evidence.py uses to dampen live candidates. Feeding it those
+    trades would teach the engine that the trades it should refuse are
+    the trades worth taking -- inverting the signal rather than diluting
+    it.
+
+    The filter lives HERE, at the consumer, not at the loader in
+    nightly_learning.py. A loader-side filter can be bypassed by any new
+    caller of build_evidence (there are five in this repo, plus the
+    backtest launchers); filtering inside the function that turns
+    closed trades into a decision input cannot be forgotten without
+    editing the thing it protects.
     """
+    from decision.collection_mode import strip_collection
+
+    records = strip_collection(records)
+
     groups = {}
     for record in records:
         strategy = str(record.get("strategy") or "unknown")

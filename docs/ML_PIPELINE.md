@@ -104,14 +104,75 @@ Notification (already built) gains one line: model updated / kept + OOS AUC.
 Retrain cost: ingest ~seconds, training ~seconds, evaluation ~seconds —
 the nightly job stays well under a minute on this laptop.
 
-## 6. Where the model plugs in (Phase 10+, not wired yet)
+## 6. Where the model plugs in — WIRED, and deliberately inert
 
-The decision layer's confidence computation consults the model, if present:
-`confidence_multiplier = f(P(profitable))` mapped through the same
-`min_confidence` threshold that already exists in config/strategy_config.py.
-Until the gates above pass, the file is absent and the multiplier is 1.0 —
-no behavior change. The kill switch and risk engine sit *outside* this and
-always run.
+**Corrected 2026-10-03.** This section previously said "Phase 10+, not
+wired yet". That is no longer true and it was misleading anyone trying to
+decide whether the model needed integrating. It is integrated and has been
+consulting every candidate; it simply refuses to have an effect.
+
+The hook is `strategy/strategy_engine.py:314`, which calls
+`decision.confidence_ai.py:evaluate_confidence()` for every valid
+candidate, before the confidence floor is applied. Verified live:
+
+```python
+>>> from decision.confidence_ai import evaluate_confidence
+>>> evaluate_confidence({"strategy": "FVG", "side": "BUY", "confidence": 80})
+1.0
+```
+
+That `1.0` is the whole answer. The model runs, the gate declines to ship,
+and the multiplier stays neutral. The kill switch and risk engine sit
+outside this and always run.
+
+### Why it is not shipping yet
+
+From `data/learning/model/metadata.json`, trained 2026-10-03T09:52:58Z:
+
+| Field | Value |
+|---|---|
+| `eligible_rows` | **44** |
+| `oos_auc` | 0.5714 |
+| `null_model.mean` (shuffled labels, 20 shuffles) | 0.5572 |
+| `null_model.threshold` (mean + 2.0 std) | **0.7635** |
+| `samples_at_cutoff` | 1 (the gate needs 30) |
+| `folds_evaluated` | 1 of 5 |
+| `ship` | **false** |
+
+Ship reasons, verbatim:
+
+- `P>=0.6 subset n=1 < 30`
+- `P>=0.6 subset EV is not positive`
+- `OOS AUC does not beat the shuffled-label null baseline`
+
+**The third reason is the one to understand.** The trainer does not merely
+measure AUC — it shuffles the labels 20 times to measure what AUC *random
+data* would produce, and requires the real model to beat that by 2 std. At
+0.571 the model is inside the noise band. With 44 rows a boosted-tree model
+is indistinguishable from a coin flip, and the system declines to bet real
+trades on a coin flip.
+
+That is the correct behaviour, not a malfunction. A model that shipped on
+this evidence would look live and quietly lose money.
+
+### What actually unblocks it
+
+Not integration — **data volume**. The design assumed hundreds to thousands
+of rows; there are 44. Everything downstream is already waiting:
+
+1. Fix the fee calibration (`AUTOPILOT_DEMO_TASK.md` Blocker B). Labels are
+   P&L *after fees*; at a 5x-wrong fee the model learns the wrong thing
+   perfectly and the AUC gate measures the wrong signal.
+2. Fix the balance/fixture contamination (Blocker A).
+3. Run `AEGIS_COLLECTION_MODE=1` — measured 3.8x more admitted trades.
+4. The nightly retrain already runs. When `oos_auc > 0.7635` and the
+   P>=0.6 subset clears 30 samples, **`ship` flips to true on its own.**
+
+No code change is required for the model to go live. The wiring, the
+retrain loop and the gate all exist; the gate opens when the data earns it.
+
+Caveat worth stating: the AUC gate may never pass if the signal genuinely is
+not there in this market. That would be the gate working, not a bug.
 
 ## 7. What this design deliberately does not do
 

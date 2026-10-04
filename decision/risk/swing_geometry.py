@@ -21,17 +21,66 @@ to the 1m adaptive path for backtest warm-up continuity; live refuses the
 1m fallback (same policy as the scalp redesign).
 """
 
+import math
+
+from decision.risk.fee_wall import min_stop_fraction
 from indicators.atr import atr as atr14
 
 SWING_STOP_ATR_MULT = 2.0
 SWING_TP_R = 2.5
 
-# Fee-wall floor, same math as scalp_geometry.MIN_VIABLE_STOP_FRACTION:
-# 2 x 0.059% taker / stop_fraction <= 0.25 => stop >= 0.472% of price.
+# Granularity the derived floor is rounded UP to; see _round_up().
+STOP_FLOOR_DECIMALS = 4
+
+
+def _round_up(value, decimals=STOP_FLOOR_DECIMALS):
+    """Round a stop fraction UP to a whole 0.01% of price.
+
+    Never down: a stop at exactly the floor leaves ``clears_fee_wall``
+    comparing floats at equality, where a one-ulp overshoot reads as
+    "over the wall" and refuses the trade the clamp exists to save.
+    """
+    step = 10.0 ** decimals
+    return math.ceil(float(value) * step) / step
+
+
+# Fee-wall floor, DERIVED from decision/risk/fee_wall.py rather than
+# hand-copied here: 2 x 0.059% taker / stop_fraction <= 0.25 => stop
+# >= 0.472% of price, and this module used to carry its own literal
+# 0.0048. Two copies of one wall drift — a fee tier (AEGIS_FEE_DISCOUNT,
+# or Delta moving the tier) would shift the wall while this constant
+# stayed put. At Delta's list tier the derived value is still 0.0048,
+# so no stop on disk moves.
+#
 # Round-8 autopsy: 487 of 952 swing fires died on the fee wall in an
 # 8k-candle probe because the 15m-ATR stop contracted below the wall in
 # quiet regimes. Same viability-by-construction clamp as scalp.
-MIN_VIABLE_STOP_FRACTION = 0.0048
+#
+# MAKER-AWARE (2026-10-03): as in scalp_geometry, this clamp is what
+# actually sets the stop distance — the wall only refuses. Pass
+# ``min_stop_fraction`` per call for a maker entry; omitting it keeps
+# the taker floor exactly as before. See decision/risk/fee_wall.py.
+
+
+def stop_fraction_floor(entry_leg="taker", maker_fill_probability=0.0,
+                        symbol=None):
+    """Stop floor for the entry leg this candidate will actually use.
+
+    Resolves decision/risk/fee_wall.min_stop_fraction and rounds it UP
+    (see _round_up), so it tracks the configured fee tier.
+    """
+    return _round_up(
+        min_stop_fraction(
+            symbol,
+            entry_leg=entry_leg,
+            maker_fill_probability=maker_fill_probability,
+        )
+    )
+
+
+# The taker floor at import time, for readers that want a named
+# constant. swing_stop_loss() re-derives per decision.
+MIN_VIABLE_STOP_FRACTION = stop_fraction_floor()
 
 # ATR14 on the 15m aggregate needs 15 buckets = 225 one-minute candles.
 SWING_MIN_1M_CANDLES = 225
@@ -88,18 +137,28 @@ def atr_15m(candles, precomputed=None):
     return atr14(buckets, 14)
 
 
-def swing_stop_loss(side, entry, atr_15m_value):
+def swing_stop_loss(side, entry, atr_15m_value, min_stop_fraction=None):
     """SL = entry -/+ max(SWING_STOP_ATR_MULT x 15m ATR, fee-wall floor).
 
     The same viability-by-construction clamp as the scalp geometry:
     quiet regimes get the fee-floor stop instead of producing geometry
     the decision layer then refuses (round-8 funnel: 487/952 fires).
+
+    ``min_stop_fraction`` overrides the floor for a maker entry; None
+    (the default) re-derives the taker floor from
+    decision/risk/fee_wall on every call, so the clamp tracks the
+    configured fee tier instead of a stale literal.
     """
     if atr_15m_value is None:
         return None
+    floor = (
+        stop_fraction_floor()
+        if min_stop_fraction is None
+        else float(min_stop_fraction)
+    )
     distance = max(
         atr_15m_value * SWING_STOP_ATR_MULT,
-        entry * MIN_VIABLE_STOP_FRACTION,
+        entry * floor,
     )
     if side == "BUY":
         return entry - distance
@@ -116,7 +175,8 @@ def swing_take_profit(side, entry, stop):
     return entry - risk * SWING_TP_R
 
 
-def swing_levels(side, entry, candles, precomputed_15m=None):
+def swing_levels(side, entry, candles, precomputed_15m=None,
+                 min_stop_fraction=None):
     """
     Full swing SL/TP pair from a 1m candle window.
 
@@ -130,6 +190,8 @@ def swing_levels(side, entry, candles, precomputed_15m=None):
     value = atr_15m(candles, precomputed=precomputed_15m)
     if value is None:
         return None, None, None
-    stop = swing_stop_loss(side, entry, value)
+    stop = swing_stop_loss(
+        side, entry, value, min_stop_fraction=min_stop_fraction
+    )
     target = swing_take_profit(side, entry, stop)
     return stop, target, value

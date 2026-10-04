@@ -21,6 +21,7 @@ date above after re-checking the exchange API and the official fee page:
 https://www.delta.exchange/fees
 """
 
+import os
 from dataclasses import dataclass
 
 
@@ -32,6 +33,10 @@ TAKER_FEE_RATE = 0.0005
 # calculator multiplies the fee by 1.18 — e.g. $20 fee -> $23.60 total.
 GST_RATE = 0.18
 FEE_GST_MULTIPLIER = 1.0 + GST_RATE
+
+# Operator override for the account's fee tier. Unset means "use the
+# tier measured from the journal" (see fee_discount()); set to pin it.
+FEE_DISCOUNT_ENV = "AEGIS_FEE_DISCOUNT"
 
 # GST-inclusive effective rates for call sites that consume a rate
 # directly instead of going through fee_rate(). 0.05% taker becomes
@@ -83,6 +88,24 @@ INSTRUMENTS = {
         contract_unit_currency="DOGE",
         lot_size=100.0,
         tick_size=0.000001,
+    ),
+    # Added 2026-10-03. Lot size and tick size are NOT guesses: both were
+    # read from Delta's public product endpoint
+    # (GET /v2/products, contract_type=perpetual_futures, state=live),
+    # which lists exactly six live perpetuals -- the four above plus
+    # these two. contract_value is the lot size; a wrong value mis-sizes
+    # every position by that ratio, silently.
+    "XRPUSD": InstrumentSpec(
+        symbol="XRPUSD",
+        contract_unit_currency="XRP",
+        lot_size=1.0,        # contract_value 1
+        tick_size=0.0001,     # tick_size 0.0001
+    ),
+    "PAXGUSD": InstrumentSpec(
+        symbol="PAXGUSD",
+        contract_unit_currency="PAXG",
+        lot_size=0.001,       # contract_value 0.001
+        tick_size=0.01,       # tick_size 0.01
     ),
 }
 
@@ -178,21 +201,285 @@ def round_trip_fee(symbol, quantity, entry_price, exit_price, order_type="taker"
     )
 
 
+def fee_discount():
+    """Fractional discount off the published fee, 0.0 to 1.0.
+
+    WHY THIS EXISTS (2026-10-03)
+    ---------------------------
+    Every profitability figure in docs/ and in the backtest corpus was
+    computed at Delta's LIST taker rate -- 0.05% + 18% GST = 0.059% per
+    side, 0.118% round trip. Accounts on a fee tier pay less.
+
+    THE MEASURED BASIS (what the account actually shows)
+    ---------------------------------------------------
+    The operator's account page reports two rupee figures against 140
+    trades: "Fees Discount" ~INR 250 and "Fees Saved" ~INR 257. Those
+    are the whole of the evidence, and they are an AMOUNT, not a rate.
+    A discount is only ``saved / fees_at_list``, so the page's number
+    cannot be turned into one without the traded notional, which the
+    page does not give. Anyone who quotes "the account is on a ~N%
+    tier" from these figures is inventing the denominator.
+
+    What settles it is a measurement, not a page:
+    execution/realised_fees.py reads the ``commission`` Delta puts on
+    every fill and reports the realised per-side rate, and
+    learning/realised_fee_tier.py aggregates those into the tier the
+    exchange actually applies.
+
+    MEASURED, NOT TYPED (2026-10-03)
+    --------------------------------
+    So the tier no longer has to be typed in. Precedence:
+
+    1. ``AEGIS_FEE_DISCOUNT`` set to a non-zero value -- an explicit
+       operator override. Highest precedence, always wins, so a sweep
+       or a temporary assumption is never silently overruled by the
+       journal.
+    2. Otherwise, the MEASURED taker discount from the journal, once it
+       has earned one: at least ``MIN_LEGS_FOR_TIER`` legs and
+       ``MIN_FILLS_FOR_TIER`` fills of real taker fills. Below that the
+       answer is "not measured yet" and the tier stays at list price,
+       which is the same behaviour as before this existed.
+    3. Otherwise 0.0 -- list price.
+
+    The measurement is made on TAKER legs only, like-for-like against
+    the modelled taker rate; a maker leg folded in would report part
+    tier discount and part maker rebate and would move whenever the
+    maker lever was used more or less, with no change to the account.
+
+    WHAT THIS CHANGES, STATED PLAINLY: once 30+ taker fills exist, every
+    fee number in the system -- backtests, paper, the live mirror, the
+    fee wall and the stop clamps derived from it -- moves to the
+    measured tier. That is the point, and it is also why the source is
+    inspectable: ``fee_discount_source()`` reports which of the three
+    branches answered, and the terminal's phase-16 panel prints it.
+    Exports taken before the switch keep their list-price numbers and
+    are not comparable to ones taken after; the panel says so.
+
+    Cached, NOT PER-CALL: the aggregation reads two journal files, and
+    ``fee_rate()`` is called inside backtest inner loops. The cache
+    refreshes when the journals change on disk (mtime + size) or after
+    ``_MEASURED_CACHE_SECONDS``, so a tier that arrives mid-session is
+    picked up without a restart and without re-parsing a multi-MB
+    journal per fee computation. Any failure falls back to list price:
+    a missing journal must never be able to fail a trade.
+
+    THE NUMBER THAT MATTERS FOR THE REVERSION PORTS: 78.8%
+    ---------------------------------------------------------
+    The reversion ports (VWAP Band, BB RSI, Keltner, RSI2) are
+    documented as "structurally fee-blocked, not signal-blocked": their
+    5m-ATR stops are ~0.1% of price while the wall demands 0.472%. The
+    discount that would close that gap is not marginal, it is
+    structural::
+
+        floor = 0.00472 * (1 - d)  <=  0.0010
+        =>  d = 0.788  ->  78.8%
+
+    So a 78.8% discount -- a ~4.7x cheaper fee tier -- is the
+    threshold at which the reversion ports stop being fee-blocked. INR
+    250 of discount over 140 trades is not evidence of anything close
+    to that, and no reversion-port verdict should be revisited on the
+    strength of the rupee figure. Anything below 78.8% leaves the ports
+    exactly where they are: refused by the wall, not by their filters.
+    The measured tier settles it either way.
+
+    Applied INSIDE fee_rate() rather than at call sites so that every
+    consumer -- backtest, paper, live mirror, geometry sweep -- moves
+    together. A discount applied in one place and not the others would
+    make the model disagree with itself.
+    """
+    override = _environment_discount()
+    if override is not None:
+        return override
+    measured = _measured_discount()
+    if measured is not None:
+        _note_measured_tier(measured)
+        return measured
+    return 0.0
+
+
+def fee_discount_source():
+    """Which branch answered: "env", "measured" or "list".
+
+    The panel and any report that quotes a fee number should say which
+    tier it was quoted at. A number without its source is a number
+    nobody can audit, which is the whole reason this function exists.
+    """
+    if _environment_discount() is not None:
+        return "env"
+    return "measured" if _measured_discount() is not None else "list"
+
+
+def _environment_discount():
+    """AEGIS_FEE_DISCOUNT as a discount, or None when unset/invalid.
+
+    None (not 0.0) is the "unset" answer so an explicit 0 -- an
+    operator forcing list price over a measured tier -- is honoured as
+    an override rather than being read as "no opinion".
+    """
+    raw = os.environ.get(FEE_DISCOUNT_ENV)
+    if raw is None:
+        return None
+    try:
+        discount = float(raw)
+    except (TypeError, ValueError):
+        return None
+    if discount <= 0.0:
+        # 0 and below mean "list price, explicitly". Returning 0.0
+        # here is correct and does not fall through to the measured
+        # tier -- that is the point of pinning it.
+        return 0.0
+    return min(discount, 0.99)
+
+
+def _measured_discount():
+    """The measured taker discount, or None when not earned yet."""
+    value = _measured_cache_get()
+    if value is not None:
+        return value
+    return None
+
+
+# (signature, value) pair for the measured tier. Signature is the
+# journals' (mtime, size); value is None when not yet measurable.
+_measured_cache = {"signature": None, "value": None, "at": 0.0}
+_measured_source = {"value": None}
+_MEASURED_CACHE_SECONDS = 30.0
+
+
+def _journals_signature():
+    """(mtime, size) per journal; None only when NEITHER is readable.
+
+    A journal that does not exist yet is normal, not broken: the
+    fill-level file is only created by the first live fill, and the
+    demo file only by the first recorded close. Treating "absent" as
+    "unmeasurable" would have silently pinned the tier at list price
+    for every install that had not yet produced both, which is the
+    exact failure this measurement exists to fix.
+    """
+    try:
+        from learning.realised_fee_tier import (
+            COMPLETED_TRADES_PATH,
+            REALISED_FEES_PATH,
+        )
+    except Exception:  # noqa: BLE001 - not measurable
+        return None
+    parts = []
+    readable = 0
+    for path in (COMPLETED_TRADES_PATH, REALISED_FEES_PATH):
+        try:
+            stat = os.stat(path)
+            parts.append((stat.st_mtime, stat.st_size))
+            readable += 1
+        except OSError:
+            parts.append(None)
+    if not readable:
+        return None
+    return tuple(parts)
+
+
+def _measured_cache_get():
+    import time
+
+    signature = _journals_signature()
+    now = time.monotonic()
+    cached = _measured_cache
+    fresh = (
+        cached["signature"] == signature
+        and (now - cached["at"]) < _MEASURED_CACHE_SECONDS
+    )
+    if fresh:
+        return cached["value"]
+    value = None
+    if signature is not None:
+        try:
+            from learning.realised_fee_tier import measured_discount
+
+            value = measured_discount()
+        except Exception:  # noqa: BLE001 - list price is always safe
+            value = None
+    cached.update({"signature": signature, "value": value, "at": now})
+    return value
+
+
+def _note_measured_tier(value):
+    """Print once per distinct tier, so a silent switch is never silent.
+
+    THE ARITHMETIC HERE WAS INVERTED (2026-10-04)
+    ----------------------------------------------
+    `value` is the DISCOUNT fraction, and ``fee_rate`` returns
+    ``list x (1 - value)``. So:
+
+        value = 0.0  ->  fee_rate returns 100% of list  ->  0% OFF list
+        value = 0.5  ->  fee_rate returns  50% of list  -> 50% OFF list
+
+    The old message printed ``(1.0 - value)`` for BOTH figures, so a
+    list-price tier (value=0.0) announced "100.00% off list taker
+    (fee_rate now returns 100.000% of list)" — two contradictory claims
+    in one line, in a fee-critical path, on every run. The second half
+    was right; the first was its exact inverse. That is the same shape
+    of error as the rest of this round: a derived label drifting away
+    from the number it describes.
+
+    It now also prints the realised ratio when the discount clamps to
+    zero, because the honest reason a measured tier lands on 0.0 is
+    worth seeing. A 0.0 discount clamped from a ratio ABOVE 1.0 means
+    the exchange charged MORE than the model assumes, not that the
+    account pays nothing — reporting "0% off" for that hides a data
+    problem behind a reassuring number.
+    """
+    if _measured_source["value"] == value:
+        return
+    first = _measured_source["value"] is None
+    _measured_source["value"] = value
+    off_pct = value * 100.0
+    of_list_pct = (1.0 - value) * 100.0
+    print(
+        "[FEES] tier now MEASURED from the journal: "
+        f"{off_pct:.2f}% off list taker "
+        f"(fee_rate now returns {of_list_pct:.3f}% of list). "
+        "AEGIS_FEE_DISCOUNT overrides this."
+    )
+    if off_pct <= 0.0:
+        try:
+            from learning.realised_fee_tier import effective_fee_tier
+
+            ratio = effective_fee_tier().get("taker", {}).get("ratio")
+        except Exception:  # noqa: BLE001 - reporting must never raise
+            ratio = None
+        if ratio is not None and ratio > 1.0:
+            print(
+                "[FEES] WARNING: the measured taker ratio is "
+                f"{ratio:.2f}x the modelled rate, so the implied "
+                "discount is negative and clamps to 0% off. The account "
+                "is being charged MORE than the model assumes, not "
+                "less. Check the commission/notional units in "
+                "execution/realised_fees.py before trusting any fee "
+                "number."
+            )
+    if first:
+        print(
+            "[FEES] exports taken before this point used list price and "
+            "are not comparable to ones taken after."
+        )
+
+
+
 def fee_rate(symbol, order_type="taker"):
     """
     Effective fee rate for the symbol and order type, INCLUSIVE of the
-    18% GST the exchange charges on trading fees.
+    18% GST the exchange charges on trading fees, MINUS any account
+    fee-tier discount.
 
-    Every call site multiplies notional x rate, so returning the GST-loaded
-    rate here makes every fee/PnL path (paper, backtest, live mirrors)
-    match the exchange's "total fees (inc. 18% GST)" number without any
-    site remembering GST itself.
+    Every call site multiplies notional x rate, so returning the
+    GST-loaded, discount-adjusted rate here makes every fee/PnL path
+    (paper, backtest, live mirrors) match the exchange's actual charge
+    without any site remembering GST or the tier itself.
     """
     spec = get_spec(symbol)
     rate = spec.taker_fee_rate if spec else TAKER_FEE_RATE
     if str(order_type).lower() == "maker":
         rate = spec.maker_fee_rate if spec else MAKER_FEE_RATE
-    return rate * FEE_GST_MULTIPLIER
+    return rate * FEE_GST_MULTIPLIER * (1.0 - fee_discount())
 
 
 def net_pnl(symbol, side, entry_price, exit_price, quantity,

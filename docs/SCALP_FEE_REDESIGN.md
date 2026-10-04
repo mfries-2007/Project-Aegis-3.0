@@ -132,3 +132,133 @@ whatever its win rate.
 3. ≥ 30 closed trades per strategy×regime on demo with positive net
    expectancy before any real-money reconsideration (Phase 10 gate,
    unchanged).
+
+## Amendment (2026-10-03): the wall is maker-aware, and still defaults off
+
+The wall above prices a taker/taker round trip. That was correct when every
+entry was a market order, and it stopped being correct once
+`decision/risk/maker_entry.py` began resting entries post-only.
+
+**The floor is now a function of the entry leg**, via
+`decision/risk/fee_wall.py`:
+
+| entry leg | round trip | floor |
+|---|---|---|
+| taker (legacy, default) | 2 × taker | 0.4720% |
+| maker entry | maker + taker | **0.3304%** |
+| post-only rest, filled with prob `p` | `p·maker + (1−p)·taker + taker` | `p=0.5` 0.4012%, `p=0.7` 0.3729%, `p=1` 0.3304% |
+
+The exit leg stays taker in every row, because a stop and a target are both
+marketable. The `2 × maker` figure (0.1888%) is wrong and must not be used:
+it prices the exit as a maker fill that never happens.
+
+Critically, **a rest is priced at the expected rate, not at p=1**. Under
+take-if-crossed, a rest the market crosses is cancelled and taken at taker.
+Admitting geometry on a guaranteed-maker floor admits trades that can pay
+0.357 of risk against a 0.25 budget — the wall inverts rather than relaxes.
+
+**Nothing is on by default.** `AEGIS_MAKER_FILL_PROBABILITY` unset means the
+taker floor, byte-identical stops, and every backtest export already on disk
+still describes the shipped system. Backtests are excluded regardless of the
+env var: `backtesting/cost_model.py` owns fills per trade.
+
+Measured effect on real candidates (269 across 4 symbols x 2 modes): at
+p=0.70 the maker floor admits **+42** extra trades, each needing between
+**42.2% and 66.1%** of its rests to fill before it pays for itself; at
+p=1.00 it admits +66, each needing **93.8–98.3%**. Those counts are one
+run, not a fixed property — the roster gates read live config, so the
+population moves as configuration changes. That fill rate is unmeasured,
+which is why the floor stays off. Full method and the
+`required_fill_probability()` inverse are in `MAKER_ENTRY_EXPERIMENT.md`.
+
+## Data-collection mode (2026-10-03) — the wall stands down on purpose
+
+The project's motto is to **collect trade data so the model can learn to
+decide**. That is not the same goal as maximising net P&L, and the two
+disagree: every profitability gate above is a trade counter. The fee wall
+refuses stops narrower than 0.472%; the geometry clamp widens every stop to
+at least 0.48% so the fee can be paid (0.48% is the wall's own floor at
+Delta's list tier, rounded UP to 0.01% — it is derived from
+`fee_wall.min_stop_fraction()`, not a second literal, so the clamp tracks
+the fee tier). Both encode "will this trade clear
+its own costs", which is the wrong question when the trade is worth taking
+for its label rather than its pnl.
+
+`AEGIS_COLLECTION_MODE=1` (`decision/collection_mode.py`) stands the
+economic gates down:
+
+| REMOVED | KEPT |
+|---|---|
+| fee wall (stop floor → 0) | roster enablement |
+| TP-distance floor (0.0045) | per-strategy confidence floors |
+| geometry stop clamp (`min_stop_fraction=0.0`) | regime alignment + multiplier |
+| | ML / evidence / decay dampeners |
+
+The gates that remain are the ones asking whether the setup looks like
+*anything* — which is exactly what the labels are meant to teach the model.
+Removing those too would not collect better data, it would collect noise the
+model then has to spend capacity learning to ignore.
+
+**Measured effect** (real strategies over the real archive, 4 symbols x 2
+modes): candidates surviving the economic gates 9 → 34, a **3.8x** uplift.
+
+### Why relaxing a gate is not the same as believing the trade
+
+Collection trades are chosen *because* they ignore the economics.
+`decision/regime_evidence.py` (`data/learning/evidence.json`) and
+`decision/decay_gate.py` (`decay_report.json`) damp live candidates using
+closed-trade outcomes, so feeding them these trades would teach the engine
+that the trades it should refuse are the ones worth taking. The failure
+would be silent — nothing errors, the numbers just degrade for reasons
+nobody can point at.
+
+Every collection trade is therefore stamped `collection_mode:
+data_collection` and excluded **inside the consumer** —
+`learning/evidence.py:build_evidence` and
+`learning/decay_monitor.py:check_records` — not at the loader. A loader
+filter is one new caller away from being bypassed (there are five callers of
+`build_evidence` in this repo plus the backtest launchers); a consumer
+filter cannot be forgotten without editing the thing it protects.
+
+Backtests are excluded regardless of the env var: they own their own cost
+model, and a flag that silently rewrote past results would make every stored
+export a claim about a configuration that no longer exists.
+
+### OPEN: collection data and the ML training frame (decided by the operator)
+
+`LearningDatabase.load_all()` feeds **six** consumers, and only two are
+protected by the filter above:
+
+| consumer | what it computes | protected? |
+|---|---|---|
+| `build_evidence` | per-cell expectancy → `regime_evidence` dampener | **yes** |
+| `check_records` | cell decay → `decay_gate` dampener | **yes** |
+| `build_memory` | nightly memory | no |
+| `build_frame` | **the ML training frame** | no |
+| `build_posteriors` | bayesian cells | no |
+| `group_recommendations` | recommendations | no |
+
+**`build_frame` is the one that needs a decision, and it is deliberately
+not made here.** It trains on `labels["pnl"]` — net P&L **including fees**.
+Collection trades are taken precisely because they waive the fee wall, so
+their P&L is depressed by a cost they were never meant to carry. Training
+on it does not merely add noise; it teaches the model to avoid setups that
+are perfectly good and were only traded for their label. The model would
+become confidently wrong in a specific, self-reinforcing way.
+
+Three defensible answers, and they are not equivalent:
+
+1. **Keep them out of the frame** (today's behaviour). Cleanest labels,
+   smallest dataset. Correct while the model is still early.
+2. **Include them, labelled on R-multiple or fee-free P&L** rather than net
+   P&L. Highest coverage *and* correct labels, because the outcome being
+   predicted ("did this setup reach its target before its stop") is
+   fee-independent by construction. This is the option that actually
+   serves the motto — it needs `build_frame` to branch on the
+   `collection_mode` tag and select the label accordingly.
+3. **Include them on net P&L.** Do not do this. It converts a coverage
+   problem into a label-noise problem and the resulting model is worse
+   than the one you started with.
+
+Until this is chosen, collection mode is safe to run (the two dampeners
+are protected) but its output is **not yet wired into the trainer**.

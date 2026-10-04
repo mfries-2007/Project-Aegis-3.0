@@ -49,13 +49,54 @@ def test_max_age_rebuild_skips_one_tick(monkeypatch):
     assert rebuilt == ["max_age"]
 
 
+def _available():
+    """The symbol set the rotation draws from."""
+    from app.services.symbol_service import symbol_service
+
+    return tuple(symbol_service.available())
+
+
 def test_pairs_exclude_dormant_symbols():
+    """Every available symbol trades unless it is explicitly dormant.
+
+    Policy change 2026-10-02: DORMANT_SYMBOLS is now EMPTY by default
+    (the operator asked for every symbol to trade, and SOL/DOGE are the
+    strongest legs), so the invariant under test is the EXCLUSION rule,
+    not a hardcoded two-symbol count. AEGIS_DORMANT_SYMBOLS restores
+    the old behaviour.
+    """
     pairs = _pairs()
     symbols = {s for s, _ in pairs}
     assert symbols.isdisjoint(DORMANT_SYMBOLS)
-    assert set(symbols) == {"BTCUSD", "ETHUSD"}
-    # Both modes per active symbol.
+    assert symbols, "rotation produced no pairs at all"
+    # Every mode is represented across the rotation.
     assert {m for _, m in pairs} == {"SCALP", "SWING"}
+    # Nothing available was silently dropped except the dormant set.
+    assert symbols.issuperset(
+        {s for s in _available() if s.upper() not in DORMANT_SYMBOLS}
+    )
+
+
+def test_dormant_env_override_restores_the_old_rotation(monkeypatch):
+    monkeypatch.setenv("AEGIS_DORMANT_SYMBOLS", "SOLUSD,DOGEUSD")
+    import importlib
+
+    importlib.reload(scanner)
+    try:
+        symbols = {s for s, _ in scanner._pairs()}
+        assert symbols.isdisjoint({"SOLUSD", "DOGEUSD"})
+        # Derived from the roster, not hardcoded. This test used to
+        # assert {"BTCUSD", "ETHUSD"} literally, which was correct only
+        # while those were the registered symbols -- adding XRPUSD and
+        # PAXGUSD (2026-10-03, Delta lists exactly six live perpetuals)
+        # made the literal wrong while the BEHAVIOITURE stayed right.
+        # The point of the test is that dormancy removes exactly the
+        # dormant set and nothing else, so it should be stated that way.
+        available = {s.upper() for s in _available()}
+        assert symbols == (available - {"SOLUSD", "DOGEUSD"})
+    finally:
+        monkeypatch.delenv("AEGIS_DORMANT_SYMBOLS", raising=False)
+        importlib.reload(scanner)
 
 
 def test_liveness_fires_once_per_hour_not_per_tick():
@@ -68,9 +109,11 @@ def test_liveness_fires_once_per_hour_not_per_tick():
     assert len(live) - before == 1
     row = live[-1]
     assert row["interval_s"] == scanner.INTERVAL_SECONDS
-    # Two active symbols x one mode each (opposite-mode rotation):
-    # one pair per symbol, not symbol x mode.
-    assert row["pairs"] == len(_pairs()) == 2
+    # One pair per active symbol (opposite-mode rotation), not
+    # symbol x mode. The count follows the active set rather than a
+    # fixed two-symbol assumption (policy change 2026-10-02).
+    assert row["pairs"] == len(_pairs())
+    assert row["pairs"] >= 1
 
 
 def test_pairs_assign_opposite_modes():
@@ -182,16 +225,24 @@ def test_scan_analyzes_fresh_bar_at_any_timer_phase(monkeypatch):
     first = scanner.scan_once()
     assert "skipped" not in first, first
     assert ticks["n"] == 1
-    # Second tick rotates to the next pair (ETHUSD) — the BTC pair
-    # itself dedupes when the rotation comes back around (third tick).
-    second = scanner.scan_once()
-    assert second["symbol"] == "ETHUSD"
-    assert ticks["n"] == 2
-    # Back to BTCUSD on the same bar: deduped, no re-analysis.
-    third = scanner.scan_once()
-    assert third == {"symbol": "BTCUSD", "mode": "SCALP",
+    visited = [first]
+
+    # Walk the whole rotation once. Each tick must advance to a
+    # different pair, and every one of them analyzes (the point of the
+    # regression: no pair is phase-skipped). The cycle length follows
+    # the active symbol count, which is 4 since 2026-10-02 — so this
+    # is written against len(_pairs()) rather than a hardcoded 2.
+    cycle = len(_pairs())
+    for _ in range(cycle - 1):
+        visited.append(scanner.scan_once())
+    assert ticks["n"] == cycle, "a rotated pair skipped its bar"
+
+    # Back to the FIRST pair on the same bar: deduped, no re-analysis.
+    again = scanner.scan_once()
+    assert again == {"symbol": visited[0]["symbol"],
+                     "mode": visited[0]["mode"],
                      "skipped": "bar_seen"}
-    assert ticks["n"] == 2
+    assert ticks["n"] == cycle, "bar was re-analyzed on the same candle"
 
 
 def test_scan_feeds_engine_price_for_scanned_symbol(monkeypatch):

@@ -166,23 +166,20 @@ class LearningDatabase:
             json.dumps(record, sort_keys=True, indent=2), encoding="utf-8"
         )
 
-        self.index_path.parent.mkdir(parents=True, exist_ok=True)
-        with self.index_path.open("a", encoding="utf-8") as stream:
-            stream.write(
-                json.dumps(
-                    {
-                        "trade_id": record["trade_id"],
-                        "source": record["source"],
-                        "symbol": record.get("symbol"),
-                        "strategy": record.get("strategy"),
-                        "closed_at": record.get("closed_at"),
-                        "pnl": record.get("pnl"),
-                        "result": record.get("result"),
-                    },
-                    sort_keys=True,
-                )
-                + "\n"
-            )
+        from core.jsonl_append import append_jsonl
+
+        append_jsonl(
+            {
+                "trade_id": record["trade_id"],
+                "source": record["source"],
+                "symbol": record.get("symbol"),
+                "strategy": record.get("strategy"),
+                "closed_at": record.get("closed_at"),
+                "pnl": record.get("pnl"),
+                "result": record.get("result"),
+            },
+            self.index_path,
+        )
         return "added", path
 
     def ingest_all(self, completed_trades=None, paper_trades=None, context_list=None):

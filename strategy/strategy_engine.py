@@ -8,13 +8,35 @@ from strategy.choch import CHOCHStrategy
 from strategy.vwap_reversion import VWAPReversionStrategy
 from strategy.registry import base_strategy_name, classes_for_symbol
 from decision.debug_gate import debug_enabled, maybe_print
+from decision import confidence_trace
 
 from config.strategy_config import (
+    _paused_strategies,
     get_min_confidence,
     get_regime_multiplier,
     get_symbol_params,
     is_strategy_enabled,
 )
+from decision.collection_mode import collection_confidence_floor
+
+
+def _trace_context(analysis):
+    """Indicator snapshot attached to every traced signal.
+
+    Built from the SAME analysis dict the strategy scored itself
+    against, so a trace record carries the evidence for the score (ADX
+    29.4 → +15 but not +7) rather than the score alone.
+    """
+    indicators = analysis.get("indicators") or {}
+    return {
+        "price": analysis.get("price"),
+        "trend": analysis.get("trend"),
+        "adx14": indicators.get("adx14"),
+        "rsi14": indicators.get("rsi14"),
+        "atr14": indicators.get("atr14"),
+        "macd": indicators.get("macd"),
+        "signal": indicators.get("signal"),
+    }
 
 
 class StrategyEngine:
@@ -25,6 +47,12 @@ class StrategyEngine:
         "structural_sl",
         "structural_tp",
         "invalidation_level",
+        # A strategy's PREFERRED entry level for a resting maker limit.
+        # Distinct from `entry`: reversion strategies enter at the
+        # extreme, so entry == current price and the maker verdict saw
+        # distance 0 -> TAKER, always. rest_level is the flush price
+        # they are actually willing to wait for.
+        "rest_level",
     )
 
     def __init__(self, symbol=None):
@@ -80,8 +108,17 @@ class StrategyEngine:
             setattr(strategy, attr, default)
         self._moulded = []
         for strategy in self.strategies:
+            # Key by the SHARED base name, not the per-symbol name.
+            # strategy.name is "BTC RSI Reversion"; the params blocks
+            # are written in base names ("RSI Reversion") to match
+            # every other gate lookup in this file. Using strategy.name
+            # here made moulding a silent no-op for every per-symbol
+            # subclass — the same keying bug round-8 fixed for the
+            # enabled/min_confidence tables, left unfixed for params.
             for param, value in (
-                get_symbol_params(symbol).get(strategy.name, {}).items()
+                get_symbol_params(symbol).get(
+                    base_strategy_name(strategy.name), {}
+                ).items()
             ):
                 if not hasattr(type(strategy), param):
                     continue
@@ -128,6 +165,16 @@ class StrategyEngine:
         trade_mode = analysis.get("trade_mode")
         self.apply_params(symbol)
 
+        # Resolve the nightly-memory pause set ONCE for the whole sweep
+        # (2026-10-02). is_strategy_enabled() stats memory.json to build
+        # it, and calling it per strategy meant ~13 stats per candle -
+        # 21,986 filesystem calls in a 3000-candle slice, ~3.8 s of a
+        # 61 s run, each stat ~0.17 ms behind Windows Defender. The 13
+        # reads land nanoseconds apart and the mtime cache returns the
+        # same set for all of them, so this changes nothing except how
+        # many times the filesystem is asked.
+        paused_strategies = _paused_strategies()
+
         for strategy in self.strategies:
 
             name = strategy.name
@@ -137,7 +184,9 @@ class StrategyEngine:
             gate_name = base_strategy_name(name)
 
             # Config layer decides whether this strategy runs at all.
-            if not is_strategy_enabled(symbol, gate_name, trade_mode):
+            if not is_strategy_enabled(
+                symbol, gate_name, trade_mode, paused=paused_strategies
+            ):
                 continue
 
             result = strategy.evaluate(analysis)
@@ -169,6 +218,23 @@ class StrategyEngine:
             for key in self.STRUCTURAL_KEYS:
                 if key in result:
                     normalized[key] = result[key]
+
+            # Captured BEFORE the regime multiplier so the trace can tell the
+            # scorer's own total apart from what the weighting did to it.
+            raw_confidence = normalized["confidence"]
+            confidence_parts = result.get("confidence_parts")
+            # Resolved for EVERY signal, not only the valid ones: the
+            # floor is the number being calibrated, so a trace that only
+            # carried it on survivors would be unable to answer "how many
+            # signals did this floor reject, and by how much".
+            # Collection-aware floor. This is the gate that actually
+            # binds: measured confidences run 34-51 against floors of
+            # 70-75, so under collection mode every candidate died here
+            # and the widened economic gates downstream never got to
+            # matter. Routed through collection_mode so there is ONE
+            # place that decides the floor, rather than this module and
+            # decision_engine disagreeing.
+            threshold = collection_confidence_floor(symbol, gate_name)
 
             side = normalized["side"]
             aligned = not (
@@ -218,8 +284,6 @@ class StrategyEngine:
             # -------------------------------------------------
 
             if normalized["valid"]:
-
-                threshold = get_min_confidence(symbol, gate_name)
 
                 if normalized["confidence"] < threshold:
 
@@ -325,6 +389,30 @@ class StrategyEngine:
                 normalized["confidence"] = floor
 
             results.append(normalized)
+
+            # Per-stage confidence trace (2026-10-02). One record per
+            # signal that actually fired a side — i.e. every candidate
+            # and every threshold rejection — so the funnel's counts and
+            # the score's composition can be reconciled. Disabled by
+            # default: record() costs one env read.
+            if confidence_trace.enabled():
+                try:
+                    confidence_trace.record(
+                        confidence_trace.build_entry(
+                            normalized=normalized,
+                            strategy_name=name,
+                            gate_name=gate_name,
+                            symbol=symbol,
+                            trade_mode=trade_mode,
+                            regime=regime,
+                            raw_confidence=raw_confidence,
+                            threshold=threshold,
+                            parts=confidence_parts,
+                            context=_trace_context(analysis),
+                        )
+                    )
+                except Exception:  # noqa: BLE001 - tracing never blocks
+                    pass
 
             if normalized["valid"]:
                 candidates.append(normalized)
