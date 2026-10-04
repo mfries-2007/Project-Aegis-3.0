@@ -205,21 +205,6 @@ def _encode_categoricals(frame, mappings=None):
     return encoded, codes
 
 
-def matrix(frame, mappings=None):
-    """Feature matrix (numpy float64, NaN = unknown) + target + codes."""
-    import numpy as np
-
-    encoded, codes = _encode_categoricals(frame, mappings)
-    columns = [
-        frame[name].to_numpy(dtype="float64", copy=True)
-        for name in NUMERIC_FEATURES
-    ]
-    columns.extend(
-        encoded[name].to_numpy(dtype="float64")
-        for name in CATEGORICAL_FEATURES
-    )
-    feature_names = list(NUMERIC_FEATURES) + list(CATEGORICAL_FEATURES)
-
 def _numeric_features(frame):
     """Whole-column numeric feature + categorical/label construction."""
     import numpy as np
