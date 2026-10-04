@@ -743,3 +743,129 @@ class AnalyticsPanel(QWidget):
             .replace("<", "&lt;")
             .replace(">", "&gt;")
         )
+        body += self._render_advisory_state(theme)
+        return body
+
+    def _render_advisory_state(self, theme) -> str:
+        """The ML layer, next to the fee tier it also distorts.
+
+        Same reasoning as the fee drift above, applied to the model: an
+        unmeasured or untrusted component is not a neutral one. A
+        multiplier sitting at 1.0 forever LOOKS like "the model is
+        leaving my decisions alone", when the honest reading is "the
+        model has never had anything to say". Those need different
+        fixes, and only one of them is a wait.
+
+        Reads only `learning/` and `data/`, never `execution/` --
+        tests/test_execution_safety.py forbids app/ from importing the
+        execution layer, and the fee tier already pays that price by
+        receiving its data through phase_analytics_service.
+        """
+        try:
+            from learning.advisor_state import advisory_state
+        except Exception:  # noqa: BLE001 - a panel must never crash
+            return ""
+        try:
+            state = advisory_state()
+        except Exception:  # noqa: BLE001 - unreadable data is not a crash
+            return (
+                "<p style='color:%s;'>ML layer state unavailable.</p>"
+                % theme.color("warn")
+            )
+        if not state.get("available"):
+            return (
+                "<p style='color:%s;'>No advisory journal yet.</p>"
+                % theme.color("text_dim")
+            )
+
+        rows = []
+        total = state.get("advisories") or 0
+        histogram = state.get("verdicts") or {}
+        top = sorted(histogram.items(), key=lambda kv: -kv[1])[:4]
+        summary = ", ".join(f"{name} {count}" for name, count in top) or "--"
+
+        # The headline. If the multiplier has never moved, the model
+        # cannot have influenced a single decision, and reporting the
+        # multiplier as if it were a tuned parameter would be a lie.
+        if state.get("never_advised"):
+            token = "warn"
+            gate = (
+                "<span style='color:%s;font-weight:bold;'>NEVER ADVISED"
+                "</span> &mdash; multiplier 1.0 and untrusted on all "
+                "%s rows; nothing the ML layer did could have changed a "
+                "trade" % (theme.color("warn"), total)
+            )
+        else:
+            token = "win" if state.get("trusted_rate") else "text_dim"
+            gate = "%s%% trusted" % (
+                round((state.get("trusted_rate") or 0) * 100, 2)
+            )
+
+        rows.append(self._kv_row("Advisories recorded", total))
+        rows.append(self._kv_row("Verdicts", self._escape(summary)))
+        rows.append(self._kv_row("Model gate", gate))
+        rows.append(self._kv_row(
+            "Moved a multiplier",
+            f"{state.get('rows_moved') or 0} of {total}",
+        ))
+        rows.append(self._kv_row(
+            "Carried a probability",
+            state.get("rows_with_probability") or 0,
+        ))
+        rows.append(self._kv_row(
+            "Scored against trades",
+            (
+                f"{state.get('scored_buckets')} scorable bucket(s), "
+                f"verdict {state.get('verdict')}"
+            ),
+        ))
+
+        drift = state.get("drift") or {}
+        if not drift.get("available"):
+            # Unmeasured is not stable, and it is not drift either.
+            drift_text = (
+                "<span style='color:%s;'>NOT MEASURED</span> "
+                "&mdash; no drift verdict has been evaluated; this is not "
+                "the same as a clean result"
+                % theme.color("warn")
+            )
+        else:
+            names = drift.get("drifted_features") or []
+            drift_text = (
+                "<span style='color:%s;font-weight:bold;'>%s</span>"
+                % (
+                    theme.color("loss" if drift.get("drifted") else "win"),
+                    "DRIFTED" if drift.get("drifted") else "STABLE",
+                )
+                + (
+                    " &mdash; " + self._escape(", ".join(names[:4]))
+                    + (f" (+{len(names) - 4} more)" if len(names) > 4 else "")
+                    if names
+                    else ""
+                )
+            )
+            if drift.get("confidence_multiplier") is not None:
+                drift_text += (
+                    f" &middot; confidence multiplier "
+                    f"{drift.get('confidence_multiplier')}"
+                )
+            if drift.get("eligible_rows") is not None:
+                drift_text += (
+                    f" on {drift.get('eligible_rows')} rows"
+                )
+        rows.append(self._kv_row("Model drift", drift_text))
+
+        body = (
+            "<p><b>ML advisor &mdash; live state</b></p>"
+            "<table width='100%' cellpadding='3'>"
+            + "".join(rows) + "</table>"
+        )
+        if state.get("never_advised"):
+            body += (
+                "<p style='color:%s;font-size:90%%;'>The advisor is being "
+                "consulted and is declining to answer, every time. That is "
+                "a sample-size or threshold problem in "
+                "<code>learning/advisor.py</code>, not a passing result: "
+                "an unconsulted model and a consulted-and-silent one "
+                "differ only in the log.</p>" % theme.color(token)
+            )
