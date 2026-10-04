@@ -8884,3 +8884,13 @@
 {"confidence": 53, "event": "REJECT", "mode": "SCALP", "symbol": "SOLUSD", "ts": 1791094581, "why": "conf<70+not_valid"}
 {"confidence": 52, "event": "REJECT", "mode": "SWING", "symbol": "DOGEUSD", "ts": 1791094633, "why": "conf<70+not_valid"}
 {"confidence": 57, "event": "REJECT", "mode": "SCALP", "symbol": "XRPUSD", "ts": 1791094638, "why": "conf<70+not_valid+no_trigger_stamp"}
+{"confidence": 34, "event": "REJECT", "mode": "SWING", "symbol": "PAXGUSD", "ts": 1791094694, "why": "conf<70+not_valid+no_trigger_stamp+no_side"}
+{"confidence": 37, "event": "REJECT", "mode": "SCALP", "symbol": "BTCUSD", "ts": 1791094750, "why": "conf<70+not_valid+no_trigger_stamp+no_side"}
+{"confidence": 56, "event": "REJECT", "mode": "SWING", "symbol": "ETHUSD", "ts": 1791094770, "why": "conf<70+not_valid+no_trigger_stamp+no_side"}
+{"confidence": 48, "event": "REJECT", "mode": "SCALP", "symbol": "SOLUSD", "ts": 1791094792, "why": "conf<70+not_valid"}
+{"confidence": 40, "event": "REJECT", "mode": "SWING", "symbol": "DOGEUSD", "ts": 1791094824, "why": "conf<70+not_valid+no_trigger_stamp+no_side"}
+{"confidence": 49, "event": "REJECT", "mode": "SCALP", "symbol": "XRPUSD", "ts": 1791094843, "why": "conf<70+not_valid+no_trigger_stamp"}
+{"confidence": 34, "event": "REJECT", "mode": "SWING", "symbol": "PAXGUSD", "ts": 1791094879, "why": "conf<70+not_valid+no_trigger_stamp+no_side"}
+{"confidence": 69, "event": "REJECT", "mode": "SCALP", "symbol": "BTCUSD", "ts": 1791094901, "why": "conf<70+not_valid+no_trigger_stamp+no_side"}
+{"confidence": 78, "event": "REJECT", "mode": "SWING", "symbol": "ETHUSD", "ts": 1791094940, "why": "not_valid+no_trigger_stamp+no_side"}
+{"confidence": 48, "event": "REJECT", "mode": "SCALP", "symbol": "SOLUSD", "ts": 1791094972, "why": "conf<70+not_valid+no_trigger_stamp+no_side"}

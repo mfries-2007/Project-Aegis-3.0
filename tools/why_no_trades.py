@@ -60,12 +60,21 @@ def main():
         print("=" * 70)
         print(f"{sym}   regime={analysis.get('regime')}")
         print("=" * 70)
+        # evaluate() returns a DICT whose "strategies" key holds the
+        # per-strategy rows; iterating the dict itself yields keys, not
+        # results, which is why the first run printed nothing at all.
         try:
-            results = engine.evaluate(analysis, symbol=sym)
+            out = engine.evaluate(analysis, symbol=sym)
         except Exception as error:  # noqa: BLE001 - diagnostic tool
             print(f"  evaluate() raised: {type(error).__name__}: {error}")
             continue
-        rows = list(getattr(results, "strategies", None) or results or [])
+        if not isinstance(out, dict):
+            print(f"  unexpected return type: {type(out).__name__}")
+            continue
+        rows = out.get("strategies") or []
+        print(f"  SELECTED: {out.get('strategy')} "
+              f"valid={out.get('valid')} side={out.get('side')} "
+              f"conf={out.get('confidence')} :: {out.get('reason')}")
         for r in rows:
             if not isinstance(r, dict):
                 continue

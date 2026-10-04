@@ -544,16 +544,23 @@ def _label_seconds(eligible, positions, minutes):
 
     `start` is the entry, derived by walking the holding period back from
     the exit. With no holding period the interval is a point at the exit.
+
+    `positions` is coerced to integer because `pandas.iloc` rejects a
+    Python list of ints when it arrives as a float or object array — and
+    this is called from both the trainer and tests with different types.
     """
+    import numpy as np
     import pandas as pd
 
+    index = np.asarray(positions, dtype="int64").reshape(-1)
     closed = pd.to_datetime(
-        eligible["closed_at"].iloc[positions], errors="coerce", utc=True,
+        eligible["closed_at"].iloc[index], errors="coerce", utc=True,
     )
     ends = closed.astype("int64").to_numpy(dtype="float64") / 1e9
     if minutes is None:
         return ends, ends
-    return ends - minutes[positions] * 60.0, ends
+    holding = np.asarray(minutes, dtype="float64").reshape(-1)
+    return ends - holding[index] * 60.0, ends
 
 
 def _purge_overlapping(eligible, train_positions, test_positions, minutes,
