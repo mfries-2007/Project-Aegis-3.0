@@ -16,6 +16,22 @@ from config.instruments import lot_size
 ASSUMED_LEVERAGE = 1.0
 
 
+def _offer_waives_exit():
+    """True when the account is enrolled in the Scalper Offer.
+
+    Guarded by identity against DEFAULT_FEE_RATE at the call site, so a
+    caller who passed an explicit rate keeps exactly what they asked
+    for -- the offer describes the ACCOUNT's schedule, not a request
+    to reprice a specific trade.
+    """
+    try:
+        from decision.risk.fee_wall import EXIT_FREE, resolve_exit_leg
+
+        return resolve_exit_leg() == EXIT_FREE
+    except Exception:  # noqa: BLE001 - measurement must not break a write
+        return False
+
+
 def result_label(pnl):
     if pnl > 0:
         return "WIN"
@@ -54,7 +70,14 @@ def compute_correction(
     else:
         price_difference = exit_price - entry
 
-    fees = (entry + exit_price) * quantity * fee_rate
+    # One flat rate cannot price two legs separately, so the Scalper
+    # Offer reaches this correction as a waiver on the EXIT term only.
+    # Without it, every paper and journal R-multiple shown in the
+    # terminal overstates its own costs. The entry leg is never waived.
+    if fee_rate is DEFAULT_FEE_RATE and _offer_waives_exit():
+        fees = entry * quantity * fee_rate
+    else:
+        fees = (entry + exit_price) * quantity * fee_rate
     pnl = round(price_difference * quantity - fees, 8)
 
     r_multiple = None

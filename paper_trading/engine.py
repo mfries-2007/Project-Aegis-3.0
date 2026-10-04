@@ -42,6 +42,22 @@ chased. Hummingbot's order-refresh default, adapted to bars."""
 MAKER_REST_TIMEOUT_SECONDS = 12 * 60
 
 
+def _exit_leg_rate(symbol):
+    """The exit-leg rate this schedule actually pays, 0.0 when waived.
+
+    Deliberately routed through decision.risk.fee_wall.resolve_exit_leg
+    rather than re-reading the env var here: the account schedule has
+    exactly one source of truth, and a second reader is how the paper
+    engine and the live engine drift into disagreeing about whether a
+    close is charged.
+    """
+    from decision.risk.fee_wall import EXIT_FREE, resolve_exit_leg
+
+    if resolve_exit_leg() == EXIT_FREE:
+        return 0.0
+    return instrument_fee_rate(symbol, "taker")
+
+
 class RestingEntry:
     """A post-only limit entry waiting for price to retrace into it.
 
@@ -593,11 +609,17 @@ class PaperTradingEngine:
             entry_rate = self.fee_rate
         else:
             entry_rate = instrument_fee_rate(position.symbol, "taker")
-        exit_rate = (
-            self.fee_rate
-            if self.fee_rate is not None
-            else instrument_fee_rate(position.symbol, "taker")
-        )
+        # Exit leg. A flat test override still wins (a test that pins a
+        # fee is entitled to pin it), but the PRODUCTION path used to
+        # hardcode the list taker rate, so the paper journal claimed a
+        # closing fee the Scalper Offer does not bill -- and every
+        # R-multiple in the terminal was understated by it.
+        if self.fee_rate is not None:
+            exit_rate = self.fee_rate
+        elif _exit_leg_rate(position.symbol) == 0.0:
+            exit_rate = 0.0
+        else:
+            exit_rate = instrument_fee_rate(position.symbol, "taker")
         # Round-trip economics identical to TradeManager/backtests:
         # entry leg at the entry price, exit leg at the exit price.
         fee = (
