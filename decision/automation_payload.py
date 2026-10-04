@@ -36,6 +36,12 @@ def automation_decision(analysis, decision, trade_candidate, price):
         "confirmations": trade_candidate.get(
             "confirmations"
         ),
+        # Decision-origin stamp (execution/latency.py). This payload is
+        # a hand-rebuilt dict, so anything omitted is lost in transit
+        # with no error: when the stamp was missing here, every
+        # decision_to_* segment was never written and decision_to_ack_ms
+        # - the headline number - read null in all 208 journal rows.
+        "decided_at_epoch_ms": decision.get("decided_at_epoch_ms"),
         "position_size": decision.get("position_size"),
         "recommended_leverage": decision.get("recommended_leverage"),
         "leverage": decision.get("leverage"),

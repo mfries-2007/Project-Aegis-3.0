@@ -48,6 +48,25 @@ def _fill_sort_key(row):
     return (str(row.get("created_at") or ""), str(row.get("id") or ""))
 
 
+def _predates_open(created_at, opened_at_epoch_ms):
+    """True if a fill row is older than the trade it was matched to.
+
+    A fill cannot exist before the entry was placed, so this is a hard
+    impossibility rather than a heuristic. An unparseable or missing
+    stamp returns False (keep the candidate) because discarding a real
+    fill loses the measurement, while keeping a stale one only risks a
+    value the sign guard downstream will catch anyway.
+    """
+    if opened_at_epoch_ms is None or not created_at:
+        return False
+    from execution.latency import _parse_epoch_ms
+
+    fill_ms = _parse_epoch_ms(created_at)
+    if fill_ms is None:
+        return False
+    return fill_ms < float(opened_at_epoch_ms) - 1000.0
+
+
 def _testnet_product_symbols():
     """product_id -> symbol for the testnet, from the same dynamic
     resolution the order manager uses (static verified fallback)."""
@@ -164,12 +183,32 @@ class DemoTradeRecorder:
         created_at = None
         try:
             side = state.get("side")
+            order_id = state.get("order_id")
+            opened_at = state.get("opened_at_epoch_ms")
+            # Matching by side ALONE is the root cause of every
+            # impossible ack_to_fill_ms in the journal: _load_fills
+            # returns every fill on the account oldest-first, so the
+            # match resolved to a stale order from days earlier and
+            # re-used it for 200 records across three days. Prefer the
+            # exact order_id; fall back to side + a time bound that
+            # excludes anything older than this trade was opened.
+            fallback = None
             for row in fills or []:
                 if str(row.get("side") or "").upper() != side:
                     continue
-                created_at = row.get("created_at")
-                if created_at:
+                stamp = row.get("created_at")
+                if not stamp:
+                    continue
+                row_order_id = row.get("order_id")
+                if order_id is not None and row_order_id == order_id:
+                    created_at = stamp
                     break
+                if fallback is None and not _predates_open(
+                    stamp, opened_at
+                ):
+                    fallback = stamp
+            if created_at is None:
+                created_at = fallback
         except Exception:  # noqa: BLE001 - never break the close path
             created_at = None
         try:

@@ -60,6 +60,13 @@ from core.paths import DATA_DIR
 
 LATENCY_PATH = DATA_DIR / "execution" / "demo_latency.jsonl"
 
+# A fill cannot precede the order that caused it. Anything past this
+# much negative is not a slow fill, it is a mismatched pair - the two
+# timestamps come from different trades. The journal held 82 such rows
+# around -1.2e9 ms, every one of them WRITTEN, because nothing between
+# the subtraction and the file checked the sign.
+MAX_PLAUSIBLE_LATENCY_MS = 60_000.0
+
 # Segments kept per record; anything missing stays null rather than
 # being invented, so a missing fill is visibly missing.
 SEGMENTS = (
@@ -95,6 +102,7 @@ class LatencyTrace:
         self._fill = None
         self._ack_epoch_ms = None
         self.fill_time_source = None
+        self.fill_time_reason = None
         self._t0 = time.perf_counter()
 
     # -- stage stamps ------------------------------------------------
@@ -151,9 +159,20 @@ class LatencyTrace:
             if fill_epoch_ms is not None:
                 self.fill_time_source = "exchange_created_at"
                 if self._ack_epoch_ms is not None:
-                    self.segments["ack_to_fill_ms"] = (
-                        fill_epoch_ms - self._ack_epoch_ms
-                    )
+                    gap = fill_epoch_ms - self._ack_epoch_ms
+                    # Refuse rather than publish. A negative or
+                    # absurd gap means this fill belongs to a
+                    # DIFFERENT order, and writing it corrupts the
+                    # median an operator reads to judge the venue.
+                    if gap < -MAX_PLAUSIBLE_LATENCY_MS:
+                        self.fill_time_source = "impossible_value"
+                        self.fill_time_reason = (
+                            "exchange fill predates its own "
+                            "acknowledgement by %d ms; the fill row is "
+                            "not this order's" % round(-gap)
+                        )
+                        return self
+                    self.segments["ack_to_fill_ms"] = gap
                 if self.decided_at_epoch_ms:
                     self.segments["decision_to_fill_ms"] = (
                         fill_epoch_ms - float(self.decided_at_epoch_ms)
@@ -182,6 +201,10 @@ class LatencyTrace:
             "order_id": self.order_id,
             "decided_at_epoch_ms": self.decided_at_epoch_ms,
             "fill_time_source": self.fill_time_source,
+            # Why a fill time was refused. None when it was accepted,
+            # so "we measured nonsense" and "we never measured" stay
+            # two distinct states in the journal rather than one null.
+            "fill_time_reason": self.fill_time_reason,
             "latency_ms": {
                 key: _round(self.segments.get(key)) for key in SEGMENTS
             },
