@@ -1,0 +1,15 @@
+{
+  "context_excluded": [],
+  "duration_seconds": 0.0,
+  "eligible_rows": 0,
+  "ev_at_cutoff": 0.0,
+  "folds": 5,
+  "kept_previous": true,
+  "oos_auc": null,
+  "samples_at_cutoff": 0,
+  "ship": false,
+  "ship_reasons": [],
+  "skipped": "only 0 eligible rows (< 30); keeping previous model",
+  "trained_at": "2026-10-03T08:01:11+00:00",
+  "trained_through": null
+}

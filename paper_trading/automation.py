@@ -74,13 +74,46 @@ MAX_AUTO_ENTRIES_PER_DAY = 20
 # Guards unchanged: per-symbol one-position, daily fee cap,
 # loss-streak pause, kill switch.
 PAPER_ACCRUAL_MIN_CONFIDENCE = 70
-# Stricter confirmations compensate for the lower confidence floor:
-# the 2026-09-28 evidence pass showed live candidates only reach
-# p90 = 73 (a 75 floor ≈ never fires), while the backtest's profitable
-# band is 85+. The accrual tier exists to collect stamped rows so the
-# trigger-confirmed 65+ band can be validated on live data — trading
-# nothing collects nothing. The verdict engine's trigger + volume
-# stamps keep the rows measuring real setups, not noise.
+# Which verdict stamps a WATCH candidate must carry to be accepted
+# into PAPER_SYSTEM accrual.
+#
+# 2026-10-02 RE-MEASURED on the LIVE tick population — 1073 REJECT rows
+# that app/services/always_on_scanner.py wrote today, per symbol/mode
+# (not a replay; these are the ticks the running system actually saw):
+#
+#   symbol/mode    n     p50  p90  max   >=65   >=70
+#   BTCUSD SCALP   525    45   73   83     77     65
+#   ETHUSD SWING   548    47   73   80     96     73
+#
+# This CORRECTS an earlier note on this constant, which cited a
+# 125-tick replay as measuring "conf >= 70 on 0/125, max 63". That
+# replay was too small and was wrong about the live system: 138 ticks
+# today cleared 70 outright. Confidence was never the binding
+# constraint.
+#
+# The trigger stamp IS rare (~2%), and requiring BOTH stamps makes the
+# tier unreachable in practice. An earlier revision relaxed the
+# requirement to volume-only on that basis. IT HAS BEEN REVERTED,
+# because the blocker analysis above shows the relaxation buys exactly
+# nothing:
+#
+#   blocker token   today (of 1073 ticks)
+#   not_valid          1071
+#   no_trigger_stamp   1056
+#   no_side             984
+#   conf<65             900
+#
+# `valid` is False on 1071/1073 ticks, and decision_engine forces
+# side="WAIT" when the strategy reports valid=False — which is what
+# makes no_side and no_trigger_stamp follow. So all 138 ticks that
+# cleared confidence >= 70 still died on validity. Zero rows are
+# admitted under either stamp set. Loosening an entry-quality gate to
+# fix a problem the gate is not causing is the wrong trade, and it
+# broke test_accrual_tier_requires_trigger, which pins this contract
+# deliberately.
+#
+# REAL BLOCKER: the strategy `valid` flag, upstream of every gate here.
+# Fix that before touching stamps or the confidence floor.
 PAPER_ACCRUAL_CONFIRMATIONS = {"trigger", "volume"}
 
 # EXPECTANCY-SCALED SIZING (2026-09-27 operator lever): flat 1-lot means

@@ -32,6 +32,7 @@ disarmed layer cancels any live rest (REST_CANCELLED_DISARMED).
 """
 
 import json
+import logging
 import os
 import threading
 from datetime import datetime, timezone
@@ -57,6 +58,16 @@ class MakerRestService:
     def __init__(self):
         self._rests = {}
         self._lock = threading.Lock()
+        # Announce the flag state at construction. A feature switch you
+        # cannot see from the outside is indistinguishable from one that
+        # silently failed to apply -- and the whole point of this file
+        # is that the maker path is measurably different from taker.
+        logging.getLogger("root").info(
+            "MAKER ENTRY: %s (AEGIS_MAKER_ENTRY=%s)",
+            "ARMED - post-only entries, maker fee rate"
+            if self.enabled() else "OFF - taker entries",
+            os.environ.get("AEGIS_MAKER_ENTRY", "<unset>"),
+        )
 
     # -------------------------------------------------
     # Feature switch
@@ -141,6 +152,7 @@ class MakerRestService:
                     "limit_price": rest["limit_price"],
                     "ticks_waited": rest["ticks_waited"],
                     "strategy": rest["strategy"],
+                    "order_id": rest.get("order_id"),
                     "intended_entry_price": rest["limit_price"],
                     "fill_price": self._fill_price(
                         rest.get("product_id"), rest["limit_price"]
@@ -183,6 +195,7 @@ class MakerRestService:
                     "limit_price": rest["limit_price"],
                     "price": price,
                     "strategy": rest["strategy"],
+                    "order_id": rest.get("order_id"),
                     "stop_loss": rest.get("stop_loss"),
                     "take_profit": rest.get("take_profit"),
                     "opened_at": rest.get("opened_at"),
@@ -196,6 +209,7 @@ class MakerRestService:
                     "side": rest["side"],
                     "price": price,
                     "strategy": rest["strategy"],
+                    "order_id": rest.get("order_id"),
                     "stop_loss": rest.get("stop_loss"),
                     "take_profit": rest.get("take_profit"),
                     "opened_at": rest.get("opened_at"),
@@ -220,6 +234,7 @@ class MakerRestService:
                     "limit_price": rest["limit_price"],
                     "ticks_waited": rest["ticks_waited"],
                     "strategy": rest["strategy"],
+                    "order_id": rest.get("order_id"),
                 }
             )
             self._record(
@@ -230,6 +245,7 @@ class MakerRestService:
                     "limit_price": rest["limit_price"],
                     "ticks_waited": rest["ticks_waited"],
                     "strategy": rest["strategy"],
+                    "order_id": rest.get("order_id"),
                     "stop_loss": rest.get("stop_loss"),
                     "take_profit": rest.get("take_profit"),
                     "opened_at": rest.get("opened_at"),
@@ -327,6 +343,7 @@ class MakerRestService:
                     "side": rest["side"],
                     "limit_price": rest["limit_price"],
                     "strategy": rest["strategy"],
+                    "order_id": rest.get("order_id"),
                     "reason": reason,
                 }
             )
@@ -436,8 +453,9 @@ class MakerRestService:
                 ),
                 **payload,
             }
-            with open(MAKER_EVENTS_PATH, "a", encoding="utf-8") as handle:
-                handle.write(json.dumps(row, sort_keys=True) + "\n")
+            from core.jsonl_append import append_jsonl
+
+            append_jsonl(row, MAKER_EVENTS_PATH)
         except OSError as error:
             print("[MAKER REST] record failed:", error)
 

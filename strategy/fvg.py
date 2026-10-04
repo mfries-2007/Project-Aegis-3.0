@@ -14,6 +14,8 @@ strategy fires. An FVG's expectancy lives in the retrace into the
 zone; entries while price is extended past it are chasing the impulse
 that created the gap. Detector quality/structure scoring is untouched.
 """
+import os
+
 from strategy.base_strategy import BaseStrategy
 from strategy.helpers import (
     make_result,
@@ -361,10 +363,36 @@ class FVGStrategy(BaseStrategy):
             safe_dict(analysis.get("indicators")).get("atr14")
         )
 
+        # STOP BUFFER MULTIPLE (2026-10-03)
+        # -----------------------------
+        # Measured, not guessed. The fee-free research corpus over 604
+        # labelled candidates says FVG has the BEST signal in the
+        # library -- 47.3% wins, +0.419R gross -- and still loses
+        # 7.845R per trade, because its stops average 0.038% of price
+        # against a 0.118% round trip. The toll is round_trip /
+        # stop_fraction, so a 0.038% stop carries 3.12R of fees before
+        # the trade has done anything.
+        #
+        # 0.25 x ATR14 is that 0.038%. ADX Pullback, the only strategy
+        # whose edge survives its toll, places stops at ~0.270% and
+        # carries 0.437R.
+        #
+        # Overridable so the width can be A/B'd WITHOUT editing this
+        # file between runs: AEGIS_FVG_STOP_MULT=1.8, and so on. The
+        # default stays at the historical 0.25 so an unset environment
+        # reproduces existing behaviour exactly.
+        #
+        # Widening the stop does NOT free lunch: it widens the target
+        # too, so the win rate falls. Whether the trade is worthwhile
+        # is a measurement, not an assumption -- re-run
+        # tools.research_scan + tools.research_analyze at a given
+        # multiplier and compare net_R.
+        stop_mult = num(os.environ.get("AEGIS_FVG_STOP_MULT")) or 0.25
+
         if atr is not None and atr > 0:
-            buffer = atr * 0.25
+            buffer = atr * stop_mult
         else:
-            buffer = abs(upper_edge - lower) * 0.25
+            buffer = abs(upper_edge - lower) * stop_mult
 
         if side == "BUY":
             structural_sl = lower - buffer

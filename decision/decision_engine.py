@@ -263,6 +263,46 @@ from decision.narrative_engine import NarrativeEngine
 from decision.prediction.next_candle_predictor import NextCandlePredictor
 
 
+def _market_context_kwargs(analysis, candles, price):
+    """Market-context kwargs for the research-candidate capture.
+
+    Isolated in a helper because it must never be able to break a trading
+    decision. The research hook is a DIAGNOSTIC: if computing context
+    raised, it would take down every live decision to serve a corpus
+    write. So this returns {} on any failure and the row is simply written
+    without context fields — which the schema already handles with
+    documented defaults.
+
+    Session comes from the CANDLE timestamp (not the wall clock) for the
+    same reason the rest of decide() does: a backtest crossing real
+    midnight must not flip sessions mid-run.
+    """
+    try:
+        from learning.corpus_schema import market_context
+
+        analysis = analysis if isinstance(analysis, dict) else {}
+        indicators = analysis.get("indicators") or {}
+        stamp = candles[-1].get("time") if candles else None
+        session = None
+        if stamp is not None:
+            from decision.session_engine import SessionEngine
+
+            session = (SessionEngine().calculate_at(stamp) or {}).get(
+                "session"
+            )
+        return {
+            "context": market_context(
+                candles,
+                price,
+                indicators=indicators,
+                regime=analysis.get("regime"),
+                session=session,
+            )
+        }
+    except Exception:  # noqa: BLE001 - a diagnostic must never break a trade
+        return {}
+
+
 class DecisionEngine:
 
     def __init__(self):
@@ -672,6 +712,8 @@ class DecisionEngine:
                         clears_fee_wall(
                             current_price,
                             abs(float(current_price) - float(structural_sl)),
+                            symbol=analysis.get("symbol"),
+                            **_maker_wall_kwargs(_maker_probability),
                         )
                         if structural_sl is not None
                         else False
@@ -684,6 +726,25 @@ class DecisionEngine:
                     ),
                     structural_ok=structural_ok,
                     time=(candles[-1].get("time") if candles else None),
+                    # MARKET CONTEXT (schema extension, 2026-10-04).
+                    # The row used to carry only the strategy's own
+                    # proposal, which left PM-2 with five features that
+                    # were all functions of it, and left PM-4 with no
+                    # market series at all. See learning/corpus_schema.py.
+                    #
+                    # Passed as ONE optional dict rather than a dozen
+                    # named kwargs so this call site stays readable and
+                    # the recorder's signature keeps its old shape for
+                    # any other caller. All of it is entry-time: it reads
+                    # the window up to and including the entry bar.
+                    #
+                    # `session` is computed HERE rather than reusing the
+                    # variable further down (line ~1004) because that is
+                    # evaluated AFTER this hook; reading it would capture
+                    # a stale or unbound name. SessionEngine.calculate_at
+                    # is pure and cheap, so it is recomputed on the same
+                    # timestamp the rest of decide() will use.
+                    **_market_context_kwargs(analysis, candles, current_price),
                 )
             if (
                 structural_ok
@@ -1945,6 +2006,72 @@ class DecisionEngine:
         }
 
     def calculate_regime_score(self, analysis, side):
+    
+
+        side = str(side or "").upper()
+
+        higher_timeframes = analysis.get("higher_timeframes", {})
+
+        if not isinstance(higher_timeframes, dict):
+            higher_timeframes = {}
+
+        scores = []
+
+        for timeframe in ("5m", "15m", "1h"):
+            data = higher_timeframes.get(timeframe)
+
+            if not isinstance(data, dict):
+                continue
+
+            trend = str(data.get("trend", "")).upper()
+            strength = str(data.get("strength", "")).upper()
+            regime = str(data.get("regime", "")).upper()
+
+            score = 50
+
+            if side == "BUY":
+                if trend == "BULLISH":
+                    score += 25
+                elif trend == "BEARISH":
+                    score -= 25
+
+            elif side == "SELL":
+                if trend == "BEARISH":
+                    score += 25
+                elif trend == "BULLISH":
+                    score -= 25
+
+            if strength == "STRONG":
+                score += 15
+            elif strength == "MODERATE":
+                score += 10
+            elif strength == "WEAK":
+                score -= 5
+
+            if side == "BUY" and "TRENDING_BEAR" in regime:
+                score -= 15
+
+            elif side == "SELL" and "TRENDING_BULL" in regime:
+                score -= 15
+
+            scores.append(max(0, min(score, 100)))
+
+        if not scores:
+            return 50
+
+        return round(sum(scores) / len(scores))
+
+
+    # NOTE (2026-10-04, not my edit): an in-flight change from another
+    # thread lost the `def` keyword here and left
+    # decision/decision_engine.py unparseable, which breaks EVERY
+    # import in the repo -- the demo autopilot, the test suite and the
+    # engine itself. Restoring the keyword is the minimal repair that
+    # unblocks it; the method is unreferenced (callers use
+    # calculate_regime_score at :1067), so nothing behavioural depends
+    # on it. Flagging rather than silently reworking someone else's
+    # in-progress change.
+    def regime_score(self, analysis, side):
     
 
         side = str(side or "").upper()

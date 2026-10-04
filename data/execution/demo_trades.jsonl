@@ -1,2 +1,13 @@
 {"at": "2026-09-29T17:21:45+00:00", "entry": 2673.5, "event": "ENTRY", "order_id": 2174020114, "side": "BUY", "state": "closed", "stop_loss": 2659.4436104950887, "strategy": "VWAP Reversion", "symbol": "ETHUSD", "take_profit": 2694.584584257367}
 {"at": "2026-09-29T17:21:46+00:00", "event": "BRACKET", "stop_loss": 2659.4436104950887, "symbol": "ETHUSD", "take_profit": 2694.584584257367}
+{"at": "2026-10-02T06:09:02+00:00", "entry": 85853.0, "event": "ENTRY", "order_id": 2174291716, "side": "SELL", "state": "closed", "stop_loss": 86265.0944, "strategy": "BTC MACD Momentum", "symbol": "BTCUSD", "take_profit": 84616.7168}
+{"at": "2026-10-02T06:09:29+00:00", "entry": 85853.0, "event": "ENTRY", "order_id": 2174291768, "side": "SELL", "state": "closed", "stop_loss": 86265.0944, "strategy": "BTC MACD Momentum", "symbol": "BTCUSD", "take_profit": 84616.7168}
+{"at": "2026-10-02T06:09:29+00:00", "event": "BRACKET", "stop_loss": 86265.0944, "symbol": "BTCUSD", "take_profit": 84616.7168}
+{"at": "2026-10-02T06:09:38+00:00", "entry": 85853.0, "event": "ENTRY", "order_id": 2174291784, "side": "SELL", "state": "closed", "stop_loss": 86265.0944, "strategy": "BTC MACD Momentum", "symbol": "BTCUSD", "take_profit": 84616.7168}
+{"at": "2026-10-02T06:09:56+00:00", "entry": 85853.0, "event": "ENTRY", "order_id": 2174291833, "side": "SELL", "state": "closed", "stop_loss": 86265.0944, "strategy": "BTC MACD Momentum", "symbol": "BTCUSD", "take_profit": 84616.7168}
+{"at": "2026-10-02T06:09:56+00:00", "event": "BRACKET", "stop_loss": 86265.0944, "symbol": "BTCUSD", "take_profit": 84616.7168}
+{"at": "2026-10-02T06:29:12+00:00", "entry": 86013.5, "event": "ENTRY", "order_id": 2174294502, "side": "SELL", "state": "closed", "stop_loss": 86547.90040651996, "strategy": "BTC VWAP Reversion", "symbol": "BTCUSD", "take_profit": 85211.89939022006}
+{"at": "2026-10-02T10:44:41+00:00", "entry": 86408.0, "event": "ENTRY", "order_id": 2174324748, "side": "BUY", "state": "closed", "stop_loss": 85993.2416, "strategy": "BTC FVG", "symbol": "BTCUSD", "take_profit": 87652.27520000002}
+{"at": "2026-10-02T10:44:42+00:00", "event": "BRACKET", "stop_loss": 85993.2416, "symbol": "BTCUSD", "take_profit": 87652.27520000002}
+{"at": "2026-10-02T16:13:11+00:00", "decided_at_epoch_ms": null, "entry": 85101.0, "event": "ENTRY", "order_id": 2174376653, "side": "BUY", "state": "closed", "stop_loss": 84669.0142857143, "strategy": "BTC RSI Reversion", "symbol": "BTCUSD", "take_profit": 86396.95714285712}
+{"at": "2026-10-02T16:13:12+00:00", "event": "BRACKET", "stop_loss": 84669.0142857143, "symbol": "BTCUSD", "take_profit": 86396.95714285712}

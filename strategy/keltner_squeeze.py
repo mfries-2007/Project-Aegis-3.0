@@ -19,6 +19,7 @@ opposite side, target 2R (the roster's proven swing/scalp trend shape).
 """
 
 from strategy.base_strategy import BaseStrategy
+from strategy.confidence_score import ConfidenceScore
 from strategy.helpers import (
     clamp,
     make_result,
@@ -65,6 +66,19 @@ class KeltnerSqueezeStrategy(BaseStrategy):
 
     MIN_SCORE = MIN_SCORE
 
+    # Instance-level tunables (module constants mirrored) so the
+    # literal per-symbol files actually TAKE EFFECT. Before 2026-10-02
+    # evaluate() read the bare module constants, so ETH Keltner
+    # Squeeze's TP_R = 2.5 was silently ignored and it traded the
+    # shared 2.0 like every other symbol.
+    CHANNEL_PERIOD = CHANNEL_PERIOD
+    CHANNEL_ATR = CHANNEL_ATR
+    COIL_PERIOD = COIL_PERIOD
+    MOMENTUM_MIN = MOMENTUM_MIN
+    STOP_ATR_MULT = STOP_ATR_MULT
+    TP_R = TP_R
+    MIN_STOP_FRACTION = MIN_STOP_FRACTION
+
     def evaluate(self, analysis):
         analysis = safe_dict(analysis)
 
@@ -73,7 +87,7 @@ class KeltnerSqueezeStrategy(BaseStrategy):
             return make_result(self.name, reason="No price")
 
         candles = analysis.get("candles") or []
-        need = CHANNEL_PERIOD + COIL_PERIOD + 5
+        need = self.CHANNEL_PERIOD + self.COIL_PERIOD + 5
         if len(candles) < need:
             return make_result(self.name, reason=f"Need {need}+ candles")
 
@@ -88,7 +102,7 @@ class KeltnerSqueezeStrategy(BaseStrategy):
         if any(v is None for v in closes + highs + lows):
             return make_result(self.name, reason="Bad candles")
 
-        ema_series = _ema_series(closes, CHANNEL_PERIOD)
+        ema_series = _ema_series(closes, self.CHANNEL_PERIOD)
         if ema_series is None or ema_series[-1] is None:
             return make_result(self.name, reason="EMA warming up")
 
@@ -98,11 +112,11 @@ class KeltnerSqueezeStrategy(BaseStrategy):
         # the anti-lookahead rule: the breakout bar is excluded
         # from its own coil (same as Squeeze Breakout / Donchian).
         # -------------------------------------------------
-        coil = closes[-(COIL_PERIOD + 1) : -1]
+        coil = closes[-(self.COIL_PERIOD + 1) : -1]
         in_channel = all(
-            abs(c - ema) <= CHANNEL_ATR * atr for c, ema in zip(
+            abs(c - ema) <= self.CHANNEL_ATR * atr for c, ema in zip(
                 coil,
-                [e for e in ema_series[-(COIL_PERIOD + 1) : -1]],
+                [e for e in ema_series[-(self.COIL_PERIOD + 1) : -1]],
             )
         )
         if not in_channel:
@@ -115,8 +129,8 @@ class KeltnerSqueezeStrategy(BaseStrategy):
         # EXPANSION: final bar closes beyond the channel boundary
         # -------------------------------------------------
         ema_now = ema_series[-1]
-        upper_channel = ema_now + CHANNEL_ATR * atr
-        lower_channel = ema_now - CHANNEL_ATR * atr
+        upper_channel = ema_now + self.CHANNEL_ATR * atr
+        lower_channel = ema_now - self.CHANNEL_ATR * atr
         close = closes[-1]
         if close > upper_channel:
             side = "BUY"
@@ -131,12 +145,12 @@ class KeltnerSqueezeStrategy(BaseStrategy):
         # -------------------------------------------------
         # MOMENTUM: the expansion must carry direction
         # -------------------------------------------------
-        momentum = close - closes[-1 - COIL_PERIOD]
-        if side == "BUY" and momentum <= MOMENTUM_MIN * atr:
+        momentum = close - closes[-1 - self.COIL_PERIOD]
+        if side == "BUY" and momentum <= self.MOMENTUM_MIN * atr:
             return make_result(
                 self.name, side=side, reason="BUY expansion without momentum"
             )
-        if side == "SELL" and momentum >= -MOMENTUM_MIN * atr:
+        if side == "SELL" and momentum >= -self.MOMENTUM_MIN * atr:
             return make_result(
                 self.name, side=side, reason="SELL expansion without momentum"
             )
@@ -144,8 +158,8 @@ class KeltnerSqueezeStrategy(BaseStrategy):
         # -------------------------------------------------
         # FEE WALL
         # -------------------------------------------------
-        stop_distance = STOP_ATR_MULT * atr
-        if stop_distance < MIN_STOP_FRACTION * close:
+        stop_distance = self.STOP_ATR_MULT * atr
+        if stop_distance < self.MIN_STOP_FRACTION * close:
             return make_result(
                 self.name,
                 side=side,
@@ -155,31 +169,30 @@ class KeltnerSqueezeStrategy(BaseStrategy):
         # -------------------------------------------------
         # CONFIDENCE
         # -------------------------------------------------
-        score = 40
+        score = ConfidenceScore(40, "squeeze_expansion")
         reasons = [
-            f"{COIL_PERIOD}-bar channel coil expanded {side}"
+            f"{self.COIL_PERIOD}-bar channel coil expanded {side}"
         ]
         regime = upper(analysis.get("regime"))
         aligned = (side == "BUY" and regime == "TRENDING_BULL") or (
             side == "SELL" and regime == "TRENDING_BEAR"
         )
         if aligned:
-            score += 20
+            score.add(20, "regime_aligned")
             reasons.append("Regime aligned")
         elif regime == "RANGING":
-            score += 5
-
+            score.add(5, "range_expansion")
         adx = num(indicators.get("adx14"))
         if adx is not None and adx >= 20:
-            score += 12
+            score.add(12, "adx_support")
             reasons.append(f"ADX {adx:.0f} supports expansion")
 
         momentum_ratio = abs(momentum) / atr
         if momentum_ratio >= 1.0:
-            score += 8
+            score.add(8, "momentum_ratio")
             reasons.append(f"expansion {momentum_ratio:.1f} ATR strong")
 
-        confidence = clamp(min(score, 86))
+        confidence = clamp(min(score.total, 86))
         if confidence < self.MIN_SCORE:
             return make_result(
                 self.name,
@@ -190,13 +203,14 @@ class KeltnerSqueezeStrategy(BaseStrategy):
 
         if side == "BUY":
             structural_sl = close - stop_distance
-            structural_tp = close + TP_R * stop_distance
+            structural_tp = close + self.TP_R * stop_distance
         else:
             structural_sl = close + stop_distance
-            structural_tp = close - TP_R * stop_distance
+            structural_tp = close - self.TP_R * stop_distance
 
         return self._valid(
             side, confidence, "; ".join(reasons),
             structural_sl=structural_sl,
             structural_tp=structural_tp,
+            **score.as_extra(),
         )

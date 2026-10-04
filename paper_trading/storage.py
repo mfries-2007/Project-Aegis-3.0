@@ -16,8 +16,9 @@ class PaperTradeStorage:
         self.context_path = self.path.with_name("decision_context.jsonl")
 
     def save(self, trade: Dict) -> None:
-        with self.path.open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps(trade, sort_keys=True) + "\n")
+        from core.jsonl_append import append_jsonl
+
+        append_jsonl(trade, self.path)
 
     def load(self) -> List[Dict]:
         if not self.path.exists():
@@ -39,8 +40,9 @@ class PaperTradeStorage:
         return list(latest.values())
 
     def save_event(self, event: Dict) -> None:
-        with self.events_path.open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps(event, sort_keys=True) + "\n")
+        from core.jsonl_append import append_jsonl
+
+        append_jsonl(event, self.events_path)
 
     def load_events(self) -> List[Dict]:
         if not self.events_path.exists():
@@ -49,8 +51,9 @@ class PaperTradeStorage:
             return [json.loads(line) for line in stream if line.strip()]
 
     def save_context(self, context: Dict) -> None:
-        with self.context_path.open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps(context, sort_keys=True) + "\n")
+        from core.jsonl_append import append_jsonl
+
+        append_jsonl(context, self.context_path)
 
     def load_context(self) -> List[Dict]:
         if not self.context_path.exists():

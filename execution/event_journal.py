@@ -63,10 +63,18 @@ def append_event(kind: str, payload: dict = None, path: Path = None) -> dict:
     record["integrity_hash"] = _content_hash(record)
     try:
         path = path or EVENTS_PATH
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "a", encoding="utf-8") as handle:
-            handle.write(json.dumps(record, sort_keys=True) + "\n")
-        record["persisted"] = True
+        from core.jsonl_append import append_jsonl
+
+        # append_jsonl swallows I/O errors and returns False, so the
+        # RETURN VALUE is the signal — ignoring it would mark a lost
+        # audit event as persisted (pinned by
+        # tests/test_event_journal.py::test_append_failure_never_raises).
+        if append_jsonl(record, path):
+            record["persisted"] = True
+        else:
+            record["persisted"] = False
+            record["persist_error"] = "append failed (see core.jsonl_append)"
+            print("[EXECUTION JOURNAL] append failed: unwritable target")
     except OSError as error:
         record["persisted"] = False
         record["persist_error"] = str(error)

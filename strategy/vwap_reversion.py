@@ -9,6 +9,7 @@ that the fee model says small targets cannot pay for — hence a
 """
 
 from strategy.base_strategy import BaseStrategy
+from strategy.confidence_score import ConfidenceScore
 from strategy.helpers import (
     clamp,
     make_result,
@@ -61,22 +62,22 @@ class VWAPReversionStrategy(BaseStrategy):
         # EXHAUSTION CONFIRMATION
         # -------------------------------------------------
 
-        score = 55  # stretched >= 1 ATR from VWAP is the base case
+        score = ConfidenceScore(55, "vwap_stretch")  # stretched >= 1 ATR from VWAP is the base case
         reasons = [
             f"{abs(stretch_atr):.2f} ATR {'above' if stretch > 0 else 'below'} VWAP"
         ]
 
         if bullish and rsi <= 30:
-            score += 25
+            score.add(25, "rsi_oversold")
             reasons.append("RSI oversold")
         elif bullish and rsi <= 40:
-            score += 12
+            score.add(12, "rsi_weak")
             reasons.append("RSI weak")
         elif not bullish and rsi >= 70:
-            score += 25
+            score.add(25, "rsi_overbought")
             reasons.append("RSI overbought")
         elif not bullish and rsi >= 60:
-            score += 12
+            score.add(12, "rsi_strong")
             reasons.append("RSI strong")
         else:
             return make_result(
@@ -90,12 +91,10 @@ class VWAPReversionStrategy(BaseStrategy):
         # -------------------------------------------------
 
         if abs(stretch_atr) >= 2.0:
-            score += 15
+            score.add(15, "deep_stretch")
             reasons.append("Deep stretch (>= 2 ATR)")
         elif abs(stretch_atr) >= 1.5:
-            score += 8
-
-        # -------------------------------------------------
+            score.add(8, "moderate_stretch")
         # WICK REJECTION (exhaustion signature on the last candle)
         # -------------------------------------------------
 
@@ -106,14 +105,14 @@ class VWAPReversionStrategy(BaseStrategy):
             body = abs(num(last.get("close"), price) - num(last.get("open"), price))
             wick = (high - low) - body if high and low else None
             if wick and body and wick >= 2 * body:
-                score += 5
+                score.add(5, "rejection_wick")
                 reasons.append("Rejection wick")
 
-        if score < self.MIN_SCORE:
+        if score.total < self.MIN_SCORE:
             return make_result(
                 self.name,
                 side=side,
-                confidence=clamp(score),
+                confidence=clamp(score.total),
                 reason=f"Score {score} below floor {self.MIN_SCORE}",
             )
 
@@ -125,10 +124,11 @@ class VWAPReversionStrategy(BaseStrategy):
             self.name,
             valid=True,
             side=side,
-            confidence=clamp(score),
+            confidence=clamp(score.total),
             reason="; ".join(reasons),
             structural_sl=structural_sl,
             structural_tp=structural_tp,
+            **score.as_extra(),
         )
 
 

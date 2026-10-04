@@ -35,6 +35,7 @@ AEGIS adaptations (documented deviations from the reference):
 """
 
 from strategy.base_strategy import BaseStrategy
+from strategy.confidence_score import ConfidenceScore
 from strategy.helpers import (
     clamp,
     make_result,
@@ -153,7 +154,7 @@ class MACDMomentumStrategy(BaseStrategy):
         regime = upper(analysis.get("regime"))
         trend = upper(analysis.get("trend"))
 
-        score = 40  # fresh cross in the right direction
+        score = ConfidenceScore(40, "fresh_cross")
         reasons = ["Fresh MACD cross"]
 
         aligned_regime = (side == "BUY" and regime == "TRENDING_BULL") or (
@@ -169,11 +170,11 @@ class MACDMomentumStrategy(BaseStrategy):
                 side=side,
                 reason=f"Regime {regime or 'UNKNOWN'} does not support {side}",
             )
-        score += 25
+        score.add(25, "regime_aligned")
         reasons.append("Regime aligned")
 
         if aligned_trend:
-            score += 15
+            score.add(15, "trend_aligned")
             reasons.append("Trend label aligned")
 
         # Momentum strength: how far the MACD has already moved past the
@@ -181,10 +182,10 @@ class MACDMomentumStrategy(BaseStrategy):
         # still ambiguous around the zero line.
         separation = abs(macd_line - signal_line) / atr
         if separation >= 0.10:
-            score += 10
+            score.add(10, "macd_separation")
             reasons.append(f"MACD separation {separation:.2f} ATR")
 
-        confidence = clamp(score)
+        confidence = clamp(score.total)
 
         # Geometry: entry at price, stop STOP_ATR_MULT x ATR behind,
         # target TP_R (per-symbol mouldable; defaults keep old 1.25/2.0).
@@ -202,4 +203,5 @@ class MACDMomentumStrategy(BaseStrategy):
             ", ".join(reasons),
             structural_sl=structural_sl,
             structural_tp=structural_tp,
+            **score.as_extra(),
         )

@@ -31,6 +31,7 @@ from app.services.uptime_snapshot import snapshot as uptime_snapshot
 from app.services.history_service import HistoryService
 from app.services.decision_contract import validate_decision_payload
 from decision import maker_evidence
+from decision.decision_engine import funnel_snapshot
 
 
 class TerminalStateService:
@@ -287,6 +288,49 @@ class TerminalStateService:
 
         history = self.history.build()
 
+        # Closed trades and per-strategy PnL, SCOPED TO THE CURRENT
+        # EXECUTION MODE (2026-10-03).
+        #
+        # Both of these used to read the paper ledger unconditionally,
+        # whatever the session was set to. So a DEMO session displayed
+        # paper PnL in "closed trades" and paper per-strategy numbers
+        # next to testnet positions, with nothing on screen saying which
+        # book the money belonged to. `PositionService.build()` was
+        # already mode-aware, which is why the POSITIONS table looked
+        # right while these two panels quietly did not -- and that gap
+        # is what made the numbers look contradictory.
+        #
+        # Only PAPER has a closed-trade ledger today
+        # (data/paper_trading/trades.jsonl, stamped
+        # metadata.source = PAPER_SYSTEM / PAPER_MANUAL). The demo path
+        # records entries and fills, not a closed-trade ledger, so there
+        # is nothing correct to show for DEMO. An empty list is the
+        # honest answer; the other mode's trades is not.
+        execution_mode = self.execution_mode.current()
+        recently_closed = []
+        closed_trades_mode = None
+        strategy_efficiency = {}
+        if execution_mode == "PAPER":
+            closed_trades_mode = "PAPER"
+            try:
+                from paper_trading.storage import PaperTradeStorage
+
+                recently_closed = [
+                    trade for trade in PaperTradeStorage().load()
+                    if trade.get("closed_at")
+                ]
+                recently_closed.sort(
+                    key=lambda t: str(t.get("closed_at") or ""),
+                    reverse=True,
+                )
+            except Exception as error:  # noqa: BLE001
+                # A storage problem must not blank the whole refresh,
+                # but it must not silently widen the scope either: the
+                # panel keeps its PAPER label with no rows rather than
+                # falling back to some other ledger.
+                print("TerminalStateService(closed trades):", error)
+            strategy_efficiency = self.paper.strategy_efficiency()
+
         return TerminalState(
             market=market,
             portfolio=portfolio,
@@ -294,14 +338,20 @@ class TerminalStateService:
             orderbook=None,
             ai=ai,
             history=history,
-            execution_mode=self.execution_mode.current(),
+            recently_closed=recently_closed,
+            closed_trades_mode=closed_trades_mode,
+            execution_mode=execution_mode,
             paper_account=self.paper.snapshot(),
             paper_report=self.paper.performance_report(),
             strategy_research=self.paper.strategy_research(),
-            strategy_efficiency=self.paper.strategy_efficiency(),
+            strategy_efficiency=strategy_efficiency,
             maker_trial=maker_evidence.summarize(
                 maker_evidence.load_events()
             ),
+            # Cumulative (non-destructive) so the panel can show a live
+            # conversion rate; funnel_report() would clear the counters
+            # the panel is about to read.
+            funnel=funnel_snapshot(),
             uptime=uptime_snapshot(),
             funding_goal=funding_goal_service.progress(
                 portfolio.realized_pnl + portfolio.unrealized_pnl

@@ -312,7 +312,8 @@ class AnalysisService:
         # -----------------------------------------------------
 
         swings = self.swing.detect(
-            candles
+            candles,
+            window_arrays=analysis.get("window_arrays"),
         )
 
         # Swings computed above are handed in — the structure engine

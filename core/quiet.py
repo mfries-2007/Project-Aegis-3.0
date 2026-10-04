@@ -67,9 +67,25 @@ def quiet_backtest(enabled=None):
     stdout = sys.stdout
     sys.stdout = _NULL_STREAM
     swapped = _swap_indicator_engine(numpy=True)
+    # The debug gate must ALSO go quiet (2026-10-02): NullStream already
+    # discards every write, but the engines still built and formatted
+    # ~548k debug lines per 6k-candle BTC SWING slice (8.4s of print +
+    # 8.5s of debug_gate.emit in the profile) purely to write them into
+    # a sink that keeps nothing. Flipping debug_enabled(backtest=True)
+    # to False inside quiet mode makes those call sites no-ops. The
+    # launcher's own report prints OUTSIDE this wrapper, so the round
+    # log keeps every byte it had.
+    from decision import debug_gate
+
+    previous_debug = os.environ.get("AEGIS_QUIET")
+    os.environ["AEGIS_QUIET"] = "1"
     try:
         yield
     finally:
+        if previous_debug is None:
+            os.environ.pop("AEGIS_QUIET", None)
+        else:
+            os.environ["AEGIS_QUIET"] = previous_debug
         sys.stdout = stdout
         if swapped:
             _swap_indicator_engine(numpy=False)

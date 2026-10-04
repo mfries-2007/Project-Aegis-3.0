@@ -63,6 +63,18 @@ class Portfolio(QFrame):
 
         self.value.setText(str(value))
 
+    def set_unavailable(self):
+
+        """Show an em dash instead of a number we do not have.
+
+        2026-10-02: a transient exchange auth rejection used to be
+        rendered as a real "$0.00". An em dash says "the last read
+        failed", which is the truth; a zero says "your account is
+        empty", which is a lie that reads like an account wipe.
+        """
+
+        self.value.setText("--")
+
 
 class PortfolioWidget(QWidget):
 
@@ -118,25 +130,42 @@ class PortfolioWidget(QWidget):
 
     def update_portfolio(self, state, funding_goal=None):
 
-        self.balance.set_value(
-            f"${state.balance:,.2f}"
-        )
+        # An unavailable reading keeps the last known good numbers in
+        # the state object; we simply refuse to present them as fresh.
+        # Showing the stale figure unlabelled is worse than showing
+        # nothing, because a number that looks live is acted on.
+        live = getattr(state, "available", True)
 
-        self.equity.set_value(
-            f"${state.equity:,.2f}"
-        )
+        if live:
+            self.balance.set_value(
+                f"${state.balance:,.2f}"
+            )
 
-        self.margin.set_value(
-            f"${state.margin:,.2f}"
-        )
+            self.equity.set_value(
+                f"${state.equity:,.2f}"
+            )
 
-        self.realized.set_value(
-            f"${state.realized_pnl:,.2f}"
-        )
+            self.margin.set_value(
+                f"${state.margin:,.2f}"
+            )
 
-        self.unrealized.set_value(
-            f"${state.unrealized_pnl:,.2f}"
-        )
+            self.realized.set_value(
+                f"${state.realized_pnl:,.2f}"
+            )
+
+            self.unrealized.set_value(
+                f"${state.unrealized_pnl:,.2f}"
+            )
+        else:
+            for card in (
+                self.balance,
+                self.equity,
+                self.margin,
+                self.realized,
+                self.unrealized,
+            ):
+                card.set_unavailable()
+
         self.win_rate.set_value(f"{state.win_rate:.1f}%")
         self.trades.set_value(str(state.trades))
         self.funding_goal.update_goal(funding_goal)

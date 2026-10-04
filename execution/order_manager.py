@@ -260,9 +260,9 @@ class OrderManager:
         """
         Place a limit order. `lots` is an integer number of lots;
         `side` is "BUY"/"SELL" (normalized to "buy"/"sell").
-        Advanced flags (nautilus parity, still gated): post_only,
-        reduce_only, iceberg_qty passthrough. Disconnected by
-        construction — no strategy path imports this.
+        Advanced flags: post_only, reduce_only and iceberg_qty are sent
+        when set. post_only additionally pins time_in_force=gtc, which
+        Delta requires for the flag.
 
         Risk gate (readiness Step 6): entry/stop_loss are required and
         run through the risk engine's sizing + hard gates before any
@@ -341,8 +341,21 @@ class OrderManager:
             "limit_price": str(limit_price),
             "client_order_id": oid,
         }
+        if post_only:
+            # A post-only order is a maker rest. Delta REJECTS post_only
+            # unless the order is GTC (verified live on testnet
+            # 2026-10-03: "Post only flag is only available for gtc limit
+            # orders"), so the two flags travel together.
+            body["post_only"] = True
+            body["time_in_force"] = "gtc"
+        if reduce_only:
+            body["reduce_only"] = True
+        if iceberg_qty is not None:
+            body["iceberg_qty"] = int(iceberg_qty)
         response = self._send("POST", ORDER_ENDPOINT, body)
-        return self._result(response, action, oid)
+        return self._with_realised_fees(
+            self._result(response, action, oid), symbol, "entry"
+        )
 
     def place_market_order(
         self,
@@ -435,7 +448,14 @@ class OrderManager:
         if reduce_only:
             body["reduce_only"] = True
         response = self._send("POST", ORDER_ENDPOINT, body)
-        return self._result(response, action, oid)
+        # A reduce-only market order is a FLATTEN, so its fee is an exit
+        # leg. Labelling it "entry" would fold a forced taker exit into
+        # the entry bucket the maker mix is measured over.
+        return self._with_realised_fees(
+            self._result(response, action, oid),
+            symbol,
+            "exit" if reduce_only else "entry",
+        )
 
     def place_bracket_order(
         self,
@@ -547,7 +567,9 @@ class OrderManager:
             },
         }
         response = self._send("POST", BRACKET_ENDPOINT, body)
-        return self._result(response, action, oid)
+        return self._with_realised_fees(
+            self._result(response, action, oid), symbol, "entry"
+        )
 
     def close_position_market(self, symbol, context=None):
         """
@@ -715,6 +737,114 @@ class OrderManager:
                 f"{symbol} limit price {price} is not a multiple of "
                 f"tick size {tick}"
             )
+
+    # -------------------------------------------------
+    # Realised fee capture (2026-10-03)
+    # -------------------------------------------------
+    #
+    # WHY THE LIVE PATH NEEDED ITS OWN CAPTURE
+    # -----------------------------------------
+    # The demo recorder already measures what Delta charged: it polls
+    # /v2/fills after a close and writes `fees_realised` into the trade
+    # record. Live execution had no equivalent, which meant the fee
+    # tier could only ever be measured on demo fills -- and a demo tier
+    # is not obviously the production tier. Worse, it meant the three
+    # paths could each invent their own arithmetic and quietly disagree.
+    #
+    # So the LIVE path uses the SAME execution.realised_fees module and
+    # the SAME append-only store. The demo recorder rides the
+    # measurement on the trade record; this writes it at fill time, into
+    # data/execution/realised_fees.jsonl. learning/realised_fee_tier.py
+    # aggregates both, so "the measured tier" means one thing no matter
+    # which path produced the fills.
+    #
+    # Measured at FILL time, not at close: a fee tier that is only
+    # observable once a position round-trips stays unknown for as long
+    # as the hold period, which for a swing is hours.
+    #
+    # Two rules, both load-bearing:
+    # * FAIL-OPEN. An order that went through must never fail because
+    #   the fee lookup did, so every step here is wrapped and the
+    #   result dict simply carries no `fees_realised` on failure.
+    # * NO FABRICATION. Delta reports `commission` in INR while prices
+    #   are USD; without AEGIS_INR_PER_USD the rate is underivable and
+    #   is recorded as unavailable WITH its reason. It is never guessed,
+    #   and a missing commission is never read as zero.
+
+    FILLED_STATES = ("filled", "partially_filled")
+
+    def _with_realised_fees(self, result, symbol, leg):
+        """Attach the exchange-charged fee to a filled order's result."""
+        try:
+            state = str((result or {}).get("state") or "").lower()
+            if state not in self.FILLED_STATES:
+                return result
+            captured = self.capture_filled_order_fees(symbol, leg)
+        except Exception as error:  # noqa: BLE001 - never fail a live order
+            append_event(
+                "FEE_CAPTURE_FAILED",
+                {"symbol": symbol, "leg": leg, "error": str(error)[:200]},
+            )
+            return result
+        if captured is None:
+            return result
+        summary = (captured.get("legs") or {}).get(leg) or {}
+        result = dict(result)
+        result["fees_realised"] = summary
+        rate = summary.get("realised_rate")
+        append_event(
+            "FEE_CAPTURED",
+            {
+                "symbol": symbol,
+                "leg": leg,
+                "realised_rate": rate,
+                "commission_total": summary.get("commission_total"),
+                "commission_currency": summary.get("commission_currency"),
+                "reason": summary.get("reason"),
+            },
+        )
+        return result
+
+    def capture_filled_order_fees(self, symbol, leg="fill", size=None):
+        """Measure what Delta charged on the fills for one order.
+
+        Reads the newest /v2/fills rows for the product and runs them
+        through execution.realised_fees, appending the result to the
+        shared measurement journal. Returns the appended record, or
+        None when nothing measurable came back.
+        """
+        from config.instruments import lot_size
+        from execution.realised_fees import capture
+
+        response = self.client.get(
+            "/v2/fills", params={"product_id": self._product_id(symbol)}
+        ) or {}
+        rows = response.get("result") or []
+        if not isinstance(rows, list):
+            rows = [rows]
+        if size:
+            # Only the fills this order's size could have produced, so
+            # a prior order on the same product is not billed twice.
+            wanted = int(size)
+            taken = 0.0
+            trimmed = []
+            for row in rows:
+                trimmed.append(row)
+                try:
+                    taken += float(row.get("size") or 0)
+                except (TypeError, ValueError):
+                    taken += 0
+                if taken >= wanted:
+                    break
+            rows = trimmed
+        if not rows:
+            return None
+        # These rows came from Delta's own /v2/fills response, so the
+        # commission in them is the exchange's number, not ours. This
+        # is the only writer allowed to calibrate a fee tier.
+        return capture(
+            rows, symbol, lot_size(symbol), leg, provenance="exchange"
+        )
 
     def _result(self, response, action, client_order_id):
         result = {}

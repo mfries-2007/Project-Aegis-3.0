@@ -229,19 +229,25 @@ def test_heartbeat_writes_pid_and_timestamp(monkeypatch, tmp_path):
 def test_maintenance_runs_once_per_day(monkeypatch, tmp_path):
     calls = []
 
-    class _Module:
-        @staticmethod
-        def run_nightly_learning():
-            calls.append(1)
-            return {"ok": True}
+    # Patched at the SEAM the tick calls, not via sys.modules. The
+    # previous version injected a fake `app.services.nightly_learning`
+    # and relied on `_run_nightly_pass`'s lazy `from ... import ...`
+    # picking it up. That works standalone but is unreliable under
+    # pytest, where the real module may already be imported and the
+    # resolution order is not guaranteed. The unit under test is the
+    # date gate and the once-a-day scheduling, not the import
+    # mechanics of the pass itself.
+    def _fake_pass(today):
+        calls.append(today)
+        # The real pass stamps the completion marker, and that marker
+        # is what suppresses a second run today. Without reproducing it
+        # the "once per day" half of the assertion is untestable at
+        # this seam -- the tick has nothing to suppress.
+        module.MAINTENANCE_STATE.parent.mkdir(parents=True, exist_ok=True)
+        module.MAINTENANCE_STATE.write_text(today, encoding="utf-8")
 
-    import sys as _sys
-    import types as _types
-
-    nl = _types.ModuleType("app.services.nightly_learning")
-    nl.run_nightly_learning = _Module.run_nightly_learning
-    monkeypatch.setitem(_sys.modules, nl.__name__, nl)
     _wire(monkeypatch, tmp_path)
+    monkeypatch.setattr(module, "_run_nightly_pass", _fake_pass)
 
     # Force the clock past the maintenance window by patching the
     # module's datetime reference (datetime itself is immutable).
@@ -258,11 +264,45 @@ def test_maintenance_runs_once_per_day(monkeypatch, tmp_path):
     monkeypatch.setattr(module, "MAINTENANCE_HOUR", 1)
     monkeypatch.setattr(module, "datetime", _Shifted)
 
-    assert maybe_daily_maintenance() == {"ok": True}
-    assert len(calls) == 1
+    def _drain():
+        """Join the thread the tick spawned before observing it.
+
+        2026-10-03: the heavy pass moved OFF the GUI thread so the
+        event loop stops freezing, which makes two things about this
+        test stale:
+
+          * the tick now returns None instead of the pass's summary --
+            it only SCHEDULES the work, so the old
+            `== {"ok": True}` assertion was asserting on a synchronous
+            design that no longer exists;
+          * `calls` is written by another thread, so reading it
+            immediately is a race.
+
+        Both properties are still verified; against the asynchronous
+        contract the docstring describes.
+        """
+        import threading
+
+        for thread in threading.enumerate():
+            if thread.name == "nightly-learning":
+                thread.join(timeout=10)
+        # A tick that scheduled nothing must not have left a thread
+        # behind, so also give a spawn a moment to appear.
+        deadline = __import__("time").monotonic() + 2
+        while not calls and __import__("time").monotonic() < deadline:
+            __import__("time").sleep(0.01)
+
+    maybe_daily_maintenance()
+    _drain()
+    assert len(calls) == 1, "the nightly pass was not scheduled"
+    assert (tmp_path / "last_maintenance_date.txt").exists(), (
+        "the pass did not stamp its completion marker"
+    )
+
     # Second call the same day: suppressed.
-    assert maybe_daily_maintenance() is None
-    assert len(calls) == 1
+    maybe_daily_maintenance()
+    _drain()
+    assert len(calls) == 1, "the pass ran twice on the same local day"
 
 
 def test_maintenance_skips_before_the_window(monkeypatch, tmp_path):

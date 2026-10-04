@@ -1,3 +1,4 @@
+from app.widgets.terminal.table_repaint import render_rows
 from PySide6.QtGui import QColor
 from ui import theme as ui_theme
 from PySide6.QtWidgets import (
@@ -58,7 +59,7 @@ class PositionsPanel(QWidget):
 
         if positions is None:
 
-            self.table.setRowCount(0)
+            render_rows(self.table, [])
 
             return
 
@@ -66,9 +67,15 @@ class PositionsPanel(QWidget):
 
             positions = [positions]
 
-        self.table.setRowCount(len(positions))
+        # Compose, then paint only what changed (table_repaint). A live
+        # PnL column changes on most refreshes, but the symbol, side,
+        # qty and entry cells do not - rebuilding all 6 items per row
+        # every 3 s was repaint churn on cells that never moved.
+        theme = ui_theme.theme()
+        table_rows = []
+        options = []
 
-        for row, pos in enumerate(positions):
+        for pos in positions:
 
             def _get(key, default="--"):
                 # The service feeds dict rows (symbol/side/qty/entry/
@@ -89,51 +96,36 @@ class PositionsPanel(QWidget):
             entry = _num(_get("entry", 0))
             pnl = _num(_get("pnl", 0))
 
-            self.table.setItem(
-                row,
-                0,
-                QTableWidgetItem(str(symbol))
-            )
+            table_rows.append([
+                str(symbol),
+                str(side),
+                f"{qty:g}",
+                f"{entry:,.2f}",
+                f"{'+' if pnl >= 0 else ''}{pnl:,.2f}",
+                str(_get("source", "")),
+            ])
 
             side_text = str(side).upper()
-            side_item = QTableWidgetItem(str(side))
             # theme().color() returns a hex string (QSS-oriented); the
             # Qt foreground brush needs a real QColor.
-            side_item.setForeground(
-                QColor(ui_theme.theme().color(
-                    "win" if side_text in ("BUY", "LONG")
-                    else "loss" if side_text in ("SELL", "SHORT")
-                    else "neutral"
-                ))
+            side_token = (
+                "win" if side_text in ("BUY", "LONG")
+                else "loss" if side_text in ("SELL", "SHORT")
+                else "neutral"
             )
-            self.table.setItem(row, 1, side_item)
+            options.append([
+                None,
+                {"color": theme.color(side_token)},
+                None,
+                None,
+                {
+                    "color": theme.color(
+                        "win" if pnl > 0
+                        else "loss" if pnl < 0
+                        else "neutral"
+                    )
+                },
+                None,
+            ])
 
-            self.table.setItem(
-                row,
-                2,
-                QTableWidgetItem(f"{qty:g}")
-            )
-
-            self.table.setItem(
-                row,
-                3,
-                QTableWidgetItem(f"{entry:,.2f}")
-            )
-
-            pnl_item = QTableWidgetItem(
-                f"{'+' if pnl >= 0 else ''}{pnl:,.2f}"
-            )
-            pnl_item.setForeground(
-                QColor(ui_theme.theme().color(
-                    "win" if pnl > 0
-                    else "loss" if pnl < 0
-                    else "neutral"
-                ))
-            )
-
-            self.table.setItem(
-                row,
-                5,
-                QTableWidgetItem(str(_get("source", "")))
-            )
-            self.table.setItem(row, 4, pnl_item)
+        render_rows(self.table, table_rows, cell_options=options)

@@ -36,6 +36,7 @@ def main():
 
     from app.services.analysis_service import AnalysisService
     from backtesting.backtest_runner import BacktestRunner
+    from core.quiet import quiet_backtest
     from market_data.candle_service import CandleService
 
     candles = CandleService().load(symbol=args.symbol, resolution="1m")
@@ -51,12 +52,22 @@ def main():
     runner = BacktestRunner(analysis)
 
     started = time.perf_counter()
-    result = runner.engine.run(
-        candles=candles,
-        balance=50,
-        symbol=args.symbol,
-        trade_mode=args.mode,
-    )
+    # quiet_backtest() is not optional here. Calling runner.engine.run()
+    # directly skips it, and this tool did exactly that until
+    # 2026-10-03: a 30,000-candle slice wrote 75 MB of per-candle
+    # diagnostics to its log and, worse, BENCHMARKED THE WRONG ENGINE.
+    # The wrapper is also what swaps IndicatorEngine onto the numpy
+    # kernel, so without it every number below was the pandas rate --
+    # the slowest path in the codebase. The profile tool
+    # (tools/profile_backtest_slice.py) goes through runner.run() and
+    # was always correct, which is why the two disagreed.
+    with quiet_backtest():
+        result = runner.engine.run(
+            candles=candles,
+            balance=50,
+            symbol=args.symbol,
+            trade_mode=args.mode,
+        )
     elapsed = time.perf_counter() - started
 
     per_candle_ms = elapsed / len(candles) * 1000

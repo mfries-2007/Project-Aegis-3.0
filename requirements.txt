@@ -14,3 +14,12 @@ numba>=0.61.0
 # Phase 9 ML trainer (learning/model_trainer.py) — HistGradientBoosting
 # + isotonic calibration per docs/ML_PIPELINE.md.
 scikit-learn>=1.5.0
+# Wilder/RMA smoothing kernels in strategy/adx_pullback.py and the EWM
+# fast path in indicators/numpy_engine.py run as IIR filters instead of
+# Python carry loops (3.07x measured, bit-exact to 9.1e-13). WAS MISSING:
+# both modules imported scipy.signal at module level while it was absent
+# here, so a clean `pip install -r requirements.txt` could not import the
+# strategy registry at all — every backtest and the live app died on a
+# clean runner. Both call sites now degrade to the identical scalar
+# recursion if this ever goes missing, but it is a real dependency.
+scipy>=1.11.0

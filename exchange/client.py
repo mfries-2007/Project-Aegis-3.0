@@ -4,6 +4,9 @@ AEGIS HTTP Client
 
 from __future__ import annotations
 
+import copy
+import os
+import threading
 import time
 import json
 from urllib.parse import urlencode
@@ -14,6 +17,115 @@ from config.settings import settings
 
 from exchange.endpoints import BASE_URL
 from exchange.signer import sign
+
+# ---------------------------------------------------------------
+# PUBLIC-MARKET CACHE (UI lag, 2026-10-02)
+#
+# MEASURED: TerminalStateService.build() took 2.87 s, of which 2.55 s
+# was 8 blocking HTTPS round-trips - and the terminal refreshes every
+# 3 s. cProfile pinned all of it on `_ssl._SSLSocket.read` (1.95 s
+# tottime). The worker therefore spent ~96% of its life inside one
+# refresh, the Qt queue never drained, and because CPython holds the
+# GIL across an SSL read the WHOLE app stuttered, not just the
+# terminal. Worst single call: ticker_service.price() at 1.53 s for
+# one price.
+#
+# The same public payload is re-fetched several times per refresh and
+# again on the next refresh, by several ExchangeClient instances (the
+# worker builds MarketService, AnalysisService, OrderBookService,
+# TerminalStateService and each news up its own client), so no
+# instance-local cache would ever hit.
+#
+# Fix: one PROCESS-WIDE cache shared by every client, keyed on
+# (base_url, path, params). Market data at 3 s granularity is far
+# finer than anything this system acts on, and the terminal itself
+# only redraws every 3 s.
+#
+# SAFETY:
+#   * Only SUCCESSFUL public reads are cached - a raise_for_status()
+#     failure propagates and stores nothing, so a flaky edge is never
+#     papered over with a stale body.
+#   * Callers receive a DEEP COPY. The cached list is shared across
+#     threads; indicator math mutating a candle dict in place would
+#     otherwise silently corrupt the next reader's series.
+#   * Signed/private paths never come through here (they use
+#     _request/post), so no order or balance is ever cached.
+#
+# Set AEGIS_MARKET_CACHE_TTL=0 to disable (and to make any lag
+# regression reproducible against the real network).
+# ---------------------------------------------------------------
+
+_MARKET_CACHE_TTL_DEFAULT = 3.0
+_MARKET_CACHE_MAX_ENTRIES = 256
+
+_market_cache_lock = threading.Lock()
+_market_cache: dict = {}
+
+
+def _market_cache_ttl() -> float:
+    raw = os.environ.get("AEGIS_MARKET_CACHE_TTL", "").strip()
+    if not raw:
+        return _MARKET_CACHE_TTL_DEFAULT
+    try:
+        return max(0.0, float(raw))
+    except ValueError:
+        return _MARKET_CACHE_TTL_DEFAULT
+
+
+def clear_market_cache():
+    """Drop every cached public response (tests, symbol switch)."""
+    with _market_cache_lock:
+        _market_cache.clear()
+
+
+# ---------------------------------------------------------------
+# TRANSIENT AUTH REJECTION (demo-mode refresh glitch, 2026-10-02)
+#
+# Measured against cdn-ind.testnet.deltaex.org: identical request
+# timestamp AND identical signature, accepted on one call and rejected
+# with `expired_signature` on the next (8-call burst: 3 accept, 2
+# reject on the SAME signature; 15-call sample: 10 accept, 5 reject).
+# The clock is NOT the cause - server_time - request_time is a
+# constant +11s, far inside Delta's 5-minute window, and request_time
+# matches our own clock exactly. AEGIS signs deterministically and
+# correctly; the testnet edge rejects a valid signature at random and
+# mislabels it `expired_signature`.
+#
+# So the auth cannot be fixed locally - it must be TOLERATED. The only
+# lever that works is to re-sign and re-send: the retry lands on a new
+# timestamp (hence a new signature), which is what the measurements show
+# flips the outcome.
+#
+# SAFETY: retrying is only safe because an auth rejection means the
+# request was refused BEFORE any order was created. We deliberately do
+# NOT retry on timeouts/connection errors for non-idempotent methods -
+# there, the order may have reached the exchange and a blind resend
+# would double-place it.
+# ---------------------------------------------------------------
+
+AUTH_RETRY_ATTEMPTS = 4
+AUTH_RETRY_BACKOFF_SECONDS = (0.4, 0.9, 1.6)
+
+# Delta error codes that mean "this request was never executed".
+_TRANSIENT_AUTH_CODES = frozenset(
+    {"expired_signature", "invalid_signature", "unauthorized"}
+)
+
+
+def _is_transient_auth_failure(status_code, text):
+    """True when the exchange refused the request at the auth layer.
+
+    An auth rejection is provably non-executing, so a resend cannot
+    duplicate an order - that is what makes retry safe for POST here.
+    """
+    if status_code in (401, 403):
+        if any(code in text for code in _TRANSIENT_AUTH_CODES):
+            return True
+        # A bare 401 with no recognised code is still an auth-layer
+        # refusal: it never executed, and on this testnet it is the
+        # same flaky edge. Treat it as transient rather than terminal.
+        return True
+    return False
 
 
 class ExchangeClient:
@@ -47,10 +159,13 @@ class ExchangeClient:
 
         body: str = "",
 
+        timestamp: str | None = None,
+
     ):
 
         self._ensure_credentials()
-        timestamp = str(int(time.time()))
+        if timestamp is None:
+            timestamp = str(int(time.time()))
 
         query = ""
 
@@ -78,19 +193,83 @@ class ExchangeClient:
             "Content-Type": "application/json",
         }
 
+    def _next_timestamp(self, previous):
+        """A timestamp string guaranteed to differ from ``previous``.
+
+        int(time.time()) only has one-second granularity, so a fast
+        retry can land inside the same second and reproduce a
+        BYTE-IDENTICAL signature - a resend the flaky edge has every
+        reason to reject exactly as it did the first time. Pinned by
+        tests/test_demo_refresh_glitch.py: without this wait, "re-sign
+        and resend" is a hope rather than a guarantee.
+
+        The loop is bounded by the wall clock, not by how many times
+        sleep returned, so a patched sleep cannot spin it forever.
+        """
+        timestamp = str(int(time.time()))
+        if previous is None or timestamp != previous:
+            return timestamp
+        start = time.time()
+        while time.time() - start < 1.05:
+            time.sleep(0.02)
+        return str(int(time.time()))
+
     def _request(self, method, path, params=None, body=None):
         body_string = ""
         if body is not None:
             body_string = json.dumps(body, separators=(",", ":"))
-        headers = self._headers(method, path, params=params, body=body_string)
-        request = self.session.request(
-            method,
-            self.base_url + path,
-            headers=headers,
-            params=params,
-            data=body_string or None,
-            timeout=10,
+
+        last_error = None
+        previous_timestamp = None
+
+        for attempt in range(AUTH_RETRY_ATTEMPTS):
+
+            # Every attempt is signed with a timestamp the previous one
+            # did not use, so the resend is a genuinely different
+            # request rather than a copy the server will refuse again.
+            timestamp = self._next_timestamp(previous_timestamp)
+            headers = self._headers(
+                method,
+                path,
+                params=params,
+                body=body_string,
+                timestamp=timestamp,
+            )
+            previous_timestamp = timestamp
+
+            request = self.session.request(
+                method,
+                self.base_url + path,
+                headers=headers,
+                params=params,
+                data=body_string or None,
+                timeout=10,
+            )
+
+            if not _is_transient_auth_failure(
+                request.status_code, request.text or ""
+            ):
+                return self._parse(request)
+
+            last_error = (
+                f"Delta Exchange HTTP {request.status_code}: "
+                f"{request.text[:500]}"
+            )
+            if attempt < AUTH_RETRY_ATTEMPTS - 1:
+                time.sleep(
+                    AUTH_RETRY_BACKOFF_SECONDS[
+                        min(attempt, len(AUTH_RETRY_BACKOFF_SECONDS) - 1)
+                    ]
+                )
+
+        raise RuntimeError(
+            f"{last_error} (retried {AUTH_RETRY_ATTEMPTS}x on a transient "
+            "auth rejection)"
         )
+
+    @staticmethod
+    def _parse(request):
+        """Turn a non-auth HTTP response into a payload or raise."""
         try:
             request.raise_for_status()
         except requests.HTTPError as exc:
@@ -102,9 +281,14 @@ class ExchangeClient:
         except ValueError as exc:
             raise RuntimeError("Delta Exchange returned invalid JSON") from exc
         if isinstance(payload, dict) and payload.get("success") is False:
+            error = payload.get("error", payload.get("message", "unknown error"))
+            if isinstance(error, dict):
+                error = error.get("code", error)
+            # Delta answers 200 with success=false for some auth-layer
+            # refusals too; surface the code so the retry classification
+            # above stays honest about what happened.
             raise RuntimeError(
-                f"Delta Exchange rejected request: "
-                f"{payload.get('error', payload.get('message', 'unknown error'))}"
+                f"Delta Exchange rejected request: {error}"
             )
         return payload
 
@@ -118,7 +302,14 @@ class ExchangeClient:
 
     ):
 
-        print("\nURL:", self.base_url + path)
+        # Gated: an unconditional print on every private read was pure
+        # console noise on each terminal refresh (the demo tick and the
+        # panel both call this several times per cycle). Uses the
+        # project's existing debug gate so AEGIS_DEBUG=1 still shows it.
+        from decision.debug_gate import debug_enabled, maybe_print
+
+        p = maybe_print(debug_enabled(False))
+        p("\nURL:", self.base_url + path)
         return self._request("GET", path, params=params)
 
     def post(
@@ -158,6 +349,23 @@ class ExchangeClient:
         params: dict | None = None,
 
     ):
+        """Public GET with a process-wide short-TTL cache.
+
+        See the PUBLIC-MARKET CACHE note at the top of this module:
+        this call was the app's dominant cost (2.55 s of a 2.87 s
+        UI refresh, 8 blocking round-trips every 3 s).
+        """
+        ttl = _market_cache_ttl()
+        key = (
+            self.base_url + path,
+            tuple(sorted((params or {}).items())),
+        )
+        if ttl > 0:
+            now = time.time()
+            with _market_cache_lock:
+                hit = _market_cache.get(key)
+                if hit is not None and now - hit[0] < ttl:
+                    return copy.deepcopy(hit[1])
 
         response = self.session.get(
             self.base_url + path, params=params, timeout=10
@@ -172,6 +380,15 @@ class ExchangeClient:
         response.raise_for_status()
 
         try:
-            return response.json()
+            payload = response.json()
         except ValueError as exc:
             raise RuntimeError("Delta Exchange returned invalid JSON") from exc
+
+        if ttl > 0:
+            # Only a body that passed raise_for_status() reaches here.
+            with _market_cache_lock:
+                if len(_market_cache) >= _MARKET_CACHE_MAX_ENTRIES:
+                    _market_cache.clear()
+                _market_cache[key] = (time.time(), payload)
+            return copy.deepcopy(payload)
+        return payload

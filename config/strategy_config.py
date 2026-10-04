@@ -54,6 +54,49 @@ RETIRED_STRATEGIES = [
     "Liquidity Sweep",  # 2026-10-02: −19.65 cumulative, zero green cells
 ]
 
+# 2026-10-03 S-2a verdict: the four 09-29/30 reversion ports are HELD,
+# NOT retired, and round 8's "structurally fee-blocked" row is
+# SUPERSEDED — it was measured on code where these engines could not
+# run at all.
+#
+# What round 8 recorded: zero trades. What it attributed them to: the
+# fee wall (5m-ATR stops ~0.1% of price against a ~0.47% floor). What
+# the round-8.1 autopsy actually found: the ports were registered here
+# under PER-SYMBOL keys ("BTC RSI Reversion") while every gate lookup
+# strips the prefix first (base_strategy_name), so is_strategy_enabled
+# returned False for all four and they were dropped from every backtest
+# leg and paper tick SINCE CREATION (round 8.1, bug 2). Two further
+# bugs suppressed them on the paths that would have evaluated them: a
+# hardcoded confidence-70 wall that voided the configured 62-65 floors
+# (bug 3, 768 kills on RSI Reversion alone in a 20k probe), and the
+# engine refusing geometry it had just produced — 801 of 1,207 scalp
+# fires dying at the wall (bug 4).
+#
+# So "structurally fee-blocked, not signal-blocked" was a misattribution
+# of a keying bug, and bug 4's clamp removed the stated cause outright.
+# Neither KEEP nor RETIRE is supportable: evaluate_gates returns
+# INSUFFICIENT_EVIDENCE at n=0 (MIN_SAMPLE_FOR_VERDICT = 20), and both
+# prior retirements carried measured money (Pullback PF 0.47 n=57;
+# Liquidity Sweep −19.65 cumulative). A retirement at n=0 would be a
+# verdict invented after the fact, which is the one thing
+# pre-registration exists to prevent.
+#
+# THE HOLD IS NOT SELF-CLEARING — this is the part that needs acting on.
+# All four are mode_disabled on BOTH SCALP and SWING for BTC and ETH, so
+# they cannot accumulate the evidence that would resolve the hold. A hold
+# that cannot collect evidence is an indefinite retirement with better
+# manners. Re-enabling SCALP for these four alone is the pre-registered
+# first step. Their structural unlock is a filled maker rest (floor
+# 0.4720% -> 0.3304% at p=1), NOT softer filters, and NOT a fee tier:
+# 78.8% off is the threshold and no tier this account can evidence comes
+# near it.
+HELD_PENDING_MAKER_EVIDENCE = [
+    "RSI Reversion",      # BTC 33/224, ETH 250/1534 signal fires
+    "VWAP Band Scalp",    # BTC 29/224, ETH 165/1534
+    "BB RSI Reversion",   # BTC  6/224, ETH  31/1534
+    "Keltner Squeeze",    # BTC  1/224, ETH   7/1534
+]
+
 
 STRATEGY_CONFIG = {
     "BTCUSD": {
@@ -102,13 +145,98 @@ STRATEGY_CONFIG = {
         # SWING (RETIRE per pre-registered gate) while PF 1.36 n=28 on
         # SCALP (PASS). First mode-scoped retirement: the mode flag
         # below lets MACD keep collecting scalp evidence.
+        #
+        # ROUND-7 OVERTURN (2026-10-02): the round-5 scalp PASS did not
+        # survive a 100x larger sample. On 136,307 BTCUSD SCALP candles
+        # MACD Momentum printed n=135, WR 28.1%, PF 0.816, pnl -16.33 -
+        # 79% of every trade the leg took, and the single reason the leg
+        # finished at net -9.63. Round 5's n=28 PF 1.36 was noise.
+        #
+        # MACD is therefore retired on BOTH modes: the round-5 scalp
+        # pass is what kept a losing strategy in the live roster, and
+        # SCALP as a whole is now disabled below, so keeping it "enabled
+        # for scalp" bought nothing but the loss.
         "mode_disabled": {
+            "SCALP": [
+                # Round-7 (2026-10-02): SCALP is suspended on BTC
+                # outright. Every scalp leg is negative on current code
+                # (BTC SCALP net -9.63 PF 0.911; ETH SCALP net -1.11 PF
+                # 0.976) and the round-7 record shows the loss is not a
+                # single bad strategy - BTC Donchian PF 1.337 and ADX
+                # Pullback PF 2.312 both PROFITED inside the same losing
+                # leg. The mode is disabled as a unit, and can be
+                # re-enabled per strategy once a scalp leg proves
+                # positive over a full archive.
+                "MACD Momentum",
+                "Donchian Breakout",
+                "Squeeze Breakout",
+                "ADX Pullback",
+                "Breakout",
+                "Range",
+                "FVG",
+                "Order Block",
+                "CHOCH",
+                "VWAP Reversion",
+                # P0 SUSPEND (2026-10-02): the four 09-29/30 reversion
+                # ports were left running here, so "SCALP is suspended"
+                # was only true for 9 of 13 strategies and the mode was
+                # never actually off. They are added now because the
+                # operator's rule is the unit, not the strategy: suspend
+                # scalping entirely until a scalp leg proves positive.
+                # Cost of closing this is ~zero either way — round 8
+                # measured all four at ZERO trades. So this changes the
+                # roster, not the baseline number.
+                #
+                # CORRECTION (2026-10-03, S-2a): the round-8 comment here
+                # blamed that zero on the fee wall. It was the keying bug
+                # (round 8.1 bug 2) — these engines were never evaluated.
+                # The attribution is withdrawn; see
+                # HELD_PENDING_MAKER_EVIDENCE above for the verdict and
+                # the evidence still owed before it can be settled.
+                #
+                # S-2a RE-ENABLE (2026-10-03): the four ports are REMOVED
+                # from this SCALP list, deliberately and scoped to them
+                # alone. The round-7 unit suspension still stands for the
+                # other nine — that decision is unchanged and untouched.
+                #
+                # WHY: the hold could not collect its own evidence. All
+                # four were mode_disabled on BOTH modes, so they could
+                # never reach the n>=20 that any verdict requires, which
+                # makes a "hold" indistinguishable from a retirement done
+                # quietly. Measured on the BTCUSD archive
+                # (tools/reversion_port_fee_check.py): all four emit stops
+                # of 0.027-0.067% against a 0.472% floor, and the round-8.1
+                # stop clamp now widens them to the floor, so an enabled
+                # port TRADES rather than being refused. The trade is
+                # feasible; whether it wins is the open question.
+                #
+                # This buys EVIDENCE, not P&L. These four are expected to
+                # lose money at floor geometry — that is the measurement.
+                # They are re-enabled to find out, and the pre-registered
+                # gates (n>=20, PF/WR/avgR) decide the verdict after.
+                #
+                # SWING stays off for all four: they are scalp-only by
+                # design (1R targets on 5m-ATR stops), and the round-7
+                # swing evidence on VWAP Reversion was a 95% regime-gate
+                # kill rate. A swing leg would not test them honestly.
+            ],
             "SWING": [
                 "MACD Momentum",
                 "RSI Reversion",
                 "VWAP Band Scalp",
                 "BB RSI Reversion",
                 "Keltner Squeeze",
+                # VWAP Reversion (2026-10-02, P1 measured): 249
+                # attempts on BTC SWING, 13 survived, 236 killed by the
+                # regime gate — a 95% kill rate, and 61% of EVERY
+                # regime-gate kill on the symbol. It is a
+                # mean-reversion engine sitting in a trending roster;
+                # the gate's verdict is correct, the roster entry is
+                # wrong. The four reversion ports above were disabled
+                # for the same reason and this one was simply missed.
+                # min_confidence is retained so a re-enable needs no
+                # re-tuning.
+                "VWAP Reversion",
             ],
         },
     },
@@ -146,14 +274,59 @@ STRATEGY_CONFIG = {
         # on SWING too; LS swing stays (n=4, still evidence-only).
         # ETH RSI Reversion: SCALP-only until first verdict, same rule
         # as the BTC mould.
+        # ROUND-7 (2026-10-02): ETH SCALP is suspended outright, same
+        # evidence as BTC - the leg finished net -1.11 at PF 0.976, with
+        # ADX Pullback (n=46, PF 0.915) the dominant drag. Previously
+        # only Order Block and Liquidity Sweep were mode-disabled here,
+        # so the losing strategies kept trading.
         "mode_disabled": {
-            "SCALP": ["Order Block", "Liquidity Sweep"],
+            "SCALP": [
+                "Order Block",
+                "Liquidity Sweep",
+                "MACD Momentum",
+                "Donchian Breakout",
+                "Squeeze Breakout",
+                "ADX Pullback",
+                "Breakout",
+                "Range",
+                "FVG",
+                "CHOCH",
+                "VWAP Reversion",
+                # P0 SUSPEND (2026-10-02): same closure as BTC — ETH's
+                # scalp list was also missing the four reversion ports,
+                # so ETH SCALP was never fully off either. ETH SCALP is
+                # net -1.11 PF 0.976.
+                #
+                # CORRECTION (2026-10-03, S-2a): the "fee-blocked to zero
+                # trades" clause repeated round 8's superseded
+                # attribution — the keying bug meant these engines were
+                # never evaluated at all.
+                #
+                # S-2a RE-ENABLE (2026-10-03): the four ports are REMOVED
+                # from this SCALP list, same scoped change as BTC. The
+                # round-7 suspension of the other eleven stands. ETH is
+                # where these engines were expected to work best — the
+                # research pass recorded the highest signal-layer fire
+                # counts here (RSI(2) 250/1534, VWAP Band 165/1534) — so
+                # ETH SCALP is the more informative of the two legs and
+                # the one to read first. This buys EVIDENCE, not P&L.
+                #
+                # SWING stays off: scalp-only by design, 1R targets on
+                # 5m-ATR stops. See BTCUSD mode_disabled for the full
+                # reasoning and the measurement behind the re-enable.
+            ],
             "SWING": [
                 "RSI Reversion",
                 "Order Block",
                 "VWAP Band Scalp",
                 "BB RSI Reversion",
                 "Keltner Squeeze",
+                # VWAP Reversion (2026-10-02, P1 measured): 262
+                # attempts on ETH SWING, 10 survived, 252 killed by the
+                # regime gate — 96% kill rate, 59% of every regime-gate
+                # kill on the symbol. Same finding as BTC: correct
+                # verdict from the gate, wrong entry in the roster.
+                "VWAP Reversion",
             ],
         },
         "min_confidence": {
@@ -183,6 +356,35 @@ STRATEGY_CONFIG = {
     # round one, and the first verdict pass will set their own thresholds.
     "SOLUSD": {
         "enabled": list(DEFAULT_ENABLED_STRATEGIES),
+        # ROUND-9 RETIREMENT (2026-10-03): Donchian Breakout off SOL,
+        # BOTH modes. This is the only strategy/symbol pair in the
+        # eight-leg round that loses on a large sample in one mode and
+        # keeps losing in the other, while the SAME strategy is green
+        # on the other three symbols:
+        #
+        #   symbol  mode    n    PF      net
+        #   BTCUSD  SCALP   32   1.3368   +5.69
+        #   BTCUSD  SWING   39   1.2829   +5.92
+        #   DOGEUSD SCALP   44   1.1714   +2.55
+        #   DOGEUSD SWING   32   1.3191   +3.72
+        #   SOLUSD  SCALP   40   0.6955  -10.72
+        #   SOLUSD  SWING   33   0.6237  -13.01
+        #
+        # n=73 across the two SOL cells, -23.72 net, and the two PF
+        # values agree with each other, so this is a level shift on the
+        # symbol rather than one unlucky stretch. Per-symbol
+        # retirement is the right instrument: a global retirement would
+        # also delete the four profitable cells above, and the round-5
+        # MACD precedent (PF 0.58 on BTC swing while PASSING on BTC
+        # scalp) is the same shape.
+        #
+        # NOT retired: SOL MACD Momentum (SCALP PF 1.686 n=41, SWING
+        # PF 2.110 n=19) and SOL Order Block. Those stay under
+        # evaluation.
+        "mode_disabled": {
+            "SCALP": ["Donchian Breakout"],
+            "SWING": ["Donchian Breakout"],
+        },
         "min_confidence": {
             "MACD Momentum": 70,
             "Donchian Breakout": 75,
@@ -366,7 +568,7 @@ def _paused_strategies():
     return paused
 
 
-def is_strategy_enabled(symbol, strategy_name, trade_mode=None):
+def is_strategy_enabled(symbol, strategy_name, trade_mode=None, paused=None):
     """Return True when ``strategy_name`` may trade ``symbol``.
 
     A strategy must pass both the static per-symbol config and the
@@ -377,6 +579,17 @@ def is_strategy_enabled(symbol, strategy_name, trade_mode=None):
     evidence (2026-09-29) showed MACD Momentum PF 0.58 on BTC swing while
     PASSING on BTC scalp (PF 1.36) — a per-symbol flag cannot express
     that, a per-mode one can.
+
+    ``paused`` lets a caller that loops over many strategies pass the
+    pause set it already resolved, so the mtime check inside
+    _paused_strategies() runs ONCE per sweep instead of once per
+    strategy. Profile (2026-10-02): a 3000-candle backtest slice made
+    21,986 filesystem stats — ~7 per candle, each ~0.17 ms under
+    Windows Defender — because the gate re-stated memory.json for every
+    strategy on every bar. Within one sweep the 13 reads are
+    nanoseconds apart and the mtime cache already returns the same
+    value, so hoisting the read is behaviour-preserving. Omit the
+    argument and the gate behaves exactly as before.
     """
 
     config = get_symbol_config(symbol)
@@ -395,7 +608,9 @@ def is_strategy_enabled(symbol, strategy_name, trade_mode=None):
     if force not in ("", "0", "false"):
         return True
 
-    return strategy_name not in _paused_strategies()
+    return strategy_name not in (
+        _paused_strategies() if paused is None else paused
+    )
 
 
 def _symbol_rosters():

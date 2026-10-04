@@ -13,6 +13,8 @@ from config.instruments import (
     fee_rate as instrument_fee_rate,
     lot_size as instrument_lot_size,
 )
+from backtesting.cost_model import MAKER, TAKER, CostModel, cost_model_for_leg
+from decision.exit_policy import ExitPolicy
 from indicators import numpy_engine
 from indicators.series_engine import SeriesCalculator
 from operator import itemgetter
@@ -29,6 +31,39 @@ from operator import itemgetter
 # ---------------------------------------------------------------
 
 LOOKBACK_CANDLES = 1500
+
+# Fraction of wall time that must be CPU before a chunk is called
+# starved. This engine is single-threaded and CPU-bound, so the
+# number is high when the machine is ours and collapses when it is
+# not.
+#
+# CALIBRATED BY MEASUREMENT, not by intuition (12,000-candle BTC SWING
+# leg, chunk at candle 10,000, this 4-core box):
+#
+#   uncontended                       81% cpu    not starved
+#   3 CPU competitors (4 procs/4      79% cpu    not starved -- and
+#    cores)                                       correctly so: with a
+#                                               core each, nobody is
+#                                               starved. A wall clock
+#                                               would call this slow
+#                                               when it is not.
+#   10 CPU competitors (11 procs/     15% cpu    STARVED
+#    4 cores)                        51.0 ms/candle vs 5.2 clean
+#
+# That gap is the point: contention that does not starve you costs
+# nothing, and contention that does is reported in the leg's own log.
+# The earlier note here claimed an uncontended 96-100%; it is not --
+# GC, logging and page faults take the rest.
+#
+# 0.70 sits between the measured 79% (quiet) and 15% (starved), with
+# room on both sides. It is deliberately far from both so ordinary
+# jitter cannot flip it.
+STARVED_CPU_RATIO = 0.70
+
+# How often the loop hands the CPU back to the scheduler. Cheap
+# (~1 us) and it stops the engine from being a maximally rude
+# neighbour on a machine it is already sharing.
+YIELD_EVERY = 2000
 
 
 def _slim_decision(decision):
@@ -120,6 +155,8 @@ class BacktestEngine:
         self,
         analysis_service,
         fee_rate=None,
+        cost_model=None,
+        exit_policy=None,
     ):
         self.analysis = analysis_service
 
@@ -127,6 +164,19 @@ class BacktestEngine:
             fee_rate = self.DEFAULT_FEE_RATE
 
         self.fee_rate = float(fee_rate)
+
+        # Per-leg maker/taker cost model (2026-10-02). None means
+        # "resolve from the environment per run()" — the default is
+        # taker/taker, which is what every export before this existed
+        # measured. Passing None here and leaving the env unset is
+        # therefore the exact historical behaviour, not an
+        # approximation of it.
+        self.cost_model = cost_model
+
+        # Exit policy (2026-10-02). None resolves from AEGIS_EXIT_MODEL
+        # at run() time; the default is BINARY, which is bit-identical
+        # to the inlined _check_exit this replaced.
+        self.exit_policy = exit_policy
 
         # Per-run 5m/15m aggregation tables (see _aggregate_candles);
         # rebuilt at the start of every run().
@@ -307,59 +357,74 @@ class BacktestEngine:
         position,
         candle,
     ):
+        """Exit verdict for one candle.
+
+        Delegates to decision.exit_policy.ExitPolicy, which is the SAME
+        object the decision engine's trailing/break-even/partial levels
+        come from. Before that extraction this was an inlined
+        SL-or-TP block, so the backtest measured a position management
+        style the live paper path never used.
+
+        Under AEGIS_EXIT_MODEL=binary (the default) the policy is
+        verified identical to the old block over 20k randomised
+        geometries (tests/test_exit_policy.py), including the
+        both-touched-choose-the-stop branch. ``managed`` adds trailing,
+        break-even and the partial ladder; it is off by default because
+        nine rounds of evidence were collected under binary exits.
+        """
         if position is None:
             return None
 
-        side = position["side"]
+        verdict = self._policy().evaluate(
+            side=position["side"],
+            entry=position["entry"],
+            stop_loss=position["stop_loss"],
+            take_profit=position["take_profit"],
+            high=candle["high"],
+            low=candle["low"],
+            close=candle.get("close"),
+            atr=self._position_atr(position, candle),
+            current_stop=position.get("current_stop", position["stop_loss"]),
+            partials_taken=int(position.get("partials_taken", 0) or 0),
+        )
 
-        sl = position["stop_loss"]
-        tp = position["take_profit"]
+        # Managed stop improvement: carry it forward so the NEXT
+        # candle is evaluated against the tightened stop. Binary never
+        # sets new_stop, so this is a no-op there.
+        if verdict.get("new_stop") is not None:
+            position["current_stop"] = verdict["new_stop"]
 
-        high = candle["high"]
-        low = candle["low"]
+        if verdict["exit"] is None:
+            return None
 
-        # -----------------------------------------------------
-        # BUY
-        # -----------------------------------------------------
+        return {
+            "exit": verdict["exit"],
+            "reason": verdict["reason"],
+            # close_fraction / remaining are 1.0 / 0.0 under binary and
+            # on a managed full exit. They travel with the verdict so a
+            # managed partial does not need a second return channel.
+            "close_fraction": verdict["close_fraction"],
+            "remaining": verdict["remaining"],
+            "partials_taken": verdict["partials_taken"],
+        }
 
-        if side == "BUY":
+    def _position_atr(self, position, candle):
+        """ATR for a managed position's trailing stop.
 
-            sl_hit = low <= sl
-            tp_hit = high >= tp
-
-        # -----------------------------------------------------
-        # SELL
-        # -----------------------------------------------------
-
-        else:
-
-            sl_hit = high >= sl
-            tp_hit = low <= tp
-
-        # -----------------------------------------------------
-        # Both levels touched in same candle.
-        #
-        # OHLC data cannot tell us which occurred first.
-        #
-        # Conservative assumption:
-        # STOP LOSS first.
-        # -----------------------------------------------------
-
-        if sl_hit:
-
-            return {
-                "exit": sl,
-                "reason": "STOP LOSS",
-            }
-
-        if tp_hit:
-
-            return {
-                "exit": tp,
-                "reason": "TAKE PROFIT",
-            }
-
-        return None
+        Read from the decision that opened the position (already on the
+        position as entry_factors). The engine deliberately does NOT
+        recompute indicators here: the trail must use the ATR the
+        strategy saw at entry, not a value that drifts as the run
+        continues, or "managed" would silently mean "managed by a
+        different number each candle".
+        """
+        factors = position.get("entry_factors") or {}
+        atr = factors.get("atr14")
+        try:
+            atr = float(atr)
+        except (TypeError, ValueError):
+            return None
+        return atr if atr > 0 else None
 
     # ---------------------------------------------------------
     # Calculate Gross PnL
@@ -428,11 +493,48 @@ class BacktestEngine:
         symbol,
         price,
         quantity,
+        order_type=TAKER,
     ):
+        """Fee for one fill.
+
+        ``order_type`` is the SIDE that traded, not the leg it sat on:
+        the entry leg can be a maker REST that was never filled, in
+        which case that entry's fee is charged at the taker rate the
+        take-if-crossed fallback would have paid. That decision is
+        made per trade in ``_entry_fill`` and carried on the position;
+        passing it here keeps one arithmetic path for every fee.
+
+        Under the default taker/taker model ``order_type`` is always
+        "taker" and this is byte-identical to the pre-refactor
+        expression.
+        """
         return (
             float(price)
             * float(quantity)
-            * instrument_fee_rate(symbol, "taker")
+            * instrument_fee_rate(symbol, order_type)
+        )
+
+    def _cost_model_for(self, symbol, mode):
+        """The cost model for this leg, resolved once per run."""
+        if self.cost_model is not None:
+            return self.cost_model
+        active = getattr(self, "_active_cost_model", None)
+        if active is not None:
+            return active
+        return cost_model_for_leg(symbol=symbol, mode=mode)
+
+    def _policy(self):
+        """The exit policy resolved for the current run."""
+        policy = getattr(self, "_active_exit_policy", None)
+        return policy if policy is not None else ExitPolicy.binary()
+
+    def _entry_fill(self, symbol, entry, entry_time, mode):
+        """Which side the entry filled on: maker or taker."""
+        return self._cost_model_for(symbol, mode).entry_fill(
+            symbol,
+            entry_price=entry,
+            entry_time=entry_time,
+            mode=mode,
         )
 
     # ---------------------------------------------------------
@@ -479,12 +581,14 @@ class BacktestEngine:
             position["symbol"],
             entry,
             quantity,
+            position.get("entry_fill", TAKER),
         )
 
         exit_fee = self._fee(
             position["symbol"],
             exit_price,
             quantity,
+            position.get("exit_fill", TAKER),
         )
 
         total_fees = (
@@ -778,6 +882,7 @@ class BacktestEngine:
         symbol,
         trade_mode="SCALP",
         progress=None,
+        research=None,
     ):
         candles = sorted(
             candles,
@@ -802,6 +907,25 @@ class BacktestEngine:
         # across archives.
         self._agg_tables = {}
 
+        # -------------------------------------------------
+        # Per-LEG cost model + exit policy (2026-10-02)
+        #
+        # Resolved ONCE here, from the explicit constructor argument
+        # if given, else the environment. Both default to the
+        # historical behaviour (taker/taker, binary), so a launcher
+        # that passes nothing reproduces every prior export.
+        #
+        # The result dict carries BOTH descriptions, so a saved
+        # export states which fee schedule and which exit model
+        # produced it. That was the actual gap: nothing in an export
+        # said whether the entry leg was priced as taker.
+        # -------------------------------------------------
+
+        resolved_cost_model = self._cost_model_for(symbol, trade_mode)
+        resolved_exit_policy = self.exit_policy or ExitPolicy.from_env()
+        self._active_cost_model = resolved_cost_model
+        self._active_exit_policy = resolved_exit_policy
+
         decisions = []
 
         completed_trades = []
@@ -812,8 +936,12 @@ class BacktestEngine:
         # 2026-09-20 round ran 86-110 min/launcher against a ~40 min
         # constant-cost projection; see Progress.md).
         run_started = time.perf_counter()
+        run_cpu_started = time.process_time()
         last_checkpoint_time = run_started
+        last_checkpoint_cpu = run_cpu_started
         last_checkpoint_index = 100
+        starved_chunks = 0
+        lost_seconds = 0.0
 
         position = None
 
@@ -856,20 +984,58 @@ class BacktestEngine:
                     balance=current_balance,
                 )
 
+            if index % YIELD_EVERY == 0:
+                # Yield. The engine is one CPU-bound thread that runs
+                # for hours; without this it never gives the scheduler
+                # an explicit slot, and on a box where something else
+                # also wants a core the two spend the time preempting
+                # each other. sleep(0) yields without sleeping.
+                time.sleep(0)
+
             if index % 10000 == 0:
                 now = time.perf_counter()
+                cpu_now = time.process_time()
                 chunk = index - last_checkpoint_index
+                wall_delta = now - last_checkpoint_time
+                cpu_delta = cpu_now - last_checkpoint_cpu
+                # cpu/wall is the contention meter. This engine is
+                # single-threaded and CPU-bound, so alone it sits at
+                # ~1.0; anything materially below that is time this
+                # process was runnable and simply not scheduled --
+                # another engine, the app, a rebuild. The 2026-10-03
+                # BTC SWING leg ran at 291.7 ms/candle while the same
+                # code does 14.2 alone, and nothing in the old log
+                # could tell "slow engine" from "starved engine".
+                cpu_ratio = cpu_delta / wall_delta if wall_delta > 0 else 1.0
+                starved = cpu_ratio < STARVED_CPU_RATIO
+                if starved:
+                    starved_chunks += 1
+                    lost_seconds += wall_delta - cpu_delta
                 # stderr on purpose: quiet_backtest() discards stdout, and
                 # this is the only evidence a round carries about where
                 # its wall clock went. A launcher sends both to its log.
                 print(
                     f"[timing] candle {index}/{len(candles)}: "
-                    f"chunk {1000.0 * (now - last_checkpoint_time) / max(chunk, 1):.1f} ms/candle, "
-                    f"cumulative {now - run_started:.0f}s, "
+                    f"chunk {1000.0 * wall_delta / max(chunk, 1):.1f} ms/candle, "
+                    f"cpu {cpu_delta:.0f}s/{wall_delta:.0f}s "
+                    f"({cpu_ratio * 100:.0f}% cpu)"
+                    + ("  STARVED" if starved else "")
+                    + f", cumulative {now - run_started:.0f}s, "
                     f"trades {len(completed_trades)}",
                     file=sys.stderr,
                 )
+                if starved:
+                    print(
+                        f"[contention] candle {index}: only "
+                        f"{cpu_ratio * 100:.0f}% of wall time was CPU. "
+                        f"{wall_delta - cpu_delta:.0f}s of this chunk went "
+                        f"to something else on the machine. Another engine, "
+                        f"the desktop app or a rebuild is competing; "
+                        f"running two engines is ~3x slower for both.",
+                        file=sys.stderr,
+                    )
                 last_checkpoint_time = now
+                last_checkpoint_cpu = cpu_now
                 last_checkpoint_index = index
 
             # -------------------------------------------------
@@ -1123,13 +1289,65 @@ class BacktestEngine:
                     and take_profit is not None
                 ):
 
-                    entry = float(
-                        entry
-                    )
+                    # NOTE (2026-10-03): an engine-level fee wall was
+                    # written and then removed. `decision/risk/
+                    # fee_wall.py` already enforces this rule at the
+                    # decision layer (`decision_engine.py`), and does
+                    # so STRICTER: FEE_TO_RISK_MAX = 0.25 refuses a
+                    # trade whose fees exceed a quarter of its stop,
+                    # i.e. a stop under 4x the round trip. The engine
+                    # copy defaulted to 3x -- looser than what already
+                    # shipped -- and measured zero rejections on the
+                    # live book precisely because the decision layer
+                    # had already refused them. Adding a looser second
+                    # gate at the wrong layer would have been a
+                    # regression and a second source of truth.
+                    #
+                    # The fee-share-of-MOVE problem (DOGE SCALP 297%)
+                    # is untouched by either: that is fees against the
+                    # price move, not against the stop.
+
+                    entry = float(entry)
 
                     # ---------------------------------------------
                     # Determine lot count
                     # ---------------------------------------------
+
+                    # ---------------------------------------------
+                    # RESEARCH MODE (2026-10-03)
+                    # ---------------------------------------------
+                    # Record the candidate and move on. No position is
+                    # opened, no entry fee is charged, and no balance is
+                    # committed -- so a research run pays nothing per
+                    # sample and can walk an entire archive in minutes.
+                    #
+                    # This exists because the live-shaped funnel yields
+                    # ~18 trades per 94 days: the fee wall rejects ~99%
+                    # of candidates before they can be studied. Scoring
+                    # them WITHOUT opening positions turns that into
+                    # thousands of labelled samples, which is the only
+                    # way to find edge rather than wait for it.
+                    #
+                    # Placed BEFORE sizing, deliberately: a candidate is
+                    # a research sample whether or not it is affordable,
+                    # and an earlier attempt sat after the zero-quantity
+                    # guard so a research run with balance=0 recorded
+                    # nothing at all.
+                    #
+                    # Strictly additive. `research` is None in every
+                    # normal call, so no existing path changes.
+                    # ---------------------------------------------
+
+                    if research is not None:
+                        research.record(
+                            symbol=symbol,
+                            trade_mode=trade_mode,
+                            candle_time=current_candle["time"],
+                            decision=decision,
+                            lots=lots,
+                            lot_size=lot_size,
+                        )
+                        continue
 
                     lots = self._extract_lots(
                         decision,
@@ -1169,12 +1387,29 @@ class BacktestEngine:
                     #
                     # The final completed trade deducts both
                     # entry and exit fees from realized PnL.
+                    #
+                    # entry_fill: under the default taker/taker model
+                    # this is always "taker" — the pre-refactor
+                    # behaviour. Under a "rest" leg it is maker for the
+                    # entries that rested and filled, and taker for the
+                    # take-if-crossed fallbacks. Decided ONCE here and
+                    # carried on the position, so the fee charged at
+                    # close can never disagree with the one booked at
+                    # open.
                     # ---------------------------------------------
+
+                    entry_fill = self._entry_fill(
+                        symbol,
+                        entry,
+                        current_candle["time"],
+                        trade_mode,
+                    )
 
                     entry_fee = self._fee(
                         symbol,
                         entry,
                         quantity,
+                        entry_fill,
                     )
 
                     # ---------------------------------------------
@@ -1226,10 +1461,19 @@ class BacktestEngine:
                         ),
 
                         # -----------------------------------------
-                        # Entry fee snapshot
+                        # Entry fee snapshot + the fill sides that
+                        # produced it. Carried on the position so the
+                        # exit leg is priced by the same cost model
+                        # that opened it (see _fee).
                         # -----------------------------------------
 
                         "entry_fee": entry_fee,
+
+                        "entry_fill": entry_fill,
+
+                        "exit_fill": self._cost_model_for(
+                            symbol, trade_mode
+                        ).exit_fill(),
 
                         # -----------------------------------------
                         # Timing
@@ -1284,6 +1528,14 @@ class BacktestEngine:
 
             "mode": trade_mode,
 
+            # Candle count of THIS run. The export reads it for the
+            # "candles" field (run_export.build_export), which was
+            # therefore permanently null in every export written
+            # before 2026-10-02 — and the hollow-export guard that
+            # read it rejected all four round-7 legs. See
+            # backtesting/run_export.py::_guard_candle_window.
+            "total_candles": len(candles),
+
             # -----------------------------------------------------
             # Balance
             # -----------------------------------------------------
@@ -1307,6 +1559,24 @@ class BacktestEngine:
 
             "decisions": decisions,
 
+            # -----------------------------------------------------
+            # Speed + contention, on the RESULT
+            # -----------------------------------------------------
+            #
+            # So "this round was slow" can be answered without a
+            # profiler: cpu_seconds near wall_seconds means the engine
+            # was slow, cpu_seconds far below it means the machine
+            # was busy and this leg was a passenger. The two have very
+            # different fixes and used to look identical in the log.
+
+            "wall_seconds": time.perf_counter() - run_started,
+
+            "cpu_seconds": time.process_time() - run_cpu_started,
+
+            "starved_chunks": starved_chunks,
+
+            "starved_seconds": lost_seconds,
+
             "completed_trades": (
                 completed_trades
             ),
@@ -1318,6 +1588,22 @@ class BacktestEngine:
             # -----------------------------------------------------
 
             "fee_rate": self.fee_rate,
+
+            # -----------------------------------------------------
+            # Cost model + exit policy (2026-10-02)
+            #
+            # Recorded on the RESULT so run_export can persist the
+            # assumption into the export and the experiment registry.
+            # An export that does not say how its entry leg was priced
+            # cannot be compared against one that used a different
+            # schedule.
+            # -----------------------------------------------------
+
+            "cost_model": self._cost_model_for(
+                symbol, trade_mode
+            ).describe(symbol),
+
+            "exit_policy": self._policy().describe(),
 
             # -----------------------------------------------------
             # Lot Information

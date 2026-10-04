@@ -279,6 +279,51 @@ def _model_health_report():
     return report
 
 
+def _realised_fee_report():
+    """Realised vs modelled fee drift, and the tier it implies.
+
+    Read-only over the journal (learning/realised_fee_tier.py) and the
+    configured rate (config.instruments.fee_discount_source()).
+
+    This panel exists because the fee model was wrong and nothing in
+    the UI said so. Every fee number the system prints is now derived
+    from config, so when the account's real tier differs, the drift
+    appears NOWHERE unless something surfaces it — which is how a
+    0.059%/side assumption can survive a year of profitable-looking
+    backtests. Both halves are shown: the measured drift per fill, and
+    which tier the configured rate is actually using.
+    """
+    try:
+        from config.instruments import (
+            fee_discount,
+            fee_discount_source,
+            fee_rate,
+        )
+        from learning.realised_fee_tier import (
+            drift_rows,
+            effective_fee_tier,
+            maker_share,
+        )
+
+        tier = effective_fee_tier()
+        return {
+            "phase": 16,
+            "tier": tier,
+            "maker": maker_share(),
+            "drift": drift_rows(),
+            "configured_source": fee_discount_source(),
+            "configured_discount": fee_discount(),
+            "configured_rate": fee_rate(None, "taker"),
+            "reversion_ports_threshold": 0.788,
+        }
+    except Exception as error:  # noqa: BLE001 - display only
+        return {
+            "error": str(error),
+            "phase": 16,
+            "note": "realised fee report build failed; see logs",
+        }
+
+
 def _readiness_report():
     """Real-money readiness scorecard (tools/readiness_scorecard.py's
     own functions — one owner of the gate math): rows, accrual rate,
@@ -674,6 +719,16 @@ PHASE_REPORTS: Dict[int, PhaseReport] = {
                 "the computed ETA"
             ),
             builder=_readiness_report,
+        ),
+        PhaseReport(
+            phase=16,
+            title="Realised Fee Tier",
+            description=(
+                "What the exchange ACTUALLY charged per fill vs what the "
+                "model charged: measured drift, the implied discount "
+                "tier, and which tier is configured"
+            ),
+            builder=_realised_fee_report,
         ),
     ]
 }

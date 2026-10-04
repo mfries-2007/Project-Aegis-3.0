@@ -12,6 +12,18 @@ import os
 import subprocess
 import sys
 
+# Put the PROJECT ROOT on sys.path, not just tools/. Running this file
+# as a script puts tools/ (the script's own directory) on sys.path and
+# nothing else, so `import market_data` and `import app` both failed
+# with ModuleNotFoundError. The A/B harness then reported 0/0/0 for
+# BOTH arms -- which reads exactly like "collection mode changed
+# nothing" and is in fact "the measurement never ran". Insisting the
+# module form (-m tools.collection_uplift) is a convention, not a
+# guarantee, so make the script work either way.
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+
 # The child reads a CANDIDATE SNAPSHOT written by the parent, not the
 # live archive. Reading the archive inside each child made the A/B
 # meaningless: two identical OFF runs disagreed by up to 10 confidence
@@ -49,6 +61,10 @@ for sym in ("BTCUSD", "ETHUSD", "SOLUSD", "DOGEUSD", "XRPUSD", "PAXGUSD"):
             "candidate_valid": bool(tc.get("valid")),
             "has_strategy": bool(tc.get("strategy")),
             "confidence": tc.get("confidence"),
+            "filter": flt,
+            "tc_reason": tc.get("reason"),
+            "tc_keys": sorted(tc.keys()),
+            "decision_keys": sorted(d.keys()),
         })
 print("RESULT " + json.dumps(rows))
 """
@@ -77,9 +93,16 @@ def _run(mode, snapshot_path):
     env.pop("AEGIS_COLLECTION_MODE", None)
     if mode:
         env["AEGIS_COLLECTION_MODE"] = mode
+    child_env = dict(env)
+    # PYTHONPATH so the child can import the project regardless of how
+    # the parent was invoked. Same defect as above, one process down.
+    existing = child_env.get("PYTHONPATH", "")
+    child_env["PYTHONPATH"] = (
+        _ROOT + (os.pathsep + existing if existing else "")
+    )
     proc = subprocess.run(
         [sys.executable, "-X", "utf8", "-c", CHILD, snapshot_path],
-        capture_output=True, text=True, env=env,
+        capture_output=True, text=True, env=child_env,
     )
     for line in proc.stdout.splitlines():
         if line.startswith("RESULT "):
@@ -142,6 +165,25 @@ def main():
         )
     if not changed:
         print("  (none -- collection mode changed nothing)")
+
+    # WHY. A tally of zero is unfalsifiable on its own: it cannot
+    # distinguish "no gate is binding" from "everything died at a
+    # gate nobody can name". Print the engine's own rejection reason
+    # for each pair so the next blocker is identified rather than
+    # guessed at.
+    print()
+    print("=" * 62)
+    print("REJECTION REASONS (ON arm)")
+    print("=" * 62)
+    for r in on:
+        if r.get("candidate_valid"):
+            verdict = "VALID"
+        else:
+            verdict = str(r.get("tc_reason") or r.get("skipped") or "?")
+        print(f"  {r['sym']:8s} {r['mode']:6s} conf={r.get('confidence')} "
+              f"strat_valid={r['strategy_valid']} cand={r['candidate_valid']} "
+              f":: {verdict}")
+        print(f"           filter={json.dumps(r.get('filter'))[:300]}")
     return 0
 
 

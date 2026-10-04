@@ -1,0 +1,16 @@
+{
+  "archived_at": "20261002T154605Z",
+  "source": "E:\\Project-Aegis 3.0 - Copy\\data\\execution\\audit.jsonl",
+  "full_backup": "E:\\Project-Aegis 3.0 - Copy\\data\\execution\\quarantine\\audit_full_backup_20261002T154605Z.jsonl",
+  "quarantined_rows": "E:\\Project-Aegis 3.0 - Copy\\data\\execution\\quarantine\\audit_testrows_20261002T154605Z.jsonl",
+  "production_rows": "E:\\Project-Aegis 3.0 - Copy\\data\\execution\\quarantine\\audit_production_20261002T154605Z.jsonl",
+  "archived_count": 707,
+  "kept_count": 2846,
+  "signatures": {
+    "reason=test": 643,
+    "component=rehearsal": 15,
+    "env=testnet+component=rehearsal": 12,
+    "env=testnet": 37
+  },
+  "policy": "explicit signatures only; no time-window heuristic"
+}

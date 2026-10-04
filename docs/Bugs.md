@@ -164,6 +164,55 @@ new entries at the top using the template at the bottom.
 
 ---
 
+## Demo-mode terminal "glitch" on every refresh (balance flickered to $0.00)
+
+- **Date:** 2026-10-02
+- **Severity:** high — the operator's only money readout was lying, and
+  the failing reads were the DEMO ones
+- **Symptom:** "In demo mode the app is glitching after every refresh."
+  Concretely, the wallet balance flickered between its real value and
+  `$0.00` on roughly every other refresh (measured: 14.86, 14.86, 14.86,
+  0.00, 14.86, 0.00 across six consecutive refreshes).
+- **Repro:** Set the execution mode to DEMO and call
+  `TerminalStateService.build()` repeatedly; watch
+  `state.portfolio.balance`.
+- **Root cause:** THREE defects stacked behind one symptom.
+  1. `cdn-ind.testnet.deltaex.org` rejects roughly 1 in 3 signed reads
+     with `expired_signature`. The clock is NOT the cause: requests
+     carrying a byte-identical timestamp AND signature were accepted on
+     one call and rejected on the next, and `server_time - request_time`
+     is a constant +11s, far inside Delta's 5-minute window. AEGIS signs
+     correctly and deterministically; the testnet edge rejects valid
+     signatures at random and mislabels the rejection.
+  2. `PortfolioService.build()`'s fail-soft handler turned that error
+     into a fabricated `balance=0.0`, which the panel rendered as a real
+     `$0.00`. This is the visible glitch.
+  3. `Terminal.worker.failed` was wired to `print`, so refresh failures
+     reached a console nobody had open; `aegis.log` recorded startup
+     lines only. A refresh that raised emitted nothing at all, freezing
+     every panel on stale numbers with no indication anything was wrong.
+- **Fix applied:** (1) `ExchangeClient._request` retries transient auth
+  rejections (4 attempts, 0.4/0.9/1.6s backoff) and re-signs each
+  attempt with a timestamp guaranteed to differ from the previous one —
+  without that guarantee a fast retry reuses a byte-identical signature
+  and cannot escape a per-signature rejection. Retrying is safe for POST
+  because an auth rejection provably never created an order; timeouts
+  are deliberately NOT retried, to avoid double-placing. (2)
+  `PortfolioState` gained `available`; on a failed read the panel shows
+  the last known good numbers marked unavailable ("--") instead of a
+  fabricated zero. (3) `TerminalWorker` logs the traceback to
+  `data/logs/`, re-emits the last good state so panels stay live, and
+  the terminal warns the operator after 5 consecutive failures.
+- **Verified:** live testnet signed reads 10/15 before, 20/20 after
+  (330ms/call on the happy path). Terminal refresh across PAPER,
+  ANALYSIS and DEMO: 12/12 correct, zero fabricated zeros.
+- **Regression test:** `tests/test_demo_refresh_glitch.py` (9 tests),
+  incl. "a failed read never reports a live zero balance" and "retry
+  re-signs so the resend is a different request".
+- **Status:** fixed
+
+---
+
 ## Template
 
 ```markdown

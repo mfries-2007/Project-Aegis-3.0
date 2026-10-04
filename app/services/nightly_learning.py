@@ -405,8 +405,9 @@ def _append_log(result, log_path):
         "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         **result,
     }
-    with open(log_path, "a", encoding="utf-8") as stream:
-        stream.write(json.dumps(entry, sort_keys=True) + "\n")
+    from core.jsonl_append import append_jsonl
+
+    append_jsonl(entry, log_path)
     return log_path
 
 

@@ -154,8 +154,33 @@ def scan_directory(
     data_dir: Path,
     symbols: Sequence[str] | None = None,
     resolutions: Sequence[str] | None = None,
+    database=None,
 ) -> GapReport:
-    """Scan all candle JSON files under data_dir/candles/.
+    """Scan the candle archive and report continuity gaps.
+
+    READS SQLITE, NOT THE JSON FILES.
+
+    Measured 2026-10-04, this machine:
+
+        symbol   res     JSON rows    SQLite rows
+        BTCUSD   15m            758           7,077
+        BTCUSD   1m            3,138         138,865   <- 44x short
+        BTCUSD   5m              689          21,231
+
+    Every other symbol matched exactly, so the JSON archive is not
+    uniformly abandoned -- it is stale for exactly one symbol, and that
+    symbol is the one this project trades most. A gap report computed
+    from the JSON would have declared BTCUSD's 1m series 3,138 bars
+    long and reported it as massively discontinuous when the archive is
+    in fact the complete record. Every other module already reads
+    SQLite (`CandleService.load` -> `CandleDatabase.load`); this was the
+    one reader still pointed at the backup copy.
+
+    The JSON files remain a FALLBACK, for the case where SQLite is
+    absent or unreadable -- which is the situation the archive exists
+    for. A disagreement between the two is reported rather than
+    silently resolved, because "which copy is right" is a question a
+    human should answer once, not every run.
 
     Args:
         data_dir: Root data directory containing candles/ subdirectory.
@@ -188,14 +213,28 @@ def scan_directory(
             resolution = json_file.stem
             report.total_files_scanned += 1
 
-            try:
-                with open(json_file, "r", encoding="utf-8") as fh:
-                    candles = json.load(fh)
-            except (json.JSONDecodeError, OSError) as exc:
-                msg = f"Failed to read {json_file}: {exc}"
-                report.errors.append(msg)
-                logger.error(msg)
-                continue
+            source = "sqlite"
+            candles = None
+            if database is not None:
+                try:
+                    candles = database.load(symbol, resolution)
+                except Exception as exc:  # noqa: BLE001 - fall back
+                    msg = (f"{symbol}/{resolution}: SQLite read failed "
+                           f"({exc}); falling back to the JSON archive")
+                    report.errors.append(msg)
+                    logger.warning(msg)
+                    candles = None
+
+            if candles is None:
+                source = "json"
+                try:
+                    with open(json_file, "r", encoding="utf-8") as fh:
+                        candles = json.load(fh)
+                except (json.JSONDecodeError, OSError) as exc:
+                    msg = f"Failed to read {json_file}: {exc}"
+                    report.errors.append(msg)
+                    logger.error(msg)
+                    continue
 
             if not isinstance(candles, list):
                 report.errors.append(f"{json_file}: expected JSON array, got {type(candles).__name__}")
@@ -208,6 +247,20 @@ def scan_directory(
                 (c for c in candles if isinstance(c, dict) and "time" in c),
                 key=lambda c: c["time"],
             )
+
+            if source == "sqlite":
+                try:
+                    with open(json_file, "r", encoding="utf-8") as fh:
+                        json_rows = json.load(fh)
+                except (json.JSONDecodeError, OSError):
+                    json_rows = None
+                if isinstance(json_rows, list) and len(json_rows) != len(candles):
+                    msg = (f"{symbol}/{resolution}: JSON archive holds "
+                           f"{len(json_rows):,} candles but SQLite holds "
+                           f"{len(candles):,}. Report is from SQLite; the "
+                           f"JSON backup is stale.")
+                    report.errors.append(msg)
+                    logger.warning(msg)
 
             gaps = detect_gaps_in_candles(sorted_candles, symbol, resolution)
             report.gaps.extend(gaps)
@@ -232,7 +285,20 @@ def run_report(data_dir: str | Path | None = None) -> GapReport:
     else:
         data_dir = Path(data_dir)
 
-    report = scan_directory(data_dir)
+    # SQLite is the primary archive; the JSON files are a BACKUP and
+    # are stale for BTCUSD (measured 2026-10-04: 3,138 vs 138,865 rows
+    # at 1m). Handing scan_directory the database is what makes the
+    # report describe the candles the engine actually reads.
+    database = None
+    try:
+        from storage.database.candle_database import CandleDatabase
+
+        database = CandleDatabase()
+    except Exception as exc:  # noqa: BLE001 - JSON fallback still works
+        logger.warning("SQLite unavailable for gap scan (%s); "
+                       "falling back to the JSON archive", exc)
+
+    report = scan_directory(data_dir, database=database)
     logger.info("Gap detection complete:\n%s", report.summary())
     return report
 

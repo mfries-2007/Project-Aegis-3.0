@@ -197,6 +197,61 @@ def build_validation_report(
         "exit_criteria_met": all(
             item["passed"] for item in checklist.values()
         ),
+        "progress": _progress(
+            checklist,
+            len(combined),
+            minimum_sample,
+            overall_metrics.get("win_rate", 0.0),
+            target_win_rate,
+        ),
+    }
+
+
+def _progress(
+    checklist,
+    closed_trades,
+    minimum_sample,
+    win_rate,
+    target_win_rate,
+):
+    """How far along the Phase 8 gates are, as a percentage to 100.
+
+    Two of the six gates are CONTINUOUS - you can be 18/30 trades in,
+    or at 61% of the target win rate - so a plain "3 of 6 passed" bar
+    would sit frozen at 50% for weeks and tell the operator nothing.
+    Those two contribute their real fraction; the rest are genuinely
+    binary and contribute all-or-nothing.
+
+    Every component is clamped to [0, 1] and the mean is taken over
+    ALL six gates, so the number can only reach 100 when every gate is
+    genuinely met. It is deliberately incapable of reaching 100 while
+    a gate fails - a progress bar that fills regardless would be worse
+    than none.
+    """
+    components = {}
+    for name, item in (checklist or {}).items():
+        components[name] = 1.0 if item.get("passed") else 0.0
+
+    if minimum_sample > 0:
+        components["minimum_sample_progress"] = min(
+            1.0, max(0.0, float(closed_trades)) / float(minimum_sample)
+        )
+    if target_win_rate > 0:
+        components["win_rate_progress"] = min(
+            1.0, max(0.0, float(win_rate or 0.0)) / float(target_win_rate)
+        )
+
+    if not components:
+        return {"percent": 0.0, "components": {}}
+
+    percent = round(100.0 * sum(components.values()) / len(components), 1)
+    return {
+        "percent": percent,
+        "components": {k: round(v, 4) for k, v in components.items()},
+        "closed_trades": closed_trades,
+        "minimum_sample": minimum_sample,
+        "win_rate": win_rate,
+        "target_win_rate": target_win_rate,
     }
 
 

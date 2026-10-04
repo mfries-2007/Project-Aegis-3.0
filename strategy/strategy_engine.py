@@ -18,6 +18,7 @@ from config.strategy_config import (
     is_strategy_enabled,
 )
 from decision.collection_mode import collection_confidence_floor
+from decision.collection_mode import economics_relaxed as _collection_collecting
 
 
 def _trace_context(analysis):
@@ -242,20 +243,53 @@ class StrategyEngine:
                 or (regime == "TRENDING_BEAR" and side == "BUY")
             )
             normalized["regime_aligned"] = aligned
-            if not aligned:
+            # COLLECTION MODE collects regime-conflicting and
+            # transition-regime signals. The label is "which barrier was
+            # touched first" (learning/triple_barrier.py) -- purely a
+            # function of the price path and the two bracket levels,
+            # and completely independent of regime. So a SELL fired into
+            # a bull trend is still a perfectly well-defined labelled
+            # example, and a NEGATIVE one: it is precisely the case
+            # meta-labelling exists to learn to reject.
+            #
+            # I previously claimed collecting these would "poison the
+            # labels". That was wrong. What would poison a label is a
+            # trade with no usable barrier geometry, because then
+            # "which barrier first" is undefined -- so that is the only
+            # thing still gated below.
+            collecting = _collection_collecting()
+            if not aligned and not collecting:
                 normalized["valid"] = False
                 normalized["reason"] = (
                     "Strategy conflicts with market regime"
                 )
+            elif not aligned:
+                normalized["collection_regime_conflict"] = True
             # TRANSITION ban (approved strategy update): no strategy
             # trades a transition print. 6/8 old-scalp losses fired
             # here; dampener was insufficient, gate is explicit.
-            if regime == "TRANSITION":
+            if regime == "TRANSITION" and not collecting:
                 normalized["valid"] = False
                 normalized["reason"] = (
                     "TRANSITION regime blocked (fee/edge gate)"
                 )
                 normalized["regime_aligned"] = False
+            elif regime == "TRANSITION":
+                normalized["collection_transition"] = True
+
+            # The label gate that is NOT waived: a candidate with no
+            # stop or no target has no barrier, so it cannot be labelled
+            # at all. Collecting it would add rows that teach nothing.
+            if collecting:
+                has_geometry = (
+                    normalized.get("stop_loss") is not None
+                    and normalized.get("take_profit") is not None
+                )
+                if not has_geometry:
+                    normalized["valid"] = False
+                    normalized["reason"] = (
+                        "no barrier geometry -- label undefined"
+                    )
 
             # -------------------------------------------------
             # REGIME-ADAPTIVE WEIGHTING
@@ -266,6 +300,34 @@ class StrategyEngine:
             # -------------------------------------------------
 
             multiplier = get_regime_multiplier(regime, gate_name)
+
+            # A signal whose regime-alignment (or TRANSITION) ban was
+            # WAIVED above must not then be penalised by the regime
+            # multiplier for that very misalignment. The multiplier
+            # exists to encode "this strategy is favoured in this
+            # regime" -- applying it to a signal admitted specifically
+            # DESPITE the regime is a second charge for one decision,
+            # and it is what made collection mode lose trades instead
+            # of gaining them.
+            #
+            # Measured (tools/collection_uplift.py, 6 symbols x 2
+            # modes, frozen 400-bar snapshot): with the multiplier
+            # applied, collection mode turned 2 strategy_valid pairs
+            # into 0 and dragged confidence 56 -> 48, because SOLUSD's
+            # counter-trend signals cleared the relaxed alignment check
+            # and were then multiplied down below the floor they had
+            # just been permitted to meet. The gate was open on paper
+            # and shut in practice.
+            #
+            # Only the WAIVED signals are neutralised. A natively
+            # aligned signal still carries its regime preference -- that
+            # one is a genuine quality signal about the strategy, not a
+            # re-tax on a ban we chose to lift.
+            if normalized.get("collection_regime_conflict") or (
+                normalized.get("collection_transition")
+            ):
+                normalized["regime_multiplier_waived"] = True
+                multiplier = 1.0
             normalized["regime_multiplier"] = multiplier
 
             if normalized["valid"] and multiplier != 1.0:

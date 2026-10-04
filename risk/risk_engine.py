@@ -29,6 +29,20 @@ from config.instruments import get_spec
 EXECUTION_DIR_DEFAULT = "data/execution"
 AUDIT_FILE = "audit.jsonl"
 
+# Where those audit lines go. Empty means "resolve at call time", which
+# is the production behaviour (AEGIS_BASE_DIR override, else
+# core.paths.DATA_DIR/execution).
+#
+# The indirection exists because this module kept its OWN _audit, separate
+# from execution.safety._audit, and it recomputed the directory from
+# DATA_DIR on every call. Nothing could redirect it, so every pytest run
+# appended risk-gate decisions to the LIVE data/execution/audit.jsonl —
+# mixed in among the real entries were fixture rows like a 1000-lot
+# BTCUSD order at 77,900 with balance 10000, which read as a production
+# sizing catastrophe. tests/conftest.py now redirects this constant
+# into a session sandbox; see tests/test_execution_journal_quarantine.py.
+AUDIT_DIR = ""
+
 
 @dataclass(frozen=True)
 class RiskLimits:
@@ -181,17 +195,22 @@ def check_max_notional(
     return (total + float(new_notional)) <= limits.max_notional
 
 
+def _resolve_audit_dir() -> str:
+    """Audit directory: the explicit AUDIT_DIR override, else production."""
+    if AUDIT_DIR:
+        return str(AUDIT_DIR)
+    base = os.environ.get("AEGIS_BASE_DIR")
+    if base:
+        return os.path.join(base, "data", "execution")
+    from core.paths import DATA_DIR
+
+    return str(DATA_DIR / "execution")
+
+
 def _audit(event: dict) -> None:
     """Append one audit line; audit failure never blocks the gate."""
     try:
-        from core.paths import DATA_DIR
-
-        base = os.environ.get("AEGIS_BASE_DIR")
-        directory = (
-            (base and os.path.join(base, "data", "execution"))
-            or (DATA_DIR / "execution")
-        )
-        directory = directory if isinstance(directory, str) else str(directory)
+        directory = _resolve_audit_dir()
         os.makedirs(directory, exist_ok=True)
         entry = {
             "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),

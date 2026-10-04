@@ -24,6 +24,7 @@ in the blended decision.
 """
 
 from strategy.base_strategy import BaseStrategy
+from strategy.confidence_score import ConfidenceScore
 from strategy.helpers import (
     clamp,
     make_result,
@@ -46,6 +47,7 @@ MAX_SCORE = 86               # MR never out-ranks trend conviction
 # --- Geometry (1m bars in, 5m-ATR risk out) ---------------------------
 STOP_ATR_MULT = 1.5          # x 5m ATR14 — beyond the noise band
 TP_R = 1.0                   # 1R target: the high-winrate geometry
+MAKER_REST_ATR_OFFSET = 0.25 # buy the flush: rest 0.25 ATR worse than here
 
 
 def _rsi(closes, period):
@@ -90,6 +92,28 @@ class RSIScalpReversionStrategy(BaseStrategy):
 
     MIN_SCORE = MIN_SCORE
 
+    # Instance-level tunables (module constants mirrored) so
+    # StrategyEngine.apply_params -> config.get_symbol_params can
+    # mould them per symbol WITHOUT forking this file. Before this,
+    # only MIN_SCORE was an instance attribute, so get_symbol_params
+    # had nothing valid to override on this strategy and the whole
+    # per-symbol moulding layer was inert for the reversion family.
+    # Mirrors the pattern donchian_breakout.py already uses.
+    RSI_EXTREME_BUY = RSI_EXTREME_BUY
+    RSI_EXTREME_SELL = RSI_EXTREME_SELL
+    STRETCH_ATR_MIN = STRETCH_ATR_MIN
+    VOL_SPIKE_MULT = VOL_SPIKE_MULT
+    MAX_SCORE = MAX_SCORE
+    STOP_ATR_MULT = STOP_ATR_MULT
+    TP_R = TP_R
+    # Maker rest depth: how far BELOW the flush we are willing to wait
+    # before giving up and taking. Reversion is the single best maker
+    # candidate in the roster — the limit sits where price is coming
+    # BACK to, not chasing a move away from us — but without an
+    # explicit level the maker verdict saw level == price, got
+    # distance 0, and returned TAKER every single time.
+    MAKER_REST_ATR_OFFSET = MAKER_REST_ATR_OFFSET
+
     def evaluate(self, analysis):
         analysis = safe_dict(analysis)
 
@@ -124,9 +148,9 @@ class RSIScalpReversionStrategy(BaseStrategy):
         if rsi2 is None:
             return make_result(self.name, reason="RSI2 warming up")
 
-        if rsi2 <= RSI_EXTREME_BUY:
+        if rsi2 <= self.RSI_EXTREME_BUY:
             side = "BUY"
-        elif rsi2 >= RSI_EXTREME_SELL:
+        elif rsi2 >= self.RSI_EXTREME_SELL:
             side = "SELL"
         else:
             return make_result(
@@ -144,7 +168,7 @@ class RSIScalpReversionStrategy(BaseStrategy):
         if anchor is None:
             return make_result(self.name, reason="EMA anchor warming up")
         stretch_atr = abs(price - anchor) / atr
-        if stretch_atr < STRETCH_ATR_MIN:
+        if stretch_atr < self.STRETCH_ATR_MIN:
             return make_result(
                 self.name,
                 reason=f"Stretch {stretch_atr:.2f} ATR below entry bar",
@@ -153,20 +177,20 @@ class RSIScalpReversionStrategy(BaseStrategy):
         # -------------------------------------------------
         # Confidence: extremes + capitulation + pin bar
         # -------------------------------------------------
-        score = 55.0
+        score = ConfidenceScore(55.0, "rsi_extreme")
         reasons = []
         if (side == "BUY" and rsi2 <= 5) or (side == "SELL" and rsi2 >= 95):
-            score += 8
+            score.add(8, "extreme_rsi2")
             reasons.append("RSI2 extreme")
-        if stretch_atr >= STRETCH_ATR_MIN + 0.5:
-            score += 6
+        if stretch_atr >= self.STRETCH_ATR_MIN + 0.5:
+            score.add(6, "atr_stretch")
             reasons.append(f"stretch {stretch_atr:.1f} ATR")
         vol_now = num(candles[-1].get("volume")) or 0.0
         vol_avg = sum(
             num(c.get("volume")) or 0.0 for c in candles[-31:-1]
         ) / 30.0
-        if vol_avg > 0 and vol_now >= VOL_SPIKE_MULT * vol_avg:
-            score += 5
+        if vol_avg > 0 and vol_now >= self.VOL_SPIKE_MULT * vol_avg:
+            score.add(5, "capitulation_volume")
             reasons.append("capitulation volume")
         bar = candles[-1]
         rng = (num(bar.get("high")) or 0.0) - (num(bar.get("low")) or 0.0)
@@ -177,16 +201,16 @@ class RSIScalpReversionStrategy(BaseStrategy):
             lower_wick = body_low - (num(bar.get("low")) or 0.0)
             upper_wick = (num(bar.get("high")) or 0.0) - body_low
             if side == "BUY" and lower_wick >= 0.6 * rng:
-                score += 5
+                score.add(5, "rejection_wick")
                 reasons.append("rejection wick")
             elif side == "SELL" and upper_wick >= 0.6 * rng:
-                score += 5
+                score.add(5, "rejection_wick")
                 reasons.append("rejection wick")
         if regime == "VOLATILE":
-            score += 4
+            score.add(4, "volatile_tape")
             reasons.append("volatile tape resolves stretches")
 
-        confidence = clamp(min(score, MAX_SCORE))
+        confidence = clamp(min(score.total, self.MAX_SCORE))
         if confidence < self.MIN_SCORE:
             return make_result(
                 self.name,
@@ -209,13 +233,13 @@ class RSIScalpReversionStrategy(BaseStrategy):
         atr5 = atr_5m(candles)
         if atr5 is None or atr5 <= 0:
             atr5 = atr  # warm-up fallback: 1m ATR, tighter but sane
-        stop_distance = STOP_ATR_MULT * atr5
+        stop_distance = self.STOP_ATR_MULT * atr5
         if side == "BUY":
             structural_sl = price - stop_distance
-            structural_tp = price + TP_R * stop_distance
+            structural_tp = price + self.TP_R * stop_distance
         else:
             structural_sl = price + stop_distance
-            structural_tp = price - TP_R * stop_distance
+            structural_tp = price - self.TP_R * stop_distance
 
         return self._valid(
             side,
@@ -223,4 +247,14 @@ class RSIScalpReversionStrategy(BaseStrategy):
             "; ".join(reasons) or "RSI2 extreme",
             structural_sl=structural_sl,
             structural_tp=structural_tp,
+            # Maker limit: a touch beyond the extreme, so the rest is a
+            # genuine "buy the flush" queue rather than a cross. The
+            # decision engine prefers this over `entry` for the
+            # maker verdict.
+            rest_level=(
+                price - self.MAKER_REST_ATR_OFFSET * atr
+                if side == "BUY"
+                else price + self.MAKER_REST_ATR_OFFSET * atr
+            ),
+            **score.as_extra(),
         )

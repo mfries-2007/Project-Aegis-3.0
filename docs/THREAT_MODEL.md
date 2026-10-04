@@ -25,8 +25,36 @@ Desktop-only Python application. No HTTP server, no public API, no cloud backend
 ### 2. Data Integrity Corruption
 
 - **Threat:** JSONL files corrupted by concurrent writes, power loss mid-append, or faulty edit operations.
-- **Mitigation:** Append-only JSONL writes (one record per line). Session history showed that multi-line `replace_string_in_file` edits can splice incorrectly — file edits must be validated by reading back affected regions. SQLite used for structured queries with transactional guarantees.
+- **Mitigation:** Append-only JSONL writes (one record per line), funnelled through `core/jsonl_append.py`. Session history showed that multi-line `replace_string_in_file` edits can splice incorrectly — file edits must be validated by reading back affected regions. SQLite used for structured queries with transactional guarantees.
 - **Impact if exploited:** Invalid trade records, broken analysis pipeline, incorrect strategy validation results.
+
+#### 2a. Source Corruption by Concurrent Agents
+
+- **Threat:** Two agents editing one file interleave, splicing each
+  other's fragments into the same region. Measured 2026-10-03:
+  `decision/decision_engine.py` was corrupted **three times** in one
+  session and `indicators/numpy_engine.py` once, all repaired, any of
+  which could have shipped.
+- **Mitigation:** Two independent controls, because each covers what
+  the other cannot.
+  1. **`core/source_lock.py`** — an advisory per-file write lock
+     (`edit_lock(path)`). A second agent is refused and told who holds
+     the file. Locks whose holder is provably dead are taken over
+     automatically; a *damaged* lock reads as unknown-and-therefore-
+     alive, so the worst case is waiting rather than a second editor.
+     It coordinates cooperating agents only, which is why `AGENTS.md`
+     states the convention rather than assuming the lock.
+  2. **`core/syntax_verify.py`** — an AST parse-check over the 299
+     decision-relevant sources (`python -m core.syntax_verify`, also a
+     CI job). The lock prevents interleaving; this catches what gets
+     through, including a single mis-aimed edit that no lock can
+     prevent. It exists because these splices landed at *syntactically
+     valid* positions — a misplaced block does not raise, it returns a
+     wrong number. Scope deliberately adds `indicators/` to
+     `code_fingerprint.DECISION_PACKAGES`, which omits it and so would
+     miss `numpy_engine.py`.
+- **Impact if mitigated:** Silent corruption of the decision path is
+  caught before commit instead of shipping as a plausible backtest.
 
 ### 3. Execution Mode Bypass
 

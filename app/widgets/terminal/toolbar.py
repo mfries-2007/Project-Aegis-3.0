@@ -60,6 +60,10 @@ class TerminalToolbar(QWidget):
         self.trade_mode_service = trade_mode_service
         self.execution_mode_service = execution_mode_service
         self.paper_trading_service = paper_trading_service
+        # Exposed for the latency status panel. The demo service is the
+        # sanctioned owner of execution-layer reads; the widget layer
+        # must not import execution.* directly.
+        self.demo_trading_service = demo_trading_service
         self.funding_goal_service = funding_goal_service
 
         # Paper-control state (drives the overflow-menu paper actions).

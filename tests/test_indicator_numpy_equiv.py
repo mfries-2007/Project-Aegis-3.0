@@ -7,6 +7,7 @@ volume, short histories) and require near-exact agreement.
 """
 
 import numpy as np
+import pytest
 
 from indicators import numpy_engine
 from indicators.adx import adx
@@ -101,7 +102,14 @@ def test_flat_closes_degenerate_cases():
     assert fast["momentum"] == momentum(candles, 10)
 
 
+@pytest.mark.perf
 def test_kernel_is_far_faster_than_pandas_path():
+    # PERF, not correctness: asserts numpy is 3x faster than pandas by
+    # wall clock. Under CPU contention (three backtests on one box, a
+    # shared CI runner) this fails on scheduling noise, not on a
+    # regression. Marked so the CI gate can exclude it — a flaky gate
+    # teaches the team to ignore red builds, which is worse than no
+    # gate. Run it deliberately with: pytest -m perf
     import time
 
     candles = _random_candles(1500, seed=11)

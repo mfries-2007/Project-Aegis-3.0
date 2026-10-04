@@ -1,0 +1,64 @@
+{
+  "symbol": "BTCUSD",
+  "mode": "SWING",
+  "strategy": "Donchian Breakout",
+  "folds": [
+    {
+      "trades": 8,
+      "wins": 5,
+      "win_rate": 62.5,
+      "profit_factor": 3.4762,
+      "net_pnl": 1760.490719,
+      "fold": 1,
+      "from": "2026-08-08",
+      "to": "2026-08-21",
+      "scored_candles": 18500,
+      "seconds": 602.7
+    },
+    {
+      "trades": 17,
+      "wins": 7,
+      "win_rate": 41.18,
+      "profit_factor": 1.4053,
+      "net_pnl": 990.960959,
+      "fold": 2,
+      "from": "2026-08-22",
+      "to": "2026-09-04",
+      "scored_candles": 18500,
+      "seconds": 1062.2
+    },
+    {
+      "trades": 21,
+      "wins": 7,
+      "win_rate": 33.33,
+      "profit_factor": 1.0177,
+      "net_pnl": 59.884587,
+      "fold": 3,
+      "from": "2026-09-05",
+      "to": "2026-09-18",
+      "scored_candles": 18500,
+      "seconds": 1643.6
+    },
+    {
+      "trades": 29,
+      "wins": 12,
+      "win_rate": 41.38,
+      "profit_factor": 1.3979,
+      "net_pnl": 1671.292137,
+      "fold": 4,
+      "from": "2026-09-19",
+      "to": "2026-10-02",
+      "scored_candles": 18500,
+      "seconds": 2230.9
+    }
+  ],
+  "pooled": {
+    "trades": 75,
+    "wins": 31,
+    "win_rate": 41.33,
+    "profit_factor": 1.4174,
+    "net_pnl": 4482.628402
+  },
+  "verdict": "SURVIVES",
+  "reason": "pooled PF 1.417 on 75 trades, and 3/4 folds clear 1.2 independently"
+}

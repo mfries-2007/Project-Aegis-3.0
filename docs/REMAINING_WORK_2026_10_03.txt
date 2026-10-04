@@ -1,0 +1,510 @@
+================================================================================
+AEGIS - EVERYTHING REMAINING TO IMPLEMENT
+Compiled 2026-10-03 from a full sweep of docs/ (47 .md/.txt) plus the repo root
+and live system state.
+
+SOURCES READ: README.md; docs/API-Contracts.md, Architecture.md,
+BACKTEST_PROCESS_AND_VECTORIZATION_PLAN.md, BACKTEST_SPEED_RESEARCH.md, Bugs.md,
+CAPABILITY_AUDIT_2026_10_02.md, CHANGELOG.md, CONTRIBUTING.md, DATA_ACCRUAL_PLAN.md,
+DATA_STORAGE.md, Decisions.md, Design.md, ETH_GEOMETRY_EXPERIMENT.md, Environment.md,
+FRONTEND_HEALTH_ISSUES.md, HOW_AEGIS_THINKS.md, IMPLEMENTATION_PLAN.md,
+INDIA_MARKET_PLAN.md, KRONOS_REVIEW.md, MAKER_ENTRY_EXPERIMENT.md,
+MAKER_FEES_AND_EXIT_MODEL_2026_10_02.md, ML_PIPELINE.md, Memory.md,
+OUTSTANDING_WORK_PLAN.md, PRD.md, Phases.md, Progress.md, REAL_MONEY_READINESS.md,
+RESEARCH_NOTES_2026-09-21.txt, ROUND_CHANGES.md, ROUND_LOSS_ANALYSIS.md, Rules.md,
+SCALP_FEE_REDESIGN.md, SCHEDULED_TASKS.md, STRATEGY_LIFECYCLE.md,
+STRATEGY_RESEARCH_2026_09_30.md, Schema.md, THREAT_MODEL.md, Testing.md,
+UPGRADE_ROADMAP.md, VALID_GATE_DIAGNOSIS_2026_10_02.md, current_task.md, idea.md.
+Plus repo-root: AEGIS_improvement_report.pdf (LISTED BUT NOT PARSED - no PDF
+extractor available in this environment; treat its contents as un-audited),
+requirements.txt.
+
+COVERAGE NOTE: every .md and .txt in docs/ is referenced below. Items were
+extracted by scanning for checkbox/TODO/status markers and by reading the
+plan documents' section structure. Files whose body was inspected only via
+marker scan rather than full read: Progress.md (1600+ lines, read via its
+"Blocked or pending" section and TODO markers), current_task.md (rolling
+state log, read via its state headers), CHANGELOG.md, Memory.md, Rules.md,
+Design.md, idea.md. These are historical/state documents rather than task
+lists; the risk of missed forward-looking items in them is low but non-zero.
+
+================================================================================
+PART 1 - BLOCKED / EXTERNAL (cannot be fixed by writing code)
+================================================================================
+
+B-1. Delta demo API key - IP WHITELISTING MUST BE **OFF** (not "add the IP").
+    Sources: docs/current_task.md:327, :368, :482; docs/Progress.md:1237;
+    BACKTEST_PROCESS_AND_VECTORIZATION_PLAN.md 6.1.
+    CORRECTION (2026-10-03): an earlier draft of this file said "add the
+    current egress IP to the whitelist". The repo's own record says the
+    opposite. Progress.md:1237 - "With the demo key's IP whitelisting
+    OFF, tools/demo_smoke_test.py was run end to end (preflight -> arm
+    -> 1-lot BTCUSD market entry -> reduce-only close -> recorder ->
+    learning-feed verification)". current_task.md:482 records the same
+    as DONE 2026-09-20 with money math verified.
+    So a bot HAS been created and HAS traded on demo. The blocker was
+    whitelisting ON rejecting signed reads with
+    ip_not_whitelisted_for_api_key. current_task.md:368 states the
+    remedy verbatim: "user must DISABLE IP whitelisting at
+    demo.delta.exchange (their IP rotates daily)" - because the
+    machine's egress IP changes, whitelisting it is unworkable.
+    -> ACTION (dashboard, no code): confirm IP whitelisting is OFF on
+       the demo key. Not "whitelist this IP".
+    CAVEAT: Delta's CURRENT policy could not be checked - web search is
+    unavailable in this environment. Everything above is this repo's
+    record of what worked on 2026-09-20, not a statement of what Delta
+    requires now. If Delta has since made whitelisting compulsory for
+    NEW keys, that is a different action and needs a fresh check.
+
+B-2. Delta mainnet credentials.
+    Source: Progress.md 2026-09-19
+    Runtime errors remaining are external: mainnet key not provisioned.
+
+B-3. Live automation explicit approval.
+    Source: THREAT_MODEL.md, Progress.md "Blocked or pending"
+    "Live automation remains pending explicit approval and must not be
+    enabled" until Steps 5-6 of REAL_MONEY_READINESS close.
+
+B-4. Uptime accrual.
+    Source: DATA_ACCRUAL_PLAN.md
+    Sample accumulation is gated on app uptime, not code. The plan's own
+    re-audit says "uptime is the whole story".
+
+================================================================================
+PART 2 - P0: RESEARCH VALIDITY (blocks every claim about profitability)
+================================================================================
+
+P0-1. Out-of-sample validation of every strategy claim.
+     Source: UPGRADE_ROADMAP P2, Phases.md Phase 9/10 exits
+     Everything measured to date is IN-SAMPLE. The fee-free research corpus
+     (604 candidates over 6,000 candles) is a ranking signal, not evidence.
+     Phase 9 exit requires a minimum sample with the Wilson bound above
+     target; Phase 10 requires retirement detected post-hoc-free.
+     -> Blocked on uptime (B-4), not on code.
+
+P0-2. Replace the hard 80% win-rate approval rule with a risk-adjusted policy.
+     Source: UPGRADE_ROADMAP P0 item 4
+     Win rate alone is distorted by payoff ratio and sample size. Require:
+     minimum observations, Wilson or Bayesian bounds, positive net
+     expectancy after fees/funding/slippage, profit factor, drawdown.
+     -> Directly addresses why a 42.85% WR account looked fine.
+
+P0-3. Reconcile status documentation into ONE source.
+     Source: UPGRADE_ROADMAP P0 item 3
+     README.md, Phases.md, current_task.md and REAL_MONEY_READINESS.md
+     disagree on Phase 9/10/11/12 status. REAL_MONEY_READINESS says Step 1
+     "needs implementation" while later text says structured exports exist.
+     -> Generate summaries from a single source rather than hand-editing four.
+
+P0-4. Make the test environment reliable.
+     Source: UPGRADE_ROADMAP P0 item 1
+     Full pytest collection can end in a Windows access violation while
+     importing pandas under Python 3.14. compileall passes, but a green
+     syntax check is not a green suite. Pin a compatible Python/dependency
+     matrix; make credential-requiring tests explicit opt-ins.
+
+P0-5. Clean the working-tree boundary.
+     Source: UPGRADE_ROADMAP P0 item 2
+     Generated PDFs, logs, output files, DB WAL/SHM, progress snapshots,
+     expanded candle datasets and temp analysis scripts sit alongside source.
+     Never commit .freebuff mirrors or generated trading data.
+
+================================================================================
+PART 3 - P1: CORRECTNESS / OPERATIONAL SAFETY
+================================================================================
+
+P1-1. JSONL persistence crash-safety.
+     Source: UPGRADE_ROADMAP P1 item 3, THREAT_MODEL.md
+     Single-writer locking, flush/fsync policy, atomic rotation, startup
+     repair/quarantine of malformed lines, and a reconciliation command
+     comparing JSONL + SQLite + paper state + journal chains.
+
+P1-2. Exchange state reconciliation as a first-class operation.
+     Source: UPGRADE_ROADMAP P1 item 4
+     On startup and after reconnect, compare local orders/positions/balances
+     with the exchange, classify unknown/stale orders, and require explicit
+     operator approval for any repair.
+
+P1-3. Event schema: id, sequence, source timestamp, receive timestamp, version.
+     Source: UPGRADE_ROADMAP P1 item 2
+     On every market, decision, order, fill and lifecycle event. Reject
+     out-of-order transitions instead of silently overwriting.
+
+P1-4. Centralise decimal/lot/tick/funding/fee arithmetic.
+     Source: UPGRADE_ROADMAP P1 item 5
+     Use Decimal or equivalent. Currently float arithmetic is spread.
+
+P1-5. Contract tests for decision_contract.py and terminal_state_service.py.
+     Source: UPGRADE_ROADMAP P1 item 1, Bugs.md
+     Missing/stale data, partial exchange responses, symbol changes, restart
+     recovery, analysis-mode non-mutation.
+
+P1-6. Alerting - "I died" and "I haven't traded in 24h".
+     Source: operator request
+     watchdog.log exists and relaunches a hung instance, but nothing tells
+     the operator the system went quiet while still running.
+
+P1-7. Secrets out of source (THREAT_MODEL unchecked item).
+     ".env not committed to version control" is an unchecked box.
+
+P1-8. No print() exposing credentials (THREAT_MODEL unchecked item).
+
+P1-9. Execution-mode gate verified before any trade persistence
+     (THREAT_MODEL unchecked item).
+
+P1-10. Dependency pinning to specific versions
+     (THREAT_MODEL unchecked item - requirements.txt is unpinned).
+
+P1-11. Path traversal impossible via user-controlled input
+     (THREAT_MODEL unchecked item).
+
+P1-12. AEGIS_MAKER_ENTRY in the scheduled uptime task.
+     Source: SCHEDULED_TASKS.md - AEGIS_UptimeStart sets it, but the maker
+     path has placed ZERO rests to date. Verify the flag reaches the process
+     and that rests are actually being placed.
+
+================================================================================
+PART 4 - TIER A (OUTSTANDING_WORK_PLAN.md) - highest leverage, build next
+================================================================================
+
+A1. Maker-entry experiment - lever SHIPPED, MEASUREMENT OPEN.
+    Source: OUTSTANDING_WORK_PLAN A1, MAKER_ENTRY_EXPERIMENT.md
+    Code is built (MakerRestService, post_only=True, gated on
+    AEGIS_MAKER_ENTRY). ZERO rests placed. No realised fill rate, no fee
+    drag measurement. This is the single largest unmeasured lever: it is
+    the stated unlock for the reversion family, which is currently
+    structurally fee-blocked (ROUND_CHANGES: reversion ports produce ZERO
+    trades because 5m-ATR stops are ~0.1% against a ~0.47% floor).
+    -> Needs days of uptime, not code.
+
+A2. Demo-loop throughput: SQLite backlog migration + uptime.
+    Source: OUTSTANDING_WORK_PLAN A2, DATA_ACCRUAL_PLAN.md
+    Backlog drains only while the app runs. Doubling plan documented.
+
+A3. Funding-rate awareness.
+    Source: OUTSTANDING_WORK_PLAN A3
+    UNIMPLEMENTED. Material: measured average hold is 3-6h and funding can
+    exceed the 0.118% round trip on some pairs.
+
+A4. Order-book depth / imbalance features.
+    Source: OUTSTANDING_WORK_PLAN A4
+    UNIMPLEMENTED.
+
+A5. Slippage measurement (intended vs realised fill).
+    Source: OUTSTANDING_WORK_PLAN A5
+    Recorder is HALF SHIPPED.
+
+================================================================================
+PART 5 - TIER B (OUTSTANDING_WORK_PLAN.md) - intelligence layers
+================================================================================
+
+B-6. Multi-source evidence fusion (consistency score).      [unbuilt]
+B-7. Regime-conditioned ML target.                        [unbuilt]
+B-8. Feature drift -> automatic confidence down-weighting. [unbuilt]
+B-9. Pause-gate hysteresis.                              [unbuilt]
+B-10. Bayesian expectancy tracking (Beta posterior).     [SHIPPED 2026-09-24]
+B-11. Kill criteria PRE-REGISTERED per strategy.          [unbuilt]
+      Measured gap: the side-divergence gate now exists, but per-strategy
+      kill criteria agreed BEFORE a round do not.
+B-12. Volatility-regime classifier (EWMA forward vol).   [unbuilt]
+      Measured gap: every stored trade is tagged EXPANSION. The regime
+      classifier is effectively degenerate - no CONSOLIDATION/TREND trades
+      are ever captured, so there is no regime diversification.
+B-13. Cross-asset filter (ETH/BTC).                       [unbuilt]
+
+================================================================================
+PART 6 - TIER C (OUTSTANDING_WORK_PLAN.md) - structural, months
+================================================================================
+
+C-1. Portfolio-level risk engine (gross exposure caps).
+    Currently every trade is sized independently; there is no portfolio cap.
+C-2. Session / time-of-day alpha as a first-class dimension.
+C-3. Adversarial replay (luck-vs-signal).
+C-4. Event-driven kernel + venue adapter (NautilusTrader-inspired).
+C-5. Persistence hardening (overlaps P1-1).
+C-6. Static quality gates + CI.
+    NOTE: CI EXISTS (.github/workflows/tests.yml) but was broken - scipy was
+    imported at module level and absent from requirements.txt. Both fixed.
+    It is NOT yet runnable clean end-to-end.
+C-7. Test-environment repair (== P0-4).
+C-8. SOL/DOGE expansion (Phase E1-E4) + India analyser.
+
+================================================================================
+PART 7 - PRECISION METHODS (OUTSTANDING_WORK_PLAN.md, appended 2026-09-25)
+================================================================================
+
+PM-1. Conformal prediction intervals - "the missing honesty layer".
+PM-2. Meta-labeling (Lopez de Prado AFML ch.3).
+     NOTE: now materially unblocked. The fee-free research corpus produces
+     thousands of labelled candidates; meta-labelling works at hundreds of
+     rows and needs no live capital.
+PM-3. Quantile regression of hold time.
+PM-4. HMM regime refinement.
+PM-5. Purged K-fold with embargo upgrade.
+
+================================================================================
+PART 8 - REAL MONEY READINESS (REAL_MONEY_READINESS.md) - step by step
+================================================================================
+
+RM-1. Step 1 - Feed historical backtests through the validation pipeline.
+     STATUS: "Needs implementation."  (contradicts later text - see P0-3)
+RM-2. Step 2 - Connect paper trading to journal engine.   [COMPLETE 2026-09-18]
+RM-3. Step 3 - Accumulate minimum sample size.   BLOCKED on Step 2 / uptime.
+RM-4. Step 4 - Validate paper trade data.        BLOCKED on Step 3.
+RM-5. Step 5 - Build risk management module.     [COMPLETE 2026-09-18]
+RM-6. Step 6 - Build live execution module.
+     STATUS: in progress - inert layer built and tested.
+     Remaining for Phase 12 exit: wiring enforce_risk_limits into the
+     live path.
+     Remaining for Step 6 closure: journal logging is done (hash-chained);
+     verify the rest.
+RM-7. Step 7 - Graduated capital deployment.    BLOCKED on Steps 5-6.
+
+================================================================================
+PART 9 - GUI / FRONTEND (FRONTEND_HEALTH_ISSUES.md)
+================================================================================
+
+Some fixes landed 2026-10-03. Outstanding as documented:
+G-1. Scanner runs on the Qt main thread - CRITICAL. A long scan blocks the
+     UI completely; needs moving to a worker with results marshalled back.
+G-2. Nightly learning runs on the Qt main thread - CRITICAL. Blocks the GUI
+     thread solidly, once per day, for the whole run.
+G-3. Terminal refresh at 2.87s against a 3s timer - HIGH. No headroom.
+G-4. Startup blocks before the window appears - MEDIUM.
+G-5. No failure backoff - a network drop floods the log - HIGH.
+G-6. Backtest progress is NOT wired to the GUI. The status tool
+     (backtest_status.bat) works from the terminal, but the GUI panel reads
+     the same heartbeat files and was never verified live.
+
+================================================================================
+PART 10 - ML PIPELINE (ML_PIPELINE.md)
+================================================================================
+
+ML-1. The model is NOT wired into the live path.
+     "Where the model plugs in (Phase 10+, not wired yet)".
+     Feature set, walk-forward evaluation and nightly retrain flow are
+     designed; the nightly retrain exists (data/kronos_finetune.log) but the
+     model does not gate any decision.
+
+================================================================================
+PART 11 - STRATEGY / RESEARCH
+================================================================================
+
+S-1. Short side: 0/25 comparable geometries profitable, at EVERY fee level
+     down to 0.005%/side. Verified by forward replay against real archives.
+S-2. ADX Pullback shorts: 0 wins in 76, all stopped out. Longs 48.6% over 175.
+S-2a. MR (mean-reversion) ENGINE COHORT - PRE-REGISTERED VERDICTS NOW DELIVERED.
+      Source: STRATEGY_RESEARCH_2026_09_30.md, sections 1-5 and "Wiring".
+      Five engines were researched and ported on 2026-09-30: VWAP session
+      band (strategy/vwap_band_scalp.py), Bollinger+RSI band
+      (strategy/bb_rsi_reversion.py), Keltner squeeze
+      (strategy/keltner_squeeze.py), RSI(2) Connors reversion, and a
+      Donchian trailing exit folded into the BTC mould. Wired into
+      strategy/registry.py (BTC 14 classes, ETH 13) with confidence
+      floors 62/65 and a RANGING multiplier of 1.10.
+      The doc stated: "Inert until round 8... First evidence + verdicts
+      against the pre-registered gates land next round."
+      -> DONE 2026-10-03. VERDICT: HELD PENDING MAKER EVIDENCE (not
+         retired, not kept). Recorded as HELD_PENDING_MAKER_EVIDENCE in
+         config/strategy_config.py; ledger row updated in
+         docs/ROUND_CHANGES.md round 8; reasoning in the verdict addendum
+         at the end of docs/STRATEGY_RESEARCH_2026_09_30.md.
+      THE ROUND-8 EXPLANATION IS WITHDRAWN AS WRONG. It said the ports
+      were "structurally fee-blocked, not signal-blocked". Round 8.1 bug
+      2 had already found the real cause: a config KEYING bug - the ports
+      were registered under per-symbol names ("BTC RSI Reversion") while
+      every gate lookup strips the prefix first, so is_strategy_enabled
+      returned False and the engines were NEVER EVALUATED on any leg in
+      any round. A zero from code that never ran is not evidence about
+      fees. Bug 4's stop clamp separately removed the stated fee cause.
+      NOT RETIRED because evaluate_gates returns INSUFFICIENT_EVIDENCE
+      below n=20, and both prior retirements carried measured money
+      (Pullback PF 0.47 n=57; Liquidity Sweep -19.65 cumulative).
+      THE "expected 4x scalp fire rate" CLAIM IS FALSIFIED: those counts
+      are signal-layer fires from tools/strategy_probe.py, and round 8
+      measured 0 TRADES from all four engines on both symbols. The 4x
+      claim was about the wrong layer and should never have been written
+      as a roster-level promise.
+      OPEN TRAP (RESOLVED 2026-10-03): all four were mode_disabled on BOTH
+      SCALP and SWING for BTC and ETH, so the hold COULD NOT collect the
+      evidence that would settle it - a hold that cannot collect evidence
+      is a retirement done quietly. RE-ENABLED ON SCALP ONLY, both symbols,
+      after measuring the geometry (tools/reversion_port_fee_check.py):
+      all four emit stops of 0.027-0.067% against a 0.472% floor, needing
+      ~10.5x ATR at the quiet end and ~4.2x at the median. So the round-8
+      CONCLUSION survives the keying-bug correction even though its CAUSE
+      did not - the honest cause is GEOMETRY, and a mean-reversion engine
+      fires precisely when ATR is smallest. The round-8.1 stop clamp means
+      they are no longer refused at the wall: an enabled port TRADES at
+      floor geometry. This buys EVIDENCE, not P&L - they are expected to
+      lose at floor geometry, and the pre-registered gates decide after.
+      SWING stays off (scalp-only by design); the round-7 SCALP unit
+      suspension for all other strategies is untouched. Evidence leg not
+      yet run - a round held the engine lock at re-enable time.
+S-3. FVG stop width: best signal (47.3% wins, +0.419R gross) loses 7.85R
+     because stops average 0.038% against a 0.118% round trip. Tested a 1.8x
+     wider stop: WR collapsed to 30.5%, net improved to -2.65R but still loses.
+-> DONE 2026-10-04. Reproduced on 50k candles/symbol with
+         tools/fvg_stop_width_scan.py, scoring through the repo's own
+         tools/research_analyze.evaluate(). THE MISSING FACT: FVG pays a
+         flat 1:3 bet (measured RR exactly 3.000), so it breaks even at
+         25.0% wins - and it wins 41.8% on 21,964 candidates, gross
+         +0.673R. THE SIGNAL IS NOT THE PROBLEM; the toll is (3.050R per
+         trade, ~4.5x the edge). The median candidate needs 66.9% wins to
+         pay for itself and has 41.8%.
+      THE 1.8x TEST WAS UNDER-MEASURED, NOT WRONG. Widening the stop DOES
+         cut the toll (toll = round_trip/stop): 3.050R -> 1.694R at 1.8x,
+         net -2.377R -> -1.021R, break-even near 4.5x IF the win rate
+         holds. It does not hold - gross_r = wr*3-(1-wr) depends only on
+         win rate, and a proportional widening moves the TARGET out too.
+         The measured 47%->30.5% collapse at 1.8x is why real net was
+         -2.65R and not -1.021R.
+      THE FIX IS A FILTER, NOT RE-GEOMETRY. Trading only candidates whose
+         stop is already >=0.30% of price: n=368, WR 34.8%, toll 0.314R,
+         NET +0.078R (from -2.377R). No new geometry required.
+      CAVEATS: n collapses to 368 (118 at the 0.40% cutoff, 66 below any
+         floor); IN-SAMPLE single archive; the cutoff was chosen by
+         looking at this same data. PRE-REGISTERED: FVG min stop 0.30%,
+         gate PF>=1.2 on n>=100 with 2 of 4 disjoint walk-forward folds
+         clearing it standalone. Fail and FVG retires with the Donchians.
+S-4. Donchian Breakout: 13.0% fee-free WR over 23 candidates. It was the
+     named survivor at n=41 - the sample was flattering it.
+S-5. The audit.jsonl contamination purge is DONE; a fixture-shape detector
+     was completed.
+S-6. 1h candles: 0 rows for every symbol. 1h aggregates not backfilled.
+S-7. SOL/DOGE data staleness (6 days stale as of the audit).
+
+================================================================================
+PART 12 - INFRASTRUCTURE / MISC
+================================================================================
+
+I-1. Full suite currently EXITS 1 - the side-divergence gate fails by
+     design (4 legs diverge). Decide: leave red as an honest signal, or
+     xfail with a tracking reason. CI is therefore permanently red and
+     surfaces nothing else until resolved.
+I-2. No interleaved A/B profiling harness has been run; the only hotspot
+     data is from cProfile.
+I-3. decision/decision_engine.py was corrupted three times by concurrent
+     writes during the 2026-10-03 session and repaired. Needs a second
+     pair of eyes and ideally a write-lock convention for concurrent agents.
+I-4. Indicator memoisation: 86.6% of calculate() calls recompute identical
+     input, but THREE implementations were tried and all lost or broke
+     decisions. Documented in numpy_engine.py; not to be retried blindly.
+
+================================================================================
+PART 13 - WHAT I THINK SHOULD BE DONE FROM MY SIDE, IN PRIORITY ORDER
+================================================================================
+
+These are my recommendations, not quotes from the docs. They are ordered by
+evidence strength times ease, not by doc order.
+
+R-1. [P0 - BLOCKS EVERYTHING] Fix the fee model against the account's real
+     fee tier. Every profitability number in the docs was computed at Delta
+     LIST taker (0.059%/side incl. GST). The account page shows "Fees
+     Discount" ~INR 250 and "Fees Saved" ~INR 257 against 140 trades -
+     rupee AMOUNTS, not a rate. A discount is only saved / fees_at_list,
+     and the page does not give the traded notional, so this cannot be
+     converted into a tier percentage without inventing the denominator.
+     If the effective rate is materially lower, several "structurally
+     fee-blocked" verdicts change. This is a measurement, not a build,
+     and it invalidates or validates a large amount of existing analysis.
+     BOUND ON IT: the reversion ports would need 78.8% off the taker
+     rate (0.00472 x (1-d) <= 0.0010, their ~0.1% stops) before the wall
+     stopped refusing them. The rupee figures are not evidence of a tier
+     anywhere near that.
+
+R-2. [P0] Instrument the actual realised fee rate from fills, not from
+     config. Print the effective per-side rate the exchange actually
+     charged, per fill, into the journal. Then every downstream number is
+     grounded rather than assumed.
+     -> DONE 2026-10-03: execution/realised_fees.py reads Delta's
+        per-fill `commission` and execution/demo_recorder.py writes
+        `fees_realised` (per fill + notional-weighted rate + ratio to
+        modelled) into both learning feeds and the manual trail. The
+        INR-denominated settlement is converted explicitly
+        (AEGIS_INR_PER_USD, no default) and an underivable rate is
+        None + a reason, never 0.0. `fees` stays the modelled figure.
+        This is the instrument R-1 needs.
+
+R-3. [P0 - HIGHEST LEVER AVAILABLE] Get maker rests actually placed and
+     measure fill rate. A1 has been "measurement open" with zero data. Run
+     the demo instance with AEGIS_MAKER_ENTRY=1, verify a REST_PLACED line
+     appears in maker_events.jsonl, then let it accrue. Every measurement
+     says fees are the binding constraint, so this is the one lever that
+     changes the arithmetic rather than the reporting.
+
+R-4. [P0] Widen the research corpus before any tuning. The corpus is 6,000
+     candles on one symbol. Re-run across all four symbols, both modes, and
+     label at least 50k candles per symbol. Every strategy ranking currently
+     rests on BTC SWING alone, and ADX Pullback's only positive result is
+     n=10.
+
+R-5. [P1] Fix the short side with a kill switch, not a parameter sweep.
+     0/25 geometries profitable at every fee level tested. The kill switch
+     exists (AEGIS_DISABLE_SHORT_SIDE=1, default off). Re-run the 8 legs
+     with P&L capture and decide from measured money, not from stored-ledger
+     arithmetic.
+
+R-6. [P1] Retire or re-engineer the strategies that cannot clear costs.
+     Donchian (13.0%), CHOCH (-1.93R), Range (-4.39R) all lose after fees.
+     FVG is the only high-volume candidate and it fails on geometry alone.
+     Fourteen strategies produce four that trade; 8 of 13 BTC strategies
+     have never fired once.
+
+R-7. [P1] Solve FVG's geometry properly rather than by widening the stop.
+     The 1.8x test showed the mechanism works (toll 8.34R -> 2.57R) but
+     the win rate collapses because target widens with stop. The fix is a
+     closer target or a partial exit, not a wider stop - the staged exit
+     ladder already built (30/30/40 across 1R/2R/3R) is the natural tool.
+
+R-8. [P1] Reconcile the status documents (P0-3) BEFORE any of the above.
+     Four files disagree on phase status. Every subsequent decision is
+     being made against contradictory state.
+
+R-9. [P1] Fix the CI red state (I-1). A permanently failing suite stops
+     surfacing regressions. Either xfail the side gate with a reason or
+     resolve the shorts.
+
+R-10. [P2] Backfill 1h candles (S-6) and refresh SOL/DOGE (S-7). Zero 1h
+     rows means the multi-timeframe path is untested on real data.
+
+R-11. [P2] Implement funding-rate awareness (A3). At 3-6h average holds it
+     can exceed the entire round-trip fee.
+
+R-12. [P2] Build meta-labelling (PM-2) on the research corpus. It is the
+     legitimate form of ML that learns from mistakes, and the corpus now
+     supplies the rows it needs. Do this before Kronos/feature work.
+
+R-13. [P2] Add a write-lock convention for concurrent agents. Three
+     corruptions of decision_engine.py and numpy_engine.py occurred in one
+     session, each of which could have shipped broken.
+
+R-14. [P3] Do NOT build the Polars/vectorbt migration. Measured premise:
+     indicators are already numpy, not pandas. Phase 2 (vectorised signal
+     loop) targets a recurrence - current_balance feeds forward into the
+     next candle's sizing - which cannot be expressed as independent boolean
+     masks. Realistic gain from the remaining work is ~2-3x, not 50x.
+
+R-15. [P3] Do NOT add strategies. 13 produce 4 that trade. The bottleneck is
+     evidence, not inventory.
+
+================================================================================
+PART 14 - THE ONE-PARAGRAPH HONEST SUMMARY
+================================================================================
+
+The engine is fixed: ~10x faster than the contended 2h44m leg, deterministic,
+and no longer silently starved - it now says STARVED in its own log. The
+research system is fixed: 1,562 candidates from 15,000 candles where the live
+funnel produced 18 trades in 94 days, which is what finally priced the problem.
+
+The problem is that the strategies do not clear their own costs. Measured
+after fees: ALL strategies -6.229R per trade, driven by an average fee toll
+of 6.556R because stops average far too tight for a 0.118% round trip. The
+best signal in the library (FVG, 47.3% wins, +0.419R gross) loses 7.845R
+purely on geometry.
+
+Every number above is in-sample. Before real money moves, three things must
+be true and none currently is: a strategy positive OUT-OF-SAMPLE, the maker
+fill rate actually measured rather than assumed, and the account's real
+effective fee rate substituted into the model.
+================================================================================

@@ -6,3 +6,20 @@
 {"event": "CLOSED", "price": 84558.5, "symbol": "BTCUSD", "timestamp": "2026-09-27T09:10:58.608829+00:00", "trade_id": "7f5d90f2a7f042eaaaffcd57f699c51a"}
 {"event": "OPENED", "symbol": "ETHUSD", "timestamp": "2026-09-27T10:37:01.511262+00:00", "trade_id": "0cc34cb858ec402f923d83d5f0979510"}
 {"event": "CLOSED", "price": 3050.0, "symbol": "ETHUSD", "timestamp": "2026-09-27T10:37:01.514219+00:00", "trade_id": "0cc34cb858ec402f923d83d5f0979510"}
+{"event": "OPENED", "symbol": "BTCUSD", "timestamp": "2026-10-02T08:17:11.495477+00:00", "trade_id": "7aa253bd6112406cbd8cabc36c846a20"}
+{"event": "BREAK_EVEN", "price": 86391.5, "symbol": "BTCUSD", "timestamp": "2026-10-02T08:17:13.671259+00:00", "trade_id": "7aa253bd6112406cbd8cabc36c846a20"}
+{"event": "TRAILING_STOP", "price": 86728.8096, "symbol": "BTCUSD", "timestamp": "2026-10-02T08:44:02.767661+00:00", "trade_id": "7aa253bd6112406cbd8cabc36c846a20"}
+{"event": "CLOSED", "price": 86728.8096, "symbol": "BTCUSD", "timestamp": "2026-10-02T09:55:36.338573+00:00", "trade_id": "7aa253bd6112406cbd8cabc36c846a20"}
+{"event": "OPENED", "symbol": "DOGEUSD", "timestamp": "2026-10-02T18:39:22.106663+00:00", "trade_id": "f3eb03a939064973973610b8393a847e"}
+{"event": "TRAILING_STOP", "price": 0.09, "symbol": "DOGEUSD", "timestamp": "2026-10-02T18:39:24.210714+00:00", "trade_id": "f3eb03a939064973973610b8393a847e"}
+{"event": "CLOSED", "price": 0.09, "symbol": "DOGEUSD", "timestamp": "2026-10-02T18:41:28.753549+00:00", "trade_id": "f3eb03a939064973973610b8393a847e"}
+{"event": "OPENED", "symbol": "DOGEUSD", "timestamp": "2026-10-03T10:55:17.068687+00:00", "trade_id": "844a8ee2fa6a4eb9b016651efce926d3"}
+{"event": "BREAK_EVEN", "price": 0.09305, "symbol": "DOGEUSD", "timestamp": "2026-10-03T10:55:19.287729+00:00", "trade_id": "844a8ee2fa6a4eb9b016651efce926d3"}
+{"event": "CLOSED", "price": 0.09305, "symbol": "DOGEUSD", "timestamp": "2026-10-03T11:08:15.700686+00:00", "trade_id": "844a8ee2fa6a4eb9b016651efce926d3"}
+{"event": "OPENED", "symbol": "DOGEUSD", "timestamp": "2026-10-04T03:19:05.909448+00:00", "trade_id": "12659d6b22a54a20b36ef4b1c8103efb"}
+{"event": "BREAK_EVEN", "price": 0.09267, "symbol": "DOGEUSD", "timestamp": "2026-10-04T03:19:06.612628+00:00", "trade_id": "12659d6b22a54a20b36ef4b1c8103efb"}
+{"event": "TRAILING_STOP", "price": 0.092394368, "symbol": "DOGEUSD", "timestamp": "2026-10-04T03:43:02.181559+00:00", "trade_id": "12659d6b22a54a20b36ef4b1c8103efb"}
+{"event": "TRAILING_STOP", "price": 0.09235455999999999, "symbol": "DOGEUSD", "timestamp": "2026-10-04T03:45:05.966919+00:00", "trade_id": "12659d6b22a54a20b36ef4b1c8103efb"}
+{"event": "CLOSED", "price": 0.09235455999999999, "symbol": "DOGEUSD", "timestamp": "2026-10-04T04:08:08.341761+00:00", "trade_id": "12659d6b22a54a20b36ef4b1c8103efb"}
+{"event": "OPENED", "symbol": "BTCUSD", "timestamp": "2026-10-04T04:25:31.084535+00:00", "trade_id": "878989e95ed74d9f88fb27a8ed74924f"}
+{"event": "CLOSED", "price": 66000.0, "symbol": "BTCUSD", "timestamp": "2026-10-04T05:21:29.577125+00:00", "trade_id": "878989e95ed74d9f88fb27a8ed74924f"}

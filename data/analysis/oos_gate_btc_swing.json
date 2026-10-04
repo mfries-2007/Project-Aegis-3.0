@@ -1,0 +1,66 @@
+{
+  "symbol": "BTCUSD",
+  "mode": "SWING",
+  "split": 0.7,
+  "report": {
+    "Donchian Breakout": {
+      "adx_strong": {
+        "component": "adx_strong",
+        "n": 7,
+        "paired_n": 7,
+        "fire_rate": 0.8571428571428571,
+        "fire_rate_ok": false,
+        "rho_total_only": null,
+        "rho_component_only": null,
+        "rho_combined": null,
+        "rho_total_only_holdout": null,
+        "rho_component_only_holdout": null,
+        "rho_combined_in_sample": 0.0,
+        "fire_rate_in_sample": 0.7692307692307693
+      },
+      "adx_support": {
+        "component": "adx_support",
+        "n": 7,
+        "paired_n": 7,
+        "fire_rate": 1.0,
+        "fire_rate_ok": false,
+        "rho_total_only": null,
+        "rho_component_only": null,
+        "rho_combined": null,
+        "rho_total_only_holdout": null,
+        "rho_component_only_holdout": null,
+        "rho_combined_in_sample": 0.0,
+        "fire_rate_in_sample": 0.9230769230769231
+      },
+      "breakout": {
+        "component": "breakout",
+        "n": 7,
+        "paired_n": 7,
+        "fire_rate": 1.0,
+        "fire_rate_ok": false,
+        "rho_total_only": null,
+        "rho_component_only": null,
+        "rho_combined": null,
+        "rho_total_only_holdout": null,
+        "rho_component_only_holdout": null,
+        "rho_combined_in_sample": 0.0,
+        "fire_rate_in_sample": 1.0
+      },
+      "regime_aligned": {
+        "component": "regime_aligned",
+        "n": 7,
+        "paired_n": 7,
+        "fire_rate": 0.8571428571428571,
+        "fire_rate_ok": false,
+        "rho_total_only": null,
+        "rho_component_only": null,
+        "rho_combined": null,
+        "rho_total_only_holdout": null,
+        "rho_component_only_holdout": null,
+        "rho_combined_in_sample": 0.0,
+        "fire_rate_in_sample": 0.9230769230769231
+      }
+    }
+  },
+  "passed": false
+}

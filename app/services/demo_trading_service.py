@@ -23,6 +23,22 @@ import os
 import threading
 from datetime import datetime, timezone
 
+
+def exit_side_of(side):
+    """The side that closes a position opened on `side`."""
+    return "SELL" if str(side).upper() == "BUY" else "BUY"
+
+
+def _lots_from_quantity(symbol, quantity):
+    """Base-currency quantity -> whole tradable lots (min 1)."""
+    from config.instruments import lots_for_quantity
+
+    try:
+        lots = int(lots_for_quantity(symbol, float(quantity)))
+    except (TypeError, ValueError):
+        return 1
+    return max(1, lots)
+
 from app.services.execution_safety_service import execution_safety_service
 from core.paths import DATA_DIR
 
@@ -40,6 +56,9 @@ class DemoTradingService:
         self._day = ""
         self._tracked_symbol = None
         self._lock = threading.Lock()
+        # Staged-exit state per symbol (2026-10-02). Empty unless
+        # AEGIS_EXIT_LADDER=1.
+        self._ladders = {}
 
     # -------------------------------------------------
     # Switches
@@ -189,6 +208,21 @@ class DemoTradingService:
                 return {"status": "error", "reason": str(error)}
 
     def _tick_locked(self, decision, symbol):
+        # Latency origin: start the clock the moment this decision
+        # reaches the autopilot, before ANY work (2026-10-02). The
+        # pre-trade position read below is a network call that runs on
+        # every tick, so its cost has to be inside the measured window
+        # or the headline number flatters itself.
+        trace = None
+        try:
+            from execution.latency import save as save_latency
+            from execution.latency import trace_from_decision
+
+            trace = trace_from_decision(decision, symbol=symbol)
+            trace.mark_tick()
+        except Exception:  # noqa: BLE001 - latency never breaks trading
+            trace = None
+
         if self._trades_today >= MAX_TRADES_PER_SESSION:
             return {
                 "status": "skipped",
@@ -248,6 +282,9 @@ class DemoTradingService:
             or decision.get("direction")
             or "BUY"
         ).upper()
+        if trace is not None:
+            trace.mark_guards_done()
+
         entry_result = manager.place_market_order(
             symbol,
             side,
@@ -258,6 +295,12 @@ class DemoTradingService:
             context={"automation": "demo", "strategy": decision.get("strategy")},
         )
         self._trades_today += 1
+        if trace is not None:
+            trace.mark_ack(order_id=entry_result.get("order_id"))
+            try:
+                save_latency(trace)
+            except Exception:  # noqa: BLE001
+                pass
         self._tracked_symbol = symbol
         # The recorder tracks this position so its close (fill or
         # manual) lands in the learning feed with corrected money math.
@@ -271,6 +314,11 @@ class DemoTradingService:
                 1,
                 entry_price=entry,
                 strategy=decision.get("strategy"),
+                # Hand the in-flight latency trace to the recorder: it
+                # is the only component that observes the FILL (on a
+                # later poll), so it is the only one that can complete
+                # ack_to_fill_ms.
+                pending_latency=trace,
             )
         except Exception as error:  # noqa: BLE001
             print("[DEMO AUTOMATION] recorder register failed:", error)
@@ -285,6 +333,11 @@ class DemoTradingService:
                 "entry": entry,
                 "stop_loss": stop_loss,
                 "take_profit": take_profit,
+                # Carried so the trade log and the latency log can be
+                # joined on one key without re-deriving a timestamp.
+                "decided_at_epoch_ms": decision.get(
+                    "decided_at_epoch_ms"
+                ),
             }
         )
         self._notify(
@@ -348,6 +401,184 @@ class DemoTradingService:
             print("[MAKER REST]", error)
             return None
 
+    # -------------------------------------------------
+    # Staged exit ladder (2026-10-02)
+    # -------------------------------------------------
+
+    LADDER_ENV = "AEGIS_EXIT_LADDER"
+
+    def ladder_enabled(self):
+        """Off by default: it changes how every demo position exits, and
+        the backtest has not yet measured whether scale-out beats the
+        single bracket. Same dual-switch shape as the maker trial."""
+        return os.environ.get(
+            self.LADDER_ENV, ""
+        ).strip().lower() in ("1", "true", "yes")
+
+    def _place_exit_ladder(self, manager, symbol, side, entry, stop,
+                           quantity):
+        """Reduce-only take-profit legs + the ratcheting stop plan.
+
+        Returns the placed legs for the reconcile pass, or None when
+        the ladder is off or the size cannot be split.
+        """
+        if not self.ladder_enabled():
+            return None
+        try:
+            from execution.exit_ladder import build_ladder
+            from config.instruments import lot_size as instrument_lot
+
+            plan = build_ladder(
+                side,
+                entry,
+                stop,
+                quantity,
+                lot_size=instrument_lot(symbol),
+            )
+            if not plan["legs"]:
+                self._record({
+                    "event": "LADDER_SKIPPED",
+                    "symbol": symbol,
+                    "reason": plan.get("reason"),
+                })
+                return None
+
+            exit_side = exit_side_of(side)
+            placed = []
+            for leg in plan["legs"]:
+                result = manager.place_limit_order(
+                    symbol,
+                    exit_side,
+                    _lots_from_quantity(symbol, leg["lots"]),
+                    limit_price=leg["price"],
+                    reduce_only=True,
+                    context={
+                        "automation": "demo_ladder",
+                        "tier_r": leg["r"],
+                    },
+                )
+                placed.append({**leg, "order_id": result.get("order_id")})
+
+            self._ladders[symbol] = {
+                "entry": entry,
+                "stop": stop,
+                "side": side,
+                "entry_quantity": quantity,
+                "legs": placed,
+                "current_stop": stop,
+            }
+            self._record({
+                "event": "LADDER_PLACED",
+                "symbol": symbol,
+                "side": side,
+                "entry": entry,
+                "stop": stop,
+                "legs": [
+                    {"r": l["r"], "price": l["price"], "lots": l["lots"]}
+                    for l in placed
+                ],
+            })
+            self._notify(
+                f"DEMO LADDER {symbol}: {len(placed)} targets "
+                f"(BE after 1R, trails to TP1/TP2)"
+            )
+            return placed
+        except Exception as error:  # noqa: BLE001 - never break the tick
+            self._notify(f"DEMO ladder failed on {symbol}: {error}",
+                         "warning")
+            return None
+
+    def _reconcile_ladder(self, manager, symbol, size):
+        """Ratchet the stop as tiers fill. Called every tick."""
+        ladder = self._ladders.get(symbol)
+        if not ladder or size <= 0:
+            return
+        try:
+            from execution.exit_ladder import next_stop, tiers_filled
+
+            filled = tiers_filled(
+                ladder["entry_quantity"], size, ladder["legs"]
+            )
+            if not filled:
+                return
+            target = next_stop(
+                ladder["current_stop"], ladder["side"], ladder["entry"],
+                filled, ladder["legs"],
+            )
+            if abs(target - ladder["current_stop"]) < 1e-9:
+                return
+            direction = 1.0 if ladder["side"] == "BUY" else -1.0
+            # SAFETY: the stop is moved by cancelling the old bracket
+            # and re-bracketing the REMAINING size. It is never done
+            # with a market order — a reduce_only market order closes
+            # the whole position, which is the opposite of ratcheting
+            # and would liquidate the trade the ladder exists to
+            # protect.
+            #
+            # The venue has no amend/replace primitive (order_manager
+            # exposes only cancel_order / cancel_all), so cancel and
+            # re-place is the correct route. cancel_all is NOT used: it
+            # would take the ladder's own take-profit legs with it.
+            remaining_lots = _lots_from_quantity(symbol, size)
+            old_bracket = ladder.get("bracket_order_id")
+            if old_bracket:
+                manager.cancel_order(
+                    symbol, old_bracket,
+                    context={"automation": "demo_ladder_ratchet"},
+                )
+            replacement = manager.place_bracket_order(
+                symbol,
+                exit_side_of(ladder["side"]),
+                remaining_lots,
+                limit_price=ladder["entry"],
+                take_profit_price=None,
+                stop_loss_price=target,
+                confirm_bracket=True,
+                context={"automation": "demo_ladder_ratchet"},
+            )
+            ladder["current_stop"] = target
+            ladder["bracket_order_id"] = replacement.get("order_id")
+            self._record({
+                "event": "LADDER_STOP_RATCHET",
+                "symbol": symbol,
+                "tiers_filled": filled,
+                "new_stop": target,
+                "remaining_lots": remaining_lots,
+                "order_id": replacement.get("order_id"),
+            })
+            self._notify(
+                f"DEMO {symbol} stop ratcheted to {target} "
+                f"(tiers {filled} filled)"
+            )
+        except Exception as error:  # noqa: BLE001
+            print("[DEMO LADDER] reconcile failed:", error)
+
+    def latency_verdict(self):
+        """Decision->ack budget verdict for the GUI.
+
+        The latency traces are written from THIS service, so it is the
+        sanctioned owner of reading them back. The terminal panel must
+        not import execution.latency itself: app/widgets/ is not one of
+        the Phase-12 sanctioned bridges (tests/test_execution_safety.py
+        ::test_execution_layer_is_disconnected_from_trade_paths), and
+        loosening that guard to accommodate a status widget would trade
+        a real architectural boundary for a cosmetic one."""
+        try:
+            from execution.latency import load_records
+            from execution.latency_budget import evaluate
+
+            return evaluate(load_records())
+        except Exception as error:  # noqa: BLE001 - a status light never breaks the UI
+            print("[DEMO] latency verdict failed:", error)
+            return {
+                "status": "UNKNOWN",
+                "samples": 0,
+                "p95_ms": None,
+                "budget_ms": 1000.0,
+                "ok_ms": 250.0,
+                "message": "latency unavailable",
+            }
+
     def recorder_state(self):
         """Tracked demo positions for UI panels (read-only facade over
         the execution-layer recorder)."""
@@ -380,16 +611,16 @@ class DemoTradingService:
 
     def _record(self, payload):
         try:
-            DEMO_TRADES_PATH.parent.mkdir(parents=True, exist_ok=True)
+            from core.jsonl_append import append_jsonl
+
             row = {
                 "at": datetime.now(timezone.utc).isoformat(
                     timespec="seconds"
                 ),
                 **payload,
             }
-            with open(DEMO_TRADES_PATH, "a", encoding="utf-8") as handle:
-                handle.write(json.dumps(row, sort_keys=True) + "\n")
-        except OSError as error:
+            append_jsonl(row, DEMO_TRADES_PATH)
+        except Exception as error:  # noqa: BLE001 - never break trading
             print("[DEMO AUTOMATION] record failed:", error)
 
     def _notify(self, message, level="info"):

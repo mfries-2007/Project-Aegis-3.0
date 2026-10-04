@@ -19,6 +19,7 @@ from core.paths import DATA_DIR
 from backtesting.dated_export import archive_export, trade_ranking
 from backtesting.bootstrap import bootstrap_expectancy
 from backtesting.dataset_manifest import build_dataset_manifest
+from core.code_fingerprint import code_fingerprint
 from backtesting.experiment_registry import register_experiment
 
 
@@ -55,23 +56,43 @@ def _guard_hollow_export(export, result):
             f"carries {len(ledger)} trade_summaries but "
             f"total_trades=0 — summary/ledger mismatch"
         )
-    # 2026-10-02 second hollow shape: a fixture-quality result passed the
-    # ledger check (1 trade, 1 row) but arrived with NO candle window and
-    # an INCOMPLETE summary (win_rate absent) — the written file had
-    # candles:null, candle_count:0 and a wall of nulls. A real run always
-    # knows both; refuse those too.
-    if total_trades > 0 and not export.get("candles"):
-        raise HollowExportError(
-            f"export for {export.get('symbol')} {export.get('mode')} "
-            f"claims total_trades={total_trades} but the candle window "
-            f"is EMPTY — refusing to write a hollow file (result keys: "
-            f"{sorted((result or {}).keys())})"
-        )
+    # 2026-10-02 SECOND hollow shape: a fixture-quality result passed
+    # the ledger check (1 trade, 1 row) but arrived with an INCOMPLETE
+    # summary — win_rate absent, the written file a wall of nulls. A
+    # real run always computes it. Refuse those.
     if total_trades > 0 and summary.get("win_rate") is None:
         raise HollowExportError(
             f"export for {export.get('symbol')} {export.get('mode')} "
             f"claims total_trades={total_trades} but win_rate is missing "
             f"— the summary is incomplete; refusing hollow write"
+        )
+
+
+def _guard_candle_window(export, candles):
+    """Reject a run that claims trades but was handed no candles.
+
+    2026-10-02 REGRESSION, caught by round 7. An earlier version of
+    this guard tested ``export["candles"]``, which is sourced from
+    ``run["total_candles"]`` — a key the backtest engine has never
+    emitted. So the field was None on EVERY export, historical and
+    new alike, and the guard rejected all four round-7 legs (exit=1,
+    no files written). The check passed against a field nobody
+    populates; a guard that cannot distinguish healthy from hollow is
+    worse than no guard, because it looks like it is working.
+
+    The honest signal is the candle list the launcher actually
+    handed ``save_run_export`` — that is the window the dataset
+    manifest hashes, so if it is empty the manifest, the file hash and
+    the reproducibility claim are all empty too.
+    """
+    summary = export.get("summary") or {}
+    total_trades = int(summary.get("total_trades") or 0)
+    if total_trades > 0 and candles is not None and len(candles) == 0:
+        raise HollowExportError(
+            f"export for {export.get('symbol')} {export.get('mode')} "
+            f"claims total_trades={total_trades} but the caller passed "
+            f"an EMPTY candle window — the dataset manifest would be "
+            f"empty too; refusing hollow write"
         )
 
 
@@ -136,6 +157,16 @@ def build_export(result, include_decisions=False):
         "trade_summaries": report.get("trade_summaries", []),
     }
 
+    # The ASSUMPTIONS this run was made under (2026-10-02). Carried
+    # from the engine's result so a saved export states whether the
+    # entry leg was priced as taker/maker/rest and whether positions
+    # were managed or binary — the two things that silently change
+    # every number below without changing any line of the ledger.
+    if run.get("cost_model"):
+        export["cost_model"] = run["cost_model"]
+    if run.get("exit_policy"):
+        export["exit_policy"] = run["exit_policy"]
+
     if include_decisions:
         export["decisions"] = run.get("decisions", [])
 
@@ -168,6 +199,11 @@ def save_run_export(
     if research:
         export["research"] = research
 
+    # Candle-window check lives here, not in build_export: it needs the
+    # caller's candle list, which build_export never sees. See
+    # _guard_candle_window for the round-7 regression this replaces.
+    _guard_candle_window(export, candles)
+
     # Registry claim + CI: the family audit needs p-values on every run.
     ci = bootstrap_expectancy(
         (result.get("report") or {}).get("trade_summaries") or []
@@ -199,6 +235,11 @@ def save_run_export(
     )
     export["experiment_id"] = experiment_id
     export["dataset_manifest"] = manifest
+    # P0-3: which code produced this number. HEAD alone cannot — two
+    # rounds on different working trees report the same commit, which is
+    # how the 2026-10-02 BTC swing cell ended up needing a written
+    # "mixed-code baseline" caveat. source_hash closes that gap.
+    export["code_fingerprint"] = code_fingerprint()
     export["trade_ranking"] = trade_ranking(
         export.get("trade_summaries") or []
     )
@@ -212,7 +253,23 @@ def save_run_export(
 
 
 def _default_cost_model(export):
+    """The cost model recorded for the experiment registry.
+
+    Prefers the run's OWN cost_model block (entry/exit leg types, fill
+    probability, the rates they resolve to) so two runs priced on
+    different schedules are distinguishable in the registry. Falls
+    back to the observed per-trade fee summary for results that
+    predate backtesting/cost_model.py.
+    """
     summary = export.get("summary", {})
+    declared = export.get("cost_model")
+    if declared:
+        return {
+            **declared,
+            "fee_per_trade": summary.get("fee_per_trade"),
+            "total_fees": summary.get("total_fees"),
+            "slippage_est": summary.get("slippage_est"),
+        }
     return {
         "fee_per_trade": summary.get("fee_per_trade"),
         "total_fees": summary.get("total_fees"),

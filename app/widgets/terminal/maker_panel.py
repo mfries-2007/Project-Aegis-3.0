@@ -1,3 +1,4 @@
+from app.widgets.terminal.table_repaint import render_rows
 from PySide6.QtGui import QColor
 from PySide6.QtCore import Qt
 from ui import theme as ui_theme
@@ -69,13 +70,19 @@ class MakerTrialPanel(QWidget):
 
         rows = rows or []
 
-        self.table.setRowCount(len(rows))
+        # Compose the cells first, then paint only what changed. This
+        # panel is fed every 3 s refresh and almost never changes, so
+        # rebuilding 8 items per row unconditionally was pure repaint
+        # churn (see table_repaint for the measurement).
+        table_rows = []
+        colours = []
+        aligns = []
 
-        for r, row in enumerate(rows):
+        for row in rows:
 
             slip = row.get("mean_slippage")
             rest_s = row.get("mean_rest_seconds")
-            values = [
+            table_rows.append([
                 str(row.get("strategy", "unknown")),
                 str(row.get("placed", 0)),
                 str(row.get("filled", 0)),
@@ -92,27 +99,36 @@ class MakerTrialPanel(QWidget):
                     f"{rest_s:,.0f}" if rest_s is not None else "--"
                 ),
                 str(row.get("verdict", "--")),
-            ]
+            ])
 
-            for c, text in enumerate(values):
+            # Gate verdict: PASS green, FAIL red, COLLECTING dim
+            # (sample too small to judge).
+            verdict = row.get("verdict")
+            if verdict == "PASS":
+                token = "win"
+            elif verdict == "FAIL":
+                token = "loss"
+            else:
+                token = "text_dim"
+            row_colours = [None] * 8
+            row_colours[7] = ui_theme.theme().color(token)
+            colours.append(row_colours)
 
-                item = QTableWidgetItem(text)
+            row_aligns = [None] * 8
+            for index in (4, 5, 6, 7):
+                row_aligns[index] = Qt.AlignCenter
+            aligns.append(row_aligns)
 
-                if c == 7:
-                    # Gate verdict: PASS green, FAIL red, COLLECTING
-                    # dim (sample too small to judge).
-                    item.setTextAlignment(Qt.AlignCenter)
-                    verdict = row.get("verdict")
-                    if verdict == "PASS":
-                        token = "win"
-                    elif verdict == "FAIL":
-                        token = "loss"
-                    else:
-                        token = "text_dim"
-                    item.setForeground(
-                        QColor(ui_theme.theme().color(token))
-                    )
-                elif c in (4, 5, 6):
-                    item.setTextAlignment(Qt.AlignCenter)
+        options = []
+        for r in range(len(table_rows)):
+            row = []
+            for c in range(len(table_rows[r])):
+                entry = {}
+                if colours[r][c]:
+                    entry["color"] = colours[r][c]
+                if aligns[r][c] is not None:
+                    entry["align"] = aligns[r][c]
+                row.append(entry)
+            options.append(row)
 
-                self.table.setItem(r, c, item)
+        render_rows(self.table, table_rows, cell_options=options)

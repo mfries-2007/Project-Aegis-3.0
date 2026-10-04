@@ -1,4 +1,5 @@
 from strategy.base_strategy import BaseStrategy
+from strategy.confidence_score import ConfidenceScore
 from strategy.helpers import (
     make_result,
     num,
@@ -115,32 +116,24 @@ class LiquiditySweepStrategy(BaseStrategy):
         # CONFIDENCE
         # -------------------------------------------------
 
-        confidence = 55
+        score = ConfidenceScore(55, "sweep_detected")
 
         # Equal liquidity level confirmed
         if equal_highs or equal_lows:
 
-            confidence += 10
-
-        # Detector identified a stop hunt
+            score.add(10, "equal_levels")
         if stop_hunt:
 
-            confidence += 10
-
-        # Detector score
+            score.add(10, "stop_hunt")
         if score >= 15:
 
-            confidence += 10
-
+            score.add(10, "detector_score_15")
         elif score >= 10:
 
-            confidence += 7
-
+            score.add(7, "detector_score_10")
         elif score >= 5:
 
-            confidence += 4
-
-        # -------------------------------------------------
+            score.add(4, "detector_score_5")
         # PRICING LOCATION
         #
         # A sweep that reclaims into discount (BUY) or
@@ -166,9 +159,7 @@ class LiquiditySweepStrategy(BaseStrategy):
 
             if zone == expected_zone:
 
-                confidence += 8
-
-        # -------------------------------------------------
+                score.add(8, "zone_reclaim")
         # STRUCTURAL CONFLUENCE
         # -------------------------------------------------
 
@@ -182,8 +173,7 @@ class LiquiditySweepStrategy(BaseStrategy):
             and structure.get("bos", False)
         ):
 
-            confidence += 5
-
+            score.add(5, "bos_confirmed")
         ob = analysis.get(
             "order_block",
             {}
@@ -197,9 +187,7 @@ class LiquiditySweepStrategy(BaseStrategy):
             ).upper() == side
         ):
 
-            confidence += 5
-
-        # -------------------------------------------------
+            score.add(5, "order_block_aligned")
         # QUALITY
         # -------------------------------------------------
 
@@ -237,21 +225,21 @@ class LiquiditySweepStrategy(BaseStrategy):
             return make_result(
                 self.name,
                 side=side,
-                confidence=confidence,
+                confidence=score.total,
                 reason="Liquidity sweep quality too weak",
             )
 
         confidence = min(
-            confidence,
+            score.total,
             95,
         )
 
-        if confidence < self.MIN_CONFIDENCE:
+        if score.total < self.MIN_CONFIDENCE:
 
             return make_result(
                 self.name,
                 side=side,
-                confidence=confidence,
+                confidence=score.total,
                 reason="Liquidity sweep confirmation too weak",
             )
 
@@ -273,11 +261,12 @@ class LiquiditySweepStrategy(BaseStrategy):
             self.name,
             valid=True,
             side=side,
-            confidence=confidence,
+            confidence=score.total,
             reason=f"{side} liquidity sweep confirmed ({quality})",
             structural_sl=structural_sl,
             structural_tp=structural_tp,
             invalidation_level=structural_sl,
+            **score.as_extra(),
         )
 
     # ------------------------------------------------------------------

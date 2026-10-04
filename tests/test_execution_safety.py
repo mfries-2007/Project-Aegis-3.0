@@ -352,3 +352,69 @@ def test_client_order_ids_are_unique():
     ids = {new_client_order_id() for _ in range(50)}
     assert len(ids) == 50
     assert all(oid.startswith("AEGIS-") for oid in ids)
+
+
+def test_post_only_flag_actually_reaches_the_exchange(
+    tmp_path, monkeypatch
+):
+    """A maker rest must be sent post-only, and Delta requires GTC too.
+
+    place_limit_order used to accept post_only/reduce_only/iceberg_qty
+    and silently drop all three, under a docstring claiming they were
+    "disconnected by construction -- no strategy path imports this".
+    That stopped being true once maker_rest_service began resting
+    entries with post_only=True.
+
+    The drop was not cosmetic. Without the flag Delta treats a limit
+    order as taker-capable, so a "maker rest" can cross the spread and
+    fill at the TAKER rate (0.059%/side GST-inclusive) while the
+    system books it as a maker entry (0.0236%). A1's fill rate would
+    then be measured on orders never guaranteed to be maker fills --
+    the exact number the fee-wall verdict depends on.
+
+    Delta additionally rejects post_only unless the order is GTC
+    (verified live on testnet 2026-10-03: "Post only flag is only
+    available for gtc limit orders"), so the two must travel together.
+
+    This asserts on the ACTUAL request body the transport received,
+    not on the source text.
+    """
+    transport = FakeTransport()
+    manager = armed_manager(tmp_path, monkeypatch, transport=transport)
+
+    manager.place_limit_order(
+        "BTCUSD", "BUY", 1, 84_000.0,
+        entry=84_000.0, stop_loss=83_000.0, post_only=True,
+    )
+
+    posts = [c for c in transport.calls if c[0] == "POST"]
+    assert posts, "no order was submitted"
+    body = posts[0][2]
+    assert body["post_only"] is True, (
+        "post_only was dropped -- this rest is not maker-only"
+    )
+    assert body["time_in_force"] == "gtc", (
+        "post_only without gtc is rejected by Delta"
+    )
+    assert body["order_type"] == "limit_order"
+
+
+def test_reduce_only_and_iceberg_qty_reach_the_exchange(
+    tmp_path, monkeypatch
+):
+    """The other two dropped flags must now be sent too."""
+    transport = FakeTransport()
+    manager = armed_manager(tmp_path, monkeypatch, transport=transport)
+
+    manager.place_limit_order(
+        "BTCUSD", "BUY", 1, 84_000.0,
+        entry=84_000.0, stop_loss=83_000.0,
+        reduce_only=True, iceberg_qty=1,
+    )
+
+    body = [c for c in transport.calls if c[0] == "POST"][0][2]
+    assert body["reduce_only"] is True
+    assert body["iceberg_qty"] == 1
+    # A plain reduce-only order must NOT be marked post-only.
+    assert "post_only" not in body
+    assert "time_in_force" not in body

@@ -1,0 +1,210 @@
+{
+  "candles": 4000,
+  "cost_model": {
+    "entry_leg": "taker",
+    "entry_maker_rate": 0.000236,
+    "entry_taker_rate": 0.00059,
+    "exit_leg": "taker",
+    "exit_rate": 0.00059,
+    "expected_entry_rate": 0.00059,
+    "fee_instrument_source": "config.instruments",
+    "leg_type_source": "backtesting.cost_model",
+    "maker_fill_probability": 0.0
+  },
+  "dataset_manifest": {
+    "candle_count": 4000,
+    "candle_hash": "d17c00ca6ff2c59db9212a5480ca9d8b3a1b41c2c1e81040f5249beadbe019eb",
+    "code_revision": "67dc6c6b976d54d62f8b1e64f012a62fe81ef4d9",
+    "exchange": "Delta Exchange",
+    "manifest_hash": "702ff366c87a360ff32fadbb509b993c3963791935b5d3ecabbefcf293739a33",
+    "resolution": "1m",
+    "source_hash": null,
+    "source_path": null,
+    "symbol": "BTCUSD",
+    "timezone": "UTC"
+  },
+  "exit_policy": {
+    "breakeven_at_r": null,
+    "exit_model": "binary",
+    "exit_model_env": "AEGIS_EXIT_MODEL",
+    "exit_policy_source": "decision.exit_policy",
+    "partial_fractions": null,
+    "trail_atr_mult": null
+  },
+  "expectancy_ci": {
+    "ci_lower": -0.6253100157142816,
+    "ci_upper": -0.6253100157142816,
+    "confidence": 0.95,
+    "expectancy": -0.6253100157142816,
+    "iterations": 10000,
+    "note": "only 1 trades (< 20); CI is unreliable at this size",
+    "prob_expectancy_leq_zero": 1.0,
+    "seed": 0,
+    "sufficient": false,
+    "trades": 1
+  },
+  "experiment_id": "4615e265e02e4866915c802d685a13dc",
+  "instrument": {
+    "lot_size": 0.001,
+    "tick_size": 0.5
+  },
+  "mode": "SWING",
+  "strategy_ranking": [
+    {
+      "average_r": -1.0,
+      "pnl": -0.62531002,
+      "profit_factor": 0.0,
+      "rank": 1,
+      "strategy": "BTC Donchian Breakout",
+      "trades": 1,
+      "win_rate": 0.0
+    }
+  ],
+  "strategy_stats": {
+    "BTC Donchian Breakout": {
+      "average_pnl": -0.6253100157142816,
+      "average_r": -1.0,
+      "breakeven": 0,
+      "fees": 0.10002430142857144,
+      "gross_pnl": -0.5252857142857101,
+      "long_pnl": -0.6253100157142816,
+      "long_trades": 1,
+      "long_win_rate": 0.0,
+      "long_wins": 0,
+      "losses": 1,
+      "pnl": -0.6253100157142816,
+      "profit_factor": 0.0,
+      "r": -1.0,
+      "short_pnl": 0.0,
+      "short_trades": 0,
+      "short_win_rate": 0.0,
+      "short_wins": 0,
+      "trades": 1,
+      "win_rate": 0.0,
+      "wins": 0
+    }
+  },
+  "summary": {
+    "average_duration_minutes": 58.0,
+    "average_r": -1.0,
+    "breakeven": 0,
+    "ending_balance": 49.37468998,
+    "expectancy": -0.62531002,
+    "fee_per_trade": 0.1000243,
+    "fee_share_of_move": 19.04,
+    "gross_pnl": -0.52528571,
+    "long_losses": 1,
+    "long_pnl": -0.62531002,
+    "long_trades": 1,
+    "long_win_rate": 0.0,
+    "long_wins": 0,
+    "losses": 1,
+    "max_drawdown": 0.62531002,
+    "net_pnl": -0.62531002,
+    "profit_factor": 0.0,
+    "return_percent": -1.2506,
+    "short_losses": 0,
+    "short_pnl": 0.0,
+    "short_trades": 0,
+    "short_win_rate": 0.0,
+    "short_wins": 0,
+    "skipped": 3127,
+    "slippage_est": null,
+    "starting_balance": 50.0,
+    "total_decisions": 3135,
+    "total_fees": 0.1000243,
+    "total_notional": 169.53271429,
+    "total_r": -1.0,
+    "total_trades": 1,
+    "turnover": 3.3907,
+    "win_rate": 0.0,
+    "wins": 0
+  },
+  "symbol": "BTCUSD",
+  "trade_ranking": {
+    "best": [
+      {
+        "confidence": 82.0,
+        "exit_reason": "STOP LOSS",
+        "pnl": -0.6253100157142816,
+        "r_multiple": -1.0,
+        "regime": "EXPANSION",
+        "side": "BUY",
+        "strategy": "BTC Donchian Breakout",
+        "trade_number": 1
+      }
+    ],
+    "by_exit_reason": {
+      "STOP LOSS": {
+        "count": 1,
+        "pnl": -0.6253100157142816
+      }
+    },
+    "worst": [
+      {
+        "confidence": 82.0,
+        "exit_reason": "STOP LOSS",
+        "pnl": -0.6253100157142816,
+        "r_multiple": -1.0,
+        "regime": "EXPANSION",
+        "side": "BUY",
+        "strategy": "BTC Donchian Breakout",
+        "trade_number": 1
+      }
+    ]
+  },
+  "trade_summaries": [
+    {
+      "backtest": true,
+      "balance_after": 49.374689984285716,
+      "balance_before": 50.0,
+      "closed_at": 1790775480,
+      "confidence": 82.0,
+      "duration_hours": 0.9667,
+      "duration_minutes": 58.0,
+      "duration_seconds": 3480.0,
+      "entry": 85029.0,
+      "entry_factors": {
+        "atr14": 181.178571,
+        "confidence": 82.0,
+        "ema20": 84366.853103,
+        "ema50": 84095.750698,
+        "entry": 85029.0,
+        "macd": 262.818254,
+        "mtf_confirmed": true,
+        "risk_score": 29.0,
+        "rsi14": 81.864865,
+        "stop_loss": 84503.714286,
+        "take_profit": 86342.214286,
+        "trigger_confirmed": true,
+        "volume_confirmed": true
+      },
+      "entry_fee": 0.05016711,
+      "exit": 84503.71428571429,
+      "exit_fee": 0.04985719142857144,
+      "exit_reason": "STOP LOSS",
+      "gross_pnl": -0.5252857142857101,
+      "leverage": "--",
+      "lot_size": 0.001,
+      "lots": 1,
+      "mode": "SWING",
+      "opened_at": 1790772000,
+      "outcome": "LOSS",
+      "pnl": -0.6253100157142816,
+      "quantity": 0.001,
+      "r_multiple": -1.0,
+      "regime": "EXPANSION",
+      "risk_amount": 0.5252857142857101,
+      "risk_per_unit": 525.2857142857101,
+      "side": "BUY",
+      "signal_id": "BT-BTCUSD-SWING-1790772000",
+      "stop_loss": 84503.71428571429,
+      "strategy": "BTC Donchian Breakout",
+      "symbol": "BTCUSD",
+      "take_profit": 86342.21428571428,
+      "timeframe": "1m",
+      "total_fees": 0.10002430142857144,
+      "trade_number": 1
+    }
+  ]
+}

@@ -155,15 +155,68 @@ class AnalyticsPanel(QWidget):
             body = self._render_phase13(report)
         elif phase == 15:
             body = self._render_phase15(report)
+        elif phase == 16:
+            body = self._render_phase16(report)
         elif report.get("text") is not None:
             body = f"<pre>{self._escape(report['text'])}</pre>"
         else:
             body = f"<pre>{self._escape(report)}</pre>"
         return f"<h3>Phase {phase}</h3>{body}"
 
+    def _progress_mark(self, progress):
+        """The 0-100 mark for the Phase 8 exit criteria.
+
+        A plain bar plus the raw percentage. The bar is drawn from the
+        report's own components, so it fills in step with the real
+        gates - including the two continuous ones (sample count and win
+        rate), which is the whole reason this is not a "3 of 6 passed"
+        counter that sits frozen for weeks.
+        """
+        percent = float(progress.get("percent") or 0.0)
+        closed = progress.get("closed_trades")
+        minimum = progress.get("minimum_sample")
+        bar_width = 320
+        filled = int(round(bar_width * min(max(percent, 0.0), 100.0) / 100.0))
+        token = (
+            "win" if percent >= 100 else "warn" if percent >= 50 else "loss"
+        )
+        color = ui_theme.theme().color(token)
+        track = ui_theme.theme().color("border")
+        detail = ""
+        if closed is not None and minimum:
+            detail = (
+                f" &nbsp;&nbsp;({closed}/{minimum} trades, "
+                f"win rate {progress.get('win_rate', 0)}% of "
+                f"{progress.get('target_win_rate', 0)}% target)"
+            )
+        return (
+            "<table width='100%' cellpadding='4'><tr>"
+            f"<td style='color:{color};font-size:20px;font-weight:bold;"
+            f"width:70px;'>{percent:.1f}%</td>"
+            f"<td><div style='background:{track};height:14px;"
+            f"border-radius:7px;width:{bar_width}px;'>"
+            f"<div style='background:{color};height:14px;"
+            f"border-radius:7px;width:{filled}px;'></div></div>{detail}</td>"
+            "</tr></table>"
+        )
+
+    def showEvent(self, event):
+        """Refresh when the panel becomes visible.
+
+        The 60s auto-timer deliberately skips rebuilds while hidden
+        (`_auto_tick` returns early when `isVisible()` is False), so a
+        panel living in a non-selected tab kept showing whatever it
+        last rendered - the "validation report doesn't update" report.
+        Rebuilding here means the numbers are correct the moment the
+        operator looks at them, without un-throttling the hidden timer.
+        """
+        super().showEvent(event)
+        self.refresh()
+
     def _render_phase8(self, report) -> str:
         rows = []
         overall = report.get("overall") or {}
+        rows.append(self._progress_mark(report.get("progress") or {}))
         rows.append(
             self._kv_row("Overall win rate", f"{overall.get('win_rate', 0)}%")
         )
@@ -503,6 +556,184 @@ class AnalyticsPanel(QWidget):
     @staticmethod
     def _kv_row(key, value) -> str:
         return f"<tr><td><b>{key}</b></td><td>{value}</td></tr>"
+
+    def _render_phase16(self, report) -> str:
+        """Realised vs modelled fee drift, and the tier in force.
+
+        The headline is the DRIFT, not the discount: a discount number
+        with no sample behind it is exactly the kind of figure this
+        project has been wrong about before. So the sample size and its
+        sufficiency are printed first, and an unearned measurement says
+        so instead of showing 0.00%.
+
+        Colour is tied to the SIGN of the drift, which is the thing
+        worth noticing at a glance: realised ABOVE modelled means the
+        exchange is charging more than the model assumes, and every
+        profitability figure in the corpus is optimistic by that much.
+        """
+        theme = ui_theme.theme()
+        tier = report.get("tier") or {}
+        taker = tier.get("taker") or {}
+        maker = tier.get("maker") or {}
+        rows = []
+
+        def _pct(value):
+            return f"{value * 100:.4f}%" if isinstance(value, (int, float)) else "--"
+
+        def _b(value):
+            return f"{value:.2f}" if isinstance(value, (int, float)) else "--"
+
+        source = str(report.get("configured_source") or "list")
+        source_color = theme.color(
+            "win" if source == "measured" else "text_dim"
+        )
+        rows.append(self._kv_row(
+            "Configured tier source",
+            f"<span style='color:{source_color};font-weight:bold;'>"
+            f"{source.upper()}</span>",
+        ))
+        rows.append(self._kv_row(
+            "Configured discount",
+            _pct(report.get("configured_discount")),
+        ))
+        rows.append(self._kv_row(
+            "Configured taker rate",
+            _pct(report.get("configured_rate")),
+        ))
+
+        legs = tier.get("legs") or 0
+        fills = tier.get("fills") or 0
+        rows.append(self._kv_row(
+            "Measured legs / fills",
+            f"{legs} / {fills} (need {tier.get('minimum_legs')} / "
+            f"{tier.get('minimum_fills')})",
+        ))
+
+        if not taker.get("sufficient"):
+            rows.append(
+                "<tr><td colspan='2' style='color:%s;'>"
+                % theme.color("warn")
+                + "TIER NOT EARNED YET: "
+                + self._escape(str(taker.get("reason") or "no fills"))
+                + ". Reporting list price until it is.</td></tr>"
+            )
+        else:
+            drift = taker.get("drift_bps")
+            color = theme.color(
+                "loss" if (drift or 0) > 0 else "win"
+            )
+            discount = taker.get("implied_discount") or 0.0
+            rows.append(self._kv_row(
+                "Measured taker discount",
+                f"<span style='color:{theme.color('win') if discount > 0 else theme.color('text')};"
+                f"font-weight:bold;'>{_pct(discount)}</span>",
+            ))
+            rows.append(self._kv_row(
+                "Realised taker rate",
+                f"<span style='color:{color};'>{_pct(taker.get('realised_rate'))}"
+                f" ({_b(drift)} bps vs modelled)</span>",
+            ))
+            rows.append(self._kv_row(
+                "Maker discount",
+                _pct(maker.get("implied_discount"))
+                + (
+                    ""
+                    if maker.get("sufficient")
+                    else " (not earned: %s)"
+                    % self._escape(str(maker.get("reason") or ""))
+                ),
+            ))
+
+        share = report.get("maker") or {}
+        rows.append(self._kv_row(
+            "Maker share of filled notional",
+            _pct(share.get("share"))
+            + (
+                ""
+                if share.get("sufficient")
+                else " (not measured: %s)"
+                % self._escape(str(share.get("reason") or ""))
+            ),
+        ))
+
+        # The threshold that decides whether a fee tier is even worth
+        # chasing for the reversion ports.
+        threshold = report.get("reversion_ports_threshold")
+        if isinstance(threshold, (int, float)):
+            discount = taker.get("implied_discount")
+            if isinstance(discount, (int, float)):
+                verdict = (
+                    "reached"
+                    if discount >= threshold
+                    else f"{_pct(threshold - discount)} short of"
+                )
+                rows.append(self._kv_row(
+                    "Reversion ports unlock",
+                    f"needs {_pct(threshold)} off list taker -- {verdict}",
+                ))
+            else:
+                rows.append(self._kv_row(
+                    "Reversion ports unlock",
+                    f"needs {_pct(threshold)} off list taker -- unmeasured",
+                ))
+
+        reasons = tier.get("reasons") or {}
+        if reasons:
+            rows.append(
+                "<tr><td colspan='2' style='color:%s;font-size:90%%;'>"
+                % theme.color("text_dim")
+                + "legs not measured: "
+                + self._escape(
+                    ", ".join(f"{k} x{v}" for k, v in sorted(reasons.items()))
+                )
+                + "</td></tr>"
+            )
+
+        body = (
+            "<table width='100%' cellpadding='3'>"
+            + "".join(rows)
+            + "</table>"
+        )
+
+        drift_rows = report.get("drift") or []
+        if drift_rows:
+            body += (
+                "<p><b>Recent fills — realised vs modelled (bps)</b></p>"
+                "<table width='100%' cellpadding='2'>"
+                "<tr><td><b>time</b></td><td><b>symbol</b></td>"
+                "<td><b>leg</b></td><td><b>role</b></td>"
+                "<td><b>realised</b></td><td><b>modelled</b></td>"
+                "<td><b>drift</b></td></tr>"
+            )
+            for row in drift_rows[-15:]:
+                drift = row.get("drift_bps")
+                color = theme.color(
+                    "loss" if (drift or 0) > 0 else "win"
+                )
+                body += (
+                    "<tr><td>{time}</td><td>{symbol}</td><td>{leg}</td>"
+                    "<td>{role}</td><td>{realised}</td><td>{modelled}</td>"
+                    "<td style='color:{color};font-weight:bold;'>{drift}</td>"
+                    "</tr>".format(
+                        time=self._escape(str(row.get("time") or "?")),
+                        symbol=self._escape(str(row.get("symbol") or "?")),
+                        leg=self._escape(str(row.get("leg") or "?")),
+                        role=self._escape(str(row.get("role") or "?")),
+                        realised=_b(row.get("realised_bps")),
+                        modelled=_b(row.get("modelled_bps")),
+                        drift=_b(drift),
+                        color=color,
+                    )
+                )
+            body += "</table>"
+        else:
+            body += (
+                "<p style='color:%s;'>No measured fills yet. The realised "
+                "tier is unknown, which is different from zero: it is "
+                "listed at Delta's published rate until enough fills "
+                "carry a commission.</p>" % theme.color("text_dim")
+            )
+        return body
 
     @staticmethod
     def _escape(value) -> str:

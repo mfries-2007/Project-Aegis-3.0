@@ -6,6 +6,7 @@ from backtesting.backtest_engine import BacktestEngine
 from backtesting.backtest_report import BacktestReport
 from backtesting.backtest_validator import BacktestValidator
 from backtesting.progress import ProgressTracker
+from core.engine_lock import machine_guard
 from backtesting.strategy_performance import StrategyPerformance
 from backtesting.independent_strategy_research import IndependentStrategyResearch
 from backtesting.fold_walk_forward import (
@@ -80,40 +81,48 @@ class BacktestRunner:
         trade_mode="SCALP",
     ):
 
-        # Per-candle engine diagnostics are suppressed here so a saved
-        # backtest log carries the report, not tens of MB of noise.
-        # The progress tracker heartbeats a status file so external
-        # tools can show percent/ETA while this runs.
-        tracker = ProgressTracker(symbol, trade_mode)
-        try:
-            with quiet_backtest():
-                result = self.engine.run(
-                    candles=candles,
-                    balance=balance,
-                    symbol=symbol,
-                    trade_mode=trade_mode,
-                    progress=tracker,
-                )
-        except Exception as error:
-            tracker.fail(error)
-            raise
+        # Machine-wide admission control, HERE rather than in the
+        # orchestrator. Every engine on this box takes one lock: the
+        # round runner does, and so does a hand-started walk-forward or
+        # the app's backtest button. On 4 cores with ~1 GB free the
+        # second engine is not faster work -- it is ~3x slower work for
+        # both of them, which is how a 135k-candle leg once took 11h49m.
+        # Re-entrant, so a round runner that already holds it is free.
+        with machine_guard():
+            # Per-candle engine diagnostics are suppressed here so a
+            # saved backtest log carries the report, not tens of MB of
+            # noise. The progress tracker heartbeats a status file so
+            # external tools can show percent/ETA while this runs.
+            tracker = ProgressTracker(symbol, trade_mode)
+            try:
+                with quiet_backtest():
+                    result = self.engine.run(
+                        candles=candles,
+                        balance=balance,
+                        symbol=symbol,
+                        trade_mode=trade_mode,
+                        progress=tracker,
+                    )
+            except Exception as error:
+                tracker.fail(error)
+                raise
 
-        validation = self.validator.validate(
-            result
-        )
-
-        report = self.report.generate(
-            result
-        )
-
-        strategy_performance = (
-            self.strategy_performance.analyze(
+            validation = self.validator.validate(
                 result
             )
-        )
-        independent_research = self.independent_research.evaluate(
-            result["decisions"], candles, symbol, trade_mode
-        )
+
+            report = self.report.generate(
+                result
+            )
+
+            strategy_performance = (
+                self.strategy_performance.analyze(
+                    result
+                )
+            )
+            independent_research = self.independent_research.evaluate(
+                result["decisions"], candles, symbol, trade_mode
+            )
 
         return {
             "result": result,

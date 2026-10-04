@@ -22,6 +22,7 @@ AEGIS adaptations (documented deviations):
 """
 
 from strategy.base_strategy import BaseStrategy
+from strategy.confidence_score import ConfidenceScore
 from strategy.helpers import (
     clamp,
     make_result,
@@ -126,7 +127,7 @@ class SqueezeBreakoutStrategy(BaseStrategy):
         # -------------------------------------------------
         # CONFIRMATION SCORING
         # -------------------------------------------------
-        score = 40  # genuine squeeze + expansion
+        score = ConfidenceScore(40, "squeeze_expansion")  # genuine squeeze + expansion
         reasons = [
             f"{COIL_PERIOD}-candle coil "
             f"{coil_range / atr:.1f}x ATR expanded"
@@ -137,10 +138,10 @@ class SqueezeBreakoutStrategy(BaseStrategy):
             side == "SELL" and regime == "TRENDING_BEAR"
         )
         if aligned:
-            score += 20
+            score.add(20, "regime_aligned")
             reasons.append("Regime aligned")
         elif regime == "RANGING":
-            score += 5  # coil breakouts from ranges are the honest case
+            score.add(5, "range_expansion")
 
         # Bollinger payload confirmation (the orphaned signal): a BUY
         # expansion closing above the upper band (SELL below the lower)
@@ -150,26 +151,26 @@ class SqueezeBreakoutStrategy(BaseStrategy):
         band_lower = num(bollinger.get("lower"))
         if band_upper is not None and band_lower is not None:
             if side == "BUY" and close >= band_upper:
-                score += 12
+                score.add(12, "band_break_long")
                 reasons.append("Close above upper Bollinger band")
             elif side == "SELL" and close <= band_lower:
-                score += 12
+                score.add(12, "band_break_short")
                 reasons.append("Close below lower Bollinger band")
 
         adx = num(indicators.get("adx14"))
         if adx is not None and adx >= 20:
-            score += 12
+            score.add(12, "adx_support")
             reasons.append(f"ADX {adx:.0f} supports expansion")
 
-        if score < self.MIN_SCORE:
+        if score.total < self.MIN_SCORE:
             return make_result(
                 self.name,
                 side=side,
-                confidence=clamp(score),
+                confidence=clamp(score.total),
                 reason=f"Score {score} below floor {self.MIN_SCORE}",
             )
 
-        confidence = clamp(score)
+        confidence = clamp(score.total)
 
         if side == "BUY":
             structural_sl = close - stop_distance
@@ -184,4 +185,5 @@ class SqueezeBreakoutStrategy(BaseStrategy):
             ", ".join(reasons),
             structural_sl=structural_sl,
             structural_tp=structural_tp,
+            **score.as_extra(),
         )

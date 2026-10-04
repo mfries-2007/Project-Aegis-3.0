@@ -39,3 +39,13 @@ build/
 dist/
 .DS_Store
 Thumbs.db
+
+# Runtime lock files. These are per-machine coordination state, not
+# source: a lock encodes a pid that means nothing on another checkout,
+# and committing one would have every clone treat a dead pid as a live
+# holder. /data/locks/ is core.source_lock's per-file write locks;
+# backtest_engine.lock is core.engine_lock's machine admission token.
+# Both are recovered automatically when their holder is dead, so there
+# is never a reason to commit either.
+/data/locks/
+/data/backtest_engine.lock

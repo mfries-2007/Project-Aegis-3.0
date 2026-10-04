@@ -1,0 +1,179 @@
+name: tests
+
+# 130+ test files with no pipeline is a trap, not a safety net: nothing
+# fails until the day a change breaks something in production. This runs
+# the FULL sweep on every push and fails the build on any regression.
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  # A newer push to the same branch makes the in-flight run's result
+  # meaningless — cancel it rather than reporting a verdict about code
+  # that no longer exists.
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.13"
+
+jobs:
+  pytest:
+    name: pytest sweep
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # These six touch the live exchange, a real wallet or a real
+      # position, and are excluded from the local sweep for the same
+      # reason: they need credentials and a network. They are NOT
+      # deleted or skipped silently — the count below proves they are
+      # still on disk and merely out of scope for CI.
+      - name: Confirm live-only tests still exist
+        run: |
+          missing=0
+          for t in test_delta_live test_exchange_connectivity \
+                   test_network_resilience test_delta_service \
+                   test_position test_wallet; do
+            if [ ! -f "tests/$t.py" ]; then
+              echo "::warning file=tests/$t.py::expected live-only test is missing"
+              missing=1
+            fi
+          done
+          echo "live-only tests still present (missing=$missing)"
+
+      - name: Run the sweep
+        run: |
+          python -X utf8 -m pytest tests/ \
+            -p no:randomly \
+            --tb=short \
+            -q \
+            -m "not perf" \
+            --junitxml=pytest-report.xml \
+            --ignore=tests/test_delta_live.py \
+            --ignore=tests/test_exchange_connectivity.py \
+            --ignore=tests/test_network_resilience.py \
+            --ignore=tests/test_delta_service.py \
+            --ignore=tests/test_position.py \
+            --ignore=tests/test_wallet.py
+
+      # Performance assertions run in a SEPARATE, non-blocking job.
+      # They compare wall clock against pandas, so a shared runner's
+      # load decides the result. Failing the build on that teaches the
+      # team to ignore red builds, which defeats the pipeline entirely;
+      # they are still reported every run so a real 10x regression is
+      # visible in the logs.
+      - name: Run performance assertions (non-blocking)
+        continue-on-error: true
+        run: |
+          python -X utf8 -m pytest tests/ \
+            -p no:randomly -m perf --tb=short -q
+
+      - name: Publish report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-report
+          path: pytest-report.xml
+          if-no-files-found: warn
+
+  syntax-gate:
+    name: decision sources parse
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    # Separate from the pytest sweep on purpose. A splice that breaks a
+    # file's syntax makes the whole sweep uncollectable, and an
+    # uncollectable suite reports one confusing error instead of naming
+    # the file that is broken. This job needs no dependencies at all --
+    # no numpy, no PySide, no network -- so it still gives a clean
+    # verdict when the environment itself is the thing that broke.
+    #
+    # Covers 2026-10-03: decision/decision_engine.py was corrupted three
+    # times by concurrent agent edits and indicators/numpy_engine.py
+    # once; all four could have shipped, because a fragment spliced into
+    # a valid position parses fine and returns a wrong number.
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Parse-check the decision-relevant sources
+        run: python -X utf8 -m core.syntax_verify
+
+  journal-hygiene:
+    name: journals not touched by tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    # A separate job, not a step in the sweep: it must run in a FRESH
+    # process with nothing else touching the working tree, and it fails
+    # the build for a class of bug the tests cannot catch themselves.
+    #
+    # History: pytest used to append to data/execution/audit.jsonl and
+    # data/execution/events.jsonl. 707 fixture rows had to be archived
+    # out of the audit journal, because an audit trail that cannot tell
+    # a test from a trade is not evidence. tests/conftest.py now
+    # redirects those paths into a temp sandbox; this job is the check
+    # that the sandbox is still in place.
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install test dependencies only
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest numpy pandas
+
+      - name: Snapshot the journals
+        run: |
+          mkdir -p /tmp/journals
+          for f in data/execution/audit.jsonl data/execution/events.jsonl \
+                   data/journal/trades.jsonl; do
+            if [ -f "$f" ]; then cp "$f" "/tmp/journals/$(basename $f)"; fi
+          done
+          ls -la /tmp/journals
+
+      - name: Run the journal-quarantine tests
+        run: |
+          python -X utf8 -m pytest tests/test_execution_journal_quarantine.py \
+            -p no:randomly -q
+
+      - name: Fail if any journal grew
+        run: |
+          failed=0
+          for f in data/execution/audit.jsonl data/execution/events.jsonl \
+                   data/journal/trades.jsonl; do
+            if [ ! -f "$f" ]; then continue; fi
+            before=$(wc -l < "/tmp/journals/$(basename $f)")
+            after=$(wc -l < "$f")
+            echo "$f: $before -> $after"
+            if [ "$after" -ne "$before" ]; then
+              echo "::error file=$f::a test run appended $((after - before)) rows to a production journal"
+              failed=1
+            fi
+          done
+          exit $failed

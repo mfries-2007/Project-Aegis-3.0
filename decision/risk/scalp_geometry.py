@@ -78,7 +78,7 @@ def _round_up(value, decimals=STOP_FLOOR_DECIMALS):
 
 
 def stop_fraction_floor(entry_leg="taker", maker_fill_probability=0.0,
-                        symbol=None):
+                        symbol=None, exit_leg=None):
     """The stop floor for the entry leg this candidate will actually use.
 
     Resolves decision/risk/fee_wall.min_stop_fraction and rounds it UP
@@ -98,6 +98,7 @@ def stop_fraction_floor(entry_leg="taker", maker_fill_probability=0.0,
             symbol,
             entry_leg=entry_leg,
             maker_fill_probability=maker_fill_probability,
+            exit_leg=exit_leg,
         )
     )
 

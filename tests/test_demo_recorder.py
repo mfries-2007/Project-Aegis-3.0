@@ -420,3 +420,236 @@ def test_manual_adoption_has_no_slippage(armed, tmp_record_path, monkeypatch):
     assert record["origin"] == "MANUAL"
     assert record["intended_entry"] is None
     assert record["entry_slippage_bps"] is None
+
+
+# ---------------------------------------------------------------
+# Realised fees: the exchange's own charge, not the config's
+# ---------------------------------------------------------------
+
+
+def test_close_records_realised_fee_alongside_the_modelled_one(
+    armed, tmp_record_path, monkeypatch, tmp_path
+):
+    """The record carries BOTH numbers and they are not the same field.
+
+    `fees` stays the configured rate so the learning corpus is
+    untouched; `fees_realised` is what Delta actually charged.
+    """
+    monkeypatch.setenv("AEGIS_INR_PER_USD", "86.0")
+    monkeypatch.setattr(
+        recorder_module,
+        "_testnet_product_symbols",
+        lambda: {BTC_PRODUCT: "BTCUSD"},
+    )
+    manual_path = tmp_path / "demo_manual_trades.jsonl"
+    monkeypatch.setattr(recorder_module, "MANUAL_TRADES_PATH", manual_path)
+    client = FakeClient(
+        positions={BTC_PRODUCT: {"size": 1, "entry_price": 60000.0}},
+    )
+    recorder = _recorder_with(client)
+    recorder.poll()  # adoption pass
+    client.positions[BTC_PRODUCT] = {"size": 0, "entry_price": 60000.0}
+    # 1 lot BTC = 0.001 BTC at 60100 = 60.1 USD notional; commission is
+    # quoted in INR by the exchange, hence the x86 conversion.
+    # Exact list-taker charge: 60.1 * 86 * 0.00059 = 3.049474 INR.
+    client.fills = [
+        {
+            "id": 70,
+            "product_id": BTC_PRODUCT,
+            "side": "sell",
+            "price": 60100.0,
+            "size": 1,
+            "created_at": "2099-01-01T00:01:00",
+            "role": "taker",
+            "commission": "3.049474",
+        },
+    ]
+    record = recorder.poll()[0]
+
+    realised = record["fees_realised"]["exit"]
+    assert realised["fill_count"] == 1
+    # 3.049474 INR / (60.1 USD * 86) = 0.00059 exactly
+    assert realised["realised_rate"] == pytest.approx(0.00059, rel=1e-9)
+    assert realised["fills"][0]["commission"] == pytest.approx(3.049474)
+    assert realised["fills"][0]["role"] == "taker"
+    # The modelled number is untouched and still the config value.
+    assert record["fees"] == pytest.approx(
+        (60000.0 + 60100.0) * 0.001 * DEFAULT_FEE_RATE, rel=1e-6
+    )
+    assert realised["modelled_rate"] == pytest.approx(DEFAULT_FEE_RATE)
+
+
+def test_close_without_fx_reports_no_rate_rather_than_a_wrong_one(
+    armed, tmp_record_path, monkeypatch, tmp_path
+):
+    """No FX -> the rate is unknown, and says so.
+
+    Dividing INR commission by USD notional here would report a rate
+    ~86x too large and look entirely plausible.
+    """
+    monkeypatch.delenv("AEGIS_INR_PER_USD", raising=False)
+    monkeypatch.setattr(
+        recorder_module,
+        "_testnet_product_symbols",
+        lambda: {BTC_PRODUCT: "BTCUSD"},
+    )
+    monkeypatch.setattr(
+        recorder_module,
+        "MANUAL_TRADES_PATH",
+        tmp_path / "demo_manual_trades.jsonl",
+    )
+    client = FakeClient(
+        positions={BTC_PRODUCT: {"size": 1, "entry_price": 60000.0}},
+    )
+    recorder = _recorder_with(client)
+    recorder.poll()
+    client.positions[BTC_PRODUCT] = {"size": 0, "entry_price": 60000.0}
+    client.fills = [
+        {
+            "id": 71,
+            "product_id": BTC_PRODUCT,
+            "side": "sell",
+            "price": 60100.0,
+            "size": 1,
+            "created_at": "2099-01-01T00:01:00",
+            "role": "taker",
+            "commission": "3.051",
+        },
+    ]
+    record = recorder.poll()[0]
+    realised = record["fees_realised"]["exit"]
+    assert realised["realised_rate"] is None
+    assert "fx_missing" in realised["reason"]
+    # The raw charge is still captured -- only the derived rate is absent.
+    assert realised["commission_total"] == pytest.approx(3.051)
+
+
+def test_close_without_commission_field_still_records_the_leg(
+    armed, tmp_record_path, monkeypatch, tmp_path
+):
+    """Older/partial fill rows still produce a record, just unmeasured."""
+    monkeypatch.delenv("AEGIS_INR_PER_USD", raising=False)
+    monkeypatch.setattr(
+        recorder_module,
+        "_testnet_product_symbols",
+        lambda: {BTC_PRODUCT: "BTCUSD"},
+    )
+    monkeypatch.setattr(
+        recorder_module,
+        "MANUAL_TRADES_PATH",
+        tmp_path / "demo_manual_trades.jsonl",
+    )
+    client = FakeClient(
+        positions={BTC_PRODUCT: {"size": 1, "entry_price": 60000.0}},
+    )
+    recorder = _recorder_with(client)
+    recorder.poll()
+    client.positions[BTC_PRODUCT] = {"size": 0, "entry_price": 60000.0}
+    client.fills = [
+        {
+            "id": 72,
+            "product_id": BTC_PRODUCT,
+            "side": "sell",
+            "price": 60100.0,
+            "size": 1,
+            "created_at": "2099-01-01T00:01:00",
+        },
+    ]
+    record = recorder.poll()[0]
+    realised = record["fees_realised"]["exit"]
+    assert realised["fill_count"] == 1
+    assert realised["realised_rate"] is None
+    assert "no_commission_field" in realised["reason"]
+    # PnL is completely unaffected by the missing measurement.
+    assert record["fees"] > 0
+
+
+def test_realised_fees_survive_the_journal_write_on_both_feeds(
+    armed, tmp_record_path, monkeypatch, tmp_path
+):
+    """fees_realised must reach DISK, not just the returned record.
+
+    `_write_learning_feeds` / `_write_manual_trail` json.dumps the whole
+    record. A nested value that is not serialisable raises there, and
+    the handler swallows OSError-only -- so the trade record itself
+    would be lost while the poll still looked successful. This asserts
+    the bytes on disk for both feeds.
+    """
+    monkeypatch.setenv("AEGIS_INR_PER_USD", "86.0")
+    monkeypatch.setattr(
+        recorder_module,
+        "_testnet_product_symbols",
+        lambda: {BTC_PRODUCT: "BTCUSD"},
+    )
+    manual_path = tmp_path / "demo_manual_trades.jsonl"
+    monkeypatch.setattr(recorder_module, "MANUAL_TRADES_PATH", manual_path)
+
+    # AUTOMATED -> the learning feed.
+    auto_client = FakeClient(
+        positions={BTC_PRODUCT: {"size": 1, "entry_price": 60000.0}},
+    )
+    recorder = _recorder_with(auto_client)
+    # register_entry is what makes this AUTOMATED: without it the
+    # position is ADOPTED as MANUAL and routed to the review trail.
+    recorder.register_entry(
+        BTC_PRODUCT, "BTCUSD", "BUY", lots=1, entry_price=60000.0,
+        strategy="T",
+    )
+    recorder.poll()
+    auto_client.positions[BTC_PRODUCT] = {"size": 0, "entry_price": 60000.0}
+    auto_client.fills = [
+        {
+            "id": 80,
+            "product_id": BTC_PRODUCT,
+            "side": "sell",
+            "price": 60100.0,
+            "size": 1,
+            "created_at": "2099-01-01T00:01:00",
+            "role": "taker",
+            "commission": "3.049474",
+        },
+    ]
+    recorder.poll()
+    learned = [
+        json.loads(line)
+        for line in tmp_record_path.read_text().splitlines()
+        if line.strip()
+    ]
+    assert learned, "nothing reached the learning feed"
+    assert learned[-1]["origin"] == "AUTOMATED"
+    assert learned[-1]["fees_realised"]["exit"]["realised_rate"] == (
+        pytest.approx(0.00059, rel=1e-9)
+    )
+
+    # MANUAL -> the review trail only.
+    manual_client = FakeClient(
+        positions={BTC_PRODUCT: {"size": 1, "entry_price": 60000.0}},
+    )
+    manual_recorder = _recorder_with(manual_client)
+    manual_recorder.poll()
+    manual_client.positions[BTC_PRODUCT] = {"size": 0, "entry_price": 60000.0}
+    manual_client.fills = [
+        {
+            "id": 81,
+            "product_id": BTC_PRODUCT,
+            "side": "sell",
+            "price": 60100.0,
+            "size": 1,
+            "created_at": "2099-01-01T00:01:00",
+            "role": "maker",
+            "commission": "1.214621",
+        },
+    ]
+    manual_recorder.poll()
+    trail = [
+        json.loads(line)
+        for line in manual_path.read_text().splitlines()
+        if line.strip()
+    ]
+    assert trail, "nothing reached the manual review trail"
+    assert trail[-1]["origin"] == "MANUAL"
+    # 1.214621 / (60.1 * 86) = 0.000235 exactly
+    assert trail[-1]["fees_realised"]["exit"]["realised_rate"] == (
+        pytest.approx(0.000235, rel=1e-6)
+    )
+    assert trail[-1]["fees_realised"]["exit"]["fills"][0]["role"] == "maker"

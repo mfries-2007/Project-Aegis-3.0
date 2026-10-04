@@ -5,6 +5,8 @@ legacy path for the overlap features), money-math and source
 exclusions, time-ordered folds, and ship gates.
 """
 
+import numpy as np
+
 from learning import model_trainer as trainer
 from learning.features import build_feature_vector
 
@@ -106,6 +108,97 @@ def test_folds_are_chronological_and_masks_split_rows():
         | set(eligible.index[19:20])
     )
     assert accounted == set(eligible.index[:40])
+
+
+def _overlapping_record(trade_id, closed_at, holding_minutes=90):
+    """A record whose label interval spans `holding_minutes` before close.
+
+    90-minute holds on 1-minute-spaced closes deliberately overlap their
+    neighbours: that is the leakage the global embargo cannot see.
+
+    The holding period is carried in the frame's `log_holding_minutes`
+    column, which `build_frame` derives from the record. There is no `bars`
+    column on this frame (verified: build_frame drops it), so `_holding_minutes`
+    reads the log column and exponentiates it.
+    """
+    import math
+
+    record = _record(trade_id=trade_id, closed_at=closed_at)
+    record["log_holding_minutes"] = math.log(holding_minutes)
+    return record
+
+
+def test_overlap_purge_is_opt_in_and_default_unchanged():
+    """Default behaviour must be byte-identical: same train rows, same
+    embargo counts, and leakage reported rather than silently fixed."""
+    import pandas as pd
+
+    records = [
+        _overlapping_record(index, f"2026-09-18T10:{index - 1:02d}:00")
+        for index in range(1, 61)
+    ]
+    frame, _ = trainer.build_frame(records)
+
+    default_plan, eligible = trainer.expanding_time_folds(frame, folds=3)
+    purged_plan, _ = trainer.expanding_time_folds(
+        frame, folds=3, purge_overlaps=True
+    )
+
+    # Default still reports the overlap instead of hiding it.
+    assert default_plan[0]["purged_rows"] == 0
+    assert default_plan[0]["leakage_safe"] is False, (
+        "a global embargo alone must NOT claim these folds are clean"
+    )
+
+    # Purging removes the overlapping training rows and makes it clean.
+    assert purged_plan[0]["purged_rows"] > 0
+    assert purged_plan[0]["leakage_safe"] is True
+
+    purged_train = set(purged_plan[0]["train_index"])
+    assert purged_train < set(default_plan[0]["train_index"])
+
+    # And the surviving rows are genuinely non-overlapping. Note the
+    # positional arrays are indexed by POSITION, while the plan's indices
+    # are frame labels, so they must be resolved rather than mixed.
+    from learning.purged_kfold import _overlaps
+
+    minutes, have_holding = trainer._holding_minutes(eligible)
+    assert have_holding
+
+    positions = list(eligible.index)
+    train_positions = [positions.index(i) for i in purged_plan[0]["train_index"]]
+    test_positions = [positions.index(i) for i in purged_plan[0]["test_index"]]
+
+    starts, ends = trainer._label_seconds(
+        eligible, np.asarray(train_positions), minutes
+    )
+    test_starts, test_ends = trainer._label_seconds(
+        eligible, np.asarray(test_positions), minutes
+    )
+    assert not _overlaps(
+        starts, ends, test_starts, test_ends
+    ).any(), "purged fold still contains overlapping label intervals"
+
+
+def test_leakage_unknown_without_holding_periods():
+    """No holding period means the answer is UNKNOWN, not 'safe'.
+
+    The original test records carry only closed_at, so every label
+    collapses to a point and overlap cannot be assessed. Reporting True
+    there would be an unearned claim.
+    """
+    records = [
+        _record(trade_id=index, closed_at=f"2026-09-18T10:{index - 1:02d}:00")
+        for index in range(1, 61)
+    ]
+    frame, _ = trainer.build_frame(records)
+    plan, _ = trainer.expanding_time_folds(frame, folds=3)
+
+    assert all(fold["leakage_safe"] is None for fold in plan)
+    assert all(fold["purged_rows"] == 0 for fold in plan)
+    # The pre-existing embargo contract is untouched.
+    assert plan[0]["embargo_rows"] == 1
+    assert plan[0]["usable"] is False
 
 
 def test_embargo_drops_rows_adjacent_to_fold_boundary():

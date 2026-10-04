@@ -1,0 +1,9 @@
+{
+  "status": "OK",
+  "detail": "last tick 28s ago",
+  "seconds_since_heartbeat": 27.6,
+  "last_tick_seconds": 4.405603899998823,
+  "seconds_since_trade": 2309.3,
+  "pid": 12512,
+  "at_iso": "2026-10-02T16:51:41+00:00"
+}

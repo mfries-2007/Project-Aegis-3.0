@@ -38,8 +38,9 @@ def _audit(event):
             "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             **event,
         }
-        with open(AUDIT_PATH, "a", encoding="utf-8") as handle:
-            handle.write(json.dumps(entry, sort_keys=True) + "\n")
+        from core.jsonl_append import append_jsonl
+
+        append_jsonl(entry, AUDIT_PATH)
     except OSError:
         # Audit failures must never crash the trading path, but a
         # missing audit trail is itself a Phase-12 review item.

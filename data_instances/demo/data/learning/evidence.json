@@ -1,0 +1,26 @@
+{
+  "generated_at": "2026-10-03T08:01:11+00:00",
+  "groups": {},
+  "minimum_trades": 50,
+  "out_of_sample": {
+    "model_oos": {
+      "fold_table": [],
+      "folds": 3,
+      "note": "insufficient labelled trades for 3-fold walk-forward (need at least 6); in-sample numbers are NOT validation \u2014 accumulate more paper trades",
+      "oos_summary": {},
+      "sufficient": false,
+      "trades": 0
+    },
+    "note": "realized paper evidence is in-live-sample by definition; model OOS accuracy is the chronological check"
+  },
+  "source_comparison": {},
+  "summary": {
+    "any_group_validated": false,
+    "groups": 0,
+    "model_oos_accuracy": null,
+    "records": 0,
+    "reliable_groups": 0,
+    "validated_groups": 0
+  },
+  "target_win_rate": 80.0
+}

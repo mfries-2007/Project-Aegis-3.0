@@ -20,6 +20,7 @@ mid is too close to pay fees the trade is skipped (no fake R-geometry).
 """
 
 from strategy.base_strategy import BaseStrategy
+from strategy.confidence_score import ConfidenceScore
 from strategy.helpers import (
     clamp,
     make_result,
@@ -48,6 +49,22 @@ class BollingerRSIReversionStrategy(BaseStrategy):
     name = "BB RSI Reversion"
 
     MIN_SCORE = MIN_SCORE
+
+    # Instance-level tunables (module constants mirrored) so the
+    # literal per-symbol files in strategy/btc/ and strategy/eth/
+    # actually TAKE EFFECT. Before 2026-10-02 evaluate() read the bare
+    # module constants, so ETH BB RSI Reversion's STOP_BAND_PAD = 0.8
+    # was silently ignored and every symbol ran the shared 0.6.
+    # This is the per-symbol tuning mechanism this project uses
+    # (registry.py: "per-symbol subclasses carry the symbol's tuning"),
+    # not the retired config params mould.
+    RSI_FILTER_BUY = RSI_FILTER_BUY
+    RSI_FILTER_SELL = RSI_FILTER_SELL
+    MIN_BREACH_ATR = MIN_BREACH_ATR
+    VOL_SPIKE_MULT = VOL_SPIKE_MULT
+    MAX_SCORE = MAX_SCORE
+    STOP_BAND_PAD = STOP_BAND_PAD
+    FEE_WALL_FRACTION = FEE_WALL_FRACTION
 
     def evaluate(self, analysis):
         analysis = safe_dict(analysis)
@@ -80,9 +97,9 @@ class BollingerRSIReversionStrategy(BaseStrategy):
         # -------------------------------------------------
         # Band breach + RSI filter
         # -------------------------------------------------
-        if price >= band_upper and rsi >= RSI_FILTER_SELL:
+        if price >= band_upper and rsi >= self.RSI_FILTER_SELL:
             side = "SELL"
-        elif price <= band_lower and rsi <= RSI_FILTER_BUY:
+        elif price <= band_lower and rsi <= self.RSI_FILTER_BUY:
             side = "BUY"
         else:
             return make_result(
@@ -91,7 +108,7 @@ class BollingerRSIReversionStrategy(BaseStrategy):
             )
 
         breach = abs(price - (band_upper if side == "SELL" else band_lower))
-        if breach < MIN_BREACH_ATR * atr:
+        if breach < self.MIN_BREACH_ATR * atr:
             return make_result(
                 self.name,
                 side=side,
@@ -101,19 +118,19 @@ class BollingerRSIReversionStrategy(BaseStrategy):
         # -------------------------------------------------
         # Confidence: depth + volume + wick
         # -------------------------------------------------
-        score = 55.0
+        score = ConfidenceScore(55, "band_breach")
         reasons = [
             f"band breach {breach / atr:.2f} ATR, RSI {rsi:.0f}"
         ]
         if (side == "BUY" and rsi <= 25) or (side == "SELL" and rsi >= 75):
-            score += 7
+            score.add(7, "deep_rsi")
             reasons.append("deep RSI filter")
         vol_now = num(candles[-1].get("volume")) or 0.0
         vol_avg = sum(
             num(c.get("volume")) or 0.0 for c in candles[-31:-1]
         ) / 30.0
-        if vol_avg > 0 and vol_now >= VOL_SPIKE_MULT * vol_avg:
-            score += 5
+        if vol_avg > 0 and vol_now >= self.VOL_SPIKE_MULT * vol_avg:
+            score.add(5, "capitulation_volume")
             reasons.append("capitulation volume")
         bar = candles[-1]
         rng = (num(bar.get("high")) or 0.0) - (num(bar.get("low")) or 0.0)
@@ -124,16 +141,16 @@ class BollingerRSIReversionStrategy(BaseStrategy):
             lower_wick = body_low - (num(bar.get("low")) or 0.0)
             upper_wick = (num(bar.get("high")) or 0.0) - body_low
             if side == "BUY" and lower_wick >= 0.6 * rng:
-                score += 5
+                score.add(5, "rejection_wick")
                 reasons.append("rejection wick")
             elif side == "SELL" and upper_wick >= 0.6 * rng:
-                score += 5
+                score.add(5, "rejection_wick")
                 reasons.append("rejection wick")
         if regime == "VOLATILE":
-            score += 4
+            score.add(4, "volatile_tape")
             reasons.append("volatile tape resolves stretches")
 
-        confidence = clamp(min(score, MAX_SCORE))
+        confidence = clamp(min(score.total, self.MAX_SCORE))
         if confidence < self.MIN_SCORE:
             return make_result(
                 self.name,
@@ -148,8 +165,8 @@ class BollingerRSIReversionStrategy(BaseStrategy):
         # stop distance (R < 1) the trade cannot pay for itself —
         # skipped honestly rather than re-geometried.
         # -------------------------------------------------
-        stop_distance = breach + STOP_BAND_PAD * atr
-        if stop_distance < FEE_WALL_FRACTION * price:
+        stop_distance = breach + self.STOP_BAND_PAD * atr
+        if stop_distance < self.FEE_WALL_FRACTION * price:
             return make_result(
                 self.name,
                 side=side,
@@ -176,4 +193,5 @@ class BollingerRSIReversionStrategy(BaseStrategy):
             side, confidence, "; ".join(reasons),
             structural_sl=structural_sl,
             structural_tp=structural_tp,
+            **score.as_extra(),
         )

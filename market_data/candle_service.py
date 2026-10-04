@@ -5,6 +5,7 @@ Historical Candle Service
 from __future__ import annotations
 
 import json
+import logging
 import threading
 from pathlib import Path
 
@@ -12,6 +13,8 @@ from core.paths import DATA_DIR
 
 from storage.database.candle_database import CandleDatabase
 from exchange.market import MarketService
+
+logger = logging.getLogger("aegis.candles")
 
 # Candle width per resolution seconds — used to drop the forming bar.
 _BAR_SECONDS = {
@@ -147,6 +150,30 @@ class CandleService:
         if not candles:
 
             return
+
+        # This runs on an unguarded daemon thread. An uncaught exception
+        # (disk full, DB locked, a malformed row) kills the thread with
+        # no traceback reaching the log, and because a fresh thread is
+        # only spawned on the NEXT refresh, a writer that dies on a
+        # transient fault can stay dead for a long time. Candle coverage
+        # is the documented bottleneck for the whole evidence pipeline,
+        # so a silently stopped archive is expensive. Log and move on:
+        # the next refresh re-covers the rows.
+        try:
+            self._save(symbol, resolution, candles)
+        except Exception as error:  # noqa: BLE001 - never kill the writer
+            logger.warning(
+                "candle persist failed (%s %s): %s",
+                symbol, resolution, error,
+            )
+
+    def _save(
+        self,
+        symbol: str,
+        resolution: str,
+        candles: list,
+    ):
+        """The real persistence body; see save() for the guard."""
 
 
         # Primary storage

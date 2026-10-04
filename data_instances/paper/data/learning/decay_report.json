@@ -1,0 +1,40 @@
+{
+  "history": [
+    {
+      "cells": {},
+      "evaluated": true,
+      "fading": [],
+      "generated_at": "2026-10-03T07:32:23+00:00",
+      "improved": [],
+      "note": "no decay detected",
+      "summary": {
+        "cells": 0
+      },
+      "watch": []
+    },
+    {
+      "cells": {},
+      "evaluated": true,
+      "fading": [],
+      "generated_at": "2026-10-03T08:01:19+00:00",
+      "improved": [],
+      "note": "no decay detected",
+      "summary": {
+        "cells": 0
+      },
+      "watch": []
+    }
+  ],
+  "latest": {
+    "cells": {},
+    "evaluated": true,
+    "fading": [],
+    "generated_at": "2026-10-03T08:01:19+00:00",
+    "improved": [],
+    "note": "no decay detected",
+    "summary": {
+      "cells": 0
+    },
+    "watch": []
+  }
+}

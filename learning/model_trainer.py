@@ -367,7 +367,8 @@ def build_frame(records):
     return out, context_bad
 
 
-def expanding_time_folds(frame, folds=WALK_FORWARD_FOLDS):
+def expanding_time_folds(frame, folds=WALK_FORWARD_FOLDS,
+                         purge_overlaps=False):
     """
     Time-ordered expanding folds over eligible rows with an embargo gap.
 
@@ -379,6 +380,39 @@ def expanding_time_folds(frame, folds=WALK_FORWARD_FOLDS):
     "embargo_rows". Folds with no test rows or fewer than MIN_TRAIN_ROWS
     training rows are marked unusable — a fold lost to the embargo is an
     honest loss, not a reason to shrink the gap.
+
+    PM-5 PURGING (2026-10-04) — OPT-IN, off by default.
+    -------------------------------------------
+    The embargo above is a single GLOBAL time fraction. It is correct for
+    contiguous expanding folds but it is not sufficient, because a label
+    is an INTERVAL, not an instant: a trade closed at T was informed by
+    every candle between its entry and T. The measured audit found 2,623
+    overlapping fold-rows across five folds that a global embargo alone
+    leaves behind.
+
+    `purge_overlaps=True` additionally drops training rows whose label
+    interval overlaps a test label interval, using `learning.purged_kfold`
+    — the same overlap routine the standalone audit uses, so the trainer
+    and the audit cannot disagree.
+
+    WHY OPT-IN RATHER THAN ON
+    --------------------------
+    Two callers depend on the exact current behaviour:
+    `tests/test_model_trainer.py` asserts specific embargo counts and index
+    sets, and the threshold/regime baselines were measured against these
+    folds. Silently changing which rows train a model would invalidate
+    both and make a behaviour change look like a measurement change.
+    So the default is unchanged, and every fold records whether its split
+    is actually overlap-clean — `leakage_safe` — whether or not purging
+    was requested.
+
+    HONESTY RULE
+    ------------
+    `leakage_safe` is None when no holding-period information is
+    available, because the answer is UNKNOWN rather than True. Without a
+    holding period every interval collapses to a point and overlap cannot
+    be assessed at all. A report that silently said "safe" there would be
+    the exact kind of unearned confidence this change exists to remove.
     """
     import numpy as np
 
@@ -400,6 +434,8 @@ def expanding_time_folds(frame, folds=WALK_FORWARD_FOLDS):
         if np.isfinite(span_seconds) and span_seconds > 0:
             embargo_seconds = float(span_seconds) * EMBARGO_FRACTION
 
+    holding_minutes, have_holding = _holding_minutes(eligible)
+
     for fold in range(1, folds):
         test_positions = np.arange(boundaries[fold], boundaries[fold + 1])
         prefix_positions = np.arange(0, boundaries[fold])
@@ -414,12 +450,30 @@ def expanding_time_folds(frame, folds=WALK_FORWARD_FOLDS):
         else:
             train_positions = prefix_positions
         embargo_rows = int(len(prefix_positions) - len(train_positions))
+
+        # ---- PM-5: overlap purge, opt-in -----------------------------
+        purged_rows = 0
+        leakage_safe = None
+        if purge_overlaps:
+            train_positions, purged_rows = _purge_overlapping(
+                eligible, train_positions, test_positions, holding_minutes,
+                have_holding,
+            )
+        if have_holding:
+            leakage_safe = not _folds_leak(
+                eligible, train_positions, test_positions, holding_minutes
+            )
+
         plan.append(
             {
                 "fold": fold,
                 "train_index": order[train_positions],
                 "test_index": order[test_positions],
                 "embargo_rows": embargo_rows,
+                "purged_rows": purged_rows,
+                # None means "not measurable" — no holding periods on this
+                # frame. Never True-by-default.
+                "leakage_safe": leakage_safe,
                 "usable": bool(
                     len(test_positions) > 0
                     and len(train_positions) >= MIN_TRAIN_ROWS
@@ -427,6 +481,122 @@ def expanding_time_folds(frame, folds=WALK_FORWARD_FOLDS):
             }
         )
     return plan, eligible
+
+
+def _holding_minutes(eligible):
+    """(per-row holding period in minutes, have_holding).
+
+    Looks for a `bars` column first, then `log_holding_minutes` (which is
+    what `build_frame` actually retains — it consumes `opened_at` for the
+    hour feature and drops it, and keeps the holding period in log form),
+    then an `opened_at`/`closed_at` pair.
+
+    Returns have_holding=False when none exists, which is the signal to
+    report leakage as UNKNOWN rather than claiming it is safe.
+    """
+    import numpy as np
+    import pandas as pd
+
+    bars = eligible.get("bars")
+    if bars is not None:
+        try:
+            minutes = pd.to_numeric(bars, errors="coerce").to_numpy(
+                dtype="float64"
+            )
+            good = np.isfinite(minutes) & (minutes > 0)
+            if good.any():
+                return np.where(good, minutes, 0.0), True
+        except (TypeError, ValueError):
+            pass
+
+    logged = eligible.get("log_holding_minutes")
+    if logged is not None:
+        try:
+            raw = pd.to_numeric(logged, errors="coerce").to_numpy(
+                dtype="float64"
+            )
+            minutes = np.where(np.isfinite(raw), np.exp(raw), np.nan)
+            good = np.isfinite(minutes) & (minutes > 0)
+            if good.any():
+                return np.where(good, minutes, 0.0), True
+        except (TypeError, ValueError, OverflowError):
+            pass
+
+    for key in ("opened_at", "entry_time"):
+        if key not in eligible.columns:
+            continue
+        try:
+            opened = pd.to_datetime(eligible[key], errors="coerce")
+            closed = pd.to_datetime(eligible["closed_at"], errors="coerce")
+            minutes = (
+                (closed - opened).dt.total_seconds() / 60.0
+            ).to_numpy(dtype="float64")
+        except (TypeError, ValueError):
+            continue
+        good = np.isfinite(minutes) & (minutes > 0)
+        if good.any():
+            return np.where(good, minutes, 0.0), True
+    return None, False
+
+
+def _label_seconds(eligible, positions, minutes):
+    """(start, end) epoch seconds for the rows at `positions`.
+
+    `start` is the entry, derived by walking the holding period back from
+    the exit. With no holding period the interval is a point at the exit.
+    """
+    import pandas as pd
+
+    closed = pd.to_datetime(
+        eligible["closed_at"].iloc[positions], errors="coerce", utc=True,
+    )
+    ends = closed.astype("int64").to_numpy(dtype="float64") / 1e9
+    if minutes is None:
+        return ends, ends
+    return ends - minutes[positions] * 60.0, ends
+
+
+def _purge_overlapping(eligible, train_positions, test_positions, minutes,
+                       have_holding):
+    """Drop training rows overlapping any test label interval.
+
+    Delegates the overlap test to `learning.purged_kfold._overlaps` so the
+    trainer and the standalone leakage audit are literally the same
+    predicate — two implementations of "do these intervals overlap" would
+    eventually disagree, and the disagreement would be a silent leak.
+
+    Without a holding period this is a no-op reporting 0: it must not
+    claim to have purged anything it could not measure.
+    """
+    if not have_holding or len(train_positions) == 0 or len(test_positions) == 0:
+        return train_positions, 0
+
+    from learning.purged_kfold import _overlaps
+
+    train_starts, train_ends = _label_seconds(eligible, train_positions,
+                                              minutes)
+    test_starts, test_ends = _label_seconds(eligible, test_positions,
+                                            minutes)
+    overlap = _overlaps(train_starts, train_ends, test_starts, test_ends)
+    if not overlap.any():
+        return train_positions, 0
+    return train_positions[~overlap], int(overlap.sum())
+
+
+def _folds_leak(eligible, train_positions, test_positions, minutes):
+    """Does this split still overlap? Backs the `leakage_safe` report."""
+    if minutes is None or len(train_positions) == 0 or len(test_positions) == 0:
+        return False
+
+    from learning.purged_kfold import _overlaps
+
+    train_starts, train_ends = _label_seconds(eligible, train_positions,
+                                              minutes)
+    test_starts, test_ends = _label_seconds(eligible, test_positions,
+                                            minutes)
+    return bool(
+        _overlaps(train_starts, train_ends, test_starts, test_ends).any()
+    )
 
 
 def _selection_mask(features, target, keep_mask):
@@ -794,9 +964,15 @@ def null_model_baseline(frame, folds=WALK_FORWARD_FOLDS,
 
     rng = np.random.default_rng(seed)
     null_aucs = []
+    # Distinct reasons folds failed, so "zero usable runs" can be told
+    # apart from "there was nothing to run". Before this, a missing
+    # scikit-learn made every fold fail, produced zero null AUCs, and
+    # was reported as "gate skipped" -- indistinguishable from a
+    # legitimate skip, so a broken gate read as a quiet pass.
+    failure_reasons: dict[str, int] = {}
     for run in range(shuffles):
         shuffled = rng.permutation(target)
-        _rows, probabilities, targets, _drops = _run_folds(
+        fold_rows, probabilities, targets, _drops = _run_folds(
             plan,
             eligible,
             features,
@@ -806,6 +982,10 @@ def null_model_baseline(frame, folds=WALK_FORWARD_FOLDS,
             seed=seed + run + 1,
             weights=weights,
         )
+        for entry in fold_rows or []:
+            if not entry.get("usable") and entry.get("reason"):
+                reason = str(entry["reason"])
+                failure_reasons[reason] = failure_reasons.get(reason, 0) + 1
         if probabilities:
             try:
                 from sklearn.metrics import roc_auc_score
@@ -818,13 +998,39 @@ def null_model_baseline(frame, folds=WALK_FORWARD_FOLDS,
                         )
                     )
                 )
-            except Exception:  # noqa: BLE001 - single-class pool
+            except Exception as error:  # noqa: BLE001 - single-class pool
+                reason = f"auc failed: {type(error).__name__}: {error}"
+                failure_reasons[reason] = failure_reasons.get(reason, 0) + 1
                 continue
 
     if len(null_aucs) < NULL_MODEL_MIN_RUNS:
+        # BROKEN vs SKIPPED is the whole distinction. Zero usable runs
+        # with recorded fold failures means the gate could not run at
+        # all, and saying "skipped" let a dead gate pass quietly.
+        broken = len(null_aucs) == 0 and bool(failure_reasons)
+        detail = "; ".join(
+            f"{reason} (x{count})"
+            for reason, count in sorted(
+                failure_reasons.items(), key=lambda kv: -kv[1]
+            )[:3]
+        )
+        if broken:
+            return {
+                "evaluated": False,
+                "passed": None,
+                "broken": True,
+                "shuffles_run": len(null_aucs),
+                "failure_reasons": dict(failure_reasons),
+                "note": (
+                    f"BROKEN: 0 of {shuffles} shuffled walk-forward runs "
+                    f"produced an AUC. The null baseline cannot validate "
+                    f"anything until this is fixed. Causes: {detail or 'unknown'}"
+                ),
+            }
         return {
             "evaluated": False,
             "passed": None,
+            "broken": False,
             "shuffles_run": len(null_aucs),
             "note": (
                 f"only {len(null_aucs)} usable null runs "
@@ -837,6 +1043,7 @@ def null_model_baseline(frame, folds=WALK_FORWARD_FOLDS,
     return {
         "evaluated": True,
         "passed": None,
+        "broken": False,
         "shuffles": len(null_aucs),
         "mean": round(mean, 6),
         "std": round(std, 6),

@@ -64,6 +64,21 @@ class TerminalLayout(QWidget):
             m.maker_trial,
         )
 
+        # Live "why is the scanner flat" readout. Sits next to the maker
+        # trial because both answer the same operator question — is the
+        # system trading, and if not, what stopped it.
+        left.addWidget(
+            m.funnel,
+        )
+
+        # Order-latency status light: with the funnel above it, the
+        # operator can see both halves of "why is this not trading" -
+        # whether the signal survived, and whether the order arrived
+        # while the signal was still fresh.
+        left.addWidget(
+            m.latency,
+        )
+
         left.addWidget(
             m.uptime,
         )
@@ -74,6 +89,17 @@ class TerminalLayout(QWidget):
 
         left.addWidget(
             m.analytics,
+            1,
+        )
+
+        # OPEN POSITIONS moved here (2026-10-02): the operator asked
+        # for the positions table to sit on the left under the other
+        # tracking panels. The slot it vacated in the right column now
+        # carries recently-closed trades, so open and closed sit
+        # together on one side instead of being split across the
+        # screen.
+        left.addWidget(
+            m.positions,
             1,
         )
 
@@ -98,16 +124,16 @@ class TerminalLayout(QWidget):
         )
 
         right.addWidget(
-            m.positions,
+            m.closed_trades,
             1,
         )
 
         body.addLayout(
             left,
-            2,
+            1,
         )
 
         body.addLayout(
             right,
-            3,
+            1,
         )

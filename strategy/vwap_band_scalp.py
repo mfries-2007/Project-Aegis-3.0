@@ -22,6 +22,7 @@ Geometry: the RSI Reversion's high-winrate shape — 1.5x 5m-ATR stop,
 """
 
 from strategy.base_strategy import BaseStrategy
+from strategy.confidence_score import ConfidenceScore
 from strategy.helpers import (
     clamp,
     make_result,
@@ -44,6 +45,7 @@ MAX_SCORE = 86               # MR never out-ranks trend conviction
 # --- Geometry (5m-ATR risk, 1R target) ---------------------------------
 STOP_ATR_MULT = 1.5
 TP_R = 1.0
+MAKER_REST_ATR_OFFSET = 0.25   # fade limit: rest 0.25 ATR beyond the band
 
 
 class VWAPBandScalpStrategy(BaseStrategy):
@@ -51,6 +53,21 @@ class VWAPBandScalpStrategy(BaseStrategy):
     name = "VWAP Band Scalp"
 
     MIN_SCORE = MIN_SCORE
+
+    # Instance-level tunables (module constants mirrored) so
+    # StrategyEngine.apply_params can mould them per symbol without
+    # forking this file — same pattern as donchian_breakout.py.
+    # Without these, get_symbol_params had no valid key to override
+    # on this strategy and the per-symbol layer was inert here.
+    BAND_ATR = BAND_ATR
+    RSI_EXHAUST_BUY = RSI_EXHAUST_BUY
+    RSI_EXHAUST_SELL = RSI_EXHAUST_SELL
+    STRETCH_ATR_MIN = STRETCH_ATR_MIN
+    VOL_SPIKE_MULT = VOL_SPIKE_MULT
+    MAX_SCORE = MAX_SCORE
+    STOP_ATR_MULT = STOP_ATR_MULT
+    TP_R = TP_R
+    MAKER_REST_ATR_OFFSET = MAKER_REST_ATR_OFFSET
 
     def evaluate(self, analysis):
         analysis = safe_dict(analysis)
@@ -83,13 +100,13 @@ class VWAPBandScalpStrategy(BaseStrategy):
         # -------------------------------------------------
         # Band touch + exhaustion side
         # -------------------------------------------------
-        band_distance = BAND_ATR * atr
+        band_distance = self.BAND_ATR * atr
         upper_band = vwap + band_distance
         lower_band = vwap - band_distance
 
-        if price >= upper_band and rsi >= RSI_EXHAUST_SELL:
+        if price >= upper_band and rsi >= self.RSI_EXHAUST_SELL:
             side = "SELL"
-        elif price <= lower_band and rsi <= RSI_EXHAUST_BUY:
+        elif price <= lower_band and rsi <= self.RSI_EXHAUST_BUY:
             side = "BUY"
         else:
             return make_result(
@@ -107,7 +124,7 @@ class VWAPBandScalpStrategy(BaseStrategy):
         if anchor is None:
             return make_result(self.name, reason="EMA anchor warming up")
         stretch_atr = abs(price - anchor) / atr
-        if stretch_atr < STRETCH_ATR_MIN:
+        if stretch_atr < self.STRETCH_ATR_MIN:
             return make_result(
                 self.name,
                 reason=f"Stretch {stretch_atr:.2f} ATR below entry bar",
@@ -116,22 +133,22 @@ class VWAPBandScalpStrategy(BaseStrategy):
         # -------------------------------------------------
         # Confidence: depth + volume + wick
         # -------------------------------------------------
-        score = 55.0
+        score = ConfidenceScore(55.0, "band_stretch")
         reasons = [
             f"VWAP band {abs(price - vwap) / atr:.1f} ATR touched"
         ]
-        if abs(price - vwap) >= (BAND_ATR + 0.5) * atr:
-            score += 8
+        if abs(price - vwap) >= (self.BAND_ATR + 0.5) * atr:
+            score.add(8, "band_stretch")
             reasons.append("deep band excursion")
         if (side == "BUY" and rsi <= 20) or (side == "SELL" and rsi >= 80):
-            score += 6
+            score.add(6, "extreme_rsi")
             reasons.append(f"RSI {rsi:.0f} extreme")
         vol_now = num(candles[-1].get("volume")) or 0.0
         vol_avg = sum(
             num(c.get("volume")) or 0.0 for c in candles[-31:-1]
         ) / 30.0
-        if vol_avg > 0 and vol_now >= VOL_SPIKE_MULT * vol_avg:
-            score += 5
+        if vol_avg > 0 and vol_now >= self.VOL_SPIKE_MULT * vol_avg:
+            score.add(5, "capitulation_volume")
             reasons.append("capitulation volume")
         bar = candles[-1]
         rng = (num(bar.get("high")) or 0.0) - (num(bar.get("low")) or 0.0)
@@ -142,16 +159,16 @@ class VWAPBandScalpStrategy(BaseStrategy):
             lower_wick = body_low - (num(bar.get("low")) or 0.0)
             upper_wick = (num(bar.get("high")) or 0.0) - body_low
             if side == "BUY" and lower_wick >= 0.6 * rng:
-                score += 5
+                score.add(5, "rejection_wick")
                 reasons.append("rejection wick")
             elif side == "SELL" and upper_wick >= 0.6 * rng:
-                score += 5
+                score.add(5, "rejection_wick")
                 reasons.append("rejection wick")
         if regime == "VOLATILE":
-            score += 4
+            score.add(4, "volatile_tape")
             reasons.append("volatile tape resolves stretches")
 
-        confidence = clamp(min(score, MAX_SCORE))
+        confidence = clamp(min(score.total, self.MAX_SCORE))
         if confidence < self.MIN_SCORE:
             return make_result(
                 self.name,
@@ -160,31 +177,42 @@ class VWAPBandScalpStrategy(BaseStrategy):
                 reason=f"Score {confidence:.0f} below floor {self.MIN_SCORE}",
             )
 
-        return self._geometry(side, confidence, "; ".join(reasons), candles, atr)
+        return self._geometry(
+            side, confidence, "; ".join(reasons), candles, atr,
+            **score.as_extra(),
+        )
 
     # Shared with the RSI engine: 5m-ATR stop, 1R target, structural
     # levels the decision engine prefers over mode defaults.
-    def _geometry(self, side, confidence, reason, candles, atr):
+    def _geometry(self, side, confidence, reason, candles, atr, **parts):
         from decision.risk.scalp_geometry import atr_5m
 
         price = self._last_price
         atr5 = atr_5m(candles)
         if atr5 is None or atr5 <= 0:
             atr5 = atr
-        stop_distance = STOP_ATR_MULT * atr5
+        stop_distance = self.STOP_ATR_MULT * atr5
         if stop_distance <= 0:
             return make_result(self.name, side=side, reason="Degenerate stop")
         if side == "BUY":
             structural_sl = price - stop_distance
-            structural_tp = price + TP_R * stop_distance
+            structural_tp = price + self.TP_R * stop_distance
         else:
             structural_sl = price + stop_distance
-            structural_tp = price - TP_R * stop_distance
+            structural_tp = price - self.TP_R * stop_distance
         return self._valid(
             side, confidence, reason,
             structural_sl=structural_sl,
             structural_tp=structural_tp,
+            # Maker limit just beyond the band touch — the fade level
+            # price is most likely to return through.
+            rest_level=(
+                price - self.MAKER_REST_ATR_OFFSET * atr
+                if side == "BUY"else price + self.MAKER_REST_ATR_OFFSET * atr
+            ),
+            **parts,
         )
+
 
     @staticmethod
     def _ema(values, period):

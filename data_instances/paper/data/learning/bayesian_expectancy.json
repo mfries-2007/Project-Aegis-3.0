@@ -1,0 +1,9 @@
+{
+  "cells": {},
+  "credible_mass": 0.9,
+  "edge_floor": 0.45,
+  "prior": {
+    "alpha": 1.0,
+    "beta": 1.0
+  }
+}

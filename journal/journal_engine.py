@@ -225,8 +225,16 @@ class JournalEngine:
         data["integrity_hash"] = content_hash
 
         line = json.dumps(data, sort_keys=True) + "\n"
-        with self.path.open("a", encoding="utf-8") as stream:
-            stream.write(line)
+        # Newline-safe append (core.jsonl_append). The hash chain is
+        # computed from `data` BEFORE the write, and the guard only ever
+        # inserts a newline BETWEEN records — it never alters a record's
+        # own bytes — so integrity_hash/prev_hash stay valid. Without it,
+        # a writer killed mid-line leaves a fragment and the next append
+        # concatenates onto it, producing one corrupt line in a chain
+        # that is supposed to be verifiable.
+        from core.jsonl_append import append_jsonl
+
+        append_jsonl(data, self.path)
 
         self._last_hash = content_hash
         return data

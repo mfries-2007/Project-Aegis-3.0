@@ -75,14 +75,39 @@ class PaperPosition:
             raise ValueError("stop_loss and take_profit must be positive")
         if self.leverage < 1.0:
             raise ValueError("leverage must be at least 1.0")
+        # 2026-10-02: a TRAILED or break-even stop on a winning position
+        # sits on the PROFIT side of entry (BUY stop above entry, SELL
+        # stop below it). The old rule demanded stop_loss <= entry for a
+        # BUY, which made that perfectly ordinary state unrepresentable:
+        # paper_trading/engine.py's trail_stop() and move_break_even()
+        # both write it, _persist() saved it, and then _recover() raised
+        # "BUY levels must satisfy stop_loss <= entry < take_profit" on
+        # the next restart — which took down every module importing
+        # PaperTradingService (4 test files failed at COLLECTION, and
+        # the app could not start).
+        #
+        # The real invariant is not "stop below entry" but "stop is on
+        # the correct side of the CURRENT price action", i.e. the stop
+        # must never be beyond the target in the losing direction:
+        #   BUY   stop < take_profit   (a stop at/above the target would
+        #                               be unreachable)
+        #   SELL  stop > take_profit
+        # A stop above entry on a BUY is a LOCKED PROFIT, not a bug —
+        # see tests/test_paper_trailed_stop.py.
         if self.side == TradeDirection.BUY and not (
-            self.stop_loss <= self.entry_price < self.take_profit
+            self.stop_loss < self.take_profit
         ):
-            raise ValueError("BUY levels must satisfy stop_loss <= entry < take_profit")
+            raise ValueError(
+                "BUY stop_loss must stay below take_profit "
+                "(a stop at or above the target is unreachable)"
+            )
         if self.side == TradeDirection.SELL and not (
-            self.take_profit < self.entry_price <= self.stop_loss
+            self.take_profit < self.stop_loss
         ):
-            raise ValueError("SELL levels must satisfy take_profit < entry <= stop_loss")
+            raise ValueError(
+                "SELL stop_loss must stay above take_profit "
+                "(a stop at or below the target is unreachable)"
+            )
 
     def unrealized_pnl(self, price: float) -> float:
         direction = 1 if self.side == TradeDirection.BUY else -1

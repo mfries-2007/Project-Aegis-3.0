@@ -35,7 +35,14 @@ def _empty_bucket():
 
 
 def run_census(symbol, last, mode, resolution="1m"):
-    """Census every strategy over the last `last` candles. Never raises."""
+    """Census every strategy over the last `last` candles.
+
+    NEVER RAISES ON A BAD CANDLE — but a run where EVERY candle failed is
+    a broken tool, not an empty market, and this exits non-zero rather
+    than reporting "no strategy fires". See the hook below for the bug
+    that made this necessary (2026-10-04).
+    """
+
     candle_service = CandleService()
     candles = candle_service.load(symbol=symbol, resolution=resolution)
     if not candles:
@@ -51,8 +58,20 @@ def run_census(symbol, last, mode, resolution="1m"):
 
     original = StrategyEngine.evaluate
 
-    def wrapped(engine_self, payload):
-        results = original(engine_self, payload)
+    # SIGNATURE MUST TRACK THE REAL ONE (2026-10-04).
+    # StrategyEngine.evaluate is `evaluate(self, analysis, symbol=None)`;
+    # decision_engine.decide() calls it with `symbol=` as a keyword. An
+    # earlier version of this hook was `wrapped(engine_self, payload)`,
+    # which raised TypeError on EVERY call — and the bare `except` below
+    # swallowed all 1500 of them, so the tool printed an empty census and
+    # exited 0. That is the round-8 failure mode exactly: a broken
+    # diagnostic reporting "no strategies fired".
+    #
+    # `*args, **kwargs` rather than a hand-copied signature, because the
+    # point of this hook is to be the thing that can never drift out of
+    # date the way a copied parameter list did.
+    def wrapped(engine_self, *args, **kwargs):
+        results = original(engine_self, *args, **kwargs)
         for row in results.get("strategies") or []:
             bucket = census[row.get("strategy", "?")]
             if row.get("valid"):
@@ -63,6 +82,7 @@ def run_census(symbol, last, mode, resolution="1m"):
         return results
 
     StrategyEngine.evaluate = wrapped
+    first_error = None
     try:
         sink = io.StringIO()
         with contextlib.redirect_stdout(sink):
@@ -76,10 +96,36 @@ def run_census(symbol, last, mode, resolution="1m"):
                         trade_mode=mode,
                         symbol=symbol,
                     )
-                except Exception:  # noqa: BLE001 - a bad candle must not kill the census
+                except Exception as exc:  # noqa: BLE001 - a bad candle must
+                    # not kill the census, but it MUST NOT be silently
+                    # counted either: that is what made this tool lie.
                     analysis_errors += 1
+                    if first_error is None:
+                        first_error = (i + 1, exc)
     finally:
         StrategyEngine.evaluate = original
+
+    # A census in which every window failed is not a census. Refusing to
+    # return one is the whole fix: an empty table read as "no strategy
+    # fires", which is how a wiring bug gets reported as a market fact.
+    if analysis_errors == len(slice_):
+        detail = ""
+        if first_error is not None:
+            window, exc = first_error
+            detail = (f"\n  first failure at window size {window}: "
+                      f"{type(exc).__name__}: {exc}")
+        raise SystemExit(
+            f"probe produced NO usable results: all {analysis_errors} "
+            f"analyze() calls failed. This is a tool or engine fault, "
+            f"NOT evidence that strategies do not fire.{detail}"
+        )
+    if analysis_errors:
+        window, exc = first_error
+        print(f"WARNING: {analysis_errors}/{len(slice_)} analyze() calls "
+              f"failed; first at window {window}: "
+              f"{type(exc).__name__}: {exc}")
+        print("         the census below is partial — read the counts as "
+              "a lower bound.")
 
     return census, analysis_errors
 

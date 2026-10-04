@@ -122,14 +122,20 @@ class DemoTradeRecorder:
                 return []
 
     def register_entry(
-        self, product_id, symbol, side, lots, entry_price=None, strategy=None
+        self, product_id, symbol, side, lots, entry_price=None, strategy=None,
+        pending_latency=None,
     ):
         """Track a position AEGIS itself opened (demo automation).
 
         entry_price is the decision's intended entry level; it is kept
         immutable in intended_entry_price so the close can measure
         execution quality (entry slippage) even though entry_price may
-        later be refreshed from exchange position rows."""
+        later be refreshed from exchange position rows.
+
+        `pending_latency` is the LatencyTrace the demo service started
+        before submitting. The recorder is the only component that sees
+        the FILL (on a later poll), so it completes that trace — which
+        is what turns ack_to_fill_ms from null into a number."""
         with self._lock:
             self._tracked[int(product_id)] = {
                 "lots": float(lots),
@@ -139,7 +145,44 @@ class DemoTradeRecorder:
                 "strategy": strategy,
                 "origin": "AUTOMATED",
                 "opened_at": _now_iso(),
+                # In-flight latency trace awaiting its fill observation.
+                "pending_latency": pending_latency,
+                "latency_completed": False,
             }
+
+    def _complete_entry_latency(self, state, symbol, fills):
+        """Record the entry fill's latency once, then drop the trace.
+
+        Uses the exchange's own created_at on the fill row where one is
+        available, so the number is the exchange's clock rather than our
+        poll interval. Falls back to the observation time and says so
+        via fill_time_source — a poll-interval number passed off as
+        exchange latency would be worse than no number."""
+        trace = state.get("pending_latency")
+        if trace is None or state.get("latency_completed"):
+            return
+        created_at = None
+        try:
+            side = state.get("side")
+            for row in fills or []:
+                if str(row.get("side") or "").upper() != side:
+                    continue
+                created_at = row.get("created_at")
+                if created_at:
+                    break
+        except Exception:  # noqa: BLE001 - never break the close path
+            created_at = None
+        try:
+            from execution.latency import save as save_latency
+
+            trace.mark_fill(exchange_created_at=created_at)
+            save_latency(trace)
+            state["latency_completed"] = True
+            state["pending_latency"] = None
+        except Exception as error:  # noqa: BLE001
+            print("[DEMO RECORDER] latency completion failed:", error)
+            state["latency_completed"] = True
+            state["pending_latency"] = None
 
     def tracked_products(self):
         with self._lock:
@@ -203,6 +246,7 @@ class DemoTradeRecorder:
             if size >= state["lots"]:
                 # Flat or grew (manual additions ride along): update
                 # and keep waiting for the close.
+                self._complete_entry_latency(state, symbol, fills)
                 if size > state["lots"]:
                     state["lots"] = size
                     state["entry_price"] = (
@@ -347,6 +391,12 @@ class DemoTradeRecorder:
                     "stamp": stamp,
                     "price": float(row.get("price") or 0),
                     "size": float(row.get("size") or 0),
+                    # The exchange's own fee data. Kept whole rather
+                    # than narrowed to two fields so a future Delta
+                    # field is available without another edit. Read by
+                    # execution.realised_fees to derive the ACTUAL
+                    # charged rate instead of the configured one.
+                    "raw": row,
                 }
             )
         taken, out = 0.0, []
@@ -501,6 +551,28 @@ class DemoTradeRecorder:
             symbol=symbol,
             quantity=closed_lots * _lot_size(symbol),
         )
+
+        # ---- Realised fees: what the exchange ACTUALLY charged -----
+        # Purely additive. `fees` above stays the modelled figure so
+        # the learning corpus is unchanged; this is the measurement
+        # that can finally confirm or refute the configured tier.
+        from execution.realised_fees import leg_line, line_for, summarise
+
+        lot = _lot_size(symbol)
+        entry_rows = self._entry_fills(
+            fills, product_id, state, state.get("lots") or closed_lots
+        )
+        realised = {
+            "entry": summarise(entry_rows, symbol, lot, "entry"),
+            "exit": summarise(
+                [f.get("raw") for f in exit_fills], symbol, lot, "exit"
+            ),
+        }
+        for _leg in ("entry", "exit"):
+            _sum = realised[_leg]
+            for _fill in _sum["fills"]:
+                print("[DEMO RECORDER]", line_for(_fill))
+            print("[DEMO RECORDER]", leg_line(_sum))
         record = {
             "signal_id": f"DEMO-{product_id}-{_now_iso()}",
             "time": _now_iso(),
@@ -519,6 +591,7 @@ class DemoTradeRecorder:
             "quantity": correction["quantity"],
             "leverage": correction["leverage"],
             "fees": correction["fees"],
+            "fees_realised": realised,
             "pnl_per_unit": correction["pnl_per_unit"],
             "duration": None,
             "reason": "DEMO FILL",
@@ -570,9 +643,9 @@ class DemoTradeRecorder:
         manual trades are not strategy-driven and would poison the
         strategy evidence if mixed in."""
         try:
-            MANUAL_TRADES_PATH.parent.mkdir(parents=True, exist_ok=True)
-            with open(MANUAL_TRADES_PATH, "a", encoding="utf-8") as handle:
-                handle.write(json.dumps(record, sort_keys=True) + "\n")
+            from core.jsonl_append import append_jsonl
+
+            append_jsonl(record, MANUAL_TRADES_PATH)
         except OSError as error:
             print("[DEMO RECORDER] manual trail write failed:", error)
 

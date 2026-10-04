@@ -81,7 +81,11 @@ With ``AEGIS_FEE_DISCOUNT`` unset the two are bit-identical
 ``TAKER_FEE_WITH_GST``), so an unconfigured process is unaffected.
 """
 
-from config.instruments import fee_rate
+from config.instruments import (
+    LEG_EXIT,
+    fee_rate,
+    scalper_offer_active,
+)
 
 # Reject entries whose round-trip fees exceed 25% of the stop distance.
 # The 2026-09-20 round: swing averaged ~42% (wall active), the 5m scalp
@@ -97,18 +101,58 @@ ENTRY_REST = "rest"
 
 VALID_ENTRY_LEGS = (ENTRY_TAKER, ENTRY_MAKER, ENTRY_REST)
 
+# Exit-leg types. Same vocabulary discipline as the entry side, plus
+# "free" -- the Scalper Offer's zero closing fee. An exit still FILLS as
+# a taker under the offer (it crosses the spread either way); what
+# changes is what it is charged. So "free" is a COST type, not a fill
+# type, and is deliberately not given an entry-leg name.
+EXIT_TAKER = "taker"
+EXIT_MAKER = "maker"
+EXIT_FREE = "free"
+
+VALID_EXIT_LEGS = (EXIT_TAKER, EXIT_MAKER, EXIT_FREE)
+
+
+def resolve_exit_leg(exit_leg=None):
+    """The exit leg this schedule actually pays.
+
+    ``None`` means "ask the account", and the answer is a single source
+    of truth: config.instruments.scalper_offer_active(). Not a default
+    argument of ``"taker"`` -- that would have made the offer something
+    each caller opts into, which is the hand-threading this module's
+    whole design exists to avoid.
+
+    An explicit value overrides the account, which is what lets a leg
+    A/B "what if this run had NO offer" against the live schedule.
+    """
+    if exit_leg is None:
+        return EXIT_FREE if scalper_offer_active() else EXIT_TAKER
+    resolved = str(exit_leg).strip().lower()
+    if resolved not in VALID_EXIT_LEGS:
+        raise FeeWallError(
+            f"exit_leg={exit_leg!r} must be one of {VALID_EXIT_LEGS}"
+        )
+    return resolved
+
 
 class FeeWallError(ValueError):
     """An entry-leg schedule that cannot be priced."""
 
 
 def round_trip_rate(symbol=None, entry_leg=ENTRY_TAKER,
-                    maker_fill_probability=0.0):
-    """Expected round-trip fee rate for one entry-leg schedule.
+                    maker_fill_probability=0.0, exit_leg=None):
+    """Expected round-trip fee rate for one fee schedule.
 
-    The exit leg is TAKER under every schedule, and that is not a
-    modelling convenience: a stop and a target are both marketable, so
-    an exit really is a taker fill. Only the entry leg varies.
+    THE EXIT LEG IS NO LONGER ALWAYS TAKER-PAID (2026-10-04)
+    -------------------------------------------------------
+    Every previous revision of this docstring said the exit leg is
+    TAKER "under every schedule", and that was true: a stop and a
+    target both cross the spread, so an exit really is a taker FILL.
+    What was silently assumed on top of that was that an exit is also
+    always taker CHARGED. Delta's active Scalper Offer breaks exactly
+    that assumption and nothing else -- the exit still fills as a
+    taker, it is simply not billed. So the fill and the cost are now
+    separate questions, and this function prices the cost.
 
     symbol=None resolves the shared list rates through
     ``config.instruments.fee_rate``, which is what the legacy
@@ -147,11 +191,50 @@ def round_trip_rate(symbol=None, entry_leg=ENTRY_TAKER,
         # level was crossed and we cancel and take at taker.
         entry_rate = probability * maker + (1.0 - probability) * taker
 
-    return entry_rate + taker
+    return entry_rate + exit_rate_for(symbol, exit_leg)
+
+
+def exit_rate_for(symbol=None, exit_leg=None):
+    """The closing leg's rate under a resolved exit-leg schedule.
+
+    ``resolve_exit_leg`` speaks in FILL types (taker/maker/free);
+    ``fee_rate`` wants one of those as ``order_type`` plus the
+    round-trip side as ``leg``. Keeping those two axes separate is the
+    whole reason a free exit is still modelled as a taker exit that
+    happens to be billed nothing.
+    """
+    explicit = exit_leg is not None
+    resolved = resolve_exit_leg(exit_leg)
+    if resolved == EXIT_FREE:
+        return 0.0
+    # An EXPLICIT paid exit is a deliberate counterfactual -- "price
+    # this run as if the offer did not apply" -- so it must bypass the
+    # account switch rather than be zeroed by it. Only an UNSPECIFIED
+    # exit leg lets the account decide, and that is the only place the
+    # waiver belongs. Without this the override silently returned the
+    # waived rate, which would make every A/B leg report the same
+    # number as the run it was meant to contrast against.
+    return fee_rate(
+        symbol, resolved, leg=None if explicit else LEG_EXIT
+    )
+
+
+def round_trip_composition(symbol=None, entry_leg=ENTRY_TAKER,
+                           maker_fill_probability=0.0, exit_leg=None):
+    """(entry_rate, exit_rate) for one schedule. For reporting only."""
+    return (
+        round_trip_rate(
+            symbol,
+            entry_leg=entry_leg,
+            maker_fill_probability=maker_fill_probability,
+            exit_leg=exit_leg,
+        ) - exit_rate_for(symbol, exit_leg),
+        exit_rate_for(symbol, exit_leg),
+    )
 
 
 def min_stop_fraction(symbol=None, entry_leg=ENTRY_TAKER,
-                      maker_fill_probability=0.0):
+                      maker_fill_probability=0.0, exit_leg=None):
     """The narrowest stop, as a fraction of price, that pays for itself.
 
     This is the number decision/risk/scalp_geometry.py and
@@ -165,10 +248,12 @@ def min_stop_fraction(symbol=None, entry_leg=ENTRY_TAKER,
         symbol,
         entry_leg=entry_leg,
         maker_fill_probability=maker_fill_probability,
+        exit_leg=exit_leg,
     ) / FEE_TO_RISK_MAX
 
 
-def required_fill_probability(entry_price, stop_distance, symbol=None):
+def required_fill_probability(entry_price, stop_distance, symbol=None,
+                               exit_leg=None):
     """The fill rate a rest must achieve to pay for the trade itself.
 
     The exact inverse of :func:`min_stop_fraction`, and the only honest
@@ -180,16 +265,20 @@ def required_fill_probability(entry_price, stop_distance, symbol=None):
     definition back to itself.
 
     What is NOT tautological is the fill rate the geometry demands.
-    Solving ``(p*maker + (1-p)*taker + taker) * price / distance <=
-    FEE_TO_RISK_MAX`` for p gives the rate below. That number is what a
-    demo trial has to beat before the trade may be taken, and it is what
+    Solving ``(p*maker + (1-p)*taker + exit) * price / distance <=
+    FEE_TO_RISK_MAX`` for p gives the rate below, where ``exit`` is the
+    resolved closing-leg rate -- a second taker charge until the
+    Scalper Offer makes it 0.0. That number is what a demo trial has to
+    beat before the trade may be taken, and it is what
     decision/maker_trial.py compares a measured fill rate against.
 
     Returns ``None`` when no fill rate can save the trade:
 
     * a zero or negative stop distance has no schedule that clears it;
-    * a distance already at or beyond the taker floor needs nothing, so
-      it returns 0.0 (already covered at p=0);
+    * a distance already at or beyond the entry-leg floor needs
+      nothing, so it returns 0.0 (already covered at p=0). Under the
+      Scalper Offer that floor is HALF the taker one, so a great many
+      geometries that used to demand a real fill rate now demand none;
     * a maker rebate that does not beat the taker fee (maker >= taker)
       cannot be rescued by any fill rate.
     """
@@ -209,10 +298,14 @@ def required_fill_probability(entry_price, stop_distance, symbol=None):
     if spread >= 0:
         return None
 
+    # The exit is no longer necessarily a second taker charge: under
+    # the Scalper Offer it is free, which both lowers the bar and makes
+    # ``2.0 * taker`` the wrong constant. Solved generally:
+    #   budget = p*maker + (1-p)*taker + exit
+    #          = taker + exit + p*(maker - taker)
+    exit_rate = exit_rate_for(symbol, exit_leg)
     budget = FEE_TO_RISK_MAX * stop_distance / entry_price
-    # budget = p*maker + (1-p)*taker + taker
-    #        = taker*2 + p*(maker - taker)
-    p = (budget - 2.0 * taker) / spread
+    p = (budget - exit_rate - taker) / spread
     if p <= 0.0:
         return 0.0
     if p >= 1.0:
@@ -221,7 +314,8 @@ def required_fill_probability(entry_price, stop_distance, symbol=None):
 
 
 def fee_share_of_risk(entry_price, stop_distance, symbol=None,
-                      entry_leg=ENTRY_TAKER, maker_fill_probability=0.0):
+                      entry_leg=ENTRY_TAKER, maker_fill_probability=0.0,
+                      exit_leg=None):
     """
     Round-trip fees as a fraction of the risk (stop) distance.
 
@@ -240,12 +334,14 @@ def fee_share_of_risk(entry_price, stop_distance, symbol=None,
         symbol,
         entry_leg=entry_leg,
         maker_fill_probability=maker_fill_probability,
+        exit_leg=exit_leg,
     )
     return rate * entry_price / stop_distance
 
 
 def clears_fee_wall(entry_price, stop_distance, symbol=None,
-                    entry_leg=ENTRY_TAKER, maker_fill_probability=0.0):
+                    entry_leg=ENTRY_TAKER, maker_fill_probability=0.0,
+                    exit_leg=None):
     """True when the entry geometry can clear its own round-trip fees."""
     share = fee_share_of_risk(
         entry_price,
@@ -253,6 +349,7 @@ def clears_fee_wall(entry_price, stop_distance, symbol=None,
         symbol=symbol,
         entry_leg=entry_leg,
         maker_fill_probability=maker_fill_probability,
+        exit_leg=exit_leg,
     )
     if share is None:
         return False

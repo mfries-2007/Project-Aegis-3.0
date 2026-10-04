@@ -349,10 +349,42 @@ class TradeCandidateEngine:
             }
         )
 
+        # -------------------------------------------------
+        # LIQUIDATION SAFETY (2026-10-02)
+        #
+        # A candidate whose stop sits OUTSIDE its liquidation price
+        # is not a worse trade, it is a broken risk model: the
+        # position is closed by the exchange before the stop can
+        # act, so the R-multiple the strategy reasoned about never
+        # happens.
+        #
+        # This is a HARD veto on execution_ready, unlike every other
+        # dampener in the engine. It only bites when a leverage has
+        # actually been specified, so every unleveraged path behaves
+        # exactly as before.
+        # -------------------------------------------------
+        liquidation = None
+        try:
+            from decision.risk.liquidation import check_entry
+
+            _lev = candidate.get("leverage")
+            if _lev is not None and entry and stop_loss:
+                liquidation = check_entry(
+                    strategy_side,
+                    float(entry),
+                    float(stop_loss),
+                    float(_lev),
+                )
+                if not liquidation.get("passed"):
+                    execution_ready = False
+        except Exception:  # noqa: BLE001 - never break candidate build
+            liquidation = None
+
         return {
             "valid": valid,
             "candidate_valid": valid,
             "execution_ready": execution_ready,
+            "liquidation_check": liquidation,
 
             "side": strategy_side,
             "strategy": strategy.get(

@@ -1,0 +1,64 @@
+{
+  "symbol": "BTCUSD",
+  "mode": "SWING",
+  "strategy": "Donchian Breakout",
+  "folds": [
+    {
+      "trades": 9,
+      "wins": 5,
+      "win_rate": 55.56,
+      "profit_factor": 2.5494,
+      "net_pnl": 1502.036894,
+      "fold": 1,
+      "from": "2026-08-09",
+      "to": "2026-08-22",
+      "scored_candles": 18500,
+      "seconds": 514.6
+    },
+    {
+      "trades": 7,
+      "wins": 2,
+      "win_rate": 28.57,
+      "profit_factor": 0.796,
+      "net_pnl": -219.513641,
+      "fold": 2,
+      "from": "2026-08-23",
+      "to": "2026-09-05",
+      "scored_candles": 18500,
+      "seconds": 157.5
+    },
+    {
+      "trades": 4,
+      "wins": 1,
+      "win_rate": 25.0,
+      "profit_factor": 0.6359,
+      "net_pnl": -244.934653,
+      "fold": 3,
+      "from": "2026-09-06",
+      "to": "2026-09-19",
+      "scored_candles": 18500,
+      "seconds": 164.3
+    },
+    {
+      "trades": 6,
+      "wins": 3,
+      "win_rate": 50.0,
+      "profit_factor": 1.8562,
+      "net_pnl": 672.88945,
+      "fold": 4,
+      "from": "2026-09-20",
+      "to": "2026-10-03",
+      "scored_candles": 18500,
+      "seconds": 257.8
+    }
+  ],
+  "pooled": {
+    "trades": 26,
+    "wins": 11,
+    "win_rate": 42.31,
+    "profit_factor": 1.4881,
+    "net_pnl": 1710.47805
+  },
+  "verdict": "INCONCLUSIVE",
+  "reason": "26 trades across all folds, need 30"
+}

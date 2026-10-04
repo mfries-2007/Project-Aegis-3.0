@@ -165,7 +165,8 @@ class Terminal(QWidget):
         )
 
         self.module.closed_trades.update_closed(
-            state.recently_closed
+            state.recently_closed,
+            mode=getattr(state, "closed_trades_mode", None),
         )
 
     def on_refresh_failed(self, error):

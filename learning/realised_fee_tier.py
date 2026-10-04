@@ -50,6 +50,7 @@ from __future__ import annotations
 
 import json
 
+from config.instruments import LEG_EXIT, scalper_offer_active
 from core.paths import DATA_DIR
 
 COMPLETED_TRADES_PATH = DATA_DIR / "trades" / "completed_trades.jsonl"
@@ -157,7 +158,56 @@ def collect_records(trades_path=None, fills_path=None):
             bad, _reason = is_fixture_leg(row)
             if not bad:
                 records.append(_leg_row(row, row, row.get("leg") or "fill"))
-    return [r for r in records if r["realised_rate"] is not None]
+    records = [r for r in records if r["realised_rate"] is not None]
+    # Marked rather than deleted outright, so the exclusion is
+    # inspectable on the row instead of being an invisible filter.
+    kept = []
+    for record in records:
+        if _offer_waived(record):
+            record["offer_waived"] = True
+            record["reason"] = OFFER_WAIVED_REASON
+            continue
+        kept.append(record)
+    return kept
+
+
+OFFER_WAIVED_REASON = "scalper_offer_waived_closing_fee"
+
+
+def _offer_waived(row):
+    """Did the Scalper Offer -- not a fee tier -- produce this zero?
+
+    Under the offer the exchange really does bill 0.0 on a closing
+    fill. That is an honest measurement of the PROMOTION, and it is the
+    single most corrupting row this aggregator could admit: averaging
+    zero-commission closes in would discover that the account pays
+    nothing at all, and ``measured_discount()`` would then apply ~100%
+    off the ENTRY leg too, where the offer does nothing.
+
+    So an exit leg is dropped when, and only when, all four hold:
+
+    * the account is actually enrolled (``scalper_offer_active()``) --
+      otherwise a genuine zero-commission bug stays visible;
+    * the leg is a CLOSING leg, named by the same LEG_* vocabulary the
+      fee schedule uses, not by a substring guess;
+    * the model expected a real charge (modelled_rate > 0), so a leg
+      that was already free is not double-counted as waived;
+    * the exchange billed exactly nothing.
+
+    Entry legs are untouched and remain fully measurable: that is where
+    the tier lives now, and it is unaffected by the offer.
+    """
+    if not scalper_offer_active():
+        return False
+    if str(row.get("leg") or "").strip().lower() != LEG_EXIT:
+        return False
+    modelled = row.get("modelled_rate")
+    realised = row.get("realised_rate")
+    if modelled is None or realised is None:
+        return False
+    if float(modelled) <= 0.0:
+        return False
+    return float(realised) <= 0.0
 
 
 def _leg_row(parent, leg, name):
@@ -181,6 +231,7 @@ def _leg_row(parent, leg, name):
         "commission_total": _number(leg.get("commission_total")),
         "fills": len(leg.get("fills") or []),
         "reason": reason,
+        "offer_waived": False,
     }
 
 

@@ -1,0 +1,17 @@
+[
+  {
+    "symbol": "BTCUSD",
+    "mode": "SWING",
+    "candles": 138175,
+    "trades": 44,
+    "win_rate": 36.36,
+    "profit_factor": 1.1199,
+    "net_pnl": 801.770485,
+    "seconds": 5472.3,
+    "cpu_seconds": 2614.2,
+    "ms_per_candle": 39.604,
+    "cpu_percent": 47.8,
+    "starved_chunks": 11,
+    "starved_seconds": 2690.1
+  }
+]

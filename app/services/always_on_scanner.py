@@ -19,10 +19,37 @@ and errors (the full firehose would be megabytes per day).
 """
 
 import json
+import os
 import time
 import traceback
 
 from app.services.analysis_service import AnalysisService
+from config.strategy_config import get_min_confidence
+from strategy.registry import base_strategy_name
+
+# The default decision_engine falls back to when a strategy has no
+# configured floor (decision/trade_candidate.py). Duplicated as a named
+# constant rather than a literal so the scanner and the gate can be seen
+# to agree, and so a change to one is obviously a change to both.
+DEFAULT_CONFIDENCE_FLOOR = 70
+
+
+def _candidate_floor(symbol, strategy_name):
+    """The confidence floor the candidate layer will actually apply.
+
+    Mirrors decision_engine's resolution exactly: translate the per-symbol
+    strategy label to its shared base name, look up the configured floor,
+    fall back to the layer default. Falls back to the default rather than
+    raising: a rejection log must never be the thing that crashes a tick.
+    """
+    if not strategy_name:
+        return DEFAULT_CONFIDENCE_FLOOR
+    try:
+        return get_min_confidence(
+            symbol, base_strategy_name(str(strategy_name))
+        )
+    except Exception:  # noqa: BLE001 - diagnostics must not block a tick
+        return DEFAULT_CONFIDENCE_FLOOR
 from app.services.decision_contract import validate_decision_payload
 from app.services.paper_trading_service import paper_trading_service
 from decision.automation_payload import automation_decision
@@ -41,7 +68,28 @@ OPPOSITE_MODES = {"BTCUSD": 0, "ETHUSD": 1}
 # BTC/ETH carry the paper-accrual load first (the 2026-09-26 operator
 # decision); SOL/DOGE stay fully wired — config, instruments, launchers,
 # evidence plumbing all work — just not scanned yet.
-DORMANT_SYMBOLS = frozenset({"SOLUSD", "DOGEUSD"})
+DORMANT_SYMBOLS = frozenset(
+    s.strip().upper()
+    for s in os.environ.get("AEGIS_DORMANT_SYMBOLS", "").split(",")
+    if s.strip()
+)
+
+# 2026-10-02: SOLUSD and DOGEUSD were parked here on 2026-09-27 ("prove
+# BTC+ETH profitable first"). That premise has since inverted — the two
+# parked symbols are the best legs on the board (SOL scalp +9.41,
+# DOGE swing +3.00 vs BTC/ETH swing also positive but far smaller), and
+# at a $1-4 account they are among the only instruments whose lot size
+# is even reachable. The operator asked for EVERY symbol to trade, so
+# the dormancy list is now EMPTY BY DEFAULT and lives in the
+# environment.
+#
+# Set AEGIS_DORMANT_SYMBOLS=SOLUSD,DOGEUSD to restore the old
+# behaviour without editing code.
+DORMANT_SYMBOLS = frozenset(
+    s.strip().upper()
+    for s in os.environ.get("AEGIS_DORMANT_SYMBOLS", "").split(",")
+    if s.strip()
+)
 
 LEDGER_PATH_STEM = "rotation_log"
 
@@ -102,7 +150,7 @@ def _pairs():
             symbols = ("BTCUSD", "ETHUSD")
         active = tuple(
             s for s in symbols if s.upper() not in DORMANT_SYMBOLS
-        ) or ("BTCUSD", "ETHUSD")
+        ) or symbols or ("BTCUSD", "ETHUSD")
         # Opposite modes across symbols: symbol i gets ROTATION_MODES
         #[(i + parity) % 2]; with two active symbols that is exactly
         # one on SCALP and one on SWING. The parity seed alternates
@@ -125,10 +173,9 @@ def _ledger_path():
 
 def _log(row):
     try:
-        path = _ledger_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "a", encoding="utf-8") as handle:
-            handle.write(json.dumps(row, sort_keys=True) + "\n")
+        from core.jsonl_append import append_jsonl
+
+        append_jsonl(row, _ledger_path())
     except Exception:
         pass
 
@@ -182,6 +229,37 @@ def scan_once(services=None):
     Returns a short dict describing what happened (for tests/logs):
     {"symbol", "mode", "ready", "side", "strategy"} or {"error": ...}.
     """
+    global _index, _busy, _consecutive_failures, _services_built_at
+    global _outage_started_at, _outage_failures, _services, _last_failure_at
+
+    # Watchdog heartbeat (2026-10-02). Written in a finally so a FAILING
+    # tick still beats - otherwise the watchdog cannot tell "hung" from
+    # "crashing every 30 s", and the most alarming state looks like a
+    # healthy silence.
+    _tick_started = time.perf_counter()
+    try:
+        return _scan_once_inner(services)
+    finally:
+        try:
+            from core.watchdog import write_heartbeat
+
+            write_heartbeat(
+                last_tick_seconds=time.perf_counter() - _tick_started,
+                extra={
+                    "consecutive_failures": _consecutive_failures,
+                    "in_outage": _outage_started_at is not None,
+                },
+            )
+        except Exception:  # noqa: BLE001 - never kill a tick over a heartbeat
+            pass
+
+
+def _scan_once_inner(services=None):
+    """The original scan_once body, split out so scan_once can wrap it
+    in the watchdog heartbeat. The `global` declarations live HERE, with
+    the code that assigns them - leaving them in the wrapper made every
+    module-level counter a local of _scan_once_inner and raised
+    UnboundLocalError on the first read."""
     global _index, _busy, _consecutive_failures, _services_built_at
     global _outage_started_at, _outage_failures, _services, _last_failure_at
     if _busy:
@@ -364,8 +442,18 @@ def scan_once(services=None):
             conf = int(payload.get("confidence") or 0)
             stamp = payload.get("confirmations") or {}
             blockers = []
-            if conf < 65:
-                blockers.append(f"conf<{65}")
+            # The threshold MUST be the one decision_engine actually
+            # applied. This block used a hardcoded 65 while the real
+            # floors are 70-75 per strategy (62-65 for the reversion
+            # ports), so the ledger UNDER-REPORTED confidence rejections:
+            # a candidate scoring 68 was rejected by the 70 floor and
+            # logged without a `conf<` marker at all, which is precisely
+            # the "why is the system not trading" blind spot this row
+            # exists to close. Resolved from the same call the engine
+            # makes, with the base-name translation it applies.
+            floor = _candidate_floor(symbol, payload.get("strategy"))
+            if conf < floor:
+                blockers.append(f"conf<{floor}")
             if not payload.get("valid"):
                 blockers.append("not_valid")
             if not stamp.get("trigger"):

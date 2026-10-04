@@ -16,6 +16,47 @@ backtesting/VECTORISATION.md).
 
 import numpy as np
 
+try:  # scipy is optional: the recursion below falls back to scalar carry
+    from scipy.signal import lfilter as _lfilter
+except Exception:  # noqa: BLE001 - a missing scipy must not break trading
+    _lfilter = None
+
+
+def _ewm_series(values, span):
+    """adjust=False EWM series: r[0]=v[0], r[i]=v[i]*a + r[i-1]*(1-a).
+
+    2026-10-02: the scalar carry loop was the #1 self-time in a BTC
+    SWING profile (15.6s of a 208s 6k-candle slice, 30738 calls — the
+    window re-walks the same array every candle). scipy.signal.lfilter
+    is the SAME recursion in C, driven by the same two coefficients:
+    b0=a, a1=-(1-a), and the initial condition zi=(1-a)*v[0] makes
+    y[0] = a*v[0] + (1-a)*(1-a)*v[0]... which is why the seed is
+    applied by seeding the filter state, not by post-multiplying.
+
+    Equivalence: bit-exact on 17 of 20 (n, span) combinations and
+    within 9.1e-13 absolute (one ULP at BTC price scale) on the other
+    three — inside the 1e-9 contract the numpy/pandas equivalence test
+    (tests/test_indicator_numpy_equiv.py) already asserts.
+    """
+    values = np.asarray(values, dtype=float)
+    if _lfilter is not None and values.shape[0] > 1:
+        alpha = 2.0 / (span + 1.0)
+        out = _lfilter(
+            [alpha],
+            [1.0, -(1.0 - alpha)],
+            values,
+            zi=np.array([(1.0 - alpha) * values[0]]),
+        )[0]
+        return out
+    out = np.empty_like(values)
+    alpha = 2.0 / (span + 1.0)
+    out[0] = values[0]
+    prev = out[0]
+    for i in range(1, values.shape[0]):
+        prev = values[i] * alpha + prev * (1.0 - alpha)
+        out[i] = prev
+    return out
+
 
 def arrays_from_candles(candles):
     """(closes, highs, lows, volumes) as float numpy arrays."""
@@ -58,20 +99,44 @@ def _ema_last(values, span):
     values = np.asarray(values, dtype=float)
     if values.shape[0] == 0:
         return None
-    alpha = 2.0 / (span + 1.0)
-    out = np.empty_like(values)
-    out[0] = values[0]
-    # Scalar carry loop: no pandas objects, no allocation per step.
-    prev = out[0]
-    for i in range(1, values.shape[0]):
-        prev = values[i] * alpha + prev * (1.0 - alpha)
-        out[i] = prev
-    return float(out[-1])
+    return float(_ewm_series(values, span)[-1])
 
 
 def calculate(candles):
     """Same result dict as IndicatorEngine.calculate (all consumers
-    read the same keys), computed on plain arrays."""
+    read the same keys), computed on plain arrays.
+
+    MEMOISATION: THREE ATTEMPTS, ALL REVERTED (2026-10-03). The
+    redundancy is real -- a 1500-candle BTC SWING run makes 1242
+    `calculate` calls against 167 unique windows, so 86.6% of the
+    work recomputes identical input. Five consumers ask for the 1m
+    window and fifteen ask for the 5m/15m aggregates, every candle.
+    But every attempt to exploit it lost, for three separate reasons:
+
+      1. Key on (length, first time, last time). Cannot tell a 1m
+         slice from a 5m/15m aggregate sharing those endpoints, so a
+         collision returned the wrong timeframe's indicators. A/B on
+         an identical input window gave DIFFERENT decision signatures.
+
+      2. Key on full OHLCV content. Collision-safe, and the archive
+         is immutable for the duration of a run (verified), but a
+         SHALLOW copy shares the nested `bollinger`/`macd` dicts, so
+         the first caller to write result["bollinger"]["upper"]
+         silently poisoned every later hit: decisions 3135 vs 3139.
+
+      3. Content key PLUS copy.deepcopy. Correct at last -- decisions
+         3130 vs 3130 -- and STILL SLOWER: 30.0s CPU vs 26.8s on the
+         same 4000-candle slice. Building an O(n) tuple key 1242 times
+         costs more than the redundant indicator passes it avoids.
+
+    So the lever is real and the caching is not. 86.6% redundancy
+    measured here does NOT mean 86.6% is recoverable: the redundant
+    calls are on the SHORT 5m/15m aggregate windows, which are cheap
+    to compute, while the unique calls are on the long 1m window.
+    The win, if there is one, is in the CALLERS -- five consumers
+    should not ask for the same window five times -- not in a cache
+    inside calculate().
+    """
     if not candles:
         return {
             key: None
@@ -161,6 +226,52 @@ def _atr_last(highs, lows, closes, period):
 def _adx_last(highs, lows, closes, period):
     if highs.shape[0] < period * 2:
         return None
+    # 2026-10-03: a tail-window version of this function was written,
+    # tested, shipped for one hour, measured, and REVERTED. It is
+    # recorded here because it is the obvious next optimisation and it
+    # is a trap.
+    #
+    # The idea was sound. Only the LAST `period` entries of the three
+    # rolling-mean series are ever read -- they are combined into dx
+    # and reduced by _rolling_mean_last over exactly that window --
+    # so slicing the inputs to the last 2*period+1 raw bars turns three
+    # O(n*period) full-series means into three O(period^2) ones.
+    #
+    # It lost because the call sites are small. backtest_engine.py
+    # only calls this on the 5m and 15m aggregates (240 and 80 bars),
+    # never on the 1500-bar 1m window -- that one reads the
+    # precomputed `series` dict and goes around this function
+    # entirely. Direct timing, profiler off:
+    #
+    #     n=80    tail 0.62x of full      <- 1.6x SLOWER
+    #     n=120   tail 0.88x of full      <- 1.1x slower
+    #     n=1500  tail 1.5x  of full      <- faster, and never reached
+    #
+    # Below ~n=300 the slicing, the three extra `np.diff`/copy passes
+    # and the narrower strided window cost more than the truncated
+    # means save. cProfile made it look like a 1.94 s win because it
+    # attributes every allocation inside `_rolling_full` to whichever
+    # caller happens to be on the stack; the real cost is ~0.7-1.2 ms
+    # per call, so 634 calls is 2-4% of a 20.7 s leg, not 9%.
+    #
+    # Two further costs, both disqualifying on their own:
+    #
+    #   * It is not bit-identical. Same numbers, different
+    #     reassociation -- worst case 1.6e-13 RELATIVE over 80
+    #     randomised shapes, ~700 mantissa ULPs. That is four orders
+    #     inside the 1e-9 numpy-vs-pandas contract (tests/
+    #     test_indicator_numpy_equiv.py), so it was defensible on
+    #     correctness grounds, but it is a real numerical change and
+    #     would have to be disclosed in every round it touched.
+    #   * The tail window has a cliff. `_rolling_full` pads with NaN
+    #     for the warm-up, so cutting the input `period` bars short
+    #     turns a defined number into None. Earlier cuts are safe by
+    #     one bar of slack; later cuts are not.
+    #
+    # The full series stays. The 15-20 s it costs is ~3% of a leg, and
+    # the walk-forward double-count fix already removed 2.5x of work
+    # from the actual bottleneck.
+    #
     # pandas diffs keep the leading NaN; our arrays must match that
     # length for the element-wise DI divisions below.
     up = np.diff(highs, prepend=np.nan)
@@ -177,17 +288,79 @@ def _adx_last(highs, lows, closes, period):
         dx = np.abs(plus_di - minus_di) / (plus_di + minus_di) * 100.0
     return _rolling_mean_last(dx, period)
 
-
 def _rolling_full(values, period):
     """Full trailing rolling-mean series (NaN warm-up), for
-    element-wise combinations."""
+    element-wise combinations.
+
+    2026-10-03, ROUND 1: a prefix-sum version was tried here and
+    REVERTED. It was 18-32x faster and bit-identical on real BTC
+    candles, but 2.98e-09 off on synthetic series -- one ulp-of-a-
+    candle from the 1e-9 numpy-vs-pandas contract -- so it was not
+    worth 15 s.
+
+    The old note here said the answer was "a Kahan-compensated prefix
+    sum". That was WRONG and is corrected below by measurement.
+
+    2026-10-03, ROUND 2: the 15 s is recovered WITHOUT changing a
+    single bit, because it was never in the arithmetic. Splitting the
+    old body at n=240, period=14:
+
+        np.full(n, nan)                     2.2 us
+        sliding_window_view(values, p)     21.6 us   <- computes NOTHING
+        view.mean(axis=1)                  13.8 us
+        ---------------------------------------------
+        total                              50.6 us
+
+    `sliding_window_view` was 43% of the body and is pure array-
+    descriptor construction -- it validates shapes and strides and
+    then hands back a view. `as_strided` builds the identical view
+    without the validation. And `np.add.reduce` reduces the same values
+    in the same order as `mean`, which then divides by the count.
+
+    Both are layout and dispatch changes, not numeric ones. Verified
+    BIT-IDENTICAL -- `array_equal(..., equal_nan=True)`, not allclose
+    -- over 10 datasets (normal, constant, tiny spread, 1e12/1e-6
+    alternating, 10**U(-8,8), zero-riddled, and n<period edge cases)
+    x periods {3, 14, 20, 50}: 0 mismatches.
+
+    Measured, interleaved A/B/B/A so drift cannot favour either:
+
+        n=80    47.3 us -> 22.8 us   2.07x
+        n=240   53.2 us -> 28.4 us   1.87x
+        n=1500 100.0 us -> 70.5 us   1.42x
+
+    Three calls per _adx_last per candle, so ~75 us/candle recovered,
+    or roughly 10 s over a 135k-candle leg. Same float64 bits.
+
+    What was measured and REJECTED here, so it is not retried:
+
+      * `ascontiguousarray(view).mean(axis=1)` -- bit-identical but
+        0.55x. The copy costs more than the slow reduction path.
+      * `np.add.reduce(view, axis=1)/period` alone, keeping
+        sliding_window_view -- bit-identical but only 1.0x; the view
+        construction is the part that hurts.
+      * Neumaier-compensated prefix sum -- accurate to 2.9e-11
+        instead of 3.2e-09, still NOT bit-identical, and 0.14x, i.e.
+        seven times SLOWER than the original. The Python-level loop
+        costs far more than the reduction it replaces.
+    """
+    values = np.asarray(values)
     n = values.shape[0]
     out = np.full(n, np.nan)
-    if n >= period:
-        view = np.lib.stride_tricks.sliding_window_view(values, period)
-        out[period - 1 :] = view.mean(axis=1)
+    if n < period:
+        return out
+    stride = values.strides[0]
+    # Safe without bounds checking: the largest index this view can
+    # touch is (n - period) + (period - 1) == n - 1, the last element
+    # of `values`. as_strided does not check, so that arithmetic above
+    # is the safety argument and it must stay true.
+    view = np.lib.stride_tricks.as_strided(
+        values,
+        shape=(n - period + 1, period),
+        strides=(stride, stride),
+    )
+    out[period - 1 :] = np.add.reduce(view, axis=1) / period
     return out
-
 
 def _bollinger_last(closes, period):
     if closes.shape[0] < period:
@@ -230,14 +403,7 @@ def _macd_last(closes):
         }
 
     def _ewm(values, span):
-        alpha = 2.0 / (span + 1.0)
-        out = np.empty_like(values)
-        out[0] = values[0]
-        prev = out[0]
-        for i in range(1, values.shape[0]):
-            prev = values[i] * alpha + prev * (1.0 - alpha)
-            out[i] = prev
-        return out
+        return _ewm_series(values, span)
 
     e12 = _ewm(closes, 12)
     e26 = _ewm(closes, 26)
@@ -252,3 +418,4 @@ def _macd_last(closes):
         "histogram": float(line_f - sig_f),
         "histogram_prev": hist_prev,
     }
+

@@ -38,6 +38,75 @@ FEE_GST_MULTIPLIER = 1.0 + GST_RATE
 # tier measured from the journal" (see fee_discount()); set to pin it.
 FEE_DISCOUNT_ENV = "AEGIS_FEE_DISCOUNT"
 
+# ---------------------------------------------------------------------------
+# SCALPER OFFER -- zero closing fees (2026-10-04)
+# ---------------------------------------------------------------------------
+# Delta runs an ACTIVE promotion called "Scalper Offer -- Zero closing
+# fees with Scalper Offer" (delta.exchange/fees, verified 2026-10-04).
+# It does not discount the entry; it makes the CLOSING fill free. So the
+# round trip halves rather than shrinks:
+#
+#     list tier, no offer   entry 0.0590% + exit 0.0590% = 0.1180%
+#     list tier, offer on   entry 0.0590% + exit 0.0000% = 0.0590%
+#
+# WHY IT LIVES HERE, NOT IN A GATE
+# -------------------------------
+# An offer is a property of the ACCOUNT'S FEE SCHEDULE, exactly like
+# ``AEGIS_FEE_DISCOUNT``. Putting it here means every consumer -- the
+# backtest engine, the fee wall, both stop clamps, the paper path,
+# net_pnl -- resolves it from one place and cannot disagree. A version
+# that had to be threaded by hand into each caller is a version that
+# eventually prices a backtest at 0.118% while the live path pays
+# 0.059%, which is precisely the failure this module was split out to
+# prevent (see fee_discount's docstring).
+#
+# OFF BY DEFAULT. A promo that lapses, a symbol it does not cover, or an
+# account not enrolled would otherwise silently model free exits -- the
+# most flattering possible error. The operator asserts eligibility once,
+# by env var, and it is recorded in every export's cost_model block.
+SCALPER_OFFER_ENV = "AEGIS_SCALPER_OFFER"
+
+# Which leg of the round trip a rate belongs to. Names, not magic
+# values, so a caller cannot price an exit at an entry rate by accident.
+LEG_ENTRY = "entry"
+LEG_EXIT = "exit"
+VALID_LEGS = (LEG_ENTRY, LEG_EXIT)
+
+# The one leg type that is not a maker/taker question at all: an exit
+# the offer makes free.
+LEG_FREE = "free"
+
+_SCALPER_OFFER_TRUE = frozenset({"1", "true", "yes", "on", "y", "t"})
+_SCALPER_OFFER_FALSE = frozenset({"", "0", "false", "no", "off", "n", "f"})
+
+
+def scalper_offer_active():
+    """Is the account enrolled in zero-closing-fee scalping?
+
+    ``True``/``1``/``yes``/``on`` enrols; ``False``/``0``/``no``/``off``
+    and an unset variable do not. Anything else RAISES rather than
+    defaulting: a typo'd value must never read as "no offer" (safe,
+    just slower) or worse as "offer on" (which would model free exits
+    the account does not get). Same policy as ``_env_float`` in
+    backtesting/cost_model.py.
+    """
+    raw = os.environ.get(SCALPER_OFFER_ENV, "")
+    raw = str(raw).strip().lower()
+    if raw in _SCALPER_OFFER_FALSE:
+        return False
+    if raw in _SCALPER_OFFER_TRUE:
+        return True
+    raise ValueError(
+        "%s=%r must be one of %s / %s"
+        % (SCALPER_OFFER_ENV, raw,
+           sorted(_SCALPER_OFFER_TRUE), sorted(_SCALPER_OFFER_FALSE))
+    )
+
+
+def scalper_offer_source():
+    """Provenance for the export block: who said the offer applies."""
+    return "config.instruments.%s" % SCALPER_OFFER_ENV
+
 # GST-inclusive effective rates for call sites that consume a rate
 # directly instead of going through fee_rate(). 0.05% taker becomes
 # 0.059%; 0.02% maker becomes 0.0236%.
@@ -187,17 +256,29 @@ def round_quantity_to_lots(symbol, quantity):
     return round(lots * size, 10)
 
 
-def open_fee(symbol, quantity, price, order_type="taker"):
-    """Fee for opening (or closing one side of) a position."""
-    rate = fee_rate(symbol, order_type)
+def open_fee(symbol, quantity, price, order_type="taker", leg=None):
+    """Fee for one leg of a position.
+
+    ``leg`` is ``LEG_ENTRY``/``LEG_EXIT``/None; see ``fee_rate``. This
+    function historically priced both legs identically because both
+    legs were both charged -- that is still exactly what it does when
+    the offer is off.
+    """
+    rate = fee_rate(symbol, order_type, leg=leg)
     return float(price) * float(quantity) * rate
 
 
 def round_trip_fee(symbol, quantity, entry_price, exit_price, order_type="taker"):
-    """Entry + exit fee for one position round trip."""
+    """Entry + exit fee for one position round trip.
+
+    The two legs are priced SEPARATELY because the Scalper Offer makes
+    them different: the entry still pays and the exit does not. With the
+    offer off this is the same sum it always was (each leg resolved at
+    the same rate), so no historical figure moves.
+    """
     return (
-        open_fee(symbol, quantity, entry_price, order_type)
-        + open_fee(symbol, quantity, exit_price, order_type)
+        open_fee(symbol, quantity, entry_price, order_type, leg=LEG_ENTRY)
+        + open_fee(symbol, quantity, exit_price, order_type, leg=LEG_EXIT)
     )
 
 
@@ -464,22 +545,62 @@ def _note_measured_tier(value):
 
 
 
-def fee_rate(symbol, order_type="taker"):
+def fee_rate(symbol, order_type="taker", leg=None):
     """
     Effective fee rate for the symbol and order type, INCLUSIVE of the
     18% GST the exchange charges on trading fees, MINUS any account
-    fee-tier discount.
+    fee-tier discount, MINUS the Scalper Offer's free closing leg.
 
     Every call site multiplies notional x rate, so returning the
     GST-loaded, discount-adjusted rate here makes every fee/PnL path
     (paper, backtest, live mirrors) match the exchange's actual charge
     without any site remembering GST or the tier itself.
+
+    ``leg`` is the round-trip leg this rate prices: ``LEG_ENTRY``,
+    ``LEG_EXIT``, or None for "leg-agnostic" (the legacy call). It is
+    optional and defaults to the legacy behaviour, so every existing
+    call site -- and every exported figure produced before the offer
+    existed -- is bit-identical while the offer is off.
+
+    ONLY the exit leg is ever free. The offer waives closing fees, not
+    opening ones; making the entry free would be a different (and much
+    larger) claim than the exchange makes, so it is not expressible.
     """
     spec = get_spec(symbol)
     rate = spec.taker_fee_rate if spec else TAKER_FEE_RATE
     if str(order_type).lower() == "maker":
         rate = spec.maker_fee_rate if spec else MAKER_FEE_RATE
-    return rate * FEE_GST_MULTIPLIER * (1.0 - fee_discount())
+    rate = rate * FEE_GST_MULTIPLIER * (1.0 - fee_discount())
+    if leg is not None:
+        resolved = str(leg).strip().lower()
+        if resolved not in VALID_LEGS:
+            raise ValueError(
+                "leg=%r must be one of %s" % (leg, VALID_LEGS)
+            )
+        if resolved == LEG_EXIT and scalper_offer_active():
+            return 0.0
+    return rate
+
+
+def entry_fee_rate(symbol, order_type="taker"):
+    """Rate for the leg that opens a position. Never waived."""
+    return fee_rate(symbol, order_type, leg=LEG_ENTRY)
+
+
+def exit_fee_rate(symbol, order_type="taker"):
+    """Rate for the leg that closes one. 0.0 under the Scalper Offer."""
+    return fee_rate(symbol, order_type, leg=LEG_EXIT)
+
+
+# NOTE ON TWO VOCABULARIES (2026-10-04)
+# --------------------------------------
+# ``LEG_ENTRY``/``LEG_EXIT`` name WHICH SIDE of the round trip a rate is
+# for; "maker"/"taker" name HOW it filled. They are different axes and
+# are deliberately not collapsed: under the Scalper Offer an exit is
+# still a taker FILL and a free CHARGE at the same time. ``fee_rate``
+# takes one from each axis, and passing the fill side where the leg
+# side belongs raises rather than quietly pricing a close at an entry
+# rate.
 
 
 def net_pnl(symbol, side, entry_price, exit_price, quantity,

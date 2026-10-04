@@ -22,6 +22,7 @@ rest to AEGIS:
 """
 
 from strategy.base_strategy import BaseStrategy
+from strategy.confidence_score import ConfidenceScore
 from strategy.helpers import (
     clamp,
     make_result,
@@ -125,8 +126,36 @@ class DonchianBreakoutStrategy(BaseStrategy):
 
         # -------------------------------------------------
         # CONFIRMATION SCORING
+        #
+        # Rescaled 2026-10-02. The old bands were 40 base / +25 aligned
+        # / +10 ranging / +15 ADX>=20, so the ONLY reachable total at
+        # or above BTC's floor of 75 was the single "aligned AND
+        # ADX>=20" combination at 80; every other path topped out at
+        # 65, TEN points under the floor. That is a cliff, not a
+        # gradient: one tweak to the regime label or a one-point ADX
+        # change silenced the strategy outright. It also made the
+        # strategy's ceiling (80) coincide exactly with ETH's floor
+        # (80), so ETH could only ever fire on perfect confluence.
+        #
+        # The bonuses are now graduated and the ADX confirmation has a
+        # second tier, so strength is expressed rather than switched:
+        #
+        #   breakout only                      45
+        #   + ADX >= 20                        60
+        #   + ADX >= 30                        67
+        #   + ranging + ADX >= 20              70
+        #   + ranging + ADX >= 30              77   clears BTC (75)
+        #   + aligned + ADX >= 20              78   clears BTC (75)
+        #   + aligned + ADX >= 30              85   clears BTC and ETH
+        #
+        # NOTE, deliberately not claimed otherwise: this does NOT by
+        # itself fix the 20-trade starvation. Measured with
+        # tools/confidence_funnel.py on 2026-10-02, Donchian produced
+        # ZERO valid signals on 93/93 evaluated candles on BTC swing
+        # and BTC scalp — 81 of them "Inside the Donchian channel".
+        # The binding constraint is signal generation, not scoring.
         # -------------------------------------------------
-        score = 40  # genuine breakout beyond the channel
+        score = ConfidenceScore(45, "breakout")
         reasons = [f"Close beyond {CHANNEL_PERIOD}-candle channel"]
 
         regime = upper(analysis.get("regime"))
@@ -134,20 +163,26 @@ class DonchianBreakoutStrategy(BaseStrategy):
             side == "SELL" and regime == "TRENDING_BEAR"
         )
         if aligned:
-            score += 25
+            score.add(18, "regime_aligned")
             reasons.append("Regime aligned")
         elif regime == "RANGING":
             # Breakouts from a labeled range are the legitimate case for
             # this strategy; a range regime neither adds nor removes.
-            score += 10
+            score.add(10, "range_expansion")
             reasons.append("Range expansion attempt")
 
         adx = num(indicators.get("adx14"))
         if adx is not None and adx >= 20:
-            score += 15
+            score.add(15, "adx_support")
             reasons.append(f"ADX {adx:.0f} supports expansion")
+        if adx is not None and adx >= 30:
+            # Second tier: a strong-trend expansion is a materially
+            # different bet from a marginal one, and the old binary
+            # ADX band could not tell them apart.
+            score.add(7, "adx_strong")
+            reasons.append(f"ADX {adx:.0f} strong expansion")
 
-        confidence = clamp(score)
+        confidence = clamp(score.total)
 
         if side == "BUY":
             structural_sl = close - stop_distance
@@ -162,4 +197,5 @@ class DonchianBreakoutStrategy(BaseStrategy):
             ", ".join(reasons),
             structural_sl=structural_sl,
             structural_tp=structural_tp,
+            **score.as_extra(),
         )

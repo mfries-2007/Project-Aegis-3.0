@@ -1,11 +1,14 @@
 {
   "checklist": {
     "both_symbols_represented": {
-      "detail": [],
+      "detail": [
+        "BTCUSD",
+        "ETHUSD"
+      ],
       "passed": true
     },
     "minimum_sample": {
-      "detail": "0/30 closed trades",
+      "detail": "5/30 closed trades",
       "passed": false
     },
     "risk_gates": {
@@ -14,8 +17,8 @@
         "daily_loss_gate_passed": true,
         "daily_loss_limit": null,
         "max_consecutive_losses": 5,
-        "worst_consecutive_loss_streak": 0,
-        "worst_day_pnl": 0.0
+        "worst_consecutive_loss_streak": 1,
+        "worst_day_pnl": -4.99701951
       },
       "passed": true
     },
@@ -24,49 +27,65 @@
       "passed": true
     },
     "target_win_rate": {
-      "detail": "0.0% vs target 75.0% (expectancy 0.0)",
+      "detail": "60.0% vs target 75.0% (expectancy -0.94221188)",
       "passed": false
     }
   },
   "exit_criteria_met": false,
   "minimum_sample": 30,
   "overall": {
-    "consecutive_losses": 0,
-    "expectancy": 0.0,
-    "max_drawdown": 0.0,
+    "consecutive_losses": 1,
+    "expectancy": -0.94221188,
+    "max_drawdown": 5.35695,
     "meets_target": false,
-    "net_pnl": 0,
-    "profit_factor": 0.0,
-    "trades": 0,
-    "win_rate": 0.0
+    "net_pnl": -4.7110594,
+    "profit_factor": 0.1365,
+    "trades": 5,
+    "win_rate": 60.0
   },
   "phase": 8,
+  "progress": {
+    "closed_trades": 5,
+    "components": {
+      "both_symbols_represented": 1.0,
+      "minimum_sample": 0.0,
+      "minimum_sample_progress": 0.1667,
+      "risk_gates": 1.0,
+      "sources_separated": 1.0,
+      "target_win_rate": 0.0,
+      "win_rate_progress": 0.8
+    },
+    "minimum_sample": 30,
+    "percent": 56.7,
+    "target_win_rate": 75.0,
+    "win_rate": 60.0
+  },
   "risk_gates": {
     "consecutive_loss_gate_passed": true,
     "daily_loss_gate_passed": true,
     "daily_loss_limit": null,
     "max_consecutive_losses": 5,
-    "worst_consecutive_loss_streak": 0,
-    "worst_day_pnl": 0.0
+    "worst_consecutive_loss_streak": 1,
+    "worst_day_pnl": -4.99701951
   },
   "sources": {
     "manual": {
-      "consecutive_losses": 0,
-      "expectancy": 0.0,
-      "max_drawdown": 0.0,
-      "net_pnl": 0,
+      "consecutive_losses": 1,
+      "expectancy": -0.09912,
+      "max_drawdown": 0.09912,
+      "net_pnl": -0.09912,
       "profit_factor": 0.0,
-      "trades": 0,
+      "trades": 1,
       "win_rate": 0.0
     },
     "system": {
-      "consecutive_losses": 0,
-      "expectancy": 0.0,
-      "max_drawdown": 0.0,
-      "net_pnl": 0,
-      "profit_factor": 0.0,
-      "trades": 0,
-      "win_rate": 0.0
+      "consecutive_losses": 1,
+      "expectancy": -1.15298485,
+      "max_drawdown": 5.35695,
+      "net_pnl": -4.6119394,
+      "profit_factor": 0.1391,
+      "trades": 4,
+      "win_rate": 75.0
     },
     "unspecified": {
       "consecutive_losses": 0,
