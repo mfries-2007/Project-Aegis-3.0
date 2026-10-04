@@ -176,10 +176,13 @@ def round_trip_rate(symbol=None, entry_leg=ENTRY_TAKER,
     if taker <= 0:
         raise FeeWallError(f"no taker fee rate for {symbol!r}")
 
+    # The docstring above specifies this branch order; the code had
+    # drifted back to the pre-fix form, so ENTRY_MAKER ignored p and
+    # priced a guaranteed maker fill. "maker" and "rest" are the same
+    # intent under two names -- a post-only rest that fills at the maker
+    # rate with probability p -- so both take the probability path.
     if leg == ENTRY_TAKER:
         entry_rate = taker
-    elif leg == ENTRY_MAKER:
-        entry_rate = maker
     else:
         probability = float(maker_fill_probability)
         if not 0.0 <= probability <= 1.0:
