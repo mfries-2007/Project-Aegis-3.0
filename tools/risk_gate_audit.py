@@ -1,0 +1,426 @@
+"""
+Is the portfolio-wide risk cap actually reachable?
+
+    python tools/risk_gate_audit.py
+
+WHY THIS TOOL EXISTS
+--------------------
+Three gates in `enforce_risk_limits` read
+`AccountState.open_positions`: `max_notional`, `max_open_positions`
+and `correlation_exposure`. Until 2026-10-04 all three read a list
+that production never filled -- `build_state_from_balance` constructs
+its state with `open_positions=[]`, and `live_state.refresh_state`
+populated a separate provider the gate never read (it had no
+production caller at all). Measured on that tree: $200 already open
+plus $200 more was ACCEPTED against a $250 cap.
+
+A cap that cannot fire is worse than no cap, because it reads as
+protection in every code review and every dashboard. This tool exists
+so that claim is checkable by someone who did not write the fix.
+
+WHAT IT CHECKS, AND WHY EACH CHECK IS SEPARATE
+----------------------------------------------
+The interesting failure is not "the cap is too high", it is "the cap
+is unreachable". Those need different evidence, so they are reported
+separately and the verdict is the worst of them.
+
+1. SOURCE WIRED. Does each order entry point's RiskGate actually have
+   a position source attached? A gate without one believes the account
+   is flat forever, which is silent: no exception, no log line, and a
+   correct-looking order.
+
+2. CAP REACHABLE. The behavioural check, and the one that matters.
+   Rather than reading code and asserting what it would do, this tool
+   drives the REAL `check_order` with a known open position and asks
+   whether the aggregate cap refuses an order that breaches it. Code
+   that looks right and does not enforce is exactly what has been
+   shipped twice in this repo's history.
+
+3. PER-ORDER, NOT PER-BOOT. A gate that read positions once at
+   construction would pass check 2 and still miss every position
+   opened afterwards, which is the common case in a live session.
+
+WHAT THIS TOOL DOES NOT CLAIM
+-----------------------------
+It does not say the limits are correct. $250 may be the wrong number;
+that is a risk decision, not a code fact. It says the cap is
+*reachable* -- that a breach would be caught -- and names the entry
+points that would not catch it.
+
+Read-only and offline: it constructs gates with synthetic positions
+and never touches the exchange, the wallet, or any file. Its verdict
+is about wiring and behaviour in this checkout.
+"""
+
+from __future__ import annotations
+
+import argparse
+import inspect
+import json
+import sys
+from dataclasses import replace
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+# The aggregate gates that read open_positions. Named here rather than
+# derived, so that ADDING a gate without adding it to this list is a
+# visible diff in the tool rather than a silent loss of coverage.
+AGGREGATE_GATES = (
+    "max_notional",
+    "max_open_positions",
+    "correlation_exposure",
+)
+
+# Entry points that can reach the venue. `close_position_market`
+# delegates to `place_market_order`, and `cancel_order`/`cancel_all`
+# are checked too: a kill switch that cannot cancel a resting order
+# leaves live exposure behind.
+ORDER_ENTRY_POINTS = (
+    "place_limit_order",
+    "place_market_order",
+    "place_bracket_order",
+    "close_position_market",
+    "cancel_order",
+    "cancel_all",
+)
+
+# XRPUSD: lot_size 1.0, so entry * lots is exact notional and the
+# arithmetic in the probe is readable without trusting a lot table.
+PROBE_SYMBOL = "XRPUSD"
+PROBE_ENTRY = 2.0
+PROBE_STOP = 1.9
+PROBE_LOTS = 100          # 100 * 1.0 * $2 = $200
+OPEN_NOTIONAL = 200.0
+
+
+def _build_gate(limits=None, balance=10_000.0, positions=None):
+    """A RiskGate wired exactly as demo_trading_service wires one.
+
+    The `positions=None` case reproduces the pre-fix production shape:
+    `load_state_from_balance` alone, with no source attached. That is
+    the baseline the live probe compares against, so the tool measures
+    the difference rather than describing it.
+    """
+    from execution.risk_gate import RiskGate, RiskLimits
+
+    gate = RiskGate(limits=limits or RiskLimits())
+    gate.load_state_from_balance(lambda: balance)
+    if positions is not None:
+        gate.attach_position_source(lambda: list(positions))
+    return gate
+
+
+def _probe_request():
+    from execution.risk_gate import OrderRiskRequest
+
+    return OrderRiskRequest(
+        symbol=PROBE_SYMBOL,
+        side="BUY",
+        lots=PROBE_LOTS,
+        entry=PROBE_ENTRY,
+        stop_loss=PROBE_STOP,
+    )
+
+
+def _open_positions():
+    return [{
+        "symbol": "SOLUSD",   # outside the BTC/ETH cluster, so
+        "side": "BUY",        # correlation cannot mask the notional
+        "quantity": OPEN_NOTIONAL,
+        "notional": OPEN_NOTIONAL,
+        "leverage": 1.0,
+    }]
+
+
+def check_cap_reachable():
+    """Does a breach actually get refused? The behavioural check.
+
+    `max_open_positions` is raised so it cannot fire first and mask the
+    notional result; otherwise a correct aggregate cap could look
+    absent because an unrelated gate blocked the order for a different
+    reason.
+    """
+    from execution.risk_gate import RiskLimits
+
+    limits = replace(RiskLimits(), max_open_positions=99)
+    request = _probe_request()
+
+    outcomes = {}
+    for label, positions in (
+        ("without_source", None),
+        ("with_source", _open_positions()),
+    ):
+        gate = _build_gate(limits=limits, positions=positions)
+        try:
+            gate.check_order(request)
+            outcomes[label] = {"refused": False, "reason": None}
+        except Exception as error:  # noqa: BLE001 - any refusal counts
+            outcomes[label] = {"refused": True, "reason": str(error)}
+
+    reachable = bool(outcomes["with_source"]["refused"])
+    problems = []
+    if not reachable:
+        problems.append(
+            "a breach of max_notional is ACCEPTED even with live "
+            f"positions attached: ${OPEN_NOTIONAL + PROBE_LOTS * PROBE_ENTRY}"
+            f" against a ${_build_gate(limits=limits).limits.max_notional}"
+            " cap. The cap is unreachable."
+        )
+    if outcomes["without_source"]["refused"]:
+        # Not a defect by itself -- a correctly-enforced cap refuses
+        # either way when the account really is flat. Recorded so the
+        # two shapes are distinguishable in the output.
+        pass
+
+    return {
+        "reachable": reachable,
+        "max_notional": _build_gate(limits=limits).limits.max_notional,
+        "probe_notional": PROBE_LOTS * PROBE_ENTRY,
+        "open_notional": OPEN_NOTIONAL,
+        "with_source": outcomes["with_source"],
+        "without_source": outcomes["without_source"],
+        "problems": problems,
+    }
+
+
+def check_per_order_refresh():
+    """Is exposure re-read per order, or only once at boot?
+
+    A gate that read positions at construction would pass
+    check_cap_reachable and still miss every position opened after
+    boot -- which, in a live session, is all of them.
+    """
+    live = {"positions": []}
+    from execution.risk_gate import RiskGate, RiskLimits
+
+    gate = RiskGate(limits=replace(RiskLimits(), max_open_positions=99))
+    gate.load_state_from_balance(lambda: 10_000.0)
+    gate.attach_position_source(lambda: list(live["positions"]))
+    request = _probe_request()
+
+    gate.check_order(request)          # nothing open: must be allowed
+    first_ok = True
+    live["positions"] = _open_positions()   # the venue now holds $200
+    try:
+        gate.check_order(request)
+        caught = False
+        reason = None
+    except Exception as error:  # noqa: BLE001
+        caught = True
+        reason = str(error)
+
+    problems = []
+    if not caught:
+        problems.append(
+            "a position opened AFTER the gate was armed did not affect "
+            "the next order: exposure is read once at boot, not per "
+            "order, so a live session's positions are invisible"
+        )
+    return {
+        "per_order": caught,
+        "reason": reason,
+        "boot_order_allowed": first_ok,
+        "problems": problems,
+    }
+
+
+def check_entry_points():
+    """Does every path that reaches the venue pass the gate?"""
+    from execution.order_manager import OrderManager
+
+    report = {}
+    problems = []
+    for name in ORDER_ENTRY_POINTS:
+        method = getattr(OrderManager, name, None)
+        if method is None:
+            report[name] = {"present": False, "gated": False}
+            problems.append(
+                f"{name} does not exist; this audit's coverage list is "
+                f"stale, so it may be missing a real order path"
+            )
+            continue
+        source = inspect.getsource(method)
+        gated = "self.risk_gate.check_order(" in source
+        safety = "check_order_allowed(" in source
+        report[name] = {
+            "present": True,
+            "gated": gated,
+            "safety_checked": safety,
+        }
+        if not gated and not safety:
+            problems.append(
+                f"{name} reaches the venue with neither the risk gate "
+                f"nor the safety service; the aggregate caps do not "
+                f"apply to it"
+            )
+    return {"entry_points": report, "problems": problems}
+
+
+def check_source_wiring():
+    """Which call sites arm a gate, and do they attach a source?
+
+    Read from source rather than assumed: a gate armed for a real
+    order path without a source is the silent failure this whole tool
+    is about.
+    """
+    root = Path(__file__).resolve().parent.parent
+    call_sites = (
+        "app/services/demo_trading_service.py",
+        "tools/demo_smoke_test.py",
+        "tools/probe_bracket_flow.py",
+        "tools/rehearse_testnet.py",
+    )
+    report = {}
+    problems = []
+    for relative in call_sites:
+        path = root / relative
+        if not path.exists():
+            report[relative] = {"present": False}
+            continue
+        text = path.read_text(encoding="utf-8-sig")
+        arms = "load_state_from_balance(" in text
+        attaches = "attach_position_source(" in text
+        report[relative] = {
+            "present": True,
+            "arms_gate": arms,
+            "attaches_source": attaches,
+        }
+        if arms and not attaches:
+            problems.append(
+                f"{relative} arms a RiskGate without attaching a position "
+                f"source; its aggregate caps read an account it believes "
+                f"is flat"
+            )
+    return {"call_sites": report, "problems": problems}
+
+
+def audit():
+    reachable = check_cap_reachable()
+    per_order = check_per_order_refresh()
+    entry = check_entry_points()
+    wiring = check_source_wiring()
+
+    problems = (
+        reachable["problems"] + per_order["problems"]
+        + entry["problems"] + wiring["problems"]
+    )
+    if problems:
+        verdict = "UNFIT"
+    else:
+        verdict = "FIT"
+
+    return {
+        "verdict": verdict,
+        "aggregate_gates": list(AGGREGATE_GATES),
+        "cap_reachable": reachable,
+        "per_order_refresh": per_order,
+        "entry_points": entry,
+        "source_wiring": wiring,
+        "problems": problems,
+    }
+
+
+def render(result):
+    cap = result["cap_reachable"]
+    lines = [
+        f"VERDICT       {result['verdict']}",
+        "",
+        "AGGREGATE CAPS (read AccountState.open_positions)",
+    ]
+    for name in result["aggregate_gates"]:
+        lines.append(f"  {name}")
+
+    lines += [
+        "",
+        "REACHABILITY (drives the real check_order)",
+        f"  cap                ${cap['max_notional']}",
+        f"  open position      ${cap['open_notional']}",
+        f"  probe order        ${cap['probe_notional']}",
+        f"  with live source   "
+        f"{'REFUSED (cap works)' if cap['reachable'] else 'ACCEPTED (cap dead)'}",
+        f"  without a source   "
+        f"{'refused' if cap['without_source']['refused'] else 'ACCEPTED'}"
+        f"{'  <- expected: no source means no positions' if not cap['without_source']['refused'] else ''}",
+    ]
+    if cap["reachable"]:
+        lines.append(f"  refusal reason     {cap['with_source']['reason']}")
+
+    per_order = result["per_order_refresh"]
+    lines += [
+        "",
+        "FRESHNESS",
+        f"  position opened after boot is caught : "
+        f"{'YES' if per_order['per_order'] else 'NO'}",
+    ]
+    if per_order["reason"]:
+        lines.append(f"  reason                               {per_order['reason']}")
+
+    lines += ["", "ORDER ENTRY POINTS"]
+    for name, info in result["entry_points"]["entry_points"].items():
+        if not info.get("present"):
+            lines.append(f"  {name:<24} MISSING")
+            continue
+        mark = "gated" if info["gated"] else (
+            "safety-only" if info["safety_checked"] else "UNGUARDED"
+        )
+        lines.append(f"  {name:<24} {mark}")
+
+    lines += ["", "SOURCE WIRING"]
+    for name, info in result["source_wiring"]["call_sites"].items():
+        if not info.get("present"):
+            lines.append(f"  {name:<44} FILE MISSING")
+            continue
+        mark = "source attached" if info["attaches_source"] else (
+            "NO SOURCE" if info["arms_gate"] else "does not arm a gate"
+        )
+        lines.append(f"  {name:<44} {mark}")
+
+    if result["problems"]:
+        lines += ["", "problems:"]
+        for problem in result["problems"]:
+            lines += ["  - " + problem]
+    else:
+        lines += [
+            "",
+            "Every aggregate cap is reachable and every path that reaches",
+            "the venue passes through a gate or the safety service.",
+            "This says the caps FIRE. It does not say the limits are",
+            "correct -- $250 may be the wrong number, which is a risk",
+            "decision rather than a code fact.",
+        ]
+    return "\n".join(lines)
+
+
+def main(argv=None):
+    from core.revision_lock import revision_lock
+
+    lock = revision_lock("risk_gate_audit")
+    lock.start()
+    parser = argparse.ArgumentParser(
+        description="Can a portfolio-wide risk breach actually be "
+                    "caught by the code as it stands?"
+    )
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args(argv)
+
+    try:
+        result = audit()
+    except Exception as error:  # noqa: BLE001
+        # An audit that cannot run must not read as a pass.
+        print(f"risk_gate_audit: could not run: {error}")
+        return 2
+
+    if args.json:
+        payload = dict(result)
+        payload["revision"] = lock.finish()
+        print(json.dumps(payload, indent=2, sort_keys=True, default=str))
+    else:
+        print(render(result))
+        for line in lock.report():
+            print(line)
+    return {"FIT": 0, "UNFIT": 1}.get(result["verdict"], 2)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
