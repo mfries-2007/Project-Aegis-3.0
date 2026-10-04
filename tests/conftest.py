@@ -73,6 +73,11 @@ _REDIRECTS = (
         "execution/demo_manual_trades.jsonl",
     ),
     ("app.services.demo_trading_service", "DEMO_TRADES_PATH", "execution/demo_trades.jsonl"),
+    # The daily drawdown anchors. A test run that persisted these for
+    # real would hand the next live session a peak equity and a loss
+    # streak it never earned -- and a stale HIGH peak would refuse every
+    # order for the rest of the day.
+    ("execution.risk_state_store", "RISK_STATE_PATH", "execution/risk_state.json"),
 )
 
 

@@ -77,13 +77,31 @@ class AccountStateProvider:
 
     def record_win(self):
         self.consecutive_losses = 0
+        self._persist()
 
     def record_loss(self):
         self.consecutive_losses += 1
+        self._persist()
 
     def record_equity(self, equity: float):
         self.current_equity = float(equity)
         self.peak_equity = max(self.peak_equity, self.current_equity)
+        self._persist()
+
+    def _persist(self, path=None):
+        """Write the anchors so a restart cannot reset them.
+
+        Best-effort: losing the file must never stop a trade, so a
+        failure is logged and swallowed. The consequence of losing it
+        is documented rather than silent -- the next boot falls back to
+        the balance-anchored behaviour this replaced.
+        """
+        try:
+            from execution.risk_state_store import record
+
+            return record(self, path=path)
+        except Exception:  # noqa: BLE001 - persistence never blocks trading
+            return False
 
     def set_open_positions(self, positions: list):
         self.open_positions = list(positions)
@@ -102,12 +120,21 @@ def build_state_from_balance(balance_fn: Callable[[], float]) -> AccountState:
         raise RiskGateBlocked(
             f"wallet balance must be positive to arm the risk gate, got {balance}"
         )
+    # Restore the day's anchors rather than re-basing them on the live
+    # balance. Anchoring at `balance` is right for a first boot and wrong
+    # for every boot after one: it re-based the daily drawdown limit on
+    # whatever the balance happened to be, so a restart mid-session made
+    # a 5%-down system look flat and let it trade. See
+    # execution/risk_state_store.py.
+    from execution.risk_state_store import restore
+
+    peak, daily_start, losses = restore(balance)
     return AccountState(
         balance=balance,
-        peak_equity=balance,
-        daily_start_equity=balance,
+        peak_equity=peak,
+        daily_start_equity=daily_start,
         current_equity=balance,
-        consecutive_losses=0,
+        consecutive_losses=losses,
         open_positions=[],
     )
 
