@@ -82,6 +82,30 @@ def _wallet_available_balance(wallets):
     return 0.0
 
 
+def open_positions_reader(client):
+    """A `RiskGate.attach_position_source` callable for a signed client.
+
+    The gate's aggregate caps (max_notional, max_open_positions,
+    correlation_exposure) read `open_positions`, and a gate armed without
+    one believes the account is flat. Production wiring lives in
+    app/services/demo_trading_service; this is the same thing for the
+    tools that place real testnet orders, so none of them has to
+    re-implement the endpoint.
+
+    Returns None on failure. `RiskGate.refresh_positions` treats None as
+    "no data" and keeps the last known list, which is the safe reading:
+    a transient error must not silently reopen the cap.
+    """
+    def read():
+        payload = client.get("/v2/positions") or {}
+        rows = payload.get("result") or []
+        if not isinstance(rows, list):
+            return None
+        return _cluster_positions(rows)
+
+    return read
+
+
 def refresh_state(provider, client, journal=True):
     """
     One read-only refresh. Returns a status note string; never raises.

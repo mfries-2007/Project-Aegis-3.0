@@ -120,6 +120,10 @@ def main():
     gate.load_state_from_balance(
         lambda: _wallet_available(client)
     )
+    # Live positions, or the aggregate caps read an empty account.
+    from execution.live_state import open_positions_reader
+
+    gate.attach_position_source(open_positions_reader(client))
     manager.attach_risk_gate(gate)
 
     # ---------------- entry + close ---------------------------------

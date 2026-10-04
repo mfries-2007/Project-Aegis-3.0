@@ -84,6 +84,11 @@ def main():
     gate.load_state_from_balance(lambda: 10_000.0)
     manager.attach_risk_gate(gate)
     client = manager.client
+    # This probe places real testnet orders. Without a position source
+    # the gate's aggregate caps read an account it believes is flat.
+    from execution.live_state import open_positions_reader
+
+    gate.attach_position_source(open_positions_reader(client))
 
     reference = _reference_price(args.symbol)
     print(f"reference={reference}")

@@ -145,6 +145,13 @@ def main():
     gate = RiskGate()
     gate.load_state_from_balance(lambda: 1_000.0)
     manager.attach_risk_gate(gate)
+    # The balance above is a rehearsal constant, but positions must be
+    # real: the aggregate caps read open_positions, and a guessed
+    # balance with an empty position list is the exact combination
+    # that let a live breach through.
+    from execution.live_state import open_positions_reader
+
+    gate.attach_position_source(open_positions_reader(manager.client))
 
     def step_reference():
         from config.instruments import get_spec
