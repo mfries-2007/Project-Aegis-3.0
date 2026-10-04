@@ -402,6 +402,10 @@ def render(result):
 
 
 def main(argv=None):
+    from core.revision_lock import revision_lock
+
+    lock = revision_lock("advisory_score")
+    lock.start()
     parser = argparse.ArgumentParser(
         description="Score recorded advisories against realised trades.",
     )
@@ -423,9 +427,17 @@ def main(argv=None):
         return 2
 
     if args.json:
+        # --json must stay parseable by whatever consumes it, so the
+        # verdict rides INSIDE the document rather than after it.
+        result = dict(result)
+        result["revision"] = lock.finish()
         print(json.dumps(result, indent=2, sort_keys=True, default=str))
     else:
         print(render(result))
+        # The verdict below ("does the ML multiplier earn its place")
+        # is a claim about code that was running while it was computed.
+        for line in lock.report():
+            print(line)
     return 0 if result["clean"] else 1
 
 

@@ -253,6 +253,10 @@ def render(result):
 
 
 def main(argv=None):
+    from core.revision_lock import revision_lock
+
+    lock = revision_lock("dup_def_audit")
+    lock.start()
     parser = argparse.ArgumentParser(
         description="Report function/class definitions that shadow an "
                     "earlier definition in the same scope.",
@@ -269,9 +273,17 @@ def main(argv=None):
         return 2
 
     if args.json:
+        # --json must stay parseable by whatever consumes it, so the
+        # verdict rides INSIDE the document rather than after it.
+        result = dict(result)
+        result["revision"] = lock.finish()
         print(json.dumps(result, indent=2, sort_keys=True))
     else:
         print(render(result))
+        # A scan of a tree that moved mid-run is a scan of no
+        # particular tree. Say so rather than letting CI read it as one.
+        for line in lock.report():
+            print(line)
     return 0 if result["clean"] else 1
 
 

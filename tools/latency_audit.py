@@ -295,6 +295,10 @@ def render(result):
 
 
 def main(argv=None):
+    from core.revision_lock import revision_lock
+
+    lock = revision_lock("latency_audit")
+    lock.start()
     parser = argparse.ArgumentParser(
         description="Is the demo latency telemetry fit to use?"
     )
@@ -315,6 +319,11 @@ def main(argv=None):
     result = audit(load_rows(path))
     result["path"] = str(path)
     print(render(result))
+    # The audit reads code (latency.py, demo_recorder.py) and a journal
+    # other writers append to. If the tree moved while it ran, the
+    # findings describe no single revision and must not be read as one.
+    for line in lock.report():
+        print(line)
     # FIT exits 0. UNFIT exits 1: this is a real, actionable finding, not
     # an absence of data. NO_DATA exits 2.
     return {"FIT": 0, "UNFIT": 1}.get(result["verdict"], 2)
