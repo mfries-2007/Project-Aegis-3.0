@@ -56,11 +56,21 @@ class TestCurrentTreeIsFit:
             "testing nothing"
         )
 
-    def test_a_gate_without_a_source_still_accepts_the_probe(self):
-        """The baseline. This is the pre-fix production shape, and it is
-        what makes the 'with source' result meaningful."""
+    def test_a_gate_without_a_source_REFUSES_the_probe(self):
+        """The baseline, now inverted by f9ca0b3.
+
+        A gate with no position source no longer sizes an opening order
+        at all -- it refuses before the caps are even consulted. So
+        'without source' must refuse, and for the RIGHT reason: a
+        refusal that happened to coincide with the cap would make the
+        'with source' comparison meaningless.
+        """
         cap = audit_mod.check_cap_reachable()
-        assert cap["without_source"]["refused"] is False
+        assert cap["without_source"]["refused"] is True, (
+            "a gate with no position source accepted an opening order; "
+            "the aggregate caps are being read against a false flat"
+        )
+        assert "no position source attached" in cap["without_source"]["reason"]
 
     def test_freshness_is_checked(self):
         assert audit_mod.check_per_order_refresh()["per_order"] is True
