@@ -479,6 +479,55 @@ class StrategyEngine:
             if normalized["valid"]:
                 candidates.append(normalized)
 
+                # -------------------------------------------------
+                # ML ADVISORY JOURNAL (the end-to-end link)
+                # -------------------------------------------------
+                #
+                # `learning/advisor.record_advice` had NO production
+                # caller. It advises on one candidate and appends the
+                # answer to data/learning/advisories.jsonl so it can be
+                # audited later against what actually happened. With
+                # nothing calling it, the file stayed empty: the model
+                # was never consulted on a live candidate, and the
+                # analogue lookup never received new material to match
+                # against. Every function in learning/advisor.py was
+                # reachable only from tools/ and tests.
+                #
+                # The symbol is an ARGUMENT to evaluate(), not a key of
+                # `analysis` -- one shared engine rotates across symbols.
+                # Copying `analysis` alone journals symbol=null on every
+                # row, and a null symbol matches no historical trade, so
+                # every recorded answer silently degrades to the loosest
+                # basis available. It is set explicitly here for that
+                # reason, and a regression guard pins the literal.
+                #
+                # Never allowed to raise: a trading path must not fail
+                # because an advisory could not be recorded. The advisor
+                # already swallows its own failures; this guards the
+                # import and the call itself.
+                #
+                # Cost: the advisor caches its record store (30s, keyed on
+                # the store's signature) precisely because this runs once
+                # per candidate per bar. See learning/advisor.py
+                # "Record cache -- this runs inside the candidate loop".
+                ml_candidate = dict(normalized)
+                ml_candidate["symbol"] = symbol
+                # Same trap as the symbol, one field over: the regime is
+                # known here (`regime` above resolves it off analysis)
+                # but is not a key of the normalised candidate, so
+                # journalling the candidate alone records regime=null and
+                # every advisory is silently regime-blind. `advise()`
+                # conditions its analogue lookup on regime, so this is
+                # the difference between a matched row and the loosest
+                # available basis.
+                ml_candidate["regime"] = analysis.get("regime")
+                try:
+                    from learning.advisor import record_advice
+
+                    record_advice(ml_candidate)
+                except Exception:  # noqa: BLE001 - advisory never blocks
+                    pass
+
         # -------------------------------------------------
         # DEBUG (gated: backtests keep the evidence trail; live ticks
         # print nothing unless AEGIS_DEBUG=1 — was 26 MB/day of stdout)
