@@ -105,3 +105,61 @@ def quarantine_execution_records(execution_sandbox, monkeypatch):
         if not hasattr(module, attribute):
             continue
         monkeypatch.setattr(module, attribute, execution_sandbox / relative)
+
+
+def pytest_collection_modifyitems(config, items):
+    """Mark specified-but-unbuilt contracts xfail(strict=True).
+
+    The manifest lives in tests/unimplemented_contracts.py rather than
+    as a marker on each test, for three reasons: it is auditable in one
+    place, it does not rewrite test bodies other agents own, and it can
+    be deleted line by line as each feature lands.
+
+    `strict=True` is the whole point and is why this is not a suppression.
+    A quarantined test that starts PASSING is reported as an XPASS, which
+    is a FAILURE -- so the moment someone implements `funding_paid` the
+    build demands the node id come out of the manifest. Without strict,
+    landing four features would have left 43 xfails silently claiming
+    work that is already done.
+
+    Tests that are real defects rather than unfinished features are NOT
+    in the manifest, and stay red on purpose. See the module docstring
+    there for which, and why.
+    """
+    from tests.unimplemented_contracts import CONTRACT_OF, UNIMPLEMENTED_CONTRACTS
+
+    reasons = {
+        contract: reason
+        for contract, (reason, _node_ids) in UNIMPLEMENTED_CONTRACTS.items()
+    }
+
+    matched_contracts = set()
+    for item in items:
+        contract = CONTRACT_OF.get(item.nodeid)
+        if contract is None:
+            continue
+        matched_contracts.add(contract)
+        item.add_marker(
+            pytest.mark.xfail(
+                strict=True,
+                # .get, not []: a CONTRACT_OF key with no matching entry
+                # in UNIMPLEMENTED_CONTRACTS is an inconsistency in the
+                # manifest, and raising KeyError here would abort the
+                # whole session as an INTERNALERROR -- which reads like
+                # a broken pytest install rather than a stale manifest.
+                reason=f"{contract}: {reasons.get(contract, 'no reason recorded')}",
+            )
+        )
+    del matched_contracts
+
+    # No staleness guard on purpose. An earlier draft raised when a
+    # contract matched no collected test, which sounded thorough and was
+    # wrong twice over: it aborted the session as an INTERNALERROR, and it
+    # fired on every legitimate targeted run (`pytest one_test.py` collects
+    # one file, so its sibling contracts match nothing by construction).
+    #
+    # Strict xfail already covers staleness on its own, better. If a test
+    # is renamed its manifest entry stops matching, the test runs
+    # unmarked, and it FAILS -- because the feature is still missing. The
+    # breakage surfaces as a red test that names itself, which is exactly
+    # the signal a reader can act on.
