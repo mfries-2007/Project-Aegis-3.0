@@ -25,6 +25,13 @@ _KILL_SWITCH_NOTE = (
     "re-enable (after arming again if needed)."
 )
 
+# The provenance stamp for fills this service records. Paper has no
+# exchange to charge it, so its commission is derived from the modelled
+# rate rather than observed -- see realised_fee_capture below and
+# learning/realised_fee_tier.py, which discards anything not stamped
+# "exchange".
+PAPER_PROVENANCE = "paper_engine"
+
 
 class ExecutionSafetyService:
     """Owns the app's view of the execution layer's safety controls."""
@@ -180,6 +187,24 @@ class ExecutionSafetyService:
 
             leg = str(fill.pop("leg", None) or fill.get("role") or "fill")
             lot = fill.get("lot_size")
+            # Provenance is stamped HERE, by the sanctioned writer, rather
+            # than left to each caller to remember.
+            #
+            # This file is one of only three allowed to reach the
+            # execution layer, and paper trading is the only thing that
+            # calls realised_fee_capture. A paper fill's commission was
+            # DERIVED from the modelled fee rate, so its ratio to the
+            # model is 1.0 by construction -- admitting those rows into
+            # the measured tier could only ever reproduce the
+            # assumption. learning/realised_fee_tier.py already discards
+            # anything whose provenance is not "exchange", so an
+            # unstamped paper row is both counted as evidence and
+            # indistinguishable from a caller who simply forgot.
+            #
+            # setdefault, not overwrite: a caller that genuinely has a
+            # venue fill keeps its own stamp.
+            fill.setdefault("provenance", PAPER_PROVENANCE)
+            provenance = fill.get("provenance")
             row = dict(fill, id=fill.get("position_id"))
             try:
                 size = float(row.get("size"))
@@ -190,6 +215,10 @@ class ExecutionSafetyService:
                 pass
             return realised_fees.capture(
                 [row], fill.get("symbol"), lot, leg,
+                # capture() writes the provenance into the journal row,
+                # so passing it only inside the fill payload would be
+                # dropped by the very function that writes the record.
+                provenance=provenance,
             )
         except Exception:  # noqa: BLE001 - fee capture never breaks a trade
             return None

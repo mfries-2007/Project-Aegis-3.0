@@ -70,12 +70,6 @@ UNIMPLEMENTED_CONTRACTS = {
             "tests/test_funding_wiring.py::TestJournalPathReportsFundingAdditively::test_unrecognised_side_is_unpriceable_not_free",
         ),
     ),
-    "paper_provenance": (
-        "PAPER_PROVENANCE does not exist in app.services.execution_safety_service, so paper-engine fills cannot be stamped as distinct from venue fills.",
-        (
-            "tests/test_fee_tier_wiring.py::TestOneWriterThreePaths::test_paper_path_stamps_its_provenance",
-        ),
-    ),
     "maker_recost_single_source": (
         "tools/maker_recost.py duplicates FEE_TO_RISK_MAX as a local literal and hardcodes the maker/taker floors instead of importing decision.risk.fee_wall.min_stop_fraction, so the measurement can silently drift from the wall it measures.",
         (
@@ -130,7 +124,6 @@ CONTRACT_OF = {
     "tests/test_funding_wiring.py::TestFundingSurvivesIntoTheExport::test_written_export_carries_funding_on_every_trade": "funding_journal",
     "tests/test_funding_wiring.py::TestFundingSurvivesIntoTheExport::test_exported_pnl_is_already_net_of_funding": "funding_journal",
     "tests/test_funding_wiring.py::TestFundingSurvivesIntoTheExport::test_export_marks_an_unpriced_run_rather_than_looking_clean": "funding_journal",
-    "tests/test_fee_tier_wiring.py::TestOneWriterThreePaths::test_paper_path_stamps_its_provenance": "paper_provenance",
     "tests/test_fee_wall_maker_floor.py::TestMakerRecostDelegates::test_recost_floors_match_the_gate": "maker_recost_single_source",
     "tests/test_fee_wall_maker_floor.py::TestMakerRecostDelegates::test_recost_imports_the_gate_not_a_copy": "maker_recost_single_source",
     "tests/test_fee_wall_maker_floor.py::TestMakerRecostDelegates::test_recost_floor_is_not_the_naive_formula": "maker_recost_single_source",
