@@ -10,10 +10,27 @@ it. They are marked xfail(strict=True) by conftest so that:
     node id is deleted from here, so landing a feature cannot leave a
     stale xfail claiming the work is still outstanding.
 
+READ THIS BEFORE TRUSTING THE QUARANTINE AS CI PROTECTION
+--------------------------------------------------------
+As of 2026-10-05 every test file still listed below is UNTRACKED in
+git: tests/test_funding_wiring.py (20 node ids),
+tests/test_collection_admission.py (14) and
+tests/test_fvg_min_stop_filter.py (3) are not committed. They are not
+gitignored either -- they were simply never added.
+
+So on a CI runner that checks out this branch, those files do not
+exist, there is nothing to quarantine, and this manifest protects
+nothing there. It is a local-workstation guard until those tests are
+committed. Treating "37 xfailed" as "the build enforces these" would
+be wrong: the enforced number today is the 5 deliberately-red defects
+below, plus whatever is not in git at all.
+
+There are 52 untracked .py files in the tree, so this is not limited
+to tests -- config/funding_rates.py and learning/advisor.py among them.
+
 Deliberately NOT listed, because these are real defects rather than
 unfinished features and must stay red until fixed:
 
-  * tests/test_fee_tier_wiring.py::TestFxIsNeutral::test_execution_still_reexports_them
   * tests/test_learning_advisor.py::TestFeedPathIsWired::test_engine_evaluation_writes_an_advisory_row
   * tests/test_learning_advisor.py::TestFeedPathIsWired::test_symbol_only_argument_is_still_threaded
   * tests/test_maker_aware_fee_wall.py::TestMakerFloorArithmetic::test_maker_entry_floor_is_the_requested_value
