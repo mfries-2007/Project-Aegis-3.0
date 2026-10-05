@@ -15,9 +15,12 @@ touching the file is unconditional; cancel-all is attempted when
 credentials and arming permit, and recorded either way.
 """
 
+import logging
 import os
 
 from execution.safety import ExecutionBlocked, ExecutionSafety, kill_switch_present
+
+logger = logging.getLogger(__name__)
 
 _KILL_SWITCH_NOTE = (
     "Kill switch is a plain file: data/execution/KILL_SWITCH. "
@@ -181,6 +184,26 @@ class ExecutionSafetyService:
         by 1000 and inflates the measured fee rate exactly 1000x --
         which is what produced the bogus "24x the modelled rate"
         reading config/instruments.py warns about at import.
+
+        WHY THE EXCEPT BELOW LOGS (2026-10-05)
+        --------------------------------------
+        "Never break a trade" is the right rule here and it is kept:
+        the call still returns None rather than propagating. But a
+        SILENT one is not the same contract. This body used to swallow
+        every exception with a bare `except Exception: return None`,
+        and the consequence is now worth recording: when
+        `realised_fees.capture` gained a `provenance` parameter, this
+        call site kept passing it and raised TypeError -- which the bare
+        except destroyed. The advisory fee feed died, no row was ever
+        written, and the tests that guard it failed with
+        `KeyError: 'fills'`, i.e. "capture was never called". That is
+        actively misleading: capture WAS called, it raised, and the
+        journal simply stopped growing with nothing anywhere saying so.
+
+        So the failure is logged. The measured fee tier is derived from
+        this journal, and a feed that dies quietly is how a tier starts
+        disagreeing with the exchange with no evidence of when it
+        stopped being true.
         """
         try:
             from execution import realised_fees
@@ -220,7 +243,20 @@ class ExecutionSafetyService:
                 # dropped by the very function that writes the record.
                 provenance=provenance,
             )
-        except Exception:  # noqa: BLE001 - fee capture never breaks a trade
+        except Exception as error:  # noqa: BLE001 - never break a trade
+            # Still swallowed -- a fill that already happened must not be
+            # failed by a broken measurement path -- but LOUD, because
+            # this journal is the input to the measured fee tier and a
+            # dead advisory feed is otherwise indistinguishable from a
+            # quiet one.
+            logger.warning(
+                "realised fee capture FAILED for %s leg=%s: %s: %s -- "
+                "no row was appended to the realised-fee journal, so the "
+                "measured fee tier is now missing this fill",
+                fill.get("symbol"), fill.get("leg"),
+                type(error).__name__, error,
+                exc_info=True,
+            )
             return None
 
     # -------------------------------------------------

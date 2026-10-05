@@ -178,3 +178,151 @@ def test_status_note_after_engage(isolated):
     service = service_module.execution_safety_service
     service.engage_kill_switch(reason="test")
     assert "KILL_SWITCH" in service.status_note()
+
+
+# ---------------------------------------------------------------------
+# The advisory fee feed
+# ---------------------------------------------------------------------
+# `realised_fee_capture` must never break a trade that already happened,
+# so it swallows. It must NOT swallow SILENTLY, and until 2026-10-05 it
+# did: when `realised_fees.capture` grew its `provenance` parameter this
+# call site kept passing it and raised TypeError, the bare except ate
+# it, and the journal simply stopped growing. The tests that guard this
+# failed with `KeyError: 'fills'` -- which reads as "capture was never
+# called", when in fact it was called, it raised, and the row was lost.
+#
+# The measured fee tier is DERIVED from this journal, so a feed that dies
+# quietly is how a configured rate starts disagreeing with the exchange
+# with no evidence of when it stopped being true.
+
+
+def _broken_capture(*args, **kwargs):
+    raise TypeError(
+        "capture() got an unexpected keyword argument 'provenance'"
+    )
+
+
+def test_fee_capture_failure_is_logged_not_swallowed_silently(
+    isolated, monkeypatch, caplog
+):
+    """The load-bearing assertion: the failure is OBSERVABLE."""
+    import execution.realised_fees as realised_fees
+
+    monkeypatch.setattr(realised_fees, "capture", _broken_capture)
+    service = service_module.execution_safety_service
+
+    with caplog.at_level("WARNING"):
+        result = service.realised_fee_capture(
+            leg="entry", symbol="BTCUSD", price=64000.0, size=1.0,
+            commission=37.76, commission_currency="USD",
+            role="taker", lot_size=0.001, position_id="p1",
+        )
+
+    # The never-raise contract is PRESERVED: the trade is not failed.
+    assert result is None
+
+    # And the death is reported. Without this, a signature drift is
+    # indistinguishable from a quiet feed.
+    warnings = [
+        record for record in caplog.records
+        if record.levelname == "WARNING"
+    ]
+    assert warnings, (
+        "realised_fee_capture swallowed the failure with no log line; a "
+        "dead advisory fee feed must announce itself"
+    )
+    message = warnings[0].getMessage()
+    assert "BTCUSD" in message
+    assert "TypeError" in message
+    assert "realised-fee journal" in message
+
+
+def test_fee_capture_does_not_log_when_it_succeeds(
+    isolated, monkeypatch, caplog
+):
+    """The other direction, and the one a naive fix breaks.
+
+    Logging unconditionally would train everyone to ignore the warning,
+    which is the same failure as never logging.
+    """
+    import execution.realised_fees as realised_fees
+
+    seen = {}
+
+    def good_capture(fills, symbol, lot_size, leg, path=None,
+                     provenance=None):
+        seen.update(fills=fills, symbol=symbol, leg=leg,
+                    provenance=provenance)
+        return {"time": "t", "symbol": symbol, "leg": leg}
+
+    monkeypatch.setattr(realised_fees, "capture", good_capture)
+    service = service_module.execution_safety_service
+
+    with caplog.at_level("WARNING"):
+        result = service.realised_fee_capture(
+            leg="entry", symbol="BTCUSD", price=64000.0, size=1.0,
+            commission=37.76, commission_currency="USD",
+            role="taker", lot_size=0.001, position_id="p1",
+        )
+
+    assert result is not None
+    assert seen["symbol"] == "BTCUSD"
+    assert seen["provenance"] == service_module.PAPER_PROVENANCE
+    assert [
+        record for record in caplog.records
+        if record.levelname == "WARNING"
+    ] == []
+
+
+def test_fee_capture_converts_base_units_to_contracts(
+    isolated, monkeypatch
+):
+    """1 BTC must not be measured as 0.001 BTC of notional.
+
+    Paper reports size in base units; venue fills report contracts. The
+    conversion lives here, once, and this pins that it still runs --
+    it is the other half of what this path is responsible for.
+    """
+    import execution.realised_fees as realised_fees
+
+    seen = {}
+
+    def good_capture(fills, symbol, lot_size, leg, path=None,
+                     provenance=None):
+        seen.update(fills=list(fills), lot_size=lot_size)
+        return {"ok": True}
+
+    monkeypatch.setattr(realised_fees, "capture", good_capture)
+    service = service_module.execution_safety_service
+
+    service.realised_fee_capture(
+        leg="entry", symbol="BTCUSD", price=64000.0, size=1.0,
+        commission=37.76, commission_currency="USD",
+        role="taker", lot_size=0.001, position_id="p1",
+    )
+    assert seen["fills"][0]["size"] == pytest.approx(1000.0)
+
+
+def test_fee_capture_leaves_size_alone_when_lot_is_zero(
+    isolated, monkeypatch
+):
+    """A zero lot must not divide. Guarded, not raised -- a fill already
+    happened and must not be failed by a bad lot_size."""
+    import execution.realised_fees as realised_fees
+
+    seen = {}
+
+    def good_capture(fills, symbol, lot_size, leg, path=None,
+                     provenance=None):
+        seen.update(fills=list(fills))
+        return {"ok": True}
+
+    monkeypatch.setattr(realised_fees, "capture", good_capture)
+    service = service_module.execution_safety_service
+
+    service.realised_fee_capture(
+        leg="entry", symbol="BTCUSD", price=64000.0, size=1.0,
+        commission=1.0, commission_currency="USD",
+        role="taker", lot_size=0.0, position_id="p1",
+    )
+    assert seen["fills"][0]["size"] == pytest.approx(1.0)

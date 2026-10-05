@@ -229,7 +229,7 @@ class TestUnitConversion:
 
         captured = {}
 
-        def fake_capture(fills, symbol, lot, leg, path=None):
+        def fake_capture(fills, symbol, lot, leg, path=None, provenance=None):
             captured.update(fills=fills, symbol=symbol, lot=lot, leg=leg)
             return None
 
@@ -261,8 +261,10 @@ class TestUnitConversion:
         captured = {}
         import execution.realised_fees as module
         original = module.capture
-        module.capture = lambda fills, symbol, lot, leg, path=None: (
-            captured.update(fills=fills) or None
+        module.capture = (
+            lambda fills, symbol, lot, leg, path=None, provenance=None: (
+                captured.update(fills=fills) or None
+            )
         )
         try:
             execution_safety_service.realised_fee_capture(

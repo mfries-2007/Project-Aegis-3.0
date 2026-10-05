@@ -141,6 +141,20 @@ def share_columns(candidate, symbol):
     schedule exactly meets FEE_TO_RISK_MAX. ``None`` there means no fill
     rate rescues the geometry -- the stop is narrower than even a
     guaranteed maker entry can carry.
+
+    THE MAKER COLUMN IS PRICED AT p = 1.0, AND THAT IS THE POINT
+    -----------------------------------------------------------
+    `fee_share_of_risk` defaults `maker_fill_probability` to 0.0,
+    which is correct for its other callers and wrong for this one. At
+    p = 0 a maker rest NEVER fills, so the entry leg is charged at the
+    taker rate and `share_maker` comes back EXACTLY equal to
+    `share_taker`: the bracket collapses, the tool reports that maker
+    and taker cost the same thing, and `required_fill_p` is solved
+    against a "maker" column that was never a maker column.
+
+    That is the fee-leg trap this tool exists to measure, and it was
+    reproducing it. A bracket has to be the two ENDS of the fill-rate
+    range -- guaranteed fill and no fill -- or it is not a bracket.
     """
     stop_distance = abs(candidate["price"] - candidate["structural_sl"])
     if stop_distance <= 0:
@@ -148,7 +162,7 @@ def share_columns(candidate, symbol):
     return {
         "share_maker": fee_share_of_risk(
             candidate["price"], stop_distance, symbol=symbol,
-            entry_leg="maker"),
+            entry_leg="maker", maker_fill_probability=1.0),
         "share_taker": fee_share_of_risk(
             candidate["price"], stop_distance, symbol=symbol,
             entry_leg="taker"),

@@ -183,15 +183,31 @@ def test_overlap_purge_is_opt_in_and_default_unchanged():
 def test_leakage_unknown_without_holding_periods():
     """No holding period means the answer is UNKNOWN, not 'safe'.
 
-    The original test records carry only closed_at, so every label
-    collapses to a point and overlap cannot be assessed. Reporting True
-    there would be an unearned claim.
+    `holding_minutes=None` is the load-bearing part. The shared `_record`
+    helper grew a `holding_minutes` field after this test was written,
+    so calling it plainly gave every record a 40-minute hold -- overlap
+    became measurable, `have_holding` flipped to True, and the fold
+    plan correctly reported a leak. That is the system working; the test
+    had stopped describing the case it names. Blanket-removing the field
+    from the helper instead would have quietly changed every other test
+    in this file that relies on it being present.
     """
     records = [
-        _record(trade_id=index, closed_at=f"2026-09-18T10:{index - 1:02d}:00")
+        _record(
+            trade_id=index,
+            closed_at=f"2026-09-18T10:{index - 1:02d}:00",
+            holding_minutes=None,
+        )
         for index in range(1, 61)
     ]
     frame, _ = trainer.build_frame(records)
+    eligible = frame[frame["eligible"]]
+    # Precondition: overlap is genuinely unmeasurable here, so the
+    # None below is UNKNOWN rather than a passing result.
+    assert eligible["log_holding_minutes"].isna().all()
+    _minutes, have_holding = trainer._holding_minutes(eligible)
+    assert have_holding is False
+
     plan, _ = trainer.expanding_time_folds(frame, folds=3)
 
     assert all(fold["leakage_safe"] is None for fold in plan)

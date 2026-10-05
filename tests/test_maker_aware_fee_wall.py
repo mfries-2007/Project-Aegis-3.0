@@ -71,9 +71,38 @@ class TestMakerFloorArithmetic:
     def test_maker_entry_floor_is_the_requested_value(self):
         # 0.3304% of price, NOT the 0.1888% a 2 x maker round trip
         # would give. The exit leg is taker.
+        #
+        # `maker_fill_probability=1.0` is not decoration and it was
+        # previously missing, which made this test assert the fee-leg
+        # trap: at the default p=0.0 a maker rest never fills, so the
+        # entry leg is charged TAKER and the "maker floor" silently
+        # equals the taker floor. Two tests below this one
+        # (test_rest_at_p_zero_equals_the_taker_floor) pins exactly that
+        # behaviour, so the two could never both hold. Asking for a
+        # maker entry means saying the fill probability.
         assert MAKER_ENTRY_FLOOR == pytest.approx(0.003304, abs=1e-6)
-        assert min_stop_fraction(entry_leg=ENTRY_MAKER) == pytest.approx(
+        assert min_stop_fraction(
+            entry_leg=ENTRY_MAKER, maker_fill_probability=1.0
+        ) == pytest.approx(
             MAKER_ENTRY_FLOOR, abs=1e-12
+        )
+
+    def test_a_maker_entry_at_p_zero_is_the_taker_floor(self):
+        """The trap itself, pinned from the other side.
+
+        This is what `min_stop_fraction(entry_leg=ENTRY_MAKER)` used to
+        be assumed to mean. It does not mean it: at p=0 the maker leg
+        costs the taker rate, so a caller who forgets the probability
+        overstates the maker floor by ~43% and concludes no maker
+        geometry is viable when plenty of it is.
+        """
+        assert min_stop_fraction(entry_leg=ENTRY_MAKER) == pytest.approx(
+            LEGACY_TAKER_FLOOR, abs=1e-12
+        )
+        assert min_stop_fraction(entry_leg=ENTRY_MAKER) > (
+            min_stop_fraction(
+                entry_leg=ENTRY_MAKER, maker_fill_probability=1.0
+            )
         )
 
     def test_pure_maker_round_trip_is_the_wrong_number(self):
