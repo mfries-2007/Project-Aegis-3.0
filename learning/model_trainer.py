@@ -1056,6 +1056,56 @@ def null_model_baseline(frame, folds=WALK_FORWARD_FOLDS,
     }
 
 
+def trial_accounting_for(report):
+    """How much searching produced this OOS AUC. ADVISORY, never blocking.
+
+    Deliberately NOT a gate. `gate_verdict` is the ship decision, and
+    adding a trial term to it would stop models shipping on a criterion
+    nobody has calibrated against the recorded baselines -- the same
+    mistake as flipping `purge_overlaps` in `expanding_time_folds`. So
+    this computes the number, records it in the model metadata where
+    every consumer of a shipped model can see it, and leaves the verdict
+    alone. An owner who wants it enforced has a number to enforce.
+
+    THE TRIALS ACTUALLY COUNTED
+    ---------------------------
+    Feature selection. `_selection_mask` picks the top-cap features by
+    |correlation| with the label, INSIDE each fold, so the model is the
+    best of N candidate features per fold and the reported OOS figure is
+    the best of that across every evaluated fold. That search is real
+    and countable, so it is what this counts.
+
+    WHAT IS NOT COUNTED, AND WHY IT MATTERS
+    ----------------------------------------
+    No Deflated Sharpe, and the reason is recorded rather than papered
+    over: a DSR needs the Sharpe of every configuration tried on the
+    same data, and nothing in this pipeline stores that set.
+    `backtesting/sensitivity.py` and `backtesting/fast_sweep.py` DO
+    store one Sharpe per grid cell and deflate correctly -- which is why
+    a DSR-shaped number here would be a fabrication rather than an
+    omission.
+    """
+    from learning import trial_accounting
+
+    folds = int(report.get("folds_evaluated") or 0) or WALK_FORWARD_FOLDS
+    candidates = len(NUMERIC_FEATURES) + len(CATEGORICAL_FEATURES)
+    trials = candidates * folds
+    block = trial_accounting.describe(trials)
+    block["feature_candidates"] = candidates
+    block["folds"] = folds
+    block["counted"] = (
+        "best-of-N feature selection per fold, across every evaluated "
+        "fold"
+    )
+    block["not_counted"] = (
+        "threshold sweeps, strategy searches and any manual iteration "
+        "done outside this pipeline are invisible here, so this trial "
+        "count is a LOWER BOUND on the searching actually performed"
+    )
+    block["blocking"] = False
+    return block
+
+
 def gate_verdict(report):
     """Ship gates (ML_PIPELINE.md): True only when all hold."""
     oos_auc = report.get("oos_auc")
@@ -1162,6 +1212,7 @@ def train_nightly(records=None, database=None, folds=WALK_FORWARD_FOLDS):
         )
     report["null_model"] = null
     ship, reasons = gate_verdict(report)
+    trials_block = trial_accounting_for(report)
     importance = (report.get("permutation_importance") or [])[:12]
     metadata.update(
         {
@@ -1171,6 +1222,9 @@ def train_nightly(records=None, database=None, folds=WALK_FORWARD_FOLDS):
             "folds_evaluated": report.get("folds_evaluated", 0),
             "permutation_importance": importance,
             "null_model": null,
+            # Recorded beside every shipped model. Advisory -- see the
+            # function docstring for why this is NOT a ship gate.
+            "trial_accounting": trials_block,
             "ship": ship,
             "ship_reasons": reasons,
         }

@@ -19,11 +19,18 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from core.paths import DATA_DIR
+from learning import trial_accounting
 
 EVIDENCE_PATH = DATA_DIR / "learning" / "evidence.json"
 
 MINIMUM_TRADES = 50
 TARGET_WIN_RATE = 80.0
+
+# Kept explicit and named because TARGET_WIN_RATE is NOT the bar any
+# longer. It is the raw win rate a group must clear; on top of that the
+# group has to survive having been the best of `trials` of them. See
+# learning/trial_accounting.py for why one constant cannot serve both
+# one group examined and four hundred.
 
 
 def _metrics(records):
@@ -89,14 +96,30 @@ def build_evidence(
         )
 
     report_groups = {}
+    # Every group in this table is a trial. Calling the best of them a
+    # winner without saying how many were examined is the whole bug.
+    trials = len(groups)
     for (strategy, regime, symbol), entries in sorted(groups.items()):
         records_in_group = [record for record, _ in entries]
         metrics = _metrics(records_in_group)
         reliable = metrics["trades"] >= minimum_trades
+        # TRIAL ACCOUNTING (2026-10-05). Additional term, not a
+        # replacement: the win rate and expectancy gates still stand,
+        # and every number is still reported, so a reader can see which
+        # gate a group failed. This can only ever REMOVE groups that
+        # the old flat 80% would have accepted -- it is a tightening,
+        # never a loosening dressed as rigour.
+        trials_block = trial_accounting.describe(
+            trials,
+            wins=metrics["wins"],
+            observations=metrics["trades"],
+        )
+        survives_trials = bool(trials_block["best_of_n"]["significant"])
         validated = (
             reliable
             and metrics["win_rate"] >= target_win_rate
             and metrics["expectancy"] > 0
+            and survives_trials
         )
         source_counts = {}
         for _, source in entries:
@@ -110,6 +133,17 @@ def build_evidence(
             "minimum_trades": minimum_trades,
             "target_win_rate": target_win_rate,
             "reliable": reliable,
+            # The trial-adjusted bar is what a hand-checkable reader
+            # wants next to the raw target: "the best of N clears X% by
+            # luck alone".
+            "trials": trials,
+            "trials_survived": survives_trials,
+            "best_of_n_significance": trials_block["best_of_n"][
+                "significance"
+            ],
+            "expected_best_win_rate": trials_block[
+                "expected_best_win_rate"
+            ],
             "validated": validated,
         }
 
@@ -143,6 +177,14 @@ def build_evidence(
         ),
         "minimum_trades": minimum_trades,
         "target_win_rate": target_win_rate,
+        "trials": trials,
+        "trials_note": (
+            f"{trials} strategy|regime|symbol group(s) were examined. "
+            "TARGET_WIN_RATE is the RAW bar; every group is also scored "
+            "against the best of this many by chance alone. No Deflated "
+            "Sharpe: the learning pipeline records no per-configuration "
+            "trial Sharpe to deflate against."
+        ),
         "groups": report_groups,
         "source_comparison": source_comparison,
         "out_of_sample": {
