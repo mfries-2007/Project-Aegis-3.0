@@ -1,0 +1,50 @@
+# Line endings that CI depends on.
+#
+# WHY THIS FILE EXISTS
+# --------------------
+# A heredoc in .github/workflows/tests.yml parsed differently under CRLF
+# than under LF. The safety gate's "no code deletes the kill switch"
+# step FAILED ON A CLEAN TREE, reporting an error against an empty
+# filename, because a backslash that was supposed to continue a line
+# was followed by \r instead of a newline and so did not continue it.
+# The build that exists to catch a manually-cleared kill switch was
+# crying wolf, and a safety gate that cries wolf gets muted -- which is
+# worse than having no gate at all.
+#
+# The workflow blob was LF while the Windows working copy was CRLF, so
+# it passed locally and would have failed on the runner. A gate whose
+# verdict depends on which machine checked it out is not a gate.
+#
+# eol=lf makes the working copy LF everywhere, not just in the
+# repository, so a Windows developer and a Linux runner execute
+# byte-identical scripts.
+#
+# `* text=auto` first lets git detect binary files (candles, exports,
+# .exe, .db) and leave them alone. Without it, forcing text on the
+# specific patterns below would still be safe -- those extensions are
+# text -- but a blanket `* text` would corrupt binaries, so detection
+# stays on and the explicit rules narrow it.
+
+* text=auto
+
+*.yml   text eol=lf
+*.yaml  text eol=lf
+*.sh    text eol=lf
+*.py    text eol=lf
+
+# Data and fixtures that are read as text but are appended to by
+# long-running processes on Windows. LF here is deliberate: the code
+# that parses these reads lines, and a mixed-ending file is exactly
+# what produced the "torn final line" handling in
+# execution/realised_fees.py and execution/maker_state.py.
+*.json      text eol=lf
+*.jsonl     text eol=lf
+*.md        text eol=lf
+*.txt       text eol=lf
+*.cfg       text eol=lf
+*.toml      text eol=lf
+*.ini       text eol=lf
+
+# Batch files are the exception: cmd.exe cannot read LF reliably, and
+# the repo's .bat helpers are only ever run by Windows.
+*.bat text eol=crlf
