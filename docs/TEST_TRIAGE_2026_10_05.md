@@ -6,10 +6,15 @@
 > were built. Current state of these 10 files: **5 failed / 183 passed / 37
 > xfailed** (was 49 failed / 176 passed).
 >
-> Built and removed from the quarantine:
-> `phase16_fx_rate` (2), `paper_provenance` (1), `maker_recost_single_source`
-> (3), plus the FX de-duplication in `execution/realised_fees.py` that was a
-> real defect rather than a contract.
+> Built and removed from the quarantine: `paper_provenance` (1) and
+> `maker_recost_single_source` (3).
+>
+> **`phase16_fx_rate` was built, then reverted** — see below. It depends on
+> `config/fx.py`, which is untracked, and a tracked module importing it makes
+> a clean CI checkout die with ModuleNotFoundError before any assertion runs.
+> The same blocked the FX de-duplication in `execution/realised_fees.py`, so
+> that is a real defect still red and unfixed, not a completed fix. Commit
+> `config/fx.py` and both land in minutes.
 >
 > Still red, deliberately, because they are real defects and not unfinished
 > features — see the manifest docstring for the node ids:

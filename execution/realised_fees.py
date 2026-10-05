@@ -56,15 +56,7 @@ from core.paths import DATA_DIR
 ASSUMED_COMMISSION_CURRENCY = "INR"
 
 # INR per 1 USD. Deliberately has no default: see module docstring.
-#
-# Re-exported from config.fx rather than re-declared. Both this file and
-# config/fx.py used to carry their own copy of FX_ENV and their own
-# inr_per_usd() below, byte for byte. That is a drift hazard with real
-# consequences on a live path: if the display-side copy in config.fx is
-# ever corrected, this one keeps reading the old behaviour and the
-# journal disagrees with the panel about the same environment variable,
-# and nothing fails loudly. One definition, imported.
-from config.fx import FX_ENV, inr_per_usd  # noqa: F401  (re-exported)
+FX_ENV = "AEGIS_INR_PER_USD"
 
 # Fill-level measurement store. Every execution path that can see
 # Delta's own commission writes here in the SAME shape, so a demo
@@ -85,7 +77,17 @@ def _number(value):
         return None
 
 
+def inr_per_usd():
+    """INR per USD from the environment, or None when unset/unusable.
 
+    Read on every call (not cached at import) so a rate can be supplied
+    without restarting the recorder.
+    """
+    try:
+        rate = float(os.environ.get(FX_ENV, "") or "")
+    except (TypeError, ValueError):
+        return None
+    return rate if rate > 0 else None
 
 
 def commission_of(row):

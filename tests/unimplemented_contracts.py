@@ -43,6 +43,14 @@ strict marker stops firing the moment the test goes green.
 """
 
 UNIMPLEMENTED_CONTRACTS = {
+    "phase16_fx_rate": (
+        "build_phase_report never populates 'fx_rate'/'fx_env' although analytics_panel.py already renders a row for them. BLOCKED, not merely unbuilt: the only FX reader that does not drag the execution layer in is config/fx.py, which is untracked. Importing it from a tracked module makes a clean CI checkout die with ModuleNotFoundError before an assertion runs, so the import was reverted. Land when config/fx.py is committed.",
+        (
+            "tests/test_realised_fee_fx_gate.py::TestPhase16PanelNamesTheMissingVariable::test_unset_fx_says_cannot_measure_tier",
+            "tests/test_realised_fee_fx_gate.py::TestPhase16PanelNamesTheMissingVariable::test_set_fx_shows_the_rate_and_drops_the_warning",
+        ),
+    ),
+
     "collection_admission": (
         "no collection mode exists. The engines reject a 'backtest=' kwarg, tools/demo_autopilot has no ORDER_PLACING_MODES/ARMED_MODES and rejects 'demo-collect', and the labelability gate is missing from the decision engine while strategy_engine still rejects on barrier geometry that is always None there.",
         (
@@ -98,7 +106,9 @@ UNIMPLEMENTED_CONTRACTS = {
 }
 
 # Flattened for the collection hook in tests/conftest.py.
-CONTRACT_OF = {
+CONTRACT_OF = {    "tests/test_realised_fee_fx_gate.py::TestPhase16PanelNamesTheMissingVariable::test_unset_fx_says_cannot_measure_tier": "phase16_fx_rate",
+    "tests/test_realised_fee_fx_gate.py::TestPhase16PanelNamesTheMissingVariable::test_set_fx_shows_the_rate_and_drops_the_warning": "phase16_fx_rate",
+
     "tests/test_collection_admission.py::TestLabelabilityIsNotAVeto::test_strategy_engine_no_longer_gates_on_absent_geometry": "collection_admission",
     "tests/test_collection_admission.py::TestLabelabilityIsNotAVeto::test_gate_lives_where_barriers_are_computed": "collection_admission",
     "tests/test_collection_admission.py::TestRiskRewardGate::test_low_rr_allowed_under_collection": "collection_admission",
