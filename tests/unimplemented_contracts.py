@@ -25,8 +25,20 @@ committed. Treating "37 xfailed" as "the build enforces these" would
 be wrong: the enforced number today is the 5 deliberately-red defects
 below, plus whatever is not in git at all.
 
-There are 52 untracked .py files in the tree, so this is not limited
-to tests -- config/funding_rates.py and learning/advisor.py among them.
+There are roughly 50 untracked .py files in the tree, so this is not
+limited to tests. The exact count is deliberately not stated here: it
+moved every time a file was tracked, and a number in a docstring that
+drifts into a lie is worse than no number. Check it:
+
+    git ls-files --others --exclude-standard
+    # then count the ones ending in .py
+
+Three of the worst offenders were tracked on 2026-10-05 and their
+absence was a live CI break, not a tidiness issue:
+config/fx.py (two FX fixes had to be reverted until it landed),
+learning/advisor.py (the advisory hook imported it from tracked code),
+and config/funding_rates.py (tracked before its wiring, so the P&L
+path would never exist only on the machine that wrote it).
 
 Deliberately NOT listed, because these are real defects rather than
 unfinished features and must stay red until fixed:
