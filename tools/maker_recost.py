@@ -21,9 +21,13 @@ Two effects are reported because they are separate decisions:
    asked for.
 
 2. FEE-WALL UNBLOCKING — a maker entry lowers the round-trip cost
-   floor in decision/risk/fee_wall.py from 2*TAKER (~0.47% of price)
-   to 2*MAKER (~0.19% of price), so geometry that the fee wall
-   currently refuses becomes tradable. Reported as the share of the
+   floor in decision/risk/fee_wall.py. Both floors are read from the
+   gate itself via min_stop_fraction(), at the fill probability this
+   run assumes: the entry is a rest that fills at maker with that
+   probability and is cancelled and taken at taker otherwise, so its
+   floor sits between the naive 2*maker figure and the taker figure
+   rather than at either. Geometry that the fee wall currently refuses
+   becomes tradable. Reported as the share of the
    ledger whose stop distance sits between the maker floor and the
    taker floor — i.e. trades that only exist *because* the wall blocks
    them today. This is the compounding benefit, and it is larger than
@@ -45,11 +49,27 @@ from config.instruments import (  # noqa: E402
     get_spec,
 )
 
-DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "backtests"
+# THE GATE IS IMPORTED, NEVER RE-DERIVED.
+#
+# This file used to declare its own copy of FEE_TO_RISK_MAX and compute
+# the floors as `2 * rate / FEE_TO_RISK_MAX`. That is a copy of the
+# arithmetic in decision/risk/fee_wall.py, written from an older reading
+# of it, and it had drifted: 2 x maker is cheaper than any real Delta
+# schedule, so the "maker floor" this tool measured against was 0.1888%
+# while the wall it claimed to be pricing actually rejects below 0.3304%.
+# A measurement tool that disagrees with the gate it measures reports
+# confident numbers about a wall nobody has.
+#
+# `min_stop_fraction` is re-exported by virtue of being imported here, so
+# callers and tests can ask this module for the floor and get the gate's
+# answer rather than a second opinion.
+from decision.risk.fee_wall import (  # noqa: E402
+    ENTRY_MAKER,
+    FEE_TO_RISK_MAX,
+    min_stop_fraction,
+)
 
-# decision/risk/fee_wall.py FEE_TO_RISK_MAX — reject entries whose
-# round-trip fees exceed 25% of the stop distance.
-FEE_TO_RISK_MAX = 0.25
+DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "backtests"
 
 DEFAULT_LEGS = (
     ("SOLUSD", "SCALP"),
@@ -113,8 +133,18 @@ def recost(symbol, mode, fill_probability=1.0, path=None):
 
     # Fee-wall floors: the minimum stop distance, as a fraction of
     # price, that round-trip fees may occupy at 25% of risk.
-    taker_floor = 2.0 * taker / FEE_TO_RISK_MAX
-    maker_floor = 2.0 * maker / FEE_TO_RISK_MAX
+    #
+    # Asked of the gate itself, at the fill probability this run assumes,
+    # rather than re-derived from the two fee rates. The maker leg is a
+    # REST that fills at maker with probability p and is cancelled and
+    # taken at taker otherwise, so its floor sits between the naive 2x
+    # maker figure and the taker figure -- and it moves with p.
+    taker_floor = min_stop_fraction(symbol)
+    maker_floor = min_stop_fraction(
+        symbol,
+        entry_leg=ENTRY_MAKER,
+        maker_fill_probability=fill_probability,
+    )
     unblocked = sum(
         1 for t in trades if maker_floor <= stop_fraction(t) < taker_floor
     )
