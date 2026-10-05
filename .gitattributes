@@ -27,6 +27,13 @@
 
 * text=auto
 
+# This file covers itself. Without the line below it falls through to
+# core.autocrlf, so its own working copy is CRLF on Windows -- which is
+# the exact inconsistency it exists to remove, in the one file whose
+# whole subject is determinism.
+.gitattributes text eol=lf
+.gitignore      text eol=lf
+
 *.yml   text eol=lf
 *.yaml  text eol=lf
 *.sh    text eol=lf
