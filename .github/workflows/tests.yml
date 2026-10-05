@@ -217,6 +217,7 @@ jobs:
             tests/test_watchdog_autohalt.py \
             tests/test_execution_safety_service.py \
             tests/test_risk_state_store.py \
+            tests/test_order_path_roundtrips.py \
             -p no:randomly --tb=short
 
       # A human-triggered halt is the backstop for everything the machine
