@@ -92,13 +92,6 @@ UNIMPLEMENTED_CONTRACTS = {
             "tests/test_fvg_min_stop_filter.py::TestFilterRefusesNarrowGeometry::test_the_comparison_is_against_real_width",
         ),
     ),
-    "phase16_fx_rate": (
-        "build_phase_report never populates 'fx_rate'/'fx_env', though analytics_panel.py already renders the row for them and execution.realised_fees.inr_per_usd() works. The consumer is built; the producer is not.",
-        (
-            "tests/test_realised_fee_fx_gate.py::TestPhase16PanelNamesTheMissingVariable::test_set_fx_shows_the_rate_and_drops_the_warning",
-            "tests/test_realised_fee_fx_gate.py::TestPhase16PanelNamesTheMissingVariable::test_unset_fx_says_cannot_measure_tier",
-        ),
-    ),
 }
 
 # Flattened for the collection hook in tests/conftest.py.
@@ -144,6 +137,4 @@ CONTRACT_OF = {
     "tests/test_fvg_min_stop_filter.py::TestFilterRefusesNarrowGeometry::test_narrow_stop_is_refused": "fvg_min_stop",
     "tests/test_fvg_min_stop_filter.py::TestFilterRefusesNarrowGeometry::test_the_comparison_is_against_real_width": "fvg_min_stop",
     "tests/test_fvg_min_stop_filter.py::TestFilterRefusesNarrowGeometry::test_short_side_is_filtered_too": "fvg_min_stop",
-    "tests/test_realised_fee_fx_gate.py::TestPhase16PanelNamesTheMissingVariable::test_unset_fx_says_cannot_measure_tier": "phase16_fx_rate",
-    "tests/test_realised_fee_fx_gate.py::TestPhase16PanelNamesTheMissingVariable::test_set_fx_shows_the_rate_and_drops_the_warning": "phase16_fx_rate",
 }

@@ -294,6 +294,7 @@ def _realised_fee_report():
     which tier the configured rate is actually using.
     """
     try:
+        from config.fx import FX_ENV, inr_per_usd
         from config.instruments import (
             fee_discount,
             fee_discount_source,
@@ -315,6 +316,16 @@ def _realised_fee_report():
             "configured_discount": fee_discount(),
             "configured_rate": fee_rate(None, "taker"),
             "reversion_ports_threshold": 0.788,
+            # Delta settles in INR while every price here quotes USD, so
+            # with the rate unset NO fill can produce an INR fee and the
+            # sample is empty for a reason that has nothing to do with
+            # fills. The panel already renders this row (analytics_panel
+            # reads report["fx_rate"]); it was reading a key this builder
+            # never wrote, so the row always showed NOT SET regardless
+            # of the environment. Read per build, never at import, so an
+            # operator can set the rate without restarting the app.
+            "fx_rate": inr_per_usd(),
+            "fx_env": FX_ENV,
         }
     except Exception as error:  # noqa: BLE001 - display only
         return {
