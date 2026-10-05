@@ -43,7 +43,19 @@ from pathlib import Path
 from typing import Dict, List, Set, Tuple
 
 ROOT = Path(__file__).resolve().parent.parent
-PACKAGES = ("app", "execution", "config", "decision")
+# learning/ is IN here as of 2026-10-05. It was left out originally,
+# and the tool printed a warning on every run to say so -- which is the
+# right instinct and the wrong resolution. The warning was accurate:
+# learning/advisor.record_advice had no production caller, advised and
+# journalled in perfect silence, and lived in exactly the package the
+# gate skipped. A gate that names its own blind spot is still blind.
+#
+# The cost was ~16 reviewed allowlist entries, not the 24 first feared.
+# Each one below says WHY it is dead, and the six that are orphaned
+# entirely -- no production caller AND no test -- say that too, because
+# "tested but unwired" and "nobody ever calls this" are different
+# problems and an allowlist that blurs them is a dumping ground.
+PACKAGES = ("app", "execution", "config", "decision", "learning")
 TEST_PREFIXES = ("tests/",)
 
 # Functions nobody can call by name.
@@ -196,6 +208,72 @@ ALLOWED_DEAD = {
         "written, tested, and never called by anything",
     "execution.realised_fees.load_measurements":
         "journal reader used only by ad-hoc tooling",
+    # ---------------------------------------------------------------
+    # learning/ -- reviewed 2026-10-05 when the scope was widened.
+    #
+    # Sixteen findings, triaged into two kinds. The distinction is the
+    # whole value of this allowlist: "tested but never wired" is a
+    # MISSED CALLER, and "no caller and no test" is ORPHANED CODE that
+    # nobody is even maintaining. They are labelled separately below so
+    # the list does not quietly become one undifferentiated pile.
+    # ---------------------------------------------------------------
+    # ORPHANED -- no production caller and no test. Deletion candidates;
+    # left in place only because learning/ is being edited concurrently.
+    "learning.corpus_schema.context_features":
+        "ORPHANED: corpus-row context reader with no caller in the "
+        "product or the tests. Module is live (decision_engine imports "
+        "market_context); these three are the unwired half of its API.",
+    "learning.corpus_schema.numeric_context_vector":
+        "ORPHANED: numeric context vector, no caller anywhere. Its "
+        "docstring encodes the one-hot rule for regime/session, so it "
+        "is a spec someone will reach for -- which is not the same as "
+        "it being used.",
+    "learning.corpus_schema.numeric_context_names":
+        "ORPHANED: the name list matching numeric_context_vector, which "
+        "is itself unwired. Two dead halves of one unwired pair.",
+    "learning.statistical_validation.print_validation":
+        "ORPHANED: report renderer for a report phase_analytics_service "
+        "builds but never persists. The service renders its own.",
+    "learning.statistical_validation.save_validation":
+        "ORPHANED: the same report's writer, uncalled -- so "
+        "build_statistical_validation() is computed by "
+        "phase_analytics_service and then DISCARDED each refresh. That "
+        "is a missed persistence step, not a missing formatter.",
+    # UNWIRED BUT TESTED -- a real caller is missing; the behaviour is
+    # correct and pinned, so deleting it would lose work, not cruft.
+    "learning.bayesian_expectancy.posterior_for_cell":
+        "UNWIRED, TESTED: per-cell posterior with a passing test but no "
+        "production caller; nightly_learning uses the group-level "
+        "recommendations instead.",
+    "learning.bayesian_expectancy.save_report":
+        "UNWIRED, TESTED: the report writer for bayesian_expectancy. "
+        "Nothing persists that report.",
+    "learning.bayesian_tracker.load_recommendations":
+        "UNWIRED, TESTED: nightly_learning SAVES recommendations but "
+        "never reads them back, so a stored recommendation cannot inform "
+        "a later run.",
+    "learning.conformal.split_conformal_interval":
+        "UNWIRED, TESTED: conformal interval helper. No production "
+        "caller, so the conformal coverage guarantee is not being "
+        "applied to anything.",
+    "learning.decay_monitor.print_decay_report":
+        "UNWIRED, TESTED: renderer for the decay monitor, which is "
+        "itself computed nightly but only surfaced on demand.",
+    "learning.journal_hygiene.keep_legs_of":
+        "UNWIRED, TESTED: leg selector used by the quarantine tooling, "
+        "which is run by hand rather than on a schedule.",
+    "learning.meta_labeling.meta_ship_status":
+        "UNWIRED, TESTED: the meta-labeler's own ship decision. The "
+        "primary model gate never consults it.",
+    "learning.periodicity.print_profile":
+        "UNWIRED, TESTED: periodicity profile renderer, run by hand.",
+    "learning.triple_barrier.triple_barrier_label":
+        "UNWIRED, TESTED: the triple-barrier LABELLER. The trainer's "
+        "label is the binary `profitable`; this more careful label is "
+        "not what ships. The widest gap on this list.",
+    "learning.triple_barrier.label_distribution":
+        "UNWIRED, TESTED: label balance check for the triple-barrier "
+        "path, which is itself unwired.",
 }
 
 
@@ -238,15 +316,20 @@ def main(argv=None) -> int:
         print("clean: no newly dead functions, no stale allowlist entries")
 
     # Stated plainly because it is the most important thing to know
-    # about this gate.
+    # about this gate. learning/ is covered now, so the remaining blind
+    # spots are the ones below -- and they are the SAME class of hole
+    # learning/ was: a package the product depends on that nothing here
+    # looks at.
     print()
-    print("SCOPE WARNING: this covers "
-          f"{'/'.join(PACKAGES)} only.")
-    print("  learning/ is NOT scanned, so it would NOT have caught the")
-    print("  bug that motivated this file -- learning/advisor."
-          "record_advice had no")
-    print("  production caller and lives there. Scanning learning/ adds")
-    print("  roughly 24 more findings and needs its own allowlist.")
+    print("SCOPE: this gate covers "
+          f"{'/'.join(PACKAGES)}.")
+    print("  STILL NOT SCANNED, and each is a real hole rather than a")
+    print("  formality -- a module can import any of them and this gate")
+    print("  will not notice if its functions stop being called:")
+    print("    backtesting/  tools/  storage/  strategy/  journal/")
+    print("    exchange/     core/")
+    print("  (tools/ holds the audit tooling itself, so scanning it would")
+    print("   mostly report scripts that are meant to be run by hand.)")
     return 1 if new else 0
 
 

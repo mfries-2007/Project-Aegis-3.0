@@ -56,12 +56,6 @@ def beta_pdf(x, alpha, beta):
     )
 
 
-def _normalizer(alpha, beta):
-    return math.exp(
-        math.lgamma(alpha) + math.lgamma(beta) - math.lgamma(alpha + beta)
-    )
-
-
 def beta_cdf(value, alpha, beta, steps=256):
     """Trapezoid CDF of the Beta density on [0, value] (the pdf is
     already normalized — no extra scaling)."""
