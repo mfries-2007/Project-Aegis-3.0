@@ -78,6 +78,18 @@ _REDIRECTS = (
     # streak it never earned -- and a stale HIGH peak would refuse every
     # order for the rest of the day.
     ("execution.risk_state_store", "RISK_STATE_PATH", "execution/risk_state.json"),
+    # The maker journal. MakerRestService now replays this at construction
+    # to re-adopt rests that are still live on the venue after a restart,
+    # and the real file really does contain orphaned orders -- it found a
+    # live BTCUSD rest the moment this was switched on. Without the
+    # redirect every maker test inherited that order, and assertions like
+    # "the disarmed layer cancels ('BTCUSD', 777)" saw ('BTCUSD', '1')
+    # instead. A test run must not depend on what the venue left behind.
+    (
+        "app.services.maker_rest_service",
+        "MAKER_EVENTS_PATH",
+        "execution/maker_events.jsonl",
+    ),
 )
 
 

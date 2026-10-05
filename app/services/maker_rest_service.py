@@ -58,6 +58,7 @@ class MakerRestService:
     def __init__(self):
         self._rests = {}
         self._lock = threading.Lock()
+        self._restored = self._restore_from_journal()
         # Announce the flag state at construction. A feature switch you
         # cannot see from the outside is indistinguishable from one that
         # silently failed to apply -- and the whole point of this file
@@ -68,6 +69,76 @@ class MakerRestService:
             if self.enabled() else "OFF - taker entries",
             os.environ.get("AEGIS_MAKER_ENTRY", "<unset>"),
         )
+
+    # -------------------------------------------------
+    # Restart recovery
+    # -------------------------------------------------
+
+    def _restore_from_journal(self):
+        """Re-adopt rests this process placed before it restarted.
+
+        `_rests` is in-memory, so a restart used to forget every rest it
+        had resting while the VENUE kept them live: nobody timed them
+        out, nobody cancelled them when crossed, and a later fill landed
+        for a position nothing in this process had opened. The journal
+        is the record that survives, and an order whose last mention is
+        a REST_PLACED may still be resting.
+
+        Restoring into `_rests` is also what stops a duplicate:
+        `_on_decision_locked` returns early when a rest exists for the
+        symbol, so a recovered order is re-managed (timeout, crossed,
+        filled) instead of being replaced by a second one.
+
+        Returns the report so the caller can log it. A journal that
+        could not be read yields nothing restored AND says so, because
+        "no rests" and "we do not know what is resting" are different
+        states and only one of them is safe to act on.
+        """
+        try:
+            from execution.maker_state import restore_report
+
+            report = restore_report(MAKER_EVENTS_PATH)
+        except Exception as error:  # noqa: BLE001 - recovery must not block boot
+            logging.getLogger("root").error(
+                "[MAKER REST] journal replay failed; any rest still on "
+                "the venue is now unmanaged: %s", error,
+            )
+            return {"live": [], "unreadable": 1, "path": str(MAKER_EVENTS_PATH),
+                    "exists": MAKER_EVENTS_PATH.exists(), "rows": 0}
+
+        for entry in report.get("live") or []:
+            symbol = entry.get("symbol")
+            if not symbol:
+                continue
+            self._rests[symbol] = {
+                "symbol": symbol,
+                "side": entry.get("side"),
+                "limit_price": entry.get("limit_price"),
+                "order_id": entry.get("order_id"),
+                "strategy": entry.get("strategy"),
+                "product_id": self._product_id(symbol),
+                # A recovered rest has not been ticking in this process.
+                # Starting at zero gives it a full timeout budget rather
+                # than cancelling it on the first decision, which would
+                # turn recovery into a churn loop.
+                "ticks_waited": 0,
+                "opened_at": entry.get("opened_at") or datetime.now(
+                    timezone.utc
+                ).isoformat(timespec="seconds"),
+                "recovered": True,
+            }
+
+        live = report.get("live") or []
+        if live or report.get("unreadable"):
+            logging.getLogger("root").warning(
+                "[MAKER REST] recovered %d rest(s) from %s "
+                "(unreadable rows: %d): %s",
+                len(live), report.get("path"), report.get("unreadable", 0),
+                ", ".join(
+                    f"{e.get('symbol')}#{e.get('order_id')}" for e in live
+                ) or "-",
+            )
+        return report
 
     # -------------------------------------------------
     # Feature switch
