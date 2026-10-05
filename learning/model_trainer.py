@@ -843,7 +843,8 @@ def _run_folds(
     )
 
 
-def walk_forward_report(frame, folds=WALK_FORWARD_FOLDS):
+def walk_forward_report(frame, folds=WALK_FORWARD_FOLDS,
+                        purge_overlaps=False):
     """
     Expanding time-fold evaluation: returns the OOS aggregate
     (pooled OOS AUC, cutoff EV, samples) plus per-fold rows.
@@ -853,10 +854,18 @@ def walk_forward_report(frame, folds=WALK_FORWARD_FOLDS):
     mean AUC drop when that feature's test column is shuffled. A feature
     whose OOS importance is ~0 or negative is noise, however good its
     training-set story looks.
+
+    `purge_overlaps` is passed straight through to
+    `expanding_time_folds` and defaults to False, which is the trainer's
+    documented default. It exists here so `tools/purge_overlaps_report.py`
+    can measure BOTH plans on the same frame in one run; it is not a
+    knob the nightly path turns.
     """
     import numpy as np
 
-    plan, eligible = expanding_time_folds(frame, folds=folds)
+    plan, eligible = expanding_time_folds(
+        frame, folds=folds, purge_overlaps=purge_overlaps,
+    )
     if eligible.empty:
         return {"folds_evaluated": 0, "reason": "no eligible rows"}
 
