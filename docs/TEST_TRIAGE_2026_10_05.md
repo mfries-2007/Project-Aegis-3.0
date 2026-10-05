@@ -1,5 +1,25 @@
 # Test triage — the 49 failures outside my change set
 
+> **Status as of 2026-10-05, later the same day.** This document classified
+> the 49. Since then the 43 unimplemented contracts were put under
+> `xfail(strict=True)` in `tests/unimplemented_contracts.py`, and four of them
+> were built. Current state of these 10 files: **5 failed / 183 passed / 37
+> xfailed** (was 49 failed / 176 passed).
+>
+> Built and removed from the quarantine:
+> `phase16_fx_rate` (2), `paper_provenance` (1), `maker_recost_single_source`
+> (3), plus the FX de-duplication in `execution/realised_fees.py` that was a
+> real defect rather than a contract.
+>
+> Still red, deliberately, because they are real defects and not unfinished
+> features — see the manifest docstring for the node ids:
+> `test_learning_advisor` x2 (the dead advisory feed path), and one each in
+> `test_maker_aware_fee_wall`, `test_maker_floor_ab`, `test_model_trainer`.
+>
+> Still quarantined: `funding_journal` (20), `collection_admission` (14),
+> `fvg_min_stop` (3). `funding_journal` is the one that matters — funding is
+> priced per position and then dropped from the close record.
+
 Measured baseline: **49 failed / 2,534 passed / 3 skipped / 1 xfailed** across
 2,545 tests in 10 files. None of the 10 files is touched by any commit on this
 branch (`67b105d`, `b504904`, `955be77`, or any earlier commit in this session).
