@@ -206,26 +206,37 @@ jobs:
         run: python -X utf8 tools/risk_gate_audit.py
 
       - name: Run the safety contract tests
+        # No -q here: pyproject sets addopts = "-q", so passing it again
+        # yields -qq, which drops the pass/fail count line. That line is
+        # the only thing telling an operator whether the safety suite ran
+        # 97 tests or silently collected nothing.
         run: |
           python -X utf8 -m pytest \
             tests/test_risk_gate_aggregate.py \
             tests/test_risk_gate_audit_tool.py \
             tests/test_watchdog_autohalt.py \
             tests/test_execution_safety_service.py \
-            -p no:randomly -q --tb=short
+            tests/test_risk_state_store.py \
+            -p no:randomly --tb=short
 
       # A human-triggered halt is the backstop for everything the machine
       # cannot detect. It must never re-arm itself, so a green build here
       # also means "no code deletes the kill-switch file".
+      #
+      # Deliberately NOT a heredoc with a command substitution and a
+      # backslash continuation. That shape needs the line endings to be
+      # LF to parse, and this repo has no .gitattributes: on a CRLF
+      # checkout the continuation is not a continuation, the loop reads a
+      # stray line, and the step reports an error against an EMPTY
+      # filename. A safety gate that cries wolf on a clean tree gets
+      # muted, and a muted gate is worse than no gate. Capture, test,
+      # print -- no continuations, nothing to misparse.
       - name: No code auto-clears the kill switch
         run: |
-          failed=0
-          while IFS= read -r line; do
-            file="${line%%:*}"
-            echo "::error file=$file::this line can delete KILL_SWITCH, so an auto-halt would not stick"
-            failed=1
-          done <<EOF
-          $(grep -rn "KILL_SWITCH" --include=*.py . \
-              | grep -E "unlink|os\.remove|rmtree" || true)
-          EOF
-          exit $failed
+          offenders=$(grep -rn "KILL_SWITCH" --include=*.py . | grep -E "unlink|os\.remove|rmtree" || true)
+          if [ -n "$offenders" ]; then
+            echo "$offenders"
+            echo "::error::a line matching KILL_SWITCH can delete the kill-switch file, so an auto-halt would not stick"
+            exit 1
+          fi
+          echo "no code deletes the kill switch"
