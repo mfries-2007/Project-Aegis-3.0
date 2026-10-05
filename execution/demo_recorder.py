@@ -583,12 +583,18 @@ class DemoTradeRecorder:
         origin = state.get("origin") or "MANUAL"
         from storage.size_math import compute_correction
 
+        # The hold span is the ONE thing this writer has and nobody else
+        # does: funding accrues per settlement crossed, so without these
+        # two stamps every automated close prices as unmeasurable.
+        closed_at = _now_iso()
         correction = compute_correction(
             side,
             entry_price,
             exit_price,
             symbol=symbol,
             quantity=closed_lots * _lot_size(symbol),
+            opened_at=state.get("opened_at"),
+            closed_at=closed_at,
         )
 
         # ---- Realised fees: what the exchange ACTUALLY charged -----
@@ -627,6 +633,18 @@ class DemoTradeRecorder:
             "exit": exit_price,
             "result": correction["result"],
             "pnl": correction["pnl"],
+            # ---- Funding: additive, never folded into `pnl` ----
+            # `pnl` above stays exactly what it always was so the
+            # learning corpus stays comparable row-for-row. These three
+            # carry the third cost; None means it could not be priced
+            # and `pnl_after_funding` is then None too, rather than a
+            # zero that would read as "funding was free".
+            "funding_paid": correction["funding_paid"],
+            "funding_reason": correction["funding_reason"],
+            "pnl_after_funding": correction["pnl_after_funding"],
+            "opened_at": correction["opened_at"],
+            "closed_at": correction["closed_at"],
+            "duration_seconds": correction["duration_seconds"],
             "quantity": correction["quantity"],
             "leverage": correction["leverage"],
             "fees": correction["fees"],

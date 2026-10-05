@@ -155,10 +155,9 @@ ALLOWED_DEAD = {
     "app.services.notification_service.notify_high_conviction":
         "notification surface built before its callers",
     "config.funding_rates.has_snapshot":
-        "part of the quarantined funding contract",
-    "config.funding_rates.price_hold":
-        "part of the quarantined funding contract; the single pricing "
-        "path, with no caller until funding_paid is wired",
+        "the query form of funding_state(); reached from reports and "
+        "tests, but no runtime caller has needed it since funding was "
+        "wired into the engine and the journal",
     "config.instruments.normalize_price":
         "price normaliser written and never connected",
     "config.instruments.validate_entry_levels":

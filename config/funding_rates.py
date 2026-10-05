@@ -188,6 +188,35 @@ def has_snapshot(symbol=None):
     return bool(_load())
 
 
+def _iso_offset(aware):
+    """Render an aware datetime's UTC offset as ``+HH:MM``/``-HH:MM``.
+
+    The write-side counterpart of the naive-stamp rule in ``_as_epoch``.
+    ``datetime.isoformat()`` omits the offset for a naive value, so a
+    local wall-clock stamp is written as a string that means a different
+    instant on every machine and in every season (DST moves it twice a
+    year). Appending the offset keeps the SAME instant -- it only stops
+    the reader from having to guess which one it was.
+    """
+    total = int(aware.utcoffset().total_seconds())
+    sign = "+" if total >= 0 else "-"
+    total = abs(total)
+    return f"{sign}{total // 3600:02d}:{(total % 3600) // 60:02d}"
+
+
+def iso_local_now():
+    """``datetime.now()`` as an ISO stamp that carries its own offset.
+
+    For the writers that legitimately want LOCAL wall-clock (the trade
+    journal's ``time``) and must not let a downstream reader
+    reinterpret it as UTC.
+    """
+    from datetime import datetime
+
+    local = datetime.now().astimezone()
+    return local.isoformat() + _iso_offset(local)
+
+
 def _as_epoch(value):
     """Coerce a timestamp to epoch seconds, or None if unusable.
 

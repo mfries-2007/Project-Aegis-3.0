@@ -49,6 +49,8 @@ def compute_correction(
     quantity=None,
     leverage=ASSUMED_LEVERAGE,
     fee_rate=DEFAULT_FEE_RATE,
+    opened_at=None,
+    closed_at=None,
 ):
     """
     Monetary correction fields for one closed trade.
@@ -56,7 +58,18 @@ def compute_correction(
     Quantity defaults to the symbol's minimum lot. Returns dict with
     symbol, quantity, leverage, fees, pnl (monetary, net of fees),
     pnl_per_unit (raw price difference), r_multiple (None without a
-    stop), and result.
+    stop), result, and -- when a hold span is supplied -- the funding
+    cost for that span.
+
+    FUNDING IS REPORTED, NOT FOLDED IN. `pnl` and `fees` are exactly
+    what they have always been, byte for byte, whether or not a rate
+    snapshot happens to be on disk. A journal row is history: rewriting
+    its PnL the day funding gets wired would make every already-written
+    number unreproducible from its inputs, and would make the same
+    trade read differently depending on which run wrote it. So funding
+    arrives as `funding_paid` and `pnl_after_funding` beside it, and a
+    hold that cannot be priced arrives as None plus a reason -- never as
+    a zero that reads as "funding was free".
     """
     entry = float(entry)
     exit_price = float(exit_price)
@@ -86,13 +99,48 @@ def compute_correction(
         if planned_risk > 0:
             r_multiple = round(pnl / planned_risk, 4)
 
+    # ---- Funding for the holding window --------------------
+    # Priced through the one shared path so the None/0 rule cannot be
+    # re-derived slightly differently here than in the engine. Absent a
+    # span the answer is None with a reason, which is why this block
+    # starts AFTER pnl is already final.
+    from config.funding_rates import _as_epoch, price_hold
+
+    hold = price_hold(
+        symbol,
+        side,
+        entry * quantity,
+        opened_at,
+        closed_at,
+    )
+    funding_paid = hold["paid"]
+    if funding_paid is None:
+        pnl_after_funding = None
+    else:
+        pnl_after_funding = round(pnl - funding_paid, 8)
+
+    opened_epoch = _as_epoch(opened_at)
+    closed_epoch = _as_epoch(closed_at)
+    duration_seconds = (
+        None
+        if opened_epoch is None or closed_epoch is None
+        else closed_epoch - opened_epoch
+    )
+
     return {
         "symbol": symbol,
         "quantity": quantity,
         "leverage": leverage,
         "fees": fees,
         "pnl": pnl,
+        "pnl_after_funding": pnl_after_funding,
         "pnl_per_unit": round(price_difference, 8),
         "r_multiple": r_multiple,
         "result": result_label(pnl),
+        "opened_at": opened_at,
+        "closed_at": closed_at,
+        "duration_seconds": duration_seconds,
+        "funding_paid": funding_paid,
+        "funding_interval_hours": hold["interval_hours"],
+        "funding_reason": hold["reason"],
     }

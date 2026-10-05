@@ -597,6 +597,45 @@ class BacktestEngine:
         )
 
         # -----------------------------------------------------
+        # Funding
+        #
+        # The third cost, and the only one whose SIGN flips by side:
+        # at a positive rate longs pay and shorts RECEIVE, so a flat
+        # subtraction would be wrong on the sign as well as the size.
+        #
+        # Unlike the journal path, a backtest IS forward-looking, so
+        # funding belongs INSIDE `pnl` -- an optimistic `pnl` is what
+        # the run is trying to disprove. Unpriceable (no snapshot, no
+        # interval, no span, unrecognised side) stays None and is
+        # subtracted as nothing, with a reason attached so the reader
+        # knows the figure excludes funding rather than including a
+        # measured zero.
+        # -----------------------------------------------------
+
+        opened_at = position[
+            "opened_at"
+        ]
+
+        closed_at = candle[
+            "time"
+        ]
+
+        from config.funding_rates import price_hold
+
+        _funding = price_hold(
+            position["symbol"],
+            position["side"],
+            entry * quantity,
+            opened_at,
+            closed_at,
+        )
+
+        funding_paid = _funding["paid"]
+
+        if funding_paid is not None:
+            funding_paid = round(funding_paid, 8)
+
+        # -----------------------------------------------------
         # Net PnL
         # -----------------------------------------------------
 
@@ -604,6 +643,11 @@ class BacktestEngine:
             gross_pnl
             - total_fees
         )
+
+        if funding_paid is not None:
+            net_pnl = round(
+                net_pnl - funding_paid, 8
+            )
 
         # -----------------------------------------------------
         # Risk
@@ -664,14 +708,6 @@ class BacktestEngine:
             float(balance_before)
             + net_pnl
         )
-
-        opened_at = position[
-            "opened_at"
-        ]
-
-        closed_at = candle[
-            "time"
-        ]
 
         return {
             "signal_id": position[
@@ -743,6 +779,20 @@ class BacktestEngine:
             "total_fees": total_fees,
 
             "pnl": net_pnl,
+
+            # -------------------------------------------------
+            # Funding: reported on every record, measured or not
+            # -------------------------------------------------
+
+            "funding_paid": funding_paid,
+
+            "funding_interval_hours": _funding[
+                "interval_hours"
+            ],
+
+            "funding_reason": _funding[
+                "reason"
+            ],
 
             # -------------------------------------------------
             # Risk

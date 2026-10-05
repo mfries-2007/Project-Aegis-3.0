@@ -3,8 +3,8 @@ AEGIS Completed Trade Logger
 """
 
 import json
-from datetime import datetime
 
+from config.funding_rates import iso_local_now
 from storage.data_manager import DataManager
 from storage.size_math import compute_correction
 
@@ -49,7 +49,11 @@ class TradeLogger:
 
         record = {
             "signal_id": signal_id,
-            "time": datetime.now().isoformat(),
+            # Local wall-clock, but with its offset attached: a bare
+            # naive stamp is re-read as a different instant on every
+            # machine, and funding prices this row's hold against a UTC
+            # settlement grid.
+            "time": iso_local_now(),
             "symbol": trade.get("symbol", "BTCUSD"),
             "side": trade.get("side"),
             "entry": trade.get("entry"),
