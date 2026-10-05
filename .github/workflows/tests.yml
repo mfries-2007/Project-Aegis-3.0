@@ -221,6 +221,17 @@ jobs:
             tests/test_maker_state_restore.py \
             -p no:randomly --tb=short
 
+      # Dead code is invisible to the test suite: a function called only
+      # from tests passes every test written for it. learning/advisor's
+      # record_advice is the proof -- it advises and journals, nothing
+      # called it, its own tests passed, and the advisory loop was inert.
+      #
+      # Allowlisted against REVIEWED dead code, so it fails on a function
+      # that BECOMES dead rather than on 24 that always were. A gate that
+      # fails on day one gets muted.
+      - name: No module-level function is dead outside tests
+        run: python -X utf8 tools/dead_code_audit.py
+
       # A human-triggered halt is the backstop for everything the machine
       # cannot detect. It must never re-arm itself, so a green build here
       # also means "no code deletes the kill-switch file".
