@@ -66,11 +66,22 @@ def _phase10_report():
     from learning.database import LearningDatabase
     from learning.statistical_validation import (
         build_statistical_validation,
+        save_validation,
     )
 
     database = LearningDatabase()
     database.ingest_all()
-    return build_statistical_validation(database.load_all())
+    report = build_statistical_validation(database.load_all())
+    # The report used to be computed on every refresh and thrown
+    # away with the panel render. Persist it, so the validation
+    # evidence survives the process that produced it. A write
+    # failure must not take the panel down with it -- the report
+    # is still returned.
+    try:
+        save_validation(report)
+    except Exception:  # noqa: BLE001 - rendering survives a bad disk
+        pass
+    return report
 
 
 def _model_health_report():

@@ -197,9 +197,10 @@ class TestRecording:
         provider.record_win()
         assert store.load(state_file)["consecutive_losses"] == 0
 
-    def test_the_gate_provider_persists_on_live_state_refresh(self, state_file):
-        """The path production actually takes: live_state.refresh_state
-        calls record_equity, so the peak must reach disk from there."""
+    def test_the_provider_persists_equity_the_gate_reads(self, state_file):
+        """The production path is load_state_from_balance ->
+        build_state_from_balance -> store.restore; record_equity
+        persists the peak so a restart cannot reset it."""
         provider = _provider(balance=10_000.0)
         provider.record_equity(9_800.0)
         gate = _gate(9_800.0)

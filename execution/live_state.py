@@ -1,22 +1,21 @@
 """
-Live risk-gate state — refreshes an AccountStateProvider from exchange
-truth via the existing read-only signed client (readiness Step 6: the
-gate must run on real balances/positions, not stale guesses).
+Live risk-gate state -- the read-only readers that let the gate run
+on exchange truth rather than stale guesses (readiness Step 6).
 
-Read-only by construction: GET endpoints only. Never raises into the
-caller — a failed refresh returns an error note and leaves the
-provider's last state untouched (the gate stays fail-closed on its own
-checks). The gate itself refuses orders without state, so a failed
-refresh can never silently enable trading.
+Read-only by construction: GET endpoints only. The readers return
+None on failure and the gate keeps its last known list, so a
+transient exchange read can never silently reopen a cap; the gate
+itself refuses orders without state.
 
-Wallet balance is the single source of account truth; equity/peak
-tracking and the loss streak remain the provider's own history (the
-exchange cannot tell us either).
+This module used to also carry `refresh_state`, which copied the
+same wallet/position reads into an AccountStateProvider snapshot.
+Nothing in production ever constructed that provider -- the gate
+reads balance and positions directly, per check, which is strictly
+fresher -- so the snapshot path was removed rather than wired as a
+second source of truth. `open_positions_reader` is the shared
+normaliser the gate and the tools attach; `_wallet_available_balance`
+is the single balance rule.
 """
-
-from datetime import datetime, timezone
-
-from execution.event_journal import append_event
 
 
 def _cluster_positions(positions, cluster=frozenset({"BTCUSD", "ETHUSD"})):
@@ -104,50 +103,3 @@ def open_positions_reader(client):
         return _cluster_positions(rows)
 
     return read
-
-
-def refresh_state(provider, client, journal=True):
-    """
-    One read-only refresh. Returns a status note string; never raises.
-    """
-    try:
-        # Verified against the app's own services: both endpoints return
-        # a list under "result" (exchange/account.py does the same).
-        wallet_payload = client.get("/v2/wallet/balances") or {}
-        wallets = wallet_payload.get("result") or []
-        balance = _wallet_available_balance(wallets)
-        if balance <= 0:
-            note = "refresh failed: no usable balance row in wallet"
-            if journal:
-                append_event("STATE_REFRESH", {"status": note})
-            return note
-
-        positions_payload = client.get("/v2/positions") or {}
-        positions = _cluster_positions(
-            positions_payload.get("result") or []
-        )
-
-        provider.balance = balance
-        provider.set_open_positions(positions)
-        # Equity approximation for a 1x pilot: balance is the anchor;
-        # open PnL would require mark prices, deliberately not trusted.
-        provider.record_equity(balance)
-        provider.refreshed_at = datetime.now(timezone.utc).isoformat(
-            timespec="seconds"
-        )
-        note = (
-            f"refreshed: balance={balance:.2f} "
-            f"open_positions={len(positions)}"
-        )
-        if journal:
-            append_event(
-                "STATE_REFRESH",
-                {"status": "ok", "balance": balance,
-                 "open_positions": len(positions)},
-            )
-        return note
-    except Exception as error:  # noqa: BLE001 - fail-closed, never fatal
-        note = f"refresh failed: {error}"
-        if journal:
-            append_event("STATE_REFRESH", {"status": note})
-        return note

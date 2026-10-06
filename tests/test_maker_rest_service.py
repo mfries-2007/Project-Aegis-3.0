@@ -422,6 +422,33 @@ def test_reconcile_reports_and_records_without_mutating(
     assert len(reconciles) == 1
     assert "confirmed_live" not in reconciles[0]
 
+
+def test_the_rest_level_is_snapped_to_the_symbol_grid(monkeypatch, tmp_path):
+    """A maker level derived from structure can land between ticks;
+    the venue rejects off-grid prices at placement, which would turn
+    a computed rest into a silent missed entry. The service snaps
+    the level to the symbol's grid before resting, and the journal
+    carries what was actually rested, not what was intended."""
+    from config.instruments import get_spec
+
+    service, manager = make_service(monkeypatch, tmp_path)
+    tick = get_spec("BTCUSD").tick_size
+    off_grid = 99_000 + tick / 3
+    service.on_decision(_decision(maker_entry={"action": "MAKER_REST",
+                                                 "post_only": True,
+                                                 "limit_price": off_grid,
+                                                 "reason": "r"}))
+    (placed,) = manager.limit_orders
+    snapped = placed[3]
+    assert snapped != off_grid
+    assert abs(snapped % tick) < 1e-9
+    assert abs(snapped - off_grid) <= tick / 2 + 1e-9
+    events = _events(tmp_path)
+    placed_events = [e for e in events if e["event"] == "REST_PLACED"]
+    assert placed_events
+    assert placed_events[-1]["limit_price"] == snapped
+
+
 # ---------------------------------------------------------------
 # The venue watch: the scheduled, self-checking reconcile.
 # ---------------------------------------------------------------

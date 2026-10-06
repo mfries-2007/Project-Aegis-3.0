@@ -49,18 +49,24 @@ class TestScopeCoversThePackageThatMotivatedIt:
         assert "learning/ is NOT scanned" not in source
         assert "roughly 24 more findings" not in source
 
-    def test_the_remaining_blind_spots_are_still_declared(self):
-        """Naming the NEXT blind spot is worth keeping, and must be
-        about packages that really are unscanned."""
+    def test_the_widened_scope_covers_every_product_package(self):
+        """The 2026-10-06 widening brought the six remaining
+        packages into the scan; the one thing still outside it
+        (tools/) must stay named, and no scanned package may
+        silently drop out again."""
         source = (
             dead_code_audit.ROOT / "tools" / "dead_code_audit.py"
         ).read_text(encoding="utf-8")
-        assert "STILL NOT SCANNED" in source
-        for package in dead_code_audit.PACKAGES:
-            assert package not in (
-                "backtesting", "tools", "storage", "strategy",
-                "journal", "exchange", "core",
-            ) or package not in dead_code_audit.PACKAGES
+        assert "NOT SCANNED: tools/" in source
+        for package in (
+            "storage", "strategy", "journal", "exchange", "core",
+            "backtesting",
+        ):  # the packages the first scan skipped -- none may leave
+            assert package in dead_code_audit.PACKAGES
+        # tools/ stays out on purpose: its scripts ARE the callers,
+        # and a gate that counts them would make every hand-run
+        # script life support for dead code.
+        assert "tools" not in dead_code_audit.PACKAGES
 
 
 class TestLosingACallerInLearningTurnsTheGateRed:
@@ -143,13 +149,16 @@ class TestTheAllowlistIsReviewed:
             qual: reason for qual, reason in dead_code_audit.ALLOWED_DEAD.items()
             if qual.startswith("learning.")
         }
-        # 15, not 16: the widened scan found 16, and the 16th
-        # (`bayesian_tracker._normalizer`) was pure duplicated cruft and
-        # was DELETED rather than allowlisted. It has its own test class
-        # below. An allowlist entry for a function that no longer exists
-        # is the worst of both -- it hides the next death under a name
+        # 14, not 16: the widened scan found 16; `bayesian_tracker.
+        # _normalizer` was pure duplicated cruft and was DELETED rather
+        # than allowlisted (own test class below), and
+        # `statistical_validation.save_validation` left the list the
+        # honest way -- a caller was wired (phase_analytics_service
+        # persists the report now) and the entry was deleted rather
+        # than kept as a vestige. An allowlist entry for a function
+        # that no longer exists hides the next death under a name
         # that is already gone.
-        assert len(entries) == 15, (
+        assert len(entries) == 14, (
             f"expected the reviewed learning/ set, found {len(entries)}"
         )
         orphaned = [
@@ -160,12 +169,16 @@ class TestTheAllowlistIsReviewed:
             qual for qual, reason in entries.items()
             if "UNWIRED, TESTED" in reason
         ]
-        assert len(orphaned) == 5, (
+        assert len(orphaned) == 4, (
             "the orphaned set is the one an owner may delete; keep it "
             "identifiable so it does not quietly become the other kind"
         )
         assert len(unwired) == 10
         assert not set(orphaned) & set(unwired)
+        assert (
+            "learning.statistical_validation.save_validation"
+            not in dead_code_audit.ALLOWED_DEAD
+        )
 
     def test_no_allowlist_entry_is_stale(self):
         """Checked by running the real gate, because a stale entry is

@@ -55,7 +55,9 @@ ROOT = Path(__file__).resolve().parent.parent
 # entirely -- no production caller AND no test -- say that too, because
 # "tested but unwired" and "nobody ever calls this" are different
 # problems and an allowlist that blurs them is a dumping ground.
-PACKAGES = ("app", "execution", "config", "decision", "learning")
+PACKAGES = ("app", "execution", "config", "decision", "learning",
+            "storage", "strategy", "journal", "exchange", "core",
+            "backtesting")
 TEST_PREFIXES = ("tests/",)
 
 # Functions nobody can call by name.
@@ -170,8 +172,6 @@ ALLOWED_DEAD = {
         "the query form of funding_state(); reached from reports and "
         "tests, but no runtime caller has needed it since funding was "
         "wired into the engine and the journal",
-    "config.instruments.normalize_price":
-        "price normaliser written and never connected",
     "config.instruments.validate_entry_levels":
         "entry validator written and never connected",
     "decision.collection_mode.record_trade":
@@ -204,8 +204,6 @@ ALLOWED_DEAD = {
         "funding helper ahead of the funding contract",
     "execution.funding.funding_horizon":
         "funding helper ahead of the funding contract",
-    "execution.live_state.refresh_state":
-        "written, tested, and never called by anything",
     "execution.realised_fees.load_measurements":
         "journal reader used only by ad-hoc tooling",
     # ---------------------------------------------------------------
@@ -234,12 +232,94 @@ ALLOWED_DEAD = {
     "learning.statistical_validation.print_validation":
         "ORPHANED: report renderer for a report phase_analytics_service "
         "builds but never persists. The service renders its own.",
-    "learning.statistical_validation.save_validation":
-        "ORPHANED: the same report's writer, uncalled -- so "
-        "build_statistical_validation() is computed by "
-        "phase_analytics_service and then DISCARDED each refresh. That "
-        "is a missed persistence step, not a missing formatter.",
+    # ---------------------------------------------------------------
+    # Widened scope, reviewed 2026-10-06: storage/strategy/journal/
+    # exchange/core/backtesting entered the scan. Findings triaged
+    # the same way as learning/: TOOLS-CALLED means a hand-run script
+    # invokes it and the gate cannot see tools/ by design;
+    # UNWIRED, TESTED means the behaviour is pinned and a caller is
+    # missing; SUPERSEDED means newer code owns the job and the old
+    # copy is pinned by equivalence tests; ORPHANED means deletion
+    # candidates.
+    # ---------------------------------------------------------------
+    "backtesting.baselines._atr14":
+        "ORPHANED: superseded indicator helper in the baselines lab; "
+        "no caller anywhere.",
+    "backtesting.bootstrap.compare_to_baseline":
+        "UNWIRED, TESTED: bootstrap comparison with a passing test; "
+        "nothing runs it in production.",
+    "backtesting.contract.check_step":
+        "ORPHANED: contract-checker helper; the only textual hits are "
+        "venv coincidences (mpmath).",
+    "backtesting.cost_model.sweep_fill_probabilities":
+        "ORPHANED: fill-probability sweep written and never called.",
+    "backtesting.cost_model.taker_taker":
+        "UNWIRED, TESTED: the taker/taker cost case; the engine prices "
+        "through round_trip_fee instead.",
+    "backtesting.dated_export.active_round_dir":
+        "ORPHANED: dated-export path helper, never called.",
+    "backtesting.dated_export.register_participant":
+        "ORPHANED: participant registration for the dated-export "
+        "protocol, never called.",
+    "backtesting.multiple_testing.print_multiple_testing":
+        "UNWIRED, TESTED: report renderer, run by hand like the other "
+        "phase renderers.",
+    "backtesting.multiple_testing.scan_registry":
+        "UNWIRED, TESTED: the whole-family re-scorer; run by hand "
+        "against the immutable experiment registry.",
+    "backtesting.sensitivity.sensitivity_map":
+        "SUPERSEDED, TESTED: fast_sweep.fast_sensitivity_map sweeps the "
+        "same grid with the same report shape explicitly so callers can "
+        "delegate; this is the slow original kept for reference.",
+    "backtesting.validation_pipeline.generate_strategy_scorecard":
+        "TOOLS-CALLED: tools/feed_backtests_to_validation.py invokes it; "
+        "the gate cannot see tools/ by design.",
+    "backtesting.validation_pipeline.validate_from_journal":
+        "TOOLS-CALLED: tools/feed_backtests_to_validation.py invokes it; "
+        "the gate cannot see tools/ by design.",
+    "backtesting.validation_pipeline.validate_from_paper_trading":
+        "UNWIRED, TESTED: the paper-trading entry to the validation "
+        "pipeline; nothing runs it yet.",
+    "backtesting.walk_forward.generate_windows":
+        "UNWIRED, TESTED: the TDD contract's windower (the module "
+        "docstring names its test file); no production caller.",
+    "backtesting.walk_forward.validate_minimum_samples":
+        "UNWIRED, TESTED: ship-gate helper per the module docstring; "
+        "not consulted by any production caller.",
+    "core.revision_lock.runs_under_lock":
+        "UNWIRED, TESTED: decorator prepared for lock-scoped runs; "
+        "nothing applies it yet.",
+    "core.source_lock.edit_lock":
+        "THE editing-lock API AGENTS.md instructs every agent to call "
+        "from its own editing process; its callers live outside this "
+        "tree by design, so the gate must never demand them.",
+    "core.source_lock.held":
+        "lock-CLI query surface (python -m core.source_lock); invoked "
+        "from shells, not from code.",
+    "core.version.get_version":
+        "ORPHANED: version accessor with no caller in the tree.",
+    "core.watchdog.reset_auto_engage":
+        "UNWIRED, TESTED: operator reset for auto-engage; exercised by "
+        "tests and by hand.",
+    "exchange.client.clear_market_cache":
+        "ORPHANED: cache invalidation written and never called; the "
+        "cache is process-lifetime anyway.",
+    "strategy.adx_pullback._adx_and_atr":
+        "SUPERSEDED, TESTED: the pre-numpy kernel; _wilder_components is "
+        "now the single owner and the equivalence tests pin the old "
+        "math. Deletion deferred: strategy/ is under concurrent edit.",
+    "strategy.adx_pullback._di_lines":
+        "SUPERSEDED, TESTED: same as _adx_and_atr -- the slow kernel the "
+        "numpy port replaced; equivalence-pinned.",
+    "strategy.adx_pullback._wilders_smoothing":
+        "SUPERSEDED, TESTED: Wilder kernel kept only by the equivalence "
+        "tests after the _wilder_components port.",
+    "strategy.confidence_score.parts_of":
+        "UNWIRED, TESTED: decomposition helper with a passing test and "
+        "no production caller.",
+
     # UNWIRED BUT TESTED -- a real caller is missing; the behaviour is
+
     # correct and pinned, so deleting it would lose work, not cruft.
     "learning.bayesian_expectancy.posterior_for_cell":
         "UNWIRED, TESTED: per-cell posterior with a passing test but no "
@@ -316,20 +396,13 @@ def main(argv=None) -> int:
         print("clean: no newly dead functions, no stale allowlist entries")
 
     # Stated plainly because it is the most important thing to know
-    # about this gate. learning/ is covered now, so the remaining blind
-    # spots are the ones below -- and they are the SAME class of hole
-    # learning/ was: a package the product depends on that nothing here
-    # looks at.
+    # about this gate.
     print()
     print("SCOPE: this gate covers "
           f"{'/'.join(PACKAGES)}.")
-    print("  STILL NOT SCANNED, and each is a real hole rather than a")
-    print("  formality -- a module can import any of them and this gate")
-    print("  will not notice if its functions stop being called:")
-    print("    backtesting/  tools/  storage/  strategy/  journal/")
-    print("    exchange/     core/")
-    print("  (tools/ holds the audit tooling itself, so scanning it would")
-    print("   mostly report scripts that are meant to be run by hand.)")
+    print("  NOT SCANNED: tools/ -- it holds the audit tooling itself,")
+    print("  and its scripts are meant to be run by hand; treating them")
+    print("  as callers would make every script life support.")
     return 1 if new else 0
 
 

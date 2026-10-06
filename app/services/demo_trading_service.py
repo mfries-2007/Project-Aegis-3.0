@@ -140,15 +140,14 @@ class DemoTradingService:
         client.api_secret = os.environ.get("DELTA_TESTNET_API_SECRET", "")
 
         def read():
+            # One balance rule, shared with the tools: stablecoin rows
+            # first, INR fallback only when no stablecoin row exists,
+            # crypto collateral ignored. A second inline copy is how two
+            # readers start disagreeing about what the account holds.
+            from execution.live_state import _wallet_available_balance
+
             payload = client.get("/v2/wallet/balances") or {}
-            rows = payload.get("result") or []
-            for row in rows:
-                code = str(
-                    row.get("asset_symbol") or row.get("asset") or ""
-                ).upper()
-                if code in ("USD", "USDT"):
-                    return float(row.get("available_balance") or 0.0)
-            return 0.0
+            return _wallet_available_balance(payload.get("result") or [])
 
         return read
 

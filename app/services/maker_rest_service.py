@@ -39,6 +39,7 @@ import time
 from datetime import datetime, timezone
 
 from app.services.execution_safety_service import execution_safety_service
+from config.instruments import normalize_price
 from core.paths import DATA_DIR
 
 MAKER_EVENTS_PATH = DATA_DIR / "execution" / "maker_events.jsonl"
@@ -391,7 +392,13 @@ class MakerRestService:
 
     def _place_rest(self, decision, symbol, verdict):
         manager = self._get_manager()
-        limit_price = float(verdict["limit_price"])
+        # The rest level is a CHOICE derived from structure, so it can
+        # land between ticks and the venue would reject it at placement --
+        # turning a computed rest into a silent missed entry. Snap to the
+        # symbol's grid here, the one place a computed price is meant to be
+        # adjusted; order_manager's fail-closed tick check stays the
+        # backstop for anything that still arrives off-grid.
+        limit_price = normalize_price(symbol, float(verdict["limit_price"]))
         side = str(decision.get("side") or "").upper()
         entry = float(
             decision.get("entry") or limit_price
