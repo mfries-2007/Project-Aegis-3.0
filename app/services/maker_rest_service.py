@@ -35,6 +35,7 @@ import json
 import logging
 import os
 import threading
+import time
 from datetime import datetime, timezone
 
 from app.services.execution_safety_service import execution_safety_service
@@ -50,6 +51,11 @@ TAKE_IF_CROSSED_R = 0.25
 
 # Ticks (analysis decisions) a rest may wait before it is stale.
 MAKER_REST_TIMEOUT_TICKS = 12
+
+# Operator schedule for the venue watch, in seconds. Unset or
+# <= 0 means "do not watch": the watch signs a venue call on
+# a timer, so it is an explicit opt-in, not a silent default.
+RECONCILE_INTERVAL_ENV = "AEGIS_MAKER_RECONCILE_SECONDS"
 
 
 class MakerRestService:
@@ -69,6 +75,62 @@ class MakerRestService:
             if self.enabled() else "OFF - taker entries",
             os.environ.get("AEGIS_MAKER_ENTRY", "<unset>"),
         )
+
+        # The venue watch: journal replay reconstructs from what WE
+# sent, so the restart window is exactly when this process's
+# belief and the venue's diverge. When the operator schedules an
+# interval, a daemon thread asks the venue right after recovery
+# and then periodically. It calls the same REPORT-ONLY reconcile()
+# an operator could call, and exits on no_credentials so a
+# keyless process pays nothing for the schedule it cannot use.
+        self._reconcile_thread = None
+        interval = self._reconcile_watch_interval()
+        if interval:
+            self._reconcile_thread = threading.Thread(
+                target=self._reconcile_watch, args=(interval,),
+                name="maker-reconcile-watch", daemon=True,
+            )
+            self._reconcile_thread.start()
+
+    # -------------------------------------------------
+    # Venue watch
+    # -------------------------------------------------
+
+    @staticmethod
+    def _reconcile_watch_interval():
+        """The operator's reconcile schedule: 0 means do not watch."""
+        raw = os.environ.get(RECONCILE_INTERVAL_ENV, "").strip()
+        try:
+            interval = int(raw)
+        except ValueError:
+            return 0
+        return interval if interval > 0 else 0
+
+    def _reconcile_watch(self, interval):
+        """Ask the venue immediately, then every `interval` seconds.
+
+        Exits as soon as the credentials are absent -- a watch that
+        cannot ask must not sit spinning. Every other outcome is
+        reported and survived: the watch exists because downtime
+        DIVERGES belief and venue, and a diverging world is exactly
+        when the watch must not be the thing that dies.
+        """
+        while True:
+            try:
+                report = self.reconcile()
+            except Exception as error:  # noqa: BLE001 - watch must not die
+                logging.getLogger("root").error(
+                    "[MAKER REST] reconcile watch iteration failed: %s",
+                    error,
+                )
+                report = {"status": "error"}
+            if report.get("status") == "no_credentials":
+                logging.getLogger("root").info(
+                    "[MAKER REST] reconcile watch exiting: no testnet "
+                    "credentials in this process"
+                )
+                return
+            time.sleep(interval)
 
     # -------------------------------------------------
     # Restart recovery
@@ -547,8 +609,8 @@ class MakerRestService:
         live, and an order placed by a process whose journal was lost is
         invisible to replay entirely. `reconcile_with_venue` asks the
         venue and reports the three differences that matter; this
-        method is its production caller, scoped to what this service
-        currently believes is resting.
+        the venue watch (when scheduled) and any operator call are its
+        production callers, scoped to what this service currently believes is resting.
 
         REPORT ONLY. Cancelling a vanished rest, or adopting a
         venue-only one, is a decision made with the whole picture in

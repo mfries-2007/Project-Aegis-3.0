@@ -421,3 +421,67 @@ def test_reconcile_reports_and_records_without_mutating(
     reconciles = [e for e in events if e["event"] == "RECONCILE"]
     assert len(reconciles) == 1
     assert "confirmed_live" not in reconciles[0]
+
+# ---------------------------------------------------------------
+# The venue watch: the scheduled, self-checking reconcile.
+# ---------------------------------------------------------------
+
+
+class TestReconcileWatch:
+    def test_the_interval_env_is_parsed_or_refused(self, monkeypatch):
+        from app.services.maker_rest_service import MakerRestService
+
+        for raw, expected in (
+            (None, 0), ("", 0), ("0", 0), ("900", 900),
+            (" 60 ", 60), ("garbage", 0), ("-3", 0),
+        ):
+            if raw is None:
+                monkeypatch.delenv("AEGIS_MAKER_RECONCILE_SECONDS", raising=False)
+            else:
+                monkeypatch.setenv("AEGIS_MAKER_RECONCILE_SECONDS", raw)
+            assert MakerRestService._reconcile_watch_interval() == expected, raw
+
+    def test_unscheduled_service_starts_no_watch(self, monkeypatch, tmp_path):
+        monkeypatch.delenv("AEGIS_MAKER_RECONCILE_SECONDS", raising=False)
+        service, _ = make_service(monkeypatch, tmp_path)
+        assert service._reconcile_thread is None
+
+    def test_scheduled_watch_runs_once_then_exits_without_credentials(
+        self, monkeypatch, tmp_path,
+    ):
+        """First pass happens immediately after recovery; a watch
+        that cannot ask must not sit spinning for the interval."""
+        import app.services.maker_rest_service as ms_module
+
+        calls = []
+        monkeypatch.setenv("AEGIS_MAKER_RECONCILE_SECONDS", "3600")
+        monkeypatch.setattr(
+            ms_module.MakerRestService, "reconcile",
+            lambda self: calls.append(1) or {"status": "no_credentials"},
+        )
+        service = ms_module.MakerRestService()
+        assert service._reconcile_thread is not None
+        service._reconcile_thread.join(timeout=10)
+        assert not service._reconcile_thread.is_alive()
+        assert len(calls) == 1
+
+    def test_watch_survives_a_raising_reconcile(self, monkeypatch):
+        """A diverging world is when the watch must not die: an
+        iteration failure is reported and the next iteration runs."""
+        import app.services.maker_rest_service as ms_module
+
+        service = object.__new__(ms_module.MakerRestService)
+        outcomes = [RuntimeError("venue unreachable"), {"status": "no_credentials"}]
+        seen = []
+
+        def fake():
+            seen.append(1)
+            outcome = outcomes.pop(0)
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+        monkeypatch.setattr(service, "reconcile", fake)
+        service._reconcile_watch(0.01)  # direct call, tiny interval
+        assert len(seen) == 2
+
