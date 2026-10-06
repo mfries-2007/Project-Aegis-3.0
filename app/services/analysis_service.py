@@ -214,6 +214,12 @@ class AnalysisService:
                         "take_profit": active_signal["take_profit"],
                         "quantity": active_signal.get("quantity"),
                         "leverage": active_signal.get("leverage", 1),
+                        # A recovered trade opened when the SIGNAL was
+                        # logged, not when this process restarted.
+                        # Stamping the restart clock here would shrink
+                        # every recovered hold and misprice its funding.
+                        # open_trade keeps a caller-supplied value.
+                        "opened_at": active_signal.get("time"),
                     }
                 )
 

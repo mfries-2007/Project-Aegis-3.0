@@ -534,6 +534,84 @@ class MakerRestService:
         with self._lock:
             return {k: dict(v) for k, v in self._rests.items()}
 
+    # -------------------------------------------------
+    # Venue reconciliation (the half replay cannot do)
+    # -------------------------------------------------
+
+    def reconcile(self):
+        """Ask the venue which rests are ACTUALLY live, report, change nothing.
+
+        Journal replay (`_restore_from_journal`) reconstructs from what
+        WE sent, so it is blind to what happened while the process was
+        down: a rest the venue filled or cancelled still replays as
+        live, and an order placed by a process whose journal was lost is
+        invisible to replay entirely. `reconcile_with_venue` asks the
+        venue and reports the three differences that matter; this
+        method is its production caller, scoped to what this service
+        currently believes is resting.
+
+        REPORT ONLY. Cancelling a vanished rest, or adopting a
+        venue-only one, is a decision made with the whole picture in
+        hand -- not a side effect of a status check.
+
+        Credentials-gated: the testnet client needs DELTA_TESTNET_API_
+        KEY/SECRET, so this raises before any network call when they
+        are absent -- "cannot ask" must stay distinguishable from
+        "asked and the venue is empty".
+        """
+        with self._lock:
+            rests = [dict(rest) for rest in self._rests.values()]
+
+        if not rests:
+            return {
+                "status": "nothing_replayed",
+                "reconciled": False,
+                "reason": (
+                    "no rests replayed from the journal, so there is "
+                    "nothing of ours to confirm or lose; venue-only "
+                    "orders (if any) are invisible to this check -- it "
+                    "reconciles OUR rests only"
+                ),
+                "confirmed_live": None,
+                "vanished": [],
+                "venue_only": [],
+                "venue_open_count": None,
+            }
+
+        from app.services.demo_trading_service import demo_trading_service
+
+        client = demo_trading_service.testnet_client()
+        if not (
+            getattr(client, "api_key", "")
+            and getattr(client, "api_secret", "")
+        ):
+            return {
+                "status": "no_credentials",
+                "reconciled": False,
+                "reason": (
+                    "DELTA_TESTNET_API_KEY/SECRET not set; the venue "
+                    "cannot be asked. The replayed set is UNCHANGED."
+                ),
+                "confirmed_live": None,
+                "vanished": [],
+                "venue_only": [],
+                "venue_open_count": None,
+            }
+
+        from execution.maker_state import reconcile_with_venue
+
+        report = reconcile_with_venue(rests, client)
+        report["status"] = (
+            "reconciled" if report.get("reconciled") else "unresolved"
+        )
+        try:
+            self._record({"event": "RECONCILE", **{
+                k: v for k, v in report.items() if k != "confirmed_live"
+            }})
+        except Exception as error:  # noqa: BLE001 - report must not die
+            print("[MAKER REST] reconcile record failed:", error)
+        return report
+
 
 def _price(decision):
     try:

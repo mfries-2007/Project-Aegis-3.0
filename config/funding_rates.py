@@ -210,11 +210,21 @@ def iso_local_now():
     For the writers that legitimately want LOCAL wall-clock (the trade
     journal's ``time``) and must not let a downstream reader
     reinterpret it as UTC.
+
+    The naive body plus an appended offset is deliberate: an aware
+    datetime's own ``isoformat()`` would carry the offset too, but
+    building the string from the naive body keeps the two halves
+    independently inspectable and stops the offset being appended
+    twice (an aware isoformat already ends in ``+HH:MM``; appending
+    ``_iso_offset`` again produced ``+05:30+05:30``, which no parser
+    accepts and which silently un-prices every hold built on it).
     """
     from datetime import datetime
 
     local = datetime.now().astimezone()
-    return local.isoformat() + _iso_offset(local)
+    return (
+        local.replace(tzinfo=None).isoformat() + _iso_offset(local)
+    )
 
 
 def _as_epoch(value):
@@ -339,19 +349,69 @@ def price_hold(
     }
 
 
+def _interval_override_set():
+    """Is AEGIS_FUNDING_INTERVAL_HOURS set to a usable value?"""
+    import os
+
+    try:
+        value = float(os.environ.get(INTERVAL_ENV, ""))
+    except (TypeError, ValueError):
+        return False
+    return value > 0
+
+
 def funding_state():
-    """What is cached, and when -- for reports and exports."""
+    """What is cached, and when -- for reports and exports.
+
+    `reason` is None only when rates AND intervals are measured. When
+    rates exist but intervals do not, the reason is the exact operator
+    action (the env override or a hand edit), because "funding is
+    unknown" that does not say what would make it known gets read as
+    "someone else's problem".
+    """
     rates = _load()
+    measured_symbols = [
+        symbol
+        for symbol, entry in rates.items()
+        if isinstance(entry, dict) and entry.get("annualized_pct") is not None
+    ]
+    missing_intervals = [
+        symbol
+        for symbol in measured_symbols
+        if not (
+            isinstance(rates[symbol], dict)
+            and rates[symbol].get("interval_hours") is not None
+        )
+    ]
+    if missing_intervals and not _interval_override_set():
+        action = (
+            "set AEGIS_FUNDING_INTERVAL_HOURS=<1|2|4|8> (the venue does "
+            "not publish it; Delta documents 8h for most products, with "
+            "1/2/4h variants), or edit data/execution/funding_rates.json "
+            "to set interval_hours per symbol"
+        )
+    else:
+        action = None
     return {
         "path": str(FUNDING_RATES_PATH),
         "fetched_at": _cache.get("fetched_at"),
         "symbols": sorted(rates),
         "measured": bool(rates),
-        "reason": None if rates else (
-            "no funding snapshot on disk; run "
-            "`python -m config.funding_rates --refresh`. Funding is "
-            "UNKNOWN, not zero -- PnL figures produced without it "
-            "exclude funding entirely."
+        "rates_measured": bool(measured_symbols),
+        "intervals_known": not missing_intervals,
+        "intervals_missing": len(missing_intervals),
+        "reason": (
+            action
+            or (
+                None
+                if rates
+                else (
+                    "no funding snapshot on disk; run "
+                    "`python -m config.funding_rates --refresh`. Funding is "
+                    "UNKNOWN, not zero -- PnL figures produced without it "
+                    "exclude funding entirely."
+                )
+            )
         ),
     }
 

@@ -645,6 +645,23 @@ class DemoTradeRecorder:
             "opened_at": correction["opened_at"],
             "closed_at": correction["closed_at"],
             "duration_seconds": correction["duration_seconds"],
+            # The holding period under the NAME the learning pipeline
+            # reads. Without it, `model_trainer._holding_minutes` reports
+            # have_holding=False, every label interval collapses to a
+            # point, and the walk-forward's overlap check returns
+            # UNKNOWN instead of an answer -- so the leak it exists to
+            # find cannot be found. The data was already on this record
+            # as opened_at/closed_at; only the vocabulary was missing.
+            #
+            # None, never 0.0: a genuinely instant hold and a hold whose
+            # span we could not read are opposite facts, and rendering
+            # the second as the first is how an unknown becomes a
+            # measurement.
+            "holding_minutes": (
+                None
+                if correction["duration_seconds"] is None
+                else round(correction["duration_seconds"] / 60.0, 4)
+            ),
             "quantity": correction["quantity"],
             "leverage": correction["leverage"],
             "fees": correction["fees"],

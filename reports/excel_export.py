@@ -69,6 +69,12 @@ def normalize_signal_trade(record):
     return {
         "id": record.get("id"),
         "timestamp": record.get("timestamp"),
+        # The hold span: both edges travel with the row, or the learning
+        # corpus prices every hold as unmeasurable (leakage_safe UNKNOWN,
+        # funding unpriceable). None stays None -- an unknown span is
+        # never rendered as a zero-length one.
+        "opened_at": record.get("opened_at"),
+        "closed_at": record.get("closed_at"),
         "symbol": record.get("symbol"),
         "strategy": record.get("strategy"),
         "side": record.get("side"),
@@ -102,6 +108,9 @@ def normalize_paper_trade(record):
     return {
         "id": record.get("id"),
         "timestamp": record.get("closed_at") or record.get("opened_at"),
+        # Paper storage already carries the true hold span.
+        "opened_at": record.get("opened_at"),
+        "closed_at": record.get("closed_at"),
         "symbol": record.get("symbol"),
         "strategy": record.get("strategy") or metadata.get("strategy") or "",
         "side": record.get("side"),

@@ -211,6 +211,43 @@ def test_close_updates_the_open_row_not_a_new_one(tmp_path):
     assert changed == 0
 
 
+
+def test_hold_span_survives_the_close_update(tmp_path):
+    """The closing edge of the hold span must survive the A2 lifecycle:
+    open_trade INSERTs with opened_at, close_trade upserts via
+    update_trade, and `closed_at` rides only in CLOSE_UPDATE_FIELDS.
+    Drop it from that tuple and the row keeps the open edge but loses
+    the close one -- the exact silent collapse that made every corpus
+    hold period read as zero and left purge-overlaps UNDECIDABLE."""
+    manager = make_manager(tmp_path)
+    open_long(manager)
+    closed = manager.close_trade(70000, "TAKE PROFIT")
+
+    assert closed["opened_at"] and closed["closed_at"]
+    assert closed["closed_at"] >= closed["opened_at"]
+    assert closed["time"] == closed["closed_at"]
+
+    row = manager.trade_db.all()[0]
+    assert row["opened_at"] == closed["opened_at"]
+    assert row["closed_at"] == closed["closed_at"], (
+        "closed_at must survive the update_trade upsert"
+    )
+    assert row["timestamp"] == closed["closed_at"]
+
+    # A legacy direct save() carries only `time` (no opened_at): the
+    # column must still take it, since timestamp is the display/close
+    # fallback the corpus mapping reads.
+    manager.trade_db.connection.execute("DELETE FROM trades")
+    manager.trade_db.connection.commit()
+    manager.trade_db.save(
+        {"symbol": "BTCUSD", "side": "BUY", "entry": 1,
+         "time": "2026-10-06T09:00:00+05:30"}
+    )
+    row2 = manager.trade_db.all()[0]
+    assert row2["timestamp"] == "2026-10-06T09:00:00+05:30"
+    assert row2["opened_at"] is None
+
+
 def test_database_roundtrip_persists_size_fields(tmp_path):
     database = MemoryDatabase(tmp_path)
     database.save_trade(

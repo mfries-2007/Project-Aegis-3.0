@@ -28,6 +28,7 @@ import pytest
 from execution.maker_state import (
     PLACED_EVENT,
     TERMINAL_EVENTS,
+    reconcile_with_venue,
     replay_live_rests,
     restore_report,
 )
@@ -162,3 +163,143 @@ class TestTerminalVocabulary:
         live would resurrect a dead order."""
         assert "TAKER_FALLBACK" in TERMINAL_EVENTS
         assert "MISSED_OPPORTUNITY" in TERMINAL_EVENTS
+
+
+class FakeVenue:
+    """Stands in for DeltaExchangeClient.get_live_orders()."""
+
+    def __init__(self, payload=None, error=None):
+        self.payload = payload
+        self.error = error
+        self.calls = 0
+
+    def get_live_orders(self):
+        self.calls += 1
+        if self.error is not None:
+            raise self.error
+        return self.payload
+
+
+def _rest(order_id="o1", symbol="BTCUSD"):
+    return _placed(order_id, symbol)
+
+
+class TestReconcileWithVenue:
+    """The half replay cannot do: what the VENUE holds.
+
+    Replay reads what WE sent. Both of its blindnesses are the orphan
+    this module exists to stop, so both are pinned here: a rest the
+    venue filled while we were down must come back as `vanished`, and
+    an order the venue holds that our journal never mentioned must come
+    back as `venue_only`.
+    """
+
+    def test_confirmed_vanished_and_venue_only_split(self):
+        venue = FakeVenue({"result": [
+            {"id": "o1", "state": "open"},   # still resting
+            {"id": "zz9", "state": "open"},  # journal never saw it
+        ]})
+        report = reconcile_with_venue(
+            [_rest("o1"), _rest("o2", "ETHUSD")], venue
+        )
+        assert report["reconciled"] is True
+        assert report["reason"] is None
+        assert [r["order_id"] for r in report["confirmed_live"]] == ["o1"]
+        assert [r["order_id"] for r in report["vanished"]] == ["o2"]
+        assert [r["order_id"] for r in report["venue_only"]] == ["zz9"]
+        assert report["venue_open_count"] == 2
+        assert report["unmatched_venue_rows"] == 0
+
+    def test_empty_venue_everything_vanished(self):
+        """An empty open-order list is a MEASUREMENT: every replayed
+        rest filled or was cancelled while we were down. This must stay
+        a real reconciled answer, distinct from the unreachable case."""
+        report = reconcile_with_venue([_rest()], FakeVenue({"result": []}))
+        assert report["reconciled"] is True
+        assert report["confirmed_live"] == []
+        assert len(report["vanished"]) == 1
+        assert report["venue_open_count"] == 0
+
+    def test_nothing_replayed_nothing_venue_only(self):
+        venue = FakeVenue({"result": [{"id": "zz9"}]})
+        report = reconcile_with_venue([], venue)
+        assert report["reconciled"] is True
+        assert report["confirmed_live"] == []
+        assert report["vanished"] == []
+        assert len(report["venue_only"]) == 1
+
+    def test_unreachable_venue_keeps_everything_and_says_so(self):
+        """THE DIRECTION THAT MATTERS. A venue that does not answer
+        must leave the replayed set INTACT -- confirmed_live is None,
+        never [], because "not established" must not be readable as
+        "established as empty", which would drop every rest on a venue
+        that merely did not answer."""
+        rests = [_rest("o1"), _rest("o2", "ETHUSD")]
+        venue = FakeVenue(error=ConnectionError("timeout"))
+        report = reconcile_with_venue(rests, venue)
+        assert report["reconciled"] is False
+        assert report["confirmed_live"] is None
+        assert report["vanished"] == []
+        assert report["venue_only"] == []
+        assert report["venue_open_count"] is None
+        assert "venue unreachable" in report["reason"]
+        assert "ConnectionError" in report["reason"]
+
+    def test_unreadable_payload_keeps_everything(self):
+        for bad_payload in (None, {"result": "open"}, 7):
+            report = reconcile_with_venue([_rest()], FakeVenue(bad_payload))
+            assert report["reconciled"] is False, bad_payload
+            assert report["confirmed_live"] is None, bad_payload
+
+    def test_bare_list_payload_is_accepted(self):
+        """Some clients unwrap `result`; a bare list of order dicts is
+        the same answer and must reconcile, not fail closed."""
+        venue = FakeVenue([{"id": "o1"}])
+        report = reconcile_with_venue([_rest()], venue)
+        assert report["reconciled"] is True
+        assert len(report["confirmed_live"]) == 1
+
+    def test_bare_list_of_garbage_rows_reconciles_as_unmatched(self):
+        venue = FakeVenue(["o1"])
+        report = reconcile_with_venue([_rest()], venue)
+        assert report["reconciled"] is True
+        assert report["confirmed_live"] == []
+        assert len(report["vanished"]) == 1
+        assert report["unmatched_venue_rows"] == 1
+
+    def test_unreadable_rows_are_counted_not_matched(self):
+        """A row without an id cannot be confirmed or vanish anything;
+        it is counted so the caller knows the venue answered sloppily."""
+        venue = FakeVenue({"result": [
+            {"id": "o1"},
+            {"state": "open"},          # no id -> unmatched
+            "not-a-dict",               # -> unmatched
+        ]})
+        report = reconcile_with_venue([_rest()], venue)
+        assert report["reconciled"] is True
+        assert len(report["confirmed_live"]) == 1
+        assert report["unmatched_venue_rows"] == 2
+
+    def test_order_id_types_are_normalised(self):
+        """The journal stores strings; Delta returns ints. The match is
+        on str(order_id) on both sides or a type mismatch silently
+        vanishes every rest."""
+        venue = FakeVenue({"result": [{"id": 123}]})
+        report = reconcile_with_venue([_rest("123")], venue)
+        assert report["reconciled"] is True
+        assert len(report["confirmed_live"]) == 1
+        assert report["vanished"] == []
+
+    def test_report_is_report_only(self):
+        """Reconciling must not mutate the venue or the replayed list."""
+        rests = [_rest()]
+        venue = FakeVenue({"result": []})
+        reconcile_with_venue(rests, venue)
+        assert venue.calls == 1
+        assert len(rests) == 1
+
+    def test_falsy_rests_is_treated_as_none_replayed(self):
+        venue = FakeVenue({"result": []})
+        report = reconcile_with_venue(None, venue)
+        assert report["reconciled"] is True
+        assert report["venue_open_count"] == 0

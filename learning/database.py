@@ -105,8 +105,19 @@ class LearningDatabase:
             "timeframe": normalized_trade.get("timeframe"),
             "session": normalized_trade.get("mode"),
             "regime": normalized_trade.get("regime"),
-            "opened_at": None,
-            "closed_at": normalized_trade.get("timestamp"),
+            # The hold span, carried through from the trade row. This
+            # used to be (None, timestamp) — and `timestamp` was stamped
+            # at INSERT time, i.e. the OPEN instant for every A2-lifecycle
+            # trade — so the corpus's only close stamp was actually an
+            # open stamp and every hold period collapsed to a point.
+            # opened_at/closed_at are the real edges; timestamp stays as
+            # the display/close fallback for legacy rows that have no
+            # closed_at.
+            "opened_at": normalized_trade.get("opened_at"),
+            "closed_at": (
+                normalized_trade.get("closed_at")
+                or normalized_trade.get("timestamp")
+            ),
             "quantity": normalized_trade.get("quantity"),
             "leverage": normalized_trade.get("leverage"),
             "entry": normalized_trade.get("entry"),

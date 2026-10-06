@@ -134,6 +134,32 @@ def test_build_record_uses_carry_through_fields():
     assert record["strategy"] == "Breakout"
 
 
+def test_build_record_carries_the_real_hold_span():
+    """The corpus's hold span is the pair (opened_at, closed_at) — and
+    `timestamp` used to be stamped at INSERT time, i.e. the OPEN
+    instant, so mapping it into closed_at collapsed every hold to a
+    point and left purge-overlaps UNDECIDABLE. The real edges must win
+    when present; timestamp stays only as the legacy fallback."""
+    from learning.database import LearningDatabase
+
+    record = LearningDatabase().build_record(
+        {
+            "id": 11,
+            "opened_at": "2026-10-05T10:00:00+05:30",
+            "closed_at": "2026-10-05T11:30:00+05:30",
+            "timestamp": "2026-10-05T09:59:59+05:30",
+        }
+    )
+    assert record["opened_at"] == "2026-10-05T10:00:00+05:30"
+    assert record["closed_at"] == "2026-10-05T11:30:00+05:30"
+
+    legacy = LearningDatabase().build_record(
+        {"id": 12, "timestamp": "2026-09-01T10:00:00+05:30"}
+    )
+    assert legacy["opened_at"] is None
+    assert legacy["closed_at"] == "2026-09-01T10:00:00+05:30"
+
+
 # ---------------------------------------------------------------
 # Backtest engine: regime + entry factors
 # ---------------------------------------------------------------

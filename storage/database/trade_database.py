@@ -119,6 +119,12 @@ class TradeDatabase:
             # Close reason (TAKE PROFIT / STOP / MANUAL). Legacy tables
             # built before the column existed get it here.
             "reason": "TEXT",
+            # The hold span's opening edge, stamped at open_trade time.
+            # Without it a closed row has one instant (timestamp) where
+            # two are needed, and every funding cost and holding-period
+            # feature prices as unmeasurable.
+            "opened_at": "TEXT",
+            "closed_at": "TEXT",
         }
 
         for column, column_type in additions.items():
@@ -157,6 +163,8 @@ class TradeDatabase:
             result,
             reason,
             timestamp,
+            opened_at,
+            closed_at,
             quantity,
             leverage,
             fees,
@@ -172,7 +180,7 @@ class TradeDatabase:
 
             VALUES
 
-            (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 
             """,
 
@@ -200,7 +208,17 @@ class TradeDatabase:
 
             trade.get("result"),
             trade.get("reason") or (datetime.now().isoformat() if trade.get("exit") is None else None),
-            datetime.now().isoformat(),            trade.get("quantity"),
+            # `timestamp` is stamped by the CALLER for closed rows (the
+            # close time). It used to be stamped here at INSERT time,
+            # which in the A2 lifecycle path is the OPEN time -- the
+            # corpus then read that open instant back as `closed_at`,
+            # which is how every hold period collapsed to a point and
+            # leakage_safe stayed UNKNOWN. An open row keeps it NULL
+            # until close_trade's update fills it.
+            trade.get("time"),
+            trade.get("opened_at"),
+            trade.get("closed_at") or trade.get("time"),
+            trade.get("quantity"),
 
             trade.get("leverage"),
 
@@ -276,12 +294,22 @@ class TradeDatabase:
         "confidence",
         "quantity",
         "leverage",
+        # The closing edge of the hold span: close_trade stamps it and
+        # this update is what persists it. Without it the row kept the
+        # open edge but lost the close one -- a hold that never ends.
+        "closed_at",
+                # Close time under the display name (the trade dict's key; the
+        # column is `timestamp`). Same instant as closed_at for A2 rows;
+        # the caller stamps it for legacy direct saves.
+        "time",
     )
 
     COLUMN_FOR_FIELD = {
         "exit": "exit_price",
         "r": "r_multiple",
         "mode": "trade_mode",
+        # The trade dict's display key -> the column the reports read.
+        "time": "timestamp",
     }
 
     def save_open(self, trade: dict):
@@ -302,8 +330,10 @@ class TradeDatabase:
     def update_trade(self, trade_id, trade: dict):
         """
         Update the lifecycle-mutable columns of one trade row in place.
-        Immutable identity columns (symbol, side, entry, timestamp, id)
-        and unknown keys are ignored. No-op when nothing mutable changed.
+        Immutable identity columns (symbol, side, entry, id) and unknown
+        keys are ignored. `timestamp` is mutable in exactly one sense: an
+        A2 row is inserted open (timestamp NULL) and its close stamps it.
+        No-op when nothing mutable changed.
         """
 
         assignments = []
@@ -353,6 +383,8 @@ class TradeDatabase:
             result,
             reason,
             timestamp,
+            opened_at,
+            closed_at,
             quantity,
             leverage,
             fees,

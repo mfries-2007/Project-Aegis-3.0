@@ -331,3 +331,93 @@ def test_every_recorded_event_names_an_order_id(monkeypatch, tmp_path):
     assert events
     missing = [e["event"] for e in events if e.get("order_id") is None]
     assert not missing, f"events emitted without order_id: {missing}"
+
+
+# ---------------------------------------------------------------
+# Venue reconciliation (report-only; the half replay cannot do)
+# ---------------------------------------------------------------
+
+
+def _fake_reconcile(monkeypatch, report):
+    import app.services.demo_trading_service as demo_module
+    import execution.maker_state as maker_state_module
+
+    monkeypatch.setattr(
+        maker_state_module, "reconcile_with_venue",
+        lambda rests, client: report,
+    )
+
+    class FakeClient:
+        api_key = "k"
+        api_secret = "s"
+
+    monkeypatch.setattr(
+        demo_module.demo_trading_service,
+        "testnet_client",
+        lambda: FakeClient(),
+    )
+
+
+def test_reconcile_without_credentials_reports_and_changes_nothing(
+    monkeypatch, tmp_path,
+):
+    service, _ = make_service(monkeypatch, tmp_path)
+    service._rests["BTCUSD"] = {
+        "symbol": "BTCUSD", "order_id": "1", "side": "BUY",
+        "limit_price": 100.0,
+    }
+    import app.services.demo_trading_service as demo_module
+
+    class NoKeyClient:
+        api_key = ""
+        api_secret = ""
+
+    monkeypatch.setattr(
+        demo_module.demo_trading_service,
+        "testnet_client",
+        lambda: NoKeyClient(),
+    )
+    report = service.reconcile()
+    assert report["status"] == "no_credentials"
+    assert report["reconciled"] is False
+    assert report["confirmed_live"] is None
+    # The replayed set is untouched.
+    assert set(service.resting_state()) == {"BTCUSD"}
+
+
+def test_reconcile_with_nothing_replayed_says_so(monkeypatch, tmp_path):
+    service, _ = make_service(monkeypatch, tmp_path)
+    report = service.reconcile()
+    assert report["status"] == "nothing_replayed"
+    assert report["confirmed_live"] is None
+
+
+def test_reconcile_reports_and_records_without_mutating(
+    monkeypatch, tmp_path,
+):
+    service, _ = make_service(monkeypatch, tmp_path)
+    service._rests["BTCUSD"] = {
+        "symbol": "BTCUSD", "order_id": "1", "side": "BUY",
+        "limit_price": 100.0,
+    }
+    _fake_reconcile(monkeypatch, {
+        "reconciled": True,
+        "reason": None,
+        "confirmed_live": [dict(service._rests["BTCUSD"])],
+        "vanished": [],
+        "venue_only": [],
+        "venue_open_count": 1,
+        "unmatched_venue_rows": 0,
+    })
+    before = service.resting_state()
+    report = service.reconcile()
+    assert report["status"] == "reconciled"
+    assert report["reconciled"] is True
+    assert len(report["confirmed_live"]) == 1
+    assert service.resting_state() == before
+    # The reconcile itself is journaled, minus the (possibly large)
+    # confirmed set.
+    events = _events(tmp_path)
+    reconciles = [e for e in events if e["event"] == "RECONCILE"]
+    assert len(reconciles) == 1
+    assert "confirmed_live" not in reconciles[0]

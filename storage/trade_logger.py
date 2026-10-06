@@ -76,6 +76,35 @@ class TradeLogger:
             "entry_slippage_bps": trade.get("entry_slippage_bps"),
         }
 
+        # ---- Hold span (the vocabulary the trainer and price_hold read)
+        # open_trade stamps the open edge and close_trade the close one,
+        # so a normal close arrives with both. Rows that predate the
+        # stamps keep the old behaviour: no span, funding prices as
+        # None-plus-reason rather than a guessed window.
+        opened_at = trade.get("opened_at")
+        closed_at = trade.get("closed_at") or record["time"]
+        if opened_at is not None:
+            record["opened_at"] = opened_at
+            record["closed_at"] = closed_at
+
+            from config.funding_rates import _as_epoch
+
+            opened_epoch = _as_epoch(opened_at)
+            closed_epoch = _as_epoch(closed_at)
+            duration_seconds = (
+                None
+                if opened_epoch is None or closed_epoch is None
+                else closed_epoch - opened_epoch
+            )
+            record["duration_seconds"] = (
+                None if duration_seconds is None else round(duration_seconds, 3)
+            )
+            record["holding_minutes"] = (
+                None
+                if duration_seconds is None
+                else round(duration_seconds / 60.0, 4)
+            )
+
         # -------------------------------------------------
         # Write-time size correction: a record without a quantity is
         # stamped with the symbol's minimum lot and the shared

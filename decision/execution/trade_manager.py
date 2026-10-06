@@ -2,6 +2,7 @@
 Professional Trade Manager
 """
 
+from config.funding_rates import iso_local_now
 from config.instruments import (
     fee_rate as instrument_fee_rate,
 )
@@ -59,6 +60,17 @@ class TradeManager:
 
             trade["trailing_stop"] = trade["stop_loss"]
 
+            # The hold span's opening edge. Stamp it HERE, at the open,
+            # not derived from the database row's insert time: an insert
+            # that never closes (process death) has no close to pair
+            # with, and a close without an open edge prices every hold
+            # as unmeasurable. ISO with offset, so funding's settlement
+            # grid can read it as one unambiguous instant (the
+            # naive-stamp rule in config.funding_rates._as_epoch).
+            if trade.get("opened_at") is None:
+
+                trade["opened_at"] = iso_local_now()
+
             self.active_trade = trade
 
             # A2 lifecycle write: INSERT once and stamp the database id,
@@ -99,6 +111,17 @@ class TradeManager:
         trade["reason"] = reason
 
         trade["state"] = "CLOSED"
+
+        # The hold span's closing edge, paired with the open_trade stamp.
+        # Same instant-clock as the open, so duration is real time even
+        # across a DST change; a missing open edge leaves this the only
+        # stamp, which the reader treats as close-known/open-unknown.
+        trade["closed_at"] = iso_local_now()
+
+        # Display name carries the same close instant so reports that
+        # read `timestamp` keep working; the hold span is read from
+        # closed_at/opened_at.
+        trade["time"] = trade["closed_at"]
 
         trade["fees"] = self._trade_fees(trade)
 
