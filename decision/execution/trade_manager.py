@@ -2,7 +2,10 @@
 Professional Trade Manager
 """
 
-from config.funding_rates import iso_local_now
+import logging
+import os
+
+from config.funding_rates import _as_epoch, iso_local_now
 from config.instruments import (
     fee_rate as instrument_fee_rate,
 )
@@ -23,6 +26,26 @@ class TradeManager:
         self.trade_db = TradeDatabase()
 
         self.active_trade = None
+
+        # Post-stop re-entry cooldown, per symbol. Today's XRP
+        # session was one stopped Order-Block signal re-firing every
+        # three minutes: four stop-outs, -11.36, in nine. The fix
+        # lives here because this is the seam that sees every close
+        # with its reason -- whatever fires the signal.
+        self._stop_cooldown_until = {}
+
+    @staticmethod
+    def _cooldown_seconds():
+        """Post-stop cooldown seconds; 0 disables. Default 900s,
+        which spans the 3-minute re-fire cadence today's XRP
+        session showed, four times over."""
+        raw = os.environ.get("AEGIS_STOP_COOLDOWN_SECONDS", "").strip()
+        if raw == "":
+            return 900
+        try:
+            return int(raw)
+        except ValueError:
+            return 900
 
     def _effective_rate(
         self,
@@ -49,6 +72,21 @@ class TradeManager:
         trade,
 
     ):
+
+        # Refuse a same-symbol re-entry while a stop cooldown is
+        # running. Returns None -- this file's idiom for "no trade
+        # was opened" -- and mutates nothing first, so a refused
+        # refire leaves no phantom row for the corpus to ingest.
+        cooldown = self._cooldown_seconds()
+        if cooldown:
+            until = self._stop_cooldown_until.get(trade.get("symbol"))
+            now = _as_epoch(iso_local_now())
+            if until is not None and now is not None and now < until:
+                logging.getLogger("root").info(
+                    "open refused: %s stop cooldown %.0fs remaining",
+                    trade.get("symbol"), until - now,
+                )
+                return None
 
         if self.active_trade is None:
 
@@ -77,6 +115,8 @@ class TradeManager:
             # so later mutations UPDATE this row instead of inserting
             # phantom twins.
             self.trade_db.save_open(trade)
+
+        return trade
 
     # -----------------------------
     # Active Trade
@@ -132,6 +172,19 @@ class TradeManager:
         trade["r"] = self._r_multiple(trade)
 
         trade["result"] = self._result_label(trade)
+
+        # A stop close arms the cooldown: same symbol, one window,
+        # measured from the close stamp so a restart reads the same
+        # instant. TAKE PROFIT and MANUAL never arm it -- this is
+        # about stopped-out signals re-firing, not about winning.
+        if self._cooldown_seconds() and "STOP" in str(
+            trade.get("reason", "")
+        ).upper():
+            closed = _as_epoch(trade.get("closed_at"))
+            if closed is not None:
+                self._stop_cooldown_until[trade.get("symbol")] = (
+                    closed + self._cooldown_seconds()
+                )
 
         self.active_trade = None
 

@@ -279,3 +279,72 @@ def test_database_roundtrip_persists_size_fields(tmp_path):
     assert row["fees"] == 65.0
     assert row["pnl_per_unit"] == 10000
     assert row["pnl"] == 10
+
+def _refire_trade():
+    return {
+        "signal_id": "BTCUSD-BUY-refire1", "symbol": "BTCUSD",
+        "side": "BUY", "entry": 60000, "stop_loss": 59500,
+        "take_profit": 70000, "quantity": 0.001, "leverage": 10,
+    }
+
+
+def test_a_stop_close_blocks_an_immediate_refire(tmp_path):
+    """Today's XRP session: one stopped Order-Block signal re-fired
+    every three minutes; four stop-outs cost -11.36 in nine. The
+    manager now refuses same-symbol re-entry until the cooldown
+    expires, and a refused refire leaves no extra row for the
+    corpus to ingest."""
+    manager = make_manager(tmp_path)
+    open_long(manager)
+    manager.close_trade(59500, "STOP LOSS")
+
+    assert manager.open_trade(_refire_trade()) is None
+    assert manager.active_trade is None
+    assert len(manager.trade_db.all()) == 1, (
+        "a refused refire must not write a row"
+    )
+
+
+def test_a_take_profit_never_arms_the_cooldown(tmp_path):
+    """The cooldown is about stopped-out signals re-firing, not
+    about winning: a TAKE PROFIT close leaves re-entry free."""
+    manager = make_manager(tmp_path)
+    open_long(manager)
+    manager.close_trade(70000, "TAKE PROFIT")
+
+    opened = manager.open_trade(_refire_trade())
+    assert opened is not None
+    assert opened["signal_id"] == "BTCUSD-BUY-refire1"
+
+
+def test_the_cooldown_expires(tmp_path):
+    from config.funding_rates import _as_epoch, iso_local_now
+
+    manager = make_manager(tmp_path)
+    open_long(manager)
+    manager.close_trade(59500, "STOP LOSS")
+    manager._stop_cooldown_until["BTCUSD"] = (
+        _as_epoch(iso_local_now()) - 1
+    )  # the window is over
+
+    assert manager.open_trade(_refire_trade()) is not None
+
+
+def test_the_cooldown_is_per_symbol(tmp_path):
+    manager = make_manager(tmp_path)
+    open_long(manager)
+    manager.close_trade(59500, "STOP LOSS")
+
+    other = dict(_refire_trade(), signal_id="ETHUSD-SELL-refire1",
+                 symbol="ETHUSD", side="SELL", entry=3000,
+                 stop_loss=3050, take_profit=2800, quantity=0.1)
+    assert manager.open_trade(other) is not None
+
+
+def test_zero_disables_the_cooldown(tmp_path, monkeypatch):
+    monkeypatch.setenv("AEGIS_STOP_COOLDOWN_SECONDS", "0")
+    manager = make_manager(tmp_path)
+    open_long(manager)
+    manager.close_trade(59500, "STOP LOSS")
+
+    assert manager.open_trade(_refire_trade()) is not None
