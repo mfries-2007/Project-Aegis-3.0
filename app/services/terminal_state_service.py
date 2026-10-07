@@ -27,6 +27,7 @@ from exchange.ticker_service import TickerService
 from app.models.ai_state import AIState
 from app.models.terminal_state import TerminalState
 from app.services.funding_goal_service import funding_goal_service
+from app.services.active_wallet_service import active_wallet_service
 from app.services.uptime_snapshot import snapshot as uptime_snapshot
 from app.services.history_service import HistoryService
 from app.services.decision_contract import validate_decision_payload
@@ -356,4 +357,10 @@ class TerminalStateService:
             funding_goal=funding_goal_service.progress(
                 portfolio.realized_pnl + portfolio.unrealized_pnl
             ),
+            # The slice of the balance the autopilot is allowed to size
+            # against. Rendered as "approved X of Y" so the cap the
+            # scanner is actually enforcing is always visible: an
+            # unconfigured rail silently applies the 25% default, and a
+            # silent cap is indistinguishable from a broken engine.
+            active_wallet=active_wallet_service.snapshot(portfolio.balance),
         )

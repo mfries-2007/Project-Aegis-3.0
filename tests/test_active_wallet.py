@@ -131,3 +131,23 @@ def test_snapshot_reports_both_total_and_active(wallet):
     assert snap["label"] == "Bot"
     assert snap["total_balance"] == pytest.approx(4.0)
     assert snap["active_balance"] == pytest.approx(1.0)
+
+
+def test_snapshot_in_absolute_mode_reports_no_fraction(wallet):
+    """An absolute cap must never be DISPLAYED as a fraction of
+    balance. effective_balance() applies the amount alone, so a
+    snapshot claiming "25% of balance" would describe a rule that is
+    not in force and the operator could not audit the rail."""
+    wallet.set_allocation(amount=0.60, label="APPROVED TO TRADE")
+    snap = wallet.snapshot(1.0)
+    assert snap["configured"] is True
+    assert snap["amount"] == pytest.approx(0.60)
+    assert snap["fraction"] is None, "the default fraction is not in force"
+    assert snap["active_balance"] == pytest.approx(0.60)
+
+
+def test_snapshot_unconfigured_does_not_claim_a_configured_fraction(wallet):
+    snap = wallet.snapshot(1.0)
+    assert snap["configured"] is False
+    assert snap["fraction"] is None
+    assert snap["active_balance"] == pytest.approx(0.25)

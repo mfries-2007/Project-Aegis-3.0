@@ -28,6 +28,11 @@ class TerminalState:
 
     funding_goal: dict | None = None
 
+    # The operator-approved slice of the balance the autopilot may size
+    # against (app/services/active_wallet_service.py). snapshot() shape:
+    # configured/fraction/amount/label plus total_balance/active_balance.
+    active_wallet: dict | None = None
+
     # Cumulative decision-funnel counters (decision/decision_engine.py
     # funnel_snapshot) so the GUI can show why the scanner is or isn't
     # taking trades. None keeps the panel in its "--" placeholder state

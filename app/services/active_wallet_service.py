@@ -173,7 +173,12 @@ class ActiveWalletService:
         even before a live balance is known.
         """
         config = self._config or {}
-        fraction = config.get("fraction", DEFAULT_FRACTION)
+        # None -- NOT the default -- when only an absolute amount is
+        # set. Reporting 0.25 here would tell the GUI the cap is "25%
+        # of balance" while effective_balance() is in fact applying
+        # the amount alone. The display must state the rule that is
+        # actually in force, or the operator cannot audit the rail.
+        fraction = config.get("fraction")
         out = {
             "configured": self._config is not None,
             "fraction": fraction,

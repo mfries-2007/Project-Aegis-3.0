@@ -40,6 +40,7 @@ from app.services.trade_mode_service import (
 )
 from app.services.paper_trading_service import paper_trading_service
 from app.services.funding_goal_service import funding_goal_service
+from app.services.active_wallet_service import active_wallet_service
 from ui import theme as ui_theme
 from config.instruments import quantity_for_lots
 
@@ -65,6 +66,7 @@ class TerminalToolbar(QWidget):
         # must not import execution.* directly.
         self.demo_trading_service = demo_trading_service
         self.funding_goal_service = funding_goal_service
+        self.active_wallet_service = active_wallet_service
 
         # Paper-control state (drives the overflow-menu paper actions).
         self._paper_enabled = False
@@ -304,6 +306,10 @@ class TerminalToolbar(QWidget):
         self.action_funding.triggered.connect(self.configure_funding_goal)
         menu.addAction(self.action_funding)
 
+        self.action_wallet = QAction("Trading allocation...", menu)
+        self.action_wallet.triggered.connect(self.configure_active_wallet)
+        menu.addAction(self.action_wallet)
+
         self.action_export = QAction("Export trades to Excel…", menu)
         self.action_export.triggered.connect(self.export_xlsx_requested.emit)
         menu.addAction(self.action_export)
@@ -373,6 +379,38 @@ class TerminalToolbar(QWidget):
         )
         if accepted:
             self.funding_goal_service.set_goal(target, label)
+
+    def configure_active_wallet(self):
+        """Set the ABSOLUTE amount the autopilot may trade with.
+
+        Deliberately an amount, not a fraction: the operator decides the
+        dollar figure and the autopilot cannot exceed it. The rail is
+        enforced in app/services/always_on_scanner.py, which hands the
+        decision path this number instead of the real balance -- so the
+        amount set here is what the engine sizes against, everywhere.
+        """
+        current = self.active_wallet_service.config() or {}
+        amount, accepted = QInputDialog.getDouble(
+            self,
+            "Trading allocation",
+            "Amount the autopilot may trade with ($):",
+            float(current.get("amount") or 0.0),
+            0.01,
+            1_000_000_000.0,
+            2,
+        )
+        if not accepted:
+            return
+        label, accepted = QInputDialog.getText(
+            self,
+            "Trading allocation",
+            "Label:",
+            text=current.get("label") or "APPROVED TO TRADE",
+        )
+        if accepted:
+            self.active_wallet_service.set_allocation(
+                amount=amount, label=label
+            )
 
     def toggle_automation(self):
         enabled = not self.paper_trading_service.automation_enabled()

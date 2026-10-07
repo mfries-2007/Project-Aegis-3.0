@@ -116,6 +116,7 @@ class Terminal(QWidget):
         self.module.portfolio.update_portfolio(
             state.portfolio,
             state.funding_goal,
+            state.active_wallet,
         )
 
         # Decay-carrying report: strategy_efficiency() is the per-cell

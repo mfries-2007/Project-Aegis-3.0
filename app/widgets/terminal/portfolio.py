@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QFrame,
 )
 from app.widgets.terminal.funding_goal import FundingGoalWidget
+from app.widgets.terminal.active_wallet import ActiveWalletWidget
 
 
 class Portfolio(QFrame):
@@ -97,6 +98,12 @@ class PortfolioWidget(QWidget):
         self.funding_goal = FundingGoalWidget()
         root.addWidget(self.funding_goal)
 
+        # The approved-trading amount sits with the funding goal: both are
+        # operator POLICY, not live readings, and both must be visible at
+        # a glance rather than buried in the menu that sets them.
+        self.active_wallet = ActiveWalletWidget()
+        root.addWidget(self.active_wallet)
+
         # Hero row: the three numbers the operator actually watches.
         # Enlarged (40px) so balance and live PnL read at a glance.
         hero = QGridLayout()
@@ -128,7 +135,7 @@ class PortfolioWidget(QWidget):
 
         root.addStretch()
 
-    def update_portfolio(self, state, funding_goal=None):
+    def update_portfolio(self, state, funding_goal=None, active_wallet=None):
 
         # An unavailable reading keeps the last known good numbers in
         # the state object; we simply refuse to present them as fresh.
@@ -169,3 +176,4 @@ class PortfolioWidget(QWidget):
         self.win_rate.set_value(f"{state.win_rate:.1f}%")
         self.trades.set_value(str(state.trades))
         self.funding_goal.update_goal(funding_goal)
+        self.active_wallet.update_wallet(active_wallet)
