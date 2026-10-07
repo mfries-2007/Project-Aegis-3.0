@@ -421,6 +421,20 @@ class PaperTradingEngine:
         position = self._require_position(symbol)
         if new_stop <= 0:
             raise ValueError("new_stop must be positive")
+        # The trail may not cross BEYOND the take-profit. Doing so makes
+        # the bracket unrepresentable (PaperPosition rejects a stop past
+        # the target), and recovery then quarantines the open trade --
+        # on 2026-10-07 a SOLUSD short trailed 116.255 -> 114.993 through
+        # its 115.170 target and the position was lost on the next
+        # restart. The target is the exit that should fire first, so the
+        # trail stops AT it rather than walking through it.
+        beyond_target = (
+            new_stop >= position.take_profit
+            if position.side == TradeDirection.BUY
+            else new_stop <= position.take_profit
+        )
+        if beyond_target:
+            return position
         improves = (
             new_stop > position.stop_loss
             if position.side == TradeDirection.BUY

@@ -203,3 +203,71 @@ def test_persisted_json_is_a_valid_buy_with_a_stop_above_entry(tmp_path):
     assert record["stop_loss"] == 105.0
     assert record["entry_price"] == 100.0
     assert record["stop_loss"] > record["entry_price"]
+
+
+# -------------------------------------------------------------
+# The trail may not cross BEYOND the target
+# -------------------------------------------------------------
+
+def test_the_trail_cannot_cross_beyond_the_target(tmp_path):
+    """2026-10-07: an open SOLUSD SELL at 117.218 trailed 116.255 ->
+    114.993, straight through its 115.170 target. The stop past the
+    target made the bracket unrepresentable, so _recover() quarantined
+    the record and restarting the app lost the open trade. The target is
+    the exit that should fire first, so the trail must stop at it."""
+    engine = PaperTradingEngine(1_000, storage=PaperTradeStorage(tmp_path / "t.jsonl"))
+    engine.open_position(
+        symbol="SOLUSD", side="SELL", quantity=2.0,
+        entry_price=117.218, stop_loss=118.0373, take_profit=115.16978,
+        leverage=40.0,
+    )
+    engine.trail_stop("SOLUSD", 116.25485714)
+    assert engine.positions["SOLUSD"].stop_loss == 116.25485714
+
+    # The crossing trail is refused: the stop stays on the reachable side.
+    engine.trail_stop("SOLUSD", 114.99304)
+    position = engine.positions["SOLUSD"]
+    assert position.stop_loss == 116.25485714
+    assert position.stop_loss > position.take_profit
+
+
+def test_a_trail_short_of_the_target_is_still_applied(tmp_path):
+    """The clamp is narrow: a stop that improves and stays on the
+    reachable side of the target is applied as before."""
+    engine = PaperTradingEngine(1_000, storage=PaperTradeStorage(tmp_path / "t.jsonl"))
+    engine.open_position(
+        symbol="SOLUSD", side="SELL", quantity=2.0,
+        entry_price=117.218, stop_loss=118.0373, take_profit=115.16978,
+        leverage=40.0,
+    )
+    engine.trail_stop("SOLUSD", 115.5)   # improving, still above the target
+    assert engine.positions["SOLUSD"].stop_loss == 115.5
+
+
+def test_a_buy_trail_cannot_cross_beyond_the_target(tmp_path):
+    engine = PaperTradingEngine(1_000, storage=PaperTradeStorage(tmp_path / "t.jsonl"))
+    engine.open_position(
+        symbol="BTCUSD", side="BUY", quantity=0.001,
+        entry_price=100.0, stop_loss=98.0, take_profit=110.0, leverage=10.0,
+    )
+    engine.trail_stop("BTCUSD", 111.0)
+    assert engine.positions["BTCUSD"].stop_loss == 98.0
+
+
+def test_the_sol_short_survives_the_restart_that_lost_it(tmp_path):
+    """End-to-end reproduction of the live incident: open the short, walk
+    the trail at the target, restart. The position must come back."""
+    path = tmp_path / "trades.jsonl"
+    engine = PaperTradingEngine(1_000, storage=PaperTradeStorage(path))
+    engine.open_position(
+        symbol="SOLUSD", side="SELL", quantity=2.0,
+        entry_price=117.218, stop_loss=118.0373, take_profit=115.16978,
+        leverage=40.0,
+    )
+    engine.trail_stop("SOLUSD", 116.25485714)
+    engine.trail_stop("SOLUSD", 114.99304)   # refused by the clamp
+
+    # Restart: the same store, a fresh engine.
+    recovered = PaperTradingEngine(1_000, storage=PaperTradeStorage(path))
+    assert "SOLUSD" in recovered.positions, "the open trade must survive restart"
+    assert recovered.positions["SOLUSD"].stop_loss == 116.25485714
