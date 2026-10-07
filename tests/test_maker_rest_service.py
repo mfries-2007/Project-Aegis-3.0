@@ -34,6 +34,16 @@ def make_service(monkeypatch, tmp_path, enabled=True, open_position=False):
     import app.services.demo_trading_service as demo_module
 
     monkeypatch.setenv("AEGIS_MAKER_ENTRY", "1" if enabled else "0")
+    # Keep the venue-reconcile watch OUT of the test process. The
+    # interval comes from .env (AEGIS_MAKER_RECONCILE_SECONDS), so a
+    # configured machine arms a daemon thread at construction that
+    # writes a RECONCILE row -- an event with no order_id by design,
+    # because it reports venue divergence rather than an order -- and
+    # it raced the MAKER_EVENTS_PATH monkeypatch below into the
+    # journal under test. That made test_every_recorded_event_names_
+    # an_order_id fail intermittently depending on the race. A harness
+    # must not start a live writer against the file it is asserting on.
+    monkeypatch.setenv(module.RECONCILE_INTERVAL_ENV, "0")
     manager = FakeManager()
     service = MakerRestService()
     monkeypatch.setattr(service, "_get_manager", lambda: manager)
@@ -386,10 +396,37 @@ def test_reconcile_without_credentials_reports_and_changes_nothing(
 
 
 def test_reconcile_with_nothing_replayed_says_so(monkeypatch, tmp_path):
+    """An empty replay set is a measurement, not a shrug: the venue
+    is asked anyway, so an order replay cannot see surfaces as
+    venue_only with the count attached. The client is faked to keep
+    this offline; the live behaviour is the watch's own probe."""
+    import app.services.demo_trading_service as demo_module
+
+    class CredClient:
+        api_key = "k"
+        api_secret = "s"
+
+        def get_live_orders(self):
+            return {"result": [{"id": 4242, "state": "open"}]}
+
+    monkeypatch.setattr(
+        demo_module.demo_trading_service,
+        "testnet_client",
+        lambda: CredClient(),
+    )
     service, _ = make_service(monkeypatch, tmp_path)
     report = service.reconcile()
     assert report["status"] == "nothing_replayed"
     assert report["confirmed_live"] is None
+    # The divergence replay cannot see, surfaced:
+    assert report["venue_open_count"] == 1
+    assert report["venue_only"]
+    assert report["reconciled"] is True
+    assert "1 open order" in report["reason"]
+    # And the watch/operator gets it in the journal.
+    events = _events(tmp_path)
+    reconciles = [e for e in events if e["event"] == "RECONCILE"]
+    assert reconciles and reconciles[-1]["venue_open_count"] == 1
 
 
 def test_reconcile_reports_and_records_without_mutating(
