@@ -150,3 +150,42 @@ def test_decision_without_levels_is_skipped(monkeypatch, tmp_path):
     )
     assert result["status"] == "skipped"
     assert "levels" in result["reason"]
+
+
+def test_a_silent_tick_makes_no_venue_round_trip(monkeypatch, tmp_path):
+    """The venue position read is a BLOCKING HTTP call on the autopilot
+    thread (exchange/client.py uses timeout=10), and it used to run on
+    EVERY tick -- including the ~99.8% whose decision is not actionable.
+    One hung venue therefore blocked a tick for ten seconds: the
+    10,068ms pretrade_guards_ms outlier in demo_latency.jsonl, mislabelled
+    as our own overhead because the read sits between mark_tick() and
+    mark_guards_done(). A tick that cannot reach an order must not pay the
+    round trip; one that can must still check."""
+    reads = []
+
+    class CountingManager(FakeManager):
+        def get(self, path, params=None):
+            if "positions" in path:
+                reads.append(path)
+            return super().get(path, params)
+
+    service = make_service(
+        monkeypatch, manager=CountingManager(), tmp_path=tmp_path
+    )
+    service._enabled = True
+
+    # Not actionable and nothing tracked: silent, and no venue call.
+    assert service.tick({"symbol": "BTCUSD"}) is None
+    assert reads == [], "a non-actionable tick made a venue round trip"
+
+    # Actionable: the pre-trade venue check must still run before an order.
+    service.tick(
+        {
+            "symbol": "BTCUSD",
+            "execution_ready": True,
+            "entry": 60000.0,
+            "stop_loss": 59000.0,
+            "take_profit": 62000.0,
+        }
+    )
+    assert reads, "an actionable tick must still check the venue"

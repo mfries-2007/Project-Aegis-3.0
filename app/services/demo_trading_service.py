@@ -268,6 +268,26 @@ class DemoTradingService:
                 "reason": f"managing open demo position on {self._tracked_symbol}",
             }
 
+        actionable = bool(
+            decision.get("execution_ready")
+            or decision.get("trade_management")
+        )
+
+        # The venue position read below is a BLOCKING HTTP call made on
+        # the autopilot thread, and the client's timeout is 10s
+        # (exchange/client.py), so one hung venue blocks the tick for ten
+        # seconds: the 10,068ms pretrade_guards_ms outlier in
+        # data/execution/demo_latency.jsonl is exactly that, mislabelled
+        # as our own overhead because the read sits between mark_tick()
+        # and mark_guards_done(). It is needed only when we might actually
+        # ACT, and the silent majority of ticks (the strategy's `valid`
+        # flag is False on ~99.8% of them) must not pay a round trip for
+        # a question nobody is asking. So the cheap local early-outs run
+        # FIRST, and the venue read only happens on the path that can
+        # reach an order.
+        if not actionable and not self._tracked_symbol:
+            return None  # not actionable and nothing tracked; stay silent
+
         manager = self._get_manager()
         client = manager.client
         product_id = manager._product_id(symbol)
@@ -284,11 +304,6 @@ class DemoTradingService:
                 }
             # Our own position: exits ride on the attached bracket legs.
             return {"status": "managing", "symbol": symbol}
-
-        if not decision.get("execution_ready") and not decision.get(
-            "trade_management"
-        ):
-            return None  # not an actionable decision; stay silent
 
         entry = float(
             decision.get("entry")
