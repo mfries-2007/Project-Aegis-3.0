@@ -341,6 +341,40 @@ def test_the_cooldown_is_per_symbol(tmp_path):
     assert manager.open_trade(other) is not None
 
 
+def test_the_stop_cooldown_survives_a_restart(tmp_path):
+    """The window is in-memory, so the watchdog relaunching the app used
+    to forget it and let the stopped signal re-fire on the next tick --
+    the very leak the guard closes. A fresh manager on the same store
+    must rebuild the window from the persisted close stamp."""
+    first = make_manager(tmp_path)
+    open_long(first)
+    first.close_trade(59500, "STOP LOSS")
+
+    # The app comes back up: a NEW manager over the SAME store.
+    restarted = make_manager(tmp_path)
+    assert restarted._stop_cooldown_until == {}  # lazy: nothing armed yet
+    assert restarted.open_trade(_refire_trade()) is None
+    assert restarted.active_trade is None
+    assert len(restarted.trade_db.all()) == 1
+
+
+def test_an_expired_stop_does_not_block_after_a_restart(tmp_path):
+    """Recovery must not be a permanent ban: a stop older than the
+    window arms a deadline already in the past, so re-entry is free."""
+    first = make_manager(tmp_path)
+    open_long(first)
+    first.close_trade(59500, "STOP LOSS")
+    first.trade_db.connection.execute(
+        "UPDATE trades SET closed_at = ? "
+        "WHERE id = (SELECT MAX(id) FROM trades)",
+        ("1970-01-01T00:00:00+00:00",),
+    )
+    first.trade_db.connection.commit()
+
+    restarted = make_manager(tmp_path)
+    assert restarted.open_trade(_refire_trade()) is not None
+
+
 def test_zero_disables_the_cooldown(tmp_path, monkeypatch):
     monkeypatch.setenv("AEGIS_STOP_COOLDOWN_SECONDS", "0")
     manager = make_manager(tmp_path)

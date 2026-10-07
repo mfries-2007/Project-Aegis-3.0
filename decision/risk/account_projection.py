@@ -18,6 +18,7 @@ class AccountProjection:
         take_profit,
         leverage=1,
         risk_percent=0.01,
+        maximum_leverage=100.0,
     ):
 
         # -------------------------------------------------
@@ -120,9 +121,18 @@ class AccountProjection:
 
         # -------------------------------------------------
         # Maximum Leverage
+        #
+        # Caller-supplied per-symbol exchange cap. The default is the
+        # documented Delta ceiling (XRPUSD 100x); the old hardcoded
+        # 150.0 was not a contract Delta lists.
         # -------------------------------------------------
 
-        maximum_leverage = 150.0
+        try:
+            maximum_leverage = float(maximum_leverage)
+        except (TypeError, ValueError):
+            maximum_leverage = 100.0
+        if maximum_leverage <= 0:
+            maximum_leverage = 100.0
 
         effective_leverage = min(
             effective_leverage,
@@ -300,7 +310,7 @@ class AccountProjection:
 
             "required_leverage": None,
 
-            "maximum_leverage": 150.0,
+            "maximum_leverage": 100.0,
 
             "available_margin": 0,
 

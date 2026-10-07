@@ -109,6 +109,16 @@ class PaperPosition:
                 "(a stop at or below the target is unreachable)"
             )
 
+        # The stop as OPENED, preserved for trade management. Break-even
+        # and the partial ladder must measure progress against the
+        # ORIGINAL risk, not the current (possibly trailed) stop:
+        # decision/exit_policy.py::managed_stop documents the same trap --
+        # callers that track a position across candles must pass the
+        # original risk, "or break-even collapses toward the entry as
+        # the stop trails." setdefault keeps the first value across
+        # _recover() reloads, so a trailed stop never becomes the datum.
+        self.metadata.setdefault("initial_stop_loss", self.stop_loss)
+
     def unrealized_pnl(self, price: float) -> float:
         direction = 1 if self.side == TradeDirection.BUY else -1
         return (price - self.entry_price) * self.remaining_quantity * direction

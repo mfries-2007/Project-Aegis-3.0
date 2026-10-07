@@ -381,9 +381,33 @@ def _scan_once_inner(services=None):
         portfolio = terminal.portfolio.build()
         positions = terminal.positions.build()
 
+        # ACTIVE WALLET (capital allocation rail, 2026-10-07).
+        # The autopilot is unsupervised, so it must not size against the
+        # whole account. Every live decision sees the operator-approved
+        # slice instead of the real balance: with $1 and the default 0.25
+        # allocation it sizes as a $0.25 account. This is the single
+        # choke point -- analysis, risk, sizing and the gates all read
+        # `balance` from here, so nothing downstream can re-derive the
+        # full amount. Never exceeds the real balance.
+        from app.services.active_wallet_service import active_wallet_service
+
+        trading_balance = active_wallet_service.effective_balance(
+            portfolio.balance
+        )
+        _log(
+            {
+                "ts": int(time.time()),
+                "event": "ACTIVE_WALLET",
+                "symbol": symbol,
+                "mode": mode,
+                "total_balance": portfolio.balance,
+                "active_balance": trading_balance,
+            }
+        )
+
         result = _analysis.analyze(
             candles_1m,
-            balance=portfolio.balance,
+            balance=trading_balance,
             # The decision engines want THIS symbol's position (one
             # dict or None), not the cross-symbol panel list.
             position=terminal.positions.for_symbol(positions, symbol),

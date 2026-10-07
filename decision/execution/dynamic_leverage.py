@@ -10,7 +10,12 @@ and trade quality do NOT determine leverage.
 
 class DynamicLeverage:
 
-    MAX_LEVERAGE = 150.0
+    # Delta's documented ceiling. Was 150.0, which no Delta contract
+    # offers -- XRPUSD's official spec is 100x. A solver may still be
+    # handed a per-symbol cap (see config.instruments.max_leverage);
+    # this default is the fallback and must never exceed what the
+    # exchange lists.
+    MAX_LEVERAGE = 100.0
 
     def calculate(
         self,
@@ -66,11 +71,11 @@ class DynamicLeverage:
 
         if balance < 5:
 
-            leverage = 150.0
+            leverage = 100.0
 
         elif balance < 10:
 
-            leverage = 125.0
+            leverage = 100.0
 
         elif balance < 25:
 

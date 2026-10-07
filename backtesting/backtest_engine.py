@@ -9,6 +9,8 @@ import sys
 import time
 
 from config.instruments import (
+    LEG_ENTRY,
+    LEG_EXIT,
     TAKER_FEE_WITH_GST,
     fee_rate as instrument_fee_rate,
     lot_size as instrument_lot_size,
@@ -494,6 +496,7 @@ class BacktestEngine:
         price,
         quantity,
         order_type=TAKER,
+        leg=None,
     ):
         """Fee for one fill.
 
@@ -504,14 +507,19 @@ class BacktestEngine:
         made per trade in ``_entry_fill`` and carried on the position;
         passing it here keeps one arithmetic path for every fee.
 
-        Under the default taker/taker model ``order_type`` is always
-        "taker" and this is byte-identical to the pre-refactor
+        ``leg`` is the round-trip leg (LEG_ENTRY / LEG_EXIT) so the
+        Scalper Offer's free CLOSE is priced here. It defaulted to
+        None before -- and with ``leg=None`` ``fee_rate`` skips its
+        leg branch entirely, so the offer silently never reached the
+        reported PnL: an "offer on" run still charged taker exits.
+        Under the default taker/taker model with no offer, leg is
+        ignored and this is byte-identical to the pre-refactor
         expression.
         """
         return (
             float(price)
             * float(quantity)
-            * instrument_fee_rate(symbol, order_type)
+            * instrument_fee_rate(symbol, order_type, leg=leg)
         )
 
     def _cost_model_for(self, symbol, mode):
@@ -582,6 +590,7 @@ class BacktestEngine:
             entry,
             quantity,
             position.get("entry_fill", TAKER),
+            leg=LEG_ENTRY,
         )
 
         exit_fee = self._fee(
@@ -589,6 +598,7 @@ class BacktestEngine:
             exit_price,
             quantity,
             position.get("exit_fill", TAKER),
+            leg=LEG_EXIT,
         )
 
         total_fees = (
@@ -1460,6 +1470,7 @@ class BacktestEngine:
                         entry,
                         quantity,
                         entry_fill,
+                        leg=LEG_ENTRY,
                     )
 
                     # ---------------------------------------------

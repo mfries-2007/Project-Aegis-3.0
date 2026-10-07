@@ -84,9 +84,12 @@ def test_trip_count_resets_on_a_new_day():
     p.record_open("XRPUSD")
     p.record_open("XRPUSD")
     assert p.may_open("XRPUSD") is False
-    # Simulate a new day by mutating the day stamp. record_open resets the
-    # count to 1 when the day changes, so the next may_open sees count=1.
-    p._trip_day["XRPUSD"] = "2026-10-07"
+    # Simulate a "new day" by stamping the previous day with a sentinel
+    # that can never equal the real UTC date. This must NOT be a literal
+    # date: hardcoding "2026-10-07" made the test pass every day except
+    # 2026-10-07, when the "previous" day became the current one and the
+    # count never reset.
+    p._trip_day["XRPUSD"] = "1970-01-01"
     assert p.may_open("XRPUSD") is False  # count still 2 until record_open resets it
     p.record_open("XRPUSD")  # new day -> reset to 1
     assert p.may_open("XRPUSD") is True

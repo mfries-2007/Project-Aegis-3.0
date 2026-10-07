@@ -34,6 +34,17 @@ class TradeManager:
         # with its reason -- whatever fires the signal.
         self._stop_cooldown_until = {}
 
+        # The window is per-symbol and in-memory, so a restart (the
+        # watchdog relaunches the app) used to forget every running
+        # cooldown and let the stopped signal re-fire on the very next
+        # tick -- the exact leak this guard exists to close. Rebuild it
+        # from the close stamps already persisted in the trade store,
+        # so the window survives the restart it is supposed to span.
+        # Recovered LAZILY, on the first cooldown check, so the read
+        # happens against this manager's current trade store rather
+        # than whatever was bound at construction (tests swap it).
+        self._cooldowns_recovered = False
+
     @staticmethod
     def _cooldown_seconds():
         """Post-stop cooldown seconds; 0 disables. Default 900s,
@@ -46,6 +57,46 @@ class TradeManager:
             return int(raw)
         except ValueError:
             return 900
+
+    def _ensure_cooldowns_recovered(self):
+        """One-shot lazy rebuild of the cooldown window."""
+        if self._cooldowns_recovered:
+            return
+        self._cooldowns_recovered = True
+        self._recover_stop_cooldowns()
+
+    def _recover_stop_cooldowns(self):
+        """Re-arm post-stop cooldowns from the persisted close stamps.
+
+        A stopped signal must not be able to re-fire just because the
+        process restarted. Every STOP close already carries its
+        ``closed_at`` in the trade store, so the window is
+        reconstructable: read the recent stops and arm each symbol from
+        its own close instant. Expired windows arm harmlessly (the
+        re-entry check compares against now).
+        """
+        seconds = self._cooldown_seconds()
+        if not seconds:
+            return
+        try:
+            rows = self.trade_db.connection.execute(
+                "SELECT symbol, closed_at FROM trades "
+                "WHERE closed_at IS NOT NULL "
+                "AND UPPER(COALESCE(reason, '')) LIKE '%STOP%' " 
+                "ORDER BY id DESC LIMIT 64"
+            ).fetchall()
+        except Exception:  # noqa: BLE001 - recovery must never block a trade
+            return
+        for symbol, closed_at in rows:
+            if not symbol:
+                continue
+            closed = _as_epoch(closed_at)
+            if closed is None:
+                continue
+            until = closed + seconds
+            current = self._stop_cooldown_until.get(symbol)
+            if current is None or until > current:
+                self._stop_cooldown_until[symbol] = until
 
     def _effective_rate(
         self,
@@ -79,6 +130,7 @@ class TradeManager:
         # refire leaves no phantom row for the corpus to ingest.
         cooldown = self._cooldown_seconds()
         if cooldown:
+            self._ensure_cooldowns_recovered()
             until = self._stop_cooldown_until.get(trade.get("symbol"))
             now = _as_epoch(iso_local_now())
             if until is not None and now is not None and now < until:

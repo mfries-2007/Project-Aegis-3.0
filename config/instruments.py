@@ -114,6 +114,25 @@ TAKER_FEE_WITH_GST = TAKER_FEE_RATE * FEE_GST_MULTIPLIER
 MAKER_FEE_WITH_GST = MAKER_FEE_RATE * FEE_GST_MULTIPLIER
 
 
+# ---------------------------------------------------------------------------
+# MAXIMUM LEVERAGE (per symbol) -- the exchange's cap, not a preference
+# ---------------------------------------------------------------------------
+# Delta's contract specs list Max. Leverage per contract, and the platform
+# page states the ceiling "as high as 100x". XRPUSD is 100x, verified
+# 2026-10-07 from the official Ripple contract guide
+# (https://www.delta.exchange/futures-guide-ripple):
+#
+#     XRPUSD (Ripple Perpetual) | Max. Leverage 100x
+#     Taker 0.05% | Maker 0.02%
+#
+# The code previously hardcoded 150x in three places. 150x is not offered
+# on XRPUSD, so a solver that recommended it would have been rejected by
+# the exchange the moment it was sent live -- a paper/backtest number that
+# the real account cannot take. The default here is the documented ceiling;
+# a symbol with a different cap overrides it explicitly.
+DEFAULT_MAX_LEVERAGE = 100.0
+
+
 @dataclass(frozen=True)
 class InstrumentSpec:
 
@@ -124,6 +143,7 @@ class InstrumentSpec:
     maker_fee_rate: float = MAKER_FEE_RATE
     taker_fee_rate: float = TAKER_FEE_RATE
     quote_currency: str = "USD"
+    max_leverage: float = DEFAULT_MAX_LEVERAGE
 
     def validate_specs(self, lot_size, tick_size) -> bool:
         """Cross-check live exchange values against this spec."""
@@ -169,6 +189,10 @@ INSTRUMENTS = {
         contract_unit_currency="XRP",
         lot_size=1.0,        # contract_value 1
         tick_size=0.0001,     # tick_size 0.0001
+        # Official Ripple contract guide: Max. Leverage 100x. The
+        # engine used to hardcode 150x for every symbol, which the
+        # exchange would have refused on this contract.
+        max_leverage=100.0,
     ),
     "PAXGUSD": InstrumentSpec(
         symbol="PAXGUSD",
@@ -189,6 +213,18 @@ def get_spec(symbol):
     if symbol is None:
         return None
     return INSTRUMENTS.get(str(symbol).upper())
+
+
+def max_leverage(symbol):
+    """The exchange's maximum leverage for the symbol.
+
+    Single source of truth for the cap every leverage solver must respect.
+    Unknown symbols get the documented platform ceiling rather than an
+    invented value; the point is to never recommend leverage the account
+    cannot actually take.
+    """
+    spec = get_spec(symbol)
+    return spec.max_leverage if spec else DEFAULT_MAX_LEVERAGE
 
 
 def lot_size(symbol):

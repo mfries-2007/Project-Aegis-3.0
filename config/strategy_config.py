@@ -415,6 +415,54 @@ STRATEGY_CONFIG = {
             "VWAP Reversion": 70,
         },
     },
+    # 2026-10-07: XRPUSD added to the config layer so the per-symbol
+    # registry classes (strategy/xrp/*.py) can actually fire. Without this
+    # entry get_symbol_config() falls back to the roster for the enabled
+    # list and an empty min_confidence dict (defaulting every floor to 70),
+    # and base_strategy_name() did not strip the "XRP " prefix (fix in
+    # strategy/registry.py) so every gate lookup failed. The enabled list
+    # matches the registry's SYMBOL_STRATEGY_CLASSES for XRPUSD: the 7
+    # roster strategies plus XRPOrderBlock (which has XRP-specific sizing
+    # rails but shares the OrderBlockStrategy detection/confidence logic).
+    # No evidence exists yet for any XRP strategy, so floors match the
+    # DOGEUSD no-evidence template and no mode-scoped retirements apply.
+    "XRPUSD": {
+        "enabled": [
+            "Order Block",
+            "Momentum",
+        ],
+        "min_confidence": {
+            "Order Block": 70,
+            "Momentum": 75,
+        },
+    "mode_disabled": {
+        "SCALP": [
+            "Breakout",
+            "FVG",
+            "ADX Pullback",
+            "CHOCH",
+            "VWAP Reversion",
+            "MACD Momentum",
+            "Range",
+        ],
+        # XRP Order Block and XRP Momentum are deliberately NOT disabled
+        # on SWING: the operator wants both modes running side by side on
+        # the same dataset so each can contribute. In SWING their signal
+        # fires but their structural levels are ignored (they are not on
+        # SWING_STRUCTURAL_STRATEGIES), so the mode's own wider geometry
+        # governs -- which is the behaviour every non-allowlisted
+        # strategy gets, and the only evidence-backed swing shape here.
+        "SWING": [
+            "Breakout",
+            "FVG",
+            "ADX Pullback",
+            "CHOCH",
+            "VWAP Reversion",
+            "MACD Momentum",
+            "Range",
+        ],
+    },
+    },
 }
 
 

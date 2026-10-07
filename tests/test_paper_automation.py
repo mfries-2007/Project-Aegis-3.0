@@ -228,6 +228,84 @@ def test_trailing_only_improves_stop(tmp_path):
     assert service.engine.positions["BTCUSD"].stop_loss == 59500
 
 
+def test_break_even_waits_for_the_trades_own_first_r(tmp_path):
+    """The decision's break-even level is derived from the CURRENT price
+    (decision_engine passes entry=current_price), so it reads as already
+    reached on the first tick. Break-even must instead wait until the
+    POSITION has covered its own initial risk (entry 60000, stop 59000 ->
+    +1R at 61000). At 60500 (0.5R) the stop must not move."""
+    service = make_service(tmp_path)
+    automation = PaperAutomation(service)
+    automation.enter(decision())
+    service.engine.prices["BTCUSD"] = 60000
+
+    automation.manage("BTCUSD", decision(price=60500, break_even=60500))
+    position = service.engine.positions["BTCUSD"]
+    assert position.stop_loss == 59000, "break-even fired before +1R"
+    assert not position.metadata.get("break_even_applied")
+
+    # At exactly +1R it is allowed to move to entry.
+    automation.manage("BTCUSD", decision(price=61000, break_even=61000))
+    position = service.engine.positions["BTCUSD"]
+    assert position.stop_loss == 60000
+    assert position.metadata.get("break_even_applied") is True
+
+
+def test_partial_never_fires_on_the_loss_side_of_entry(tmp_path):
+    """The decision managing a tick is a FRESH decision, so its partial
+    target can sit on the wrong side of a position opened earlier. A 30%
+    partial fired there locks in a loss (the 2026-10-06 XRPUSD short took
+    one at 1.5078 above its 1.4941 entry). A loss-side target must never
+    fire; a profit-side one still does."""
+    service = make_service(tmp_path)
+    automation = PaperAutomation(service)
+    short = decision(
+        side="SELL",
+        entry=60000,
+        stop_loss=61000,
+        take_profit=58000,
+        market_state="TRENDING_BEAR",
+    )
+    automation.enter(short)
+    service.engine.prices["BTCUSD"] = 60000
+    position = service.engine.positions["BTCUSD"]
+    assert position.side.value == "SELL"
+
+    # Target ABOVE a SELL entry = a loss level; must be refused.
+    automation.manage(
+        "BTCUSD",
+        decision(
+            side="SELL",
+            entry=60000,
+            stop_loss=61000,
+            take_profit=58000,
+            price=60500,
+            partial_exit={
+                "enabled": True,
+                "targets": [{"price": 60500, "close": 50}],
+            },
+        ),
+    )
+    assert service.engine.positions["BTCUSD"].remaining_quantity == 0.001
+
+    # Target BELOW the SELL entry = a profit level; it fires.
+    automation.manage(
+        "BTCUSD",
+        decision(
+            side="SELL",
+            entry=60000,
+            stop_loss=61000,
+            take_profit=58000,
+            price=59000,
+            partial_exit={
+                "enabled": True,
+                "targets": [{"price": 59000, "close": 50}],
+            },
+        ),
+    )
+    assert service.engine.positions["BTCUSD"].remaining_quantity == 0.0005
+
+
 def test_service_automation_flag_gates_tick(tmp_path):
     service = make_service(tmp_path)
     assert not service.automation_enabled()

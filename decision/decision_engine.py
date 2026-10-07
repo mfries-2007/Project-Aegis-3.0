@@ -1260,18 +1260,50 @@ class DecisionEngine:
         # Dynamic Leverage
         # -------------------------------------------------
 
-        risk_percent = {
-            "LOW": 0.02,
-            "MEDIUM": 0.015,
-            "HIGH": 0.01,
-        }.get(
-            risk_level,
-            0.01,
-        )
+        # Risk percent scales with available leverage for small accounts.
+        # A $1 account at 150x needs more than 1% risk per trade to take
+        # meaningful position sizes (1% = ~3 XRP lots at current prices).
+        # The user's live experience: 10 lots cost ~$0.10-0.20, so 5-10%
+        # risk per trade is the zone where small accounts can actually move.
+        # Higher risk on small accounts is intentional: with $1 you cannot
+        # wait for perfect setups, you have to take what the market gives.
+        small_account_risk = False
+        if account_balance is not None:
+            try:
+                _bal = float(account_balance)
+            except (TypeError, ValueError):
+                _bal = 0.0
+            if _bal > 0 and _bal < 10:
+                small_account_risk = True
+        if small_account_risk:
+            # Small account: risk scales up so positions are tradeable.
+            # 5% for LOW, 7% for MEDIUM, 10% for HIGH at sub-$10 balances.
+            risk_percent = {
+                "LOW": 0.05,
+                "MEDIUM": 0.07,
+                "HIGH": 0.10,
+            }.get(
+                risk_level,
+                0.10,
+            )
+        else:
+            risk_percent = {
+                "LOW": 0.02,
+                "MEDIUM": 0.015,
+                "HIGH": 0.01,
+            }.get(
+                risk_level,
+                0.01,
+            )
+
+        # Per-symbol exchange cap (config.instruments.max_leverage).
+        # XRPUSD lists 100x; the old hardcoded 150x was not offered by
+        # the exchange and would be refused on a live order.
+        from config.instruments import max_leverage as _max_leverage
 
         leverage = self.dynamic_leverage.calculate(
             balance=account_balance,
-            maximum_leverage=150.0,
+            maximum_leverage=_max_leverage(analysis.get("symbol")),
         )
 
         # -------------------------------------------------
@@ -1323,6 +1355,7 @@ class DecisionEngine:
                 else 1
             ),
             risk_percent=risk_percent,
+            maximum_leverage=_max_leverage(analysis.get("symbol")),
         )
 
         p("\n========== ACCOUNT PROJECTION ==========")

@@ -157,6 +157,44 @@ def _improves_stop(side, new_stop, current_stop):
     return new_stop > current_stop if side == "BUY" else new_stop < current_stop
 
 
+def _on_profit_side(side, level, entry):
+    """True when ``level`` is on the PROFIT side of the position's
+    entry, i.e. an exit there realises a gain."""
+    try:
+        level = float(level)
+        entry = float(entry)
+    except (TypeError, ValueError):
+        return False
+    if side == "BUY":
+        return level > entry
+    if side == "SELL":
+        return level < entry
+    return False
+
+
+def _covered_initial_risk(side, entry, initial_stop, price):
+    """True when price has covered the trade's INITIAL risk (+1R).
+
+    Break-even must be gated on the ORIGINAL entry-to-stop distance,
+    not the live stop: a trailed stop shrinks the measured risk and the
+    gate then passes on a trade that never earned its first R.
+    """
+    try:
+        entry = float(entry)
+        initial_stop = float(initial_stop)
+        price = float(price)
+    except (TypeError, ValueError):
+        return False
+    risk = abs(entry - initial_stop)
+    if risk <= 0:
+        return False
+    if side == "BUY":
+        return price >= entry + risk
+    if side == "SELL":
+        return price <= entry - risk
+    return False
+
+
 class PaperAutomation:
     """Deterministic auto-entry and auto-management for PAPER mode."""
 
@@ -601,7 +639,16 @@ class PaperAutomation:
                 and position.remaining_quantity < position.quantity
             ):
                 continue  # partial already taken; do not repeat
-            if close_pct and _level_reached(side, trigger, price):
+            # A partial that fires on the LOSS side of the position's
+            # own entry locks in a loss: the decision managing this tick
+            # is a FRESH decision, so its target can sit on the wrong
+            # side of a position opened earlier (2026-10-06 XRPUSD short
+            # took a 30% partial at 1.5078 above its 1.4941 entry).
+            if (
+                close_pct
+                and _level_reached(side, trigger, price)
+                and _on_profit_side(side, trigger, position.entry_price)
+            ):
                 fraction = min(float(close_pct) / 100.0, 0.99)
                 qty = position.remaining_quantity * fraction
                 try:
@@ -618,6 +665,17 @@ class PaperAutomation:
             break_even is not None
             and not position.metadata.get("break_even_applied")
             and _level_reached(side, break_even, price)
+            # The decision's break-even level is derived from the
+            # CURRENT price (decision_engine passes entry=current_price),
+            # so it reads as already reached on the first tick. Gate it
+            # on the position's own +1R instead, measured from the stop
+            # as opened.
+            and _covered_initial_risk(
+                side,
+                position.entry_price,
+                position.metadata.get("initial_stop_loss", position.stop_loss),
+                price,
+            )
         ):
             try:
                 self.paper.engine.move_break_even(symbol)
