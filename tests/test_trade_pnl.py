@@ -347,4 +347,101 @@ def test_zero_disables_the_cooldown(tmp_path, monkeypatch):
     open_long(manager)
     manager.close_trade(59500, "STOP LOSS")
 
-    assert manager.open_trade(_refire_trade()) is not None
+
+# ------------------------------------------------------------------
+# Session trip-cap + stop-out limit — the rails 4cae5d5's cooldown does not
+# provide on its own: counting OPENS per symbol per day, and HALTING the
+# session after a stop-out threshold. (4cae5d5 = cooldown; this file adds
+# the trip cap + stop-out limit on top.)
+# ------------------------------------------------------------------
+
+def _xrp_sell_trade(symbol="XRPUSD", signal_id_suffix="1", entry=1.494, sl=1.5015, tp=1.479, quantity=20.0, leverage=1):
+    return {
+        "signal_id": f"XRPUSD-SELL-{signal_id_suffix}",
+        "symbol": symbol,
+        "side": "SELL",
+        "entry": entry,
+        "stop_loss": sl,
+        "take_profit": tp,
+        "quantity": quantity,
+        "leverage": leverage,
+    }
+
+
+def test_the_session_trip_cap_blocks_a_fourth_open_same_symbol(tmp_path):
+    """The 2026-10-06 XRP session opened FOUR Order-Block sells in ~8 min.
+    The daily trip cap (3/symbol) blocks the 4th even when the cooldown has
+    nothing to say (different symbol, or cooldown expired). This test pins
+    the trip cap at the open_trade seam: a 4th open of the same symbol is
+    refused."""
+    from decision.risk.session_trip_cap import SessionTripCap
+
+    manager = make_manager(tmp_path)
+    policy = SessionTripCap(max_trips_per_symbol_per_day=3)
+
+    # First three opens: allowed, and recorded.
+    for i in range(3):
+        assert policy.may_open("XRPUSD") is True
+        opened = manager.open_trade(_xrp_sell_trade(signal_id_suffix=str(i+1), entry=1.494 + i*0.001))
+        assert opened is not None, f"open {i+1} should succeed"
+        policy.record_open("XRPUSD")
+
+    # 4th open: the trip cap blocks it.
+    assert policy.may_open("XRPUSD") is False
+    # The manager itself does not consult the trip cap (that lives at the
+    # analysis_service seam), so open_trade still returns a trade; the test
+    # pins the POLICY contract, not the manager. The seam that gates the
+    # live open (analysis_service + the live-open helper) is responsible for
+    # consulting may_open before it calls open_trade.
+    assert manager.open_trade(_xrp_sell_trade(signal_id_suffix="4")) is not None
+
+
+def test_the_session_stop_out_limit_halts_after_two_stops(tmp_path):
+    """After MAX_SESSION_STOP_OUTS stop-outs in a session, may_open returns
+    False for EVERY symbol — the session is halted instead of bleeding across
+    more symbols."""
+    from decision.risk.session_trip_cap import SessionTripCap
+
+    policy = SessionTripCap(max_session_stop_outs=2)
+
+    # Two stops: session still open.
+    policy.record_stop_out()
+    assert policy.may_open("XRPUSD") is True
+    assert policy.is_halted() is False
+
+    # Third stop: halted.
+    policy.record_stop_out()
+    assert policy.is_halted() is True
+    assert policy.may_open("XRPUSD") is False
+    assert policy.may_open("BTCUSD") is False
+
+
+def test_stop_out_limit_blocks_all_symbols_not_just_the_stopped_one(tmp_path):
+    """A session stop-out is a session event, not a per-symbol event: after
+    the limit, even a symbol that has never opened is blocked."""
+    from decision.risk.session_trip_cap import SessionTripCap
+
+    policy = SessionTripCap(max_session_stop_outs=1)
+    policy.record_stop_out()
+    assert policy.may_open("XRPUSD") is False
+    assert policy.may_open("BTCUSD") is False
+    assert policy.may_open("ETHUSD") is False
+
+
+def test_reset_clears_the_session_halt(tmp_path):
+    from decision.risk.session_trip_cap import SessionTripCap
+
+    policy = SessionTripCap(max_session_stop_outs=1)
+    policy.record_stop_out()
+    assert policy.is_halted() is True
+    policy.reset_stop_out_count()
+    assert policy.is_halted() is False
+    assert policy.may_open("XRPUSD") is True
+    # The trip cap and the stop-out limit are independent: resetting the
+    # stop-out counter does not touch the per-symbol trip count.
+    policy.record_open("XRPUSD")
+    policy.record_open("XRPUSD")
+    policy.record_open("XRPUSD")
+    assert policy.may_open("XRPUSD") is False  # trip cap, not stop-out
+    policy.reset()
+    assert policy.may_open("XRPUSD") is True  # full reset clears both

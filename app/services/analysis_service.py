@@ -4,6 +4,7 @@ Analysis Service
 
 from storage.trade_logger import TradeLogger
 from storage.signal_logger import SignalLogger
+from decision.risk.session_trip_cap import SessionTripCap
 from decision.debug_gate import debug_enabled, maybe_print
 
 from indicators.indicator_engine import IndicatorEngine
@@ -41,6 +42,7 @@ class AnalysisService:
     def __init__(self):
 
         self.logger = SignalLogger()
+        self.session_policy = SessionTripCap()
 
         self.trade_candidate = TradeCandidateEngine()
 
@@ -671,6 +673,13 @@ class AnalysisService:
                     closed_trade.get("reason"),
                 )
 
+                # Session discipline: a stop-out increments the session stop-out
+                # counter, which may halt the session (max_session_stop_outs).
+                # A TAKE PROFIT / manual close does NOT count as a stop-out.
+                reason = str(closed_trade.get("reason") or "").upper()
+                if "STOP" in reason:
+                    self.session_policy.record_stop_out()
+
                 self.trade_logger.save(
                     {
                         **closed_trade,
@@ -689,23 +698,38 @@ class AnalysisService:
             )
 
             if signal:
+                symbol = signal.get("symbol") or analysis.get("symbol") if isinstance(analysis, dict) else None
+                if symbol and not self.session_policy.may_open(symbol):
+                    # Session discipline: trip cap or stop-out limit blocks the open.
+                    # The signal is still logged (for the research backtest), but no
+                    # live trade is opened. The caller (terminal) can read the policy
+                    # snapshot for a human-readable block reason.
+                    pass
+                else:
+                    trade = self.decision.trade_manager.open_trade(
+                        {
+                            "signal_id": signal["id"],
+                            "symbol": signal["symbol"],
+                            "side": signal["side"],
+                            "entry": signal["entry"],
+                            "stop_loss": signal["stop_loss"],
+                            "take_profit": signal["take_profit"],
+                            "quantity": signal.get("quantity"),
+                            "leverage": signal.get("leverage", 1),
+                            # Market context follows the trade for its whole
+                            # lifecycle and lands in the trades table on close.
+                            "regime": analysis.get("regime"),
+                            "mode": signal.get("mode", analysis.get("trade_mode")),
+                        }
+                    )
 
-                self.decision.trade_manager.open_trade(
-                    {
-                        "signal_id": signal["id"],
-                        "symbol": signal["symbol"],
-                        "side": signal["side"],
-                        "entry": signal["entry"],
-                        "stop_loss": signal["stop_loss"],
-                        "take_profit": signal["take_profit"],
-                        "quantity": signal.get("quantity"),
-                        "leverage": signal.get("leverage", 1),
-                        # Market context follows the trade for its whole
-                        # lifecycle and lands in the trades table on close.
-                        "regime": analysis.get("regime"),
-                        "mode": signal.get("mode", analysis.get("trade_mode")),
-                    }
-                )
+                # Record the open in the session policy AFTER a successful open.
+                # (The may_open check above already blocked the open if the session
+                # is capped or halted; here we record the one that actually went through.)
+                if trade is not None:
+                    symbol_for_policy = trade.get("symbol") or signal.get("symbol")
+                    if symbol_for_policy:
+                        self.session_policy.record_open(symbol_for_policy)
 
         # -----------------------------------------------------
         # Debug (gated like the blocks above)

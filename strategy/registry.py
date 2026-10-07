@@ -51,6 +51,17 @@ from strategy.eth.roster_files import (
 from strategy.eth.squeeze_breakout import ETHSqueezeBreakout
 from strategy.eth.vwap_band_scalp import ETHVWAPBandScalp
 
+from strategy.xrp.order_block import XRPOrderBlock
+from strategy.xrp.roster_files import (
+    XRPBreakout,
+    XRPRange,
+    XRPADXPullback,
+    XRPFVG,
+    XRPCHOCH,
+    XRPMACDMomentum,
+    XRPVWAPReversion,
+)
+
 
 # The ENGINE classes this symbol trades, in roster order. Each symbol's
 # list matches its roster (strategy/btc/roster.py, strategy/eth/roster.py)
@@ -75,6 +86,16 @@ SYMBOL_STRATEGY_CLASSES = {
         BTCVWAPBandScalp,
         BTCBBRSIReversion,
         BTCKeltnerSqueeze,
+    ],
+    "XRPUSD": [
+        XRPOrderBlock,
+        XRPFVG,
+        XRPADXPullback,
+        XRPBreakout,
+        XRPCHOCH,
+        XRPVWAPReversion,
+        XRPMACDMomentum,
+        XRPRange,
     ],
     "ETHUSD": [
         ETHSqueezeBreakout,
