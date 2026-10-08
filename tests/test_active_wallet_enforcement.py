@@ -139,3 +139,84 @@ def test_no_balance_means_nothing_to_clip(monkeypatch, candles):
     service.analyze(candles, symbol="XRPUSD", timeframe="1m")
 
     assert seen["balance"] is None
+
+
+def test_a_gui_set_absolute_amount_is_the_value_the_engine_sees(
+    monkeypatch, candles
+):
+    """The exact question: when the operator sets an absolute amount in the
+    GUI, does the engine size against THAT number, or does it silently fall
+    back to the default fraction? This is the failure mode the GUI would
+    hide: the panel shows "approved $0.40" while the engine sizes against
+    0.25 of the real balance ($0.25 on a $1 account).
+
+    The live path is: toolbar.configure_active_wallet writes amount= to
+    data/active_wallet.json -> active_wallet_service.effective_balance() 
+    reads it -> analysis_service.analyze() clips balance through it. Prove
+    the whole chain honours the GUI value and does not compound it.
+
+    With amount=0.40 on a $1 account the engine must see 0.40, not 0.25
+    (the default fraction), not 0.10 (a second application of 0.25).
+    """
+    monkeypatch.setattr(active_wallet_service, "_config", {"amount": 0.40})
+    service = AnalysisService()
+    seen = _capture_balance(service)
+
+    service.analyze(
+        candles, balance=1.0, symbol="XRPUSD", timeframe="1m",
+        trade_mode="SCALP",
+    )
+
+    assert seen["balance"] == pytest.approx(0.40), (
+        "the engine sized against the default fraction, not the GUI-set "
+        "amount; the approval shown on screen does not match what was used"
+    )
+
+
+def test_the_amount_path_and_the_fraction_path_never_compound(monkeypatch, candles):
+    """When BOTH are configured the smaller wins. Prove the smaller (amount) 
+    is used and applied once -- a second application would turn 0.40 into 
+    min(0.40, 0.25*0.40) = 0.10."""
+    monkeypatch.setattr(
+        active_wallet_service, "_config",
+        {"amount": 0.40, "fraction": 0.25},
+    )
+    service = AnalysisService()
+    seen = _capture_balance(service)
+
+    service.analyze(
+        candles, balance=1.0, symbol="XRPUSD", timeframe="1m",
+        trade_mode="SCALP",
+    )
+
+    # Smaller of amount(0.40) and fraction(0.25*1.0=0.25) is 0.25, applied once.
+    assert seen["balance"] == pytest.approx(0.25), (
+        "the smaller-of-two-wins rule is broken or the rail compounded"
+    )
+
+
+def test_an_amount_set_without_a_fraction_is_not_doubled_by_the_default(
+    monkeypatch, candles
+):
+    """The DEFAULT_FRACTION must fill a VACUUM only. When the operator has 
+    deliberately set amount=0.40 (and no fraction), the effective balance 
+    must be 0.40, NOT min(0.40, 0.25*1.0) = 0.25. The default fraction is 
+    for when nothing is configured at all.
+
+    This is the bug the GUI would mask: if effective_balance treated a raw 
+    amount as just another candidate alongside the default fraction, then 
+    setting amount=0.40 on a $1 account would give the operator 0.25 
+    instead of the 0.40 they chose.
+    """
+    monkeypatch.setattr(active_wallet_service, "_config", {"amount": 0.40})
+    service = AnalysisService()
+    seen = _capture_balance(service)
+
+    service.analyze(
+        candles, balance=1.0, symbol="XRPUSD", timeframe="1m",
+        trade_mode="SCALP",
+    )
+
+    assert seen["balance"] == pytest.approx(0.40), (
+        "a deliberately set amount was re-capped by the default fraction"
+    )

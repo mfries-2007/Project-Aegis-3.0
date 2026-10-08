@@ -385,9 +385,11 @@ class TerminalToolbar(QWidget):
 
         Deliberately an amount, not a fraction: the operator decides the
         dollar figure and the autopilot cannot exceed it. The rail is
-        enforced in app/services/always_on_scanner.py, which hands the
-        decision path this number instead of the real balance -- so the
-        amount set here is what the engine sizes against, everywhere.
+        enforced in app/services/analysis_service.py::analyze() (the
+        executor seam both always_on_scanner and terminal_state_service
+        reach), so the amount set here is what the engine sizes against,
+        everywhere -- including every GUI refresh that reaches the same
+        method.
         """
         current = self.active_wallet_service.config() or {}
         amount, accepted = QInputDialog.getDouble(

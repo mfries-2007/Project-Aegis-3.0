@@ -395,13 +395,18 @@ def _scan_once_inner(services=None):
 
         # ACTIVE WALLET (capital allocation rail, 2026-10-07).
         # The autopilot is unsupervised, so it must not size against the
-        # whole account. ENFORCEMENT LIVES IN analysis_service.analyze(),
-        # not here: this call site and terminal_state_service both reach
-        # the same executor seam, and applying the rail at only one of
-        # them let the GUI refresh size against the full balance. So this
-        # passes the RAW balance and analyze() applies the approved slice
-        # exactly once. What is computed here is for the log only -- a
-        # second application would compound a fraction (0.25 -> 0.0625).
+        # whole account. ENFORCEMENT LIVES IN analysis_service.analyze()
+        # (the executor seam both this call site and
+        # terminal_state_service reach), so the RAW balance is passed in
+        # and the approved slice is applied exactly once inside analyze().
+        # What is computed here is for the log only -- a second application
+        # would compound a fraction (0.25 -> 0.0625).
+        #
+        # The operator-set amount (data/active_wallet.json) is what the
+        # engine sizes against. The GUI writes an absolute amount; the
+        # effective_balance() call below is for the log line only -- the
+        # actual enforcement happens inside analyze() regardless of what
+        # this variable holds.
         from app.services.active_wallet_service import active_wallet_service
 
         trading_balance = active_wallet_service.effective_balance(
