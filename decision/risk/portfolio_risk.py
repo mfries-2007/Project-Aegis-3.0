@@ -19,24 +19,38 @@ class PortfolioRisk:
 
         reasons = []
 
-        # Small account size
-        if balance < 100:
+        # Small account size.
+        #
+        # An unusable balance (None, or not a number) is NOT a small
+        # account: the panel and market-worker callers legitimately
+        # have no wallet, and comparing None to these thresholds
+        # raised TypeError on every pair. Same convention as
+        # decision/execution/risk.py, which treats a missing balance
+        # as "nothing to size" rather than crashing.
+        try:
+            balance = float(balance)
+        except (TypeError, ValueError):
+            balance = None
 
-            score += 35
+        if balance is not None:
 
-            reasons.append(
+            if balance < 100:
 
-                "Small account balance",
+                score += 35
 
-            )
+                reasons.append(
 
-        elif balance < 500:
+                    "Small account balance",
 
-            score += 20
+                )
 
-        elif balance < 1000:
+            elif balance < 500:
 
-            score += 10
+                score += 20
+
+            elif balance < 1000:
+
+                score += 10
 
         # Drawdown risk
         drawdown = stats.get(

@@ -1131,6 +1131,32 @@ def gate_verdict(report):
     return not reasons, reasons
 
 
+def _meta_gate_block():
+    """The meta-labeler's recorded verdict, consulted at ship time.
+
+    Advisory, not a veto -- the same contract as trial_accounting:
+    the meta-model answers a DIFFERENT question (take/skip this
+    primary signal) on its own evidence base, so its NO-SHIP cannot
+    logically overturn the primary's own gates. But a primary model
+    must never ship with the meta verdict UNCONSULTED: shipping it
+    silently would mean trading without the take/skip filter whose
+    absence the recorded evidence indicts.
+    """
+    try:
+        from learning.meta_labeling import meta_ship_status
+
+        status = meta_ship_status()
+        return {
+            "consulted": True,
+            "decision": status.get("decision"),
+            "shipped": status.get("shipped"),
+            "net_r_after": status.get("net_r_after"),
+            "reason": status.get("reason"),
+        }
+    except Exception as error:  # noqa: BLE001 - advisory must not break training
+        return {"consulted": False, "error": str(error)}
+
+
 def matrix(frame, mappings=None):
     """Feature matrix (numpy float64, NaN = unknown) + target + codes."""
     import numpy as np
@@ -1225,6 +1251,11 @@ def train_nightly(records=None, database=None, folds=WALK_FORWARD_FOLDS):
             # Recorded beside every shipped model. Advisory -- see the
             # function docstring for why this is NOT a ship gate.
             "trial_accounting": trials_block,
+            # The meta-labeler's verdict, consulted BEFORE the ship
+            # flag is final: a NO-SHIP meta lands in ship_reasons as an
+            # advisory so no reader can mistake the primary's PASS for
+            # the stack's verdict.
+            "meta_gate": _meta_gate_block(),
             "ship": ship,
             "ship_reasons": reasons,
         }

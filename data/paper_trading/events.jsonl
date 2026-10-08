@@ -23,3 +23,18 @@
 {"event": "CLOSED", "price": 0.09235455999999999, "symbol": "DOGEUSD", "timestamp": "2026-10-04T04:08:08.341761+00:00", "trade_id": "12659d6b22a54a20b36ef4b1c8103efb"}
 {"event": "OPENED", "symbol": "BTCUSD", "timestamp": "2026-10-04T04:25:31.084535+00:00", "trade_id": "878989e95ed74d9f88fb27a8ed74924f"}
 {"event": "CLOSED", "price": 66000.0, "symbol": "BTCUSD", "timestamp": "2026-10-04T05:21:29.577125+00:00", "trade_id": "878989e95ed74d9f88fb27a8ed74924f"}
+{"event": "OPENED", "symbol": "XRPUSD", "timestamp": "2026-10-06T06:05:37.539357+00:00", "trade_id": "a8b3974c0d1244a492c08bcbd050b7d5"}
+{"event": "BREAK_EVEN", "price": 1.4941, "symbol": "XRPUSD", "timestamp": "2026-10-06T06:06:48.873969+00:00", "trade_id": "a8b3974c0d1244a492c08bcbd050b7d5"}
+{"event": "TRAILING_STOP", "price": 1.49, "symbol": "XRPUSD", "timestamp": "2026-10-06T06:11:39.005289+00:00", "trade_id": "a8b3974c0d1244a492c08bcbd050b7d5"}
+{"event": "PARTIAL_EXIT", "price": 1.5078, "quantity": 94.8, "symbol": "XRPUSD", "timestamp": "2026-10-06T09:03:55.500745+00:00", "trade_id": "a8b3974c0d1244a492c08bcbd050b7d5"}
+{"event": "CLOSED", "price": 1.49, "symbol": "XRPUSD", "timestamp": "2026-10-06T11:58:54.896415+00:00", "trade_id": "a8b3974c0d1244a492c08bcbd050b7d5"}
+{"event": "OPENED", "symbol": "XRPUSD", "timestamp": "2026-10-06T14:58:39.139470+00:00", "trade_id": "a3515b10fe8c433794dfbe5e7945b4a6"}
+{"event": "BREAK_EVEN", "price": 1.5234, "symbol": "XRPUSD", "timestamp": "2026-10-06T14:58:39.888335+00:00", "trade_id": "a3515b10fe8c433794dfbe5e7945b4a6"}
+{"event": "TRAILING_STOP", "price": 1.52489, "symbol": "XRPUSD", "timestamp": "2026-10-06T15:44:46.557486+00:00", "trade_id": "a3515b10fe8c433794dfbe5e7945b4a6"}
+{"event": "CLOSED", "price": 1.52489, "symbol": "XRPUSD", "timestamp": "2026-10-07T08:13:38.511553+00:00", "trade_id": "a3515b10fe8c433794dfbe5e7945b4a6"}
+{"event": "OPENED", "symbol": "SOLUSD", "timestamp": "2026-10-07T11:27:23.595514+00:00", "trade_id": "e653f0e8202a43b496228657ef95f58f"}
+{"event": "BREAK_EVEN", "price": 117.218, "symbol": "SOLUSD", "timestamp": "2026-10-07T11:27:24.333049+00:00", "trade_id": "e653f0e8202a43b496228657ef95f58f"}
+{"event": "TRAILING_STOP", "price": 116.25485714285715, "symbol": "SOLUSD", "timestamp": "2026-10-07T12:19:25.717053+00:00", "trade_id": "e653f0e8202a43b496228657ef95f58f"}
+{"event": "TRAILING_STOP", "price": 114.99304285714285, "symbol": "SOLUSD", "timestamp": "2026-10-07T13:38:29.072715+00:00", "trade_id": "e653f0e8202a43b496228657ef95f58f"}
+{"event": "OPENED", "symbol": "XRPUSD", "timestamp": "2026-10-07T19:48:20.369030+00:00", "trade_id": "3cfede64dac6455fbfd41c9bf69c96f7"}
+{"event": "TRAILING_STOP", "price": 1.42, "symbol": "XRPUSD", "timestamp": "2026-10-07T19:48:20.695233+00:00", "trade_id": "3cfede64dac6455fbfd41c9bf69c96f7"}

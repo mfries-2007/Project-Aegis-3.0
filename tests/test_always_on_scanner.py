@@ -135,6 +135,26 @@ def test_liveness_refires_after_window(monkeypatch):
     assert len(live) - before == 2
 
 
+def test_the_ledger_is_quarantined_out_of_production():
+    """A test run must not be able to write the live rotation journal.
+
+    `_ledger_path()` used to recompute itself from core.paths.DATA_DIR
+    on every call, so nothing could redirect it: every scanner test
+    appended its own LIVENESS / NETWORK_OUTAGE fixtures to the
+    PRODUCTION ledger, and a torn line left by one run made three
+    tests in this file fail on the next read. The path is a module
+    attribute now and tests/conftest.py redirects it. This pins that
+    the redirect is in force, so a refactor that reintroduces the
+    recompute fails HERE instead of in live data.
+    """
+    from core.paths import DATA_DIR
+
+    production = DATA_DIR / "paper_trading" / "rotation_log.jsonl"
+    ledger = scanner._ledger_path()
+    assert ledger != production, f"test writes the LIVE ledger: {ledger}"
+    assert production not in ledger.parents, f"still under live data: {ledger}"
+
+
 def test_scan_analyzes_fresh_bar_at_any_timer_phase(monkeypatch):
     """Phase-lock regression (2026-09-29).
 

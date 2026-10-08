@@ -1,0 +1,191 @@
+{
+  "balance": 2.0,
+  "blocked": [
+    "BTCUSD",
+    "ETHUSD",
+    "SOLUSD"
+  ],
+  "fundable": [
+    "DOGEUSD",
+    "XRPUSD",
+    "PAXGUSD"
+  ],
+  "ladder": [],
+  "risk_pct": 0.02,
+  "rows": [
+    {
+      "ladder": {
+        "maker-entry floor": {
+          "affordable": false,
+          "fee_to_risk_R": 0.357,
+          "min_balance_for_one_lot": 14.04,
+          "one_lot_risk_usd": 0.2808,
+          "stop_fraction": 0.003304
+        },
+        "taker fee-wall floor": {
+          "affordable": false,
+          "fee_to_risk_R": 0.25,
+          "min_balance_for_one_lot": 20.06,
+          "one_lot_risk_usd": 0.4011,
+          "stop_fraction": 0.00472
+        },
+        "wide 1.00%": {
+          "affordable": false,
+          "fee_to_risk_R": 0.118,
+          "min_balance_for_one_lot": 42.49,
+          "one_lot_risk_usd": 0.8499,
+          "stop_fraction": 0.01
+        }
+      },
+      "lot_size": 0.001,
+      "one_lot_notional": 84.99,
+      "price": 84989.0,
+      "symbol": "BTCUSD"
+    },
+    {
+      "ladder": {
+        "maker-entry floor": {
+          "affordable": false,
+          "fee_to_risk_R": 0.357,
+          "min_balance_for_one_lot": 4.45,
+          "one_lot_risk_usd": 0.0891,
+          "stop_fraction": 0.003304
+        },
+        "taker fee-wall floor": {
+          "affordable": false,
+          "fee_to_risk_R": 0.25,
+          "min_balance_for_one_lot": 6.36,
+          "one_lot_risk_usd": 0.1272,
+          "stop_fraction": 0.00472
+        },
+        "wide 1.00%": {
+          "affordable": false,
+          "fee_to_risk_R": 0.118,
+          "min_balance_for_one_lot": 13.48,
+          "one_lot_risk_usd": 0.2696,
+          "stop_fraction": 0.01
+        }
+      },
+      "lot_size": 0.01,
+      "one_lot_notional": 26.96,
+      "price": 2695.95,
+      "symbol": "ETHUSD"
+    },
+    {
+      "ladder": {
+        "maker-entry floor": {
+          "affordable": false,
+          "fee_to_risk_R": 0.357,
+          "min_balance_for_one_lot": 19.99,
+          "one_lot_risk_usd": 0.3999,
+          "stop_fraction": 0.003304
+        },
+        "taker fee-wall floor": {
+          "affordable": false,
+          "fee_to_risk_R": 0.25,
+          "min_balance_for_one_lot": 28.56,
+          "one_lot_risk_usd": 0.5713,
+          "stop_fraction": 0.00472
+        },
+        "wide 1.00%": {
+          "affordable": false,
+          "fee_to_risk_R": 0.118,
+          "min_balance_for_one_lot": 60.52,
+          "one_lot_risk_usd": 1.2103,
+          "stop_fraction": 0.01
+        }
+      },
+      "lot_size": 1.0,
+      "one_lot_notional": 121.03,
+      "price": 121.031,
+      "symbol": "SOLUSD"
+    },
+    {
+      "ladder": {
+        "maker-entry floor": {
+          "affordable": true,
+          "fee_to_risk_R": 0.357,
+          "min_balance_for_one_lot": 1.54,
+          "one_lot_risk_usd": 0.0308,
+          "stop_fraction": 0.003304
+        },
+        "taker fee-wall floor": {
+          "affordable": false,
+          "fee_to_risk_R": 0.25,
+          "min_balance_for_one_lot": 2.2,
+          "one_lot_risk_usd": 0.044,
+          "stop_fraction": 0.00472
+        },
+        "wide 1.00%": {
+          "affordable": false,
+          "fee_to_risk_R": 0.118,
+          "min_balance_for_one_lot": 4.66,
+          "one_lot_risk_usd": 0.0931,
+          "stop_fraction": 0.01
+        }
+      },
+      "lot_size": 100.0,
+      "one_lot_notional": 9.31,
+      "price": 0.09315,
+      "symbol": "DOGEUSD"
+    },
+    {
+      "ladder": {
+        "maker-entry floor": {
+          "affordable": true,
+          "fee_to_risk_R": 0.357,
+          "min_balance_for_one_lot": 0.25,
+          "one_lot_risk_usd": 0.005,
+          "stop_fraction": 0.003304
+        },
+        "taker fee-wall floor": {
+          "affordable": true,
+          "fee_to_risk_R": 0.25,
+          "min_balance_for_one_lot": 0.35,
+          "one_lot_risk_usd": 0.0071,
+          "stop_fraction": 0.00472
+        },
+        "wide 1.00%": {
+          "affordable": true,
+          "fee_to_risk_R": 0.118,
+          "min_balance_for_one_lot": 0.75,
+          "one_lot_risk_usd": 0.015,
+          "stop_fraction": 0.01
+        }
+      },
+      "lot_size": 1.0,
+      "one_lot_notional": 1.5,
+      "price": 1.4985,
+      "symbol": "XRPUSD"
+    },
+    {
+      "ladder": {
+        "maker-entry floor": {
+          "affordable": true,
+          "fee_to_risk_R": 0.357,
+          "min_balance_for_one_lot": 0.69,
+          "one_lot_risk_usd": 0.0137,
+          "stop_fraction": 0.003304
+        },
+        "taker fee-wall floor": {
+          "affordable": true,
+          "fee_to_risk_R": 0.25,
+          "min_balance_for_one_lot": 0.98,
+          "one_lot_risk_usd": 0.0196,
+          "stop_fraction": 0.00472
+        },
+        "wide 1.00%": {
+          "affordable": false,
+          "fee_to_risk_R": 0.118,
+          "min_balance_for_one_lot": 2.07,
+          "one_lot_risk_usd": 0.0415,
+          "stop_fraction": 0.01
+        }
+      },
+      "lot_size": 0.001,
+      "one_lot_notional": 4.15,
+      "price": 4146.7,
+      "symbol": "PAXGUSD"
+    }
+  ]
+}

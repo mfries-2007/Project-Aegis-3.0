@@ -61,6 +61,7 @@ from strategy.xrp.roster_files import (
     XRPMACDMomentum,
     XRPVWAPReversion,
 )
+from strategy.xrp.momentum import XRPMomentum
 
 
 # The ENGINE classes this symbol trades, in roster order. Each symbol's
@@ -89,9 +90,10 @@ SYMBOL_STRATEGY_CLASSES = {
     ],
     "XRPUSD": [
         XRPOrderBlock,
+        XRPBreakout,
+        XRPMomentum,
         XRPFVG,
         XRPADXPullback,
-        XRPBreakout,
         XRPCHOCH,
         XRPVWAPReversion,
         XRPMACDMomentum,
@@ -126,7 +128,7 @@ def base_strategy_name(per_symbol_name):
     passes through unchanged.
     """
     name = str(per_symbol_name or "").strip()
-    for symbol in ("BTC", "ETH", "SOL", "DOGE"):
+    for symbol in ("BTC", "ETH", "SOL", "DOGE", "XRP"):
         prefix = f"{symbol} "
         if name.startswith(prefix):
             return name[len(prefix):]

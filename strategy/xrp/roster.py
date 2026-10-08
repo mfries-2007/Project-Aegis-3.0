@@ -11,13 +11,15 @@ Order matters: it is the evaluation order and the GUI display order.
 """
 
 XRP_ROSTER = [
+    "Order Block",
+    "Breakout",
+    "Momentum",
     "FVG",
     "ADX Pullback",
-    "Breakout",
-    "Range",
     "CHOCH",
-    "MACD Momentum",
     "VWAP Reversion",
+    "MACD Momentum",
+    "Range",
 ]
 
 __all__ = ["XRP_ROSTER"]

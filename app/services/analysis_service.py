@@ -171,6 +171,31 @@ class AnalysisService:
         if isinstance(position, list):
             position = position[0] if position else None
 
+        # -------------------------------------------------------
+        # ACTIVE WALLET (capital allocation rail) -- ENFORCED HERE
+        #
+        # This method is the EXECUTOR seam: it ticks the paper
+        # automation and the demo (real-order) service below, so the
+        # approved slice has to be applied at the entry to the
+        # pipeline rather than at one call site. It was applied only in
+        # always_on_scanner, and terminal_state_service then called this
+        # same method with the RAW balance -- so every GUI refresh
+        # sized against the whole account and the approval was bypassed
+        # on that path. Enforcing here makes the rail unbypassable:
+        # whatever a caller passes, the engine cannot size beyond the
+        # amount the operator approved.
+        #
+        # Backtests pass their own balance deliberately (a backtest's
+        # $1 is not the live account) and must never be clipped, and a
+        # caller with no balance at all has nothing to clip.
+        # -------------------------------------------------------
+        if not backtest and balance is not None:
+            from app.services.active_wallet_service import (
+                active_wallet_service,
+            )
+
+            balance = active_wallet_service.effective_balance(balance)
+
         # Backtest hot path: precomputed series. The engine passes
         # the archive index of the current candle (window-relative
         # lengths cannot address a full-archive series — they freeze

@@ -25,6 +25,7 @@ import traceback
 
 from app.services.analysis_service import AnalysisService
 from config.strategy_config import get_min_confidence
+from core.paths import DATA_DIR as _DATA_DIR
 from strategy.registry import base_strategy_name
 
 # The default decision_engine falls back to when a strategy has no
@@ -92,6 +93,16 @@ DORMANT_SYMBOLS = frozenset(
 )
 
 LEDGER_PATH_STEM = "rotation_log"
+
+# The ledger's on-disk location, resolved ONCE at import into a module
+# attribute so the test session can redirect it (tests/conftest.py).
+# Recomputed from core.paths.DATA_DIR inside _ledger_path() it could not
+# be redirected, and that is how a test run appended LIVENESS /
+# NETWORK_OUTAGE rows into the PRODUCTION journal -- the 2026-10-02
+# corruption, and the same defect risk.risk_engine.AUDIT_DIR had (see
+# the conftest docstring). This file is the record of what the live
+# rotation actually did; a test must not be able to write to it.
+LEDGER_PATH = _DATA_DIR / "paper_trading" / f"{LEDGER_PATH_STEM}.jsonl"
 
 _analysis = AnalysisService()
 _services = None
@@ -166,9 +177,10 @@ def _pairs():
 
 
 def _ledger_path():
-    from core.paths import DATA_DIR
-
-    return DATA_DIR / "paper_trading" / f"{LEDGER_PATH_STEM}.jsonl"
+    # Read the module attribute (never a recomputed path) so the test
+    # session's redirect in tests/conftest.py takes effect. This is
+    # the whole fix for the 2026-10-02 production-ledger corruption.
+    return LEDGER_PATH
 
 
 def _log(row):
@@ -383,12 +395,13 @@ def _scan_once_inner(services=None):
 
         # ACTIVE WALLET (capital allocation rail, 2026-10-07).
         # The autopilot is unsupervised, so it must not size against the
-        # whole account. Every live decision sees the operator-approved
-        # slice instead of the real balance: with $1 and the default 0.25
-        # allocation it sizes as a $0.25 account. This is the single
-        # choke point -- analysis, risk, sizing and the gates all read
-        # `balance` from here, so nothing downstream can re-derive the
-        # full amount. Never exceeds the real balance.
+        # whole account. ENFORCEMENT LIVES IN analysis_service.analyze(),
+        # not here: this call site and terminal_state_service both reach
+        # the same executor seam, and applying the rail at only one of
+        # them let the GUI refresh size against the full balance. So this
+        # passes the RAW balance and analyze() applies the approved slice
+        # exactly once. What is computed here is for the log only -- a
+        # second application would compound a fraction (0.25 -> 0.0625).
         from app.services.active_wallet_service import active_wallet_service
 
         trading_balance = active_wallet_service.effective_balance(
@@ -407,7 +420,7 @@ def _scan_once_inner(services=None):
 
         result = _analysis.analyze(
             candles_1m,
-            balance=trading_balance,
+            balance=portfolio.balance,
             # The decision engines want THIS symbol's position (one
             # dict or None), not the cross-symbol panel list.
             position=terminal.positions.for_symbol(positions, symbol),

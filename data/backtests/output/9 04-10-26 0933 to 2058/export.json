@@ -3,7 +3,7 @@
   "code_fingerprint": {
     "comparable_with": null,
     "dirty": true,
-    "fingerprint": "14ef463b+dirty@e9894912",
+    "fingerprint": "4cae5d59+dirty@88a33063",
     "packages": [
       "config",
       "strategy",
@@ -15,23 +15,23 @@
       "market_data",
       "learning"
     ],
-    "revision": "14ef463b30e3317b9ac37d49d18c521ac46d767f",
-    "revision_short": "14ef463b",
-    "source_hash": "287:e98949127f810fa0059d934bbec2064d"
+    "revision": "4cae5d59b13e334d1fc81d7067b4bc7402a0ff0f",
+    "revision_short": "4cae5d59",
+    "source_hash": "301:88a33063c9195946908cddc2367bc139"
   },
   "dataset_manifest": {
     "candle_count": 0,
     "candle_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-    "code_revision": "14ef463b30e3317b9ac37d49d18c521ac46d767f",
+    "code_revision": "4cae5d59b13e334d1fc81d7067b4bc7402a0ff0f",
     "exchange": "Delta Exchange",
-    "manifest_hash": "42e54796db1ca15fc9c17b3aa53f3f1fee1097f90af3bda579416afff7ebdf4c",
+    "manifest_hash": "80d55da72a18bbaf3f111a75ce83c5da17e5137878be48ecefb79e75010ce3a1",
     "resolution": null,
     "source_hash": null,
     "source_path": null,
     "symbol": null,
     "timezone": "UTC"
   },
-  "experiment_id": "c9c987b8894245d3920004ca6a6037bb",
+  "experiment_id": "0a86f628b7b04bfc8d5646b785e284b8",
   "instrument": {
     "lot_size": null,
     "tick_size": null

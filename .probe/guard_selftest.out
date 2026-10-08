@@ -1,0 +1,6 @@
+..                                                                       [100%]
+PRODUCTION JOURNALS WERE WRITTEN TO during this test run:
+  * paper_trading/rotation_log.jsonl: 1 torn line(s) appended
+  A test run must not touch live data. Redirect the writer in tests/conftest.py (_REDIRECTS).
+
+2 passed in 3.73s

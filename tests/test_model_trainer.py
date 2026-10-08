@@ -110,6 +110,41 @@ def test_folds_are_chronological_and_masks_split_rows():
     assert accounted == set(eligible.index[:40])
 
 
+
+
+
+class TestMetaGateConsultation:
+    """The meta-labeler's verdict must be CONSULTED at ship time and
+    recorded beside the ship decision -- an unconsulted NO-SHIP is
+    the gap the allowlist called 'the meta-labeler's own ship
+    decision. The primary model gate never consults it.'"""
+
+    def test_the_consultation_block_reads_the_recorded_verdict(self):
+        from learning.model_trainer import _meta_gate_block
+
+        block = _meta_gate_block()
+        assert block["consulted"] is True
+        assert block["decision"]  # the recorded verdict is present
+        assert "net_r_after" in block
+        assert block["reason"]  # carried verbatim for the reader
+
+    def test_a_consultation_failure_is_recorded_not_raised(self, monkeypatch):
+        """Advisory contract: a broken meta module must not break the
+        nightly training run -- but the failure must be visible."""
+        import sys
+
+        import learning.model_trainer as mt
+
+        class Broken:
+            def meta_ship_status(self):
+                raise RuntimeError("meta module exploded")
+
+        monkeypatch.setitem(sys.modules, "learning.meta_labeling", Broken())
+        block = mt._meta_gate_block()
+        assert block["consulted"] is False
+        assert "meta module exploded" in block["error"]
+
+
 def _overlapping_record(trade_id, closed_at, holding_minutes=90):
     """A record whose label interval spans `holding_minutes` before close.
 

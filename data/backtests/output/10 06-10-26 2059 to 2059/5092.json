@@ -1,0 +1,1 @@
+{"status": "failed", "symbol": "XRPUSD", "mode": "SCALP", "pid": 5092, "analyzed": 779, "total": 48088, "percent": 1.6, "trades": 0, "balance": null, "eta_seconds": 33.8, "elapsed_seconds": 0.6, "updated_at": "2026-10-07T19:02:13", "seq": 5, "error": "Invalid format specifier '.0f if rsi else 0' for object of type 'float'"}

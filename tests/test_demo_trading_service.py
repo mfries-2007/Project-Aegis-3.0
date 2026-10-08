@@ -1,5 +1,7 @@
 """Tests for the demo-account automation service (offline paths)."""
 
+import pytest
+
 from app.services import demo_trading_service as module
 from app.services.demo_trading_service import DemoTradingService
 
@@ -150,6 +152,93 @@ def test_decision_without_levels_is_skipped(monkeypatch, tmp_path):
     )
     assert result["status"] == "skipped"
     assert "levels" in result["reason"]
+
+def test_a_live_entry_records_decision_to_ack_ms(monkeypatch, tmp_path):
+    """The headline latency number must be WRITTEN by the live entry path.
+
+    Every one of the 251 rows in data/execution/demo_latency.jsonl has
+    decided_at_epoch_ms null, and therefore decision_to_ack_ms null too.
+    That is not a missing measurement on the current code: the engine
+    stamps the decision, and the projection and the trace both carry it.
+    The journal cannot show it because every row in it predates the fix
+    (the last live entry was 2026-10-02T16:13) -- so "it is null in the
+    file" proved nothing either way, in both directions.
+
+    So this drives the REAL seam: an engine-shaped decision -> the real
+    automation projection -> the real tick -> the real trace and the real
+    serialisation, with save() wrapped to a temp journal (the wrapper
+    still calls the shipped save, so the record under assertion is
+    produced by production code, not by a test double).
+
+    Falsifiable by construction: drop decided_at_epoch_ms anywhere on
+    that path and decision_to_ack_ms comes back null.
+    """
+    import time
+
+    import execution.latency as latency
+    from decision.automation_payload import automation_decision
+
+    captured = tmp_path / "latency.jsonl"
+    original_save = latency.save
+
+    def capture(trace, path=None):
+        return original_save(trace, path=str(captured))
+
+    monkeypatch.setattr(latency, "save", capture)
+
+    manager = FakeManager(position_size=0)
+    service = make_service(monkeypatch, manager=manager, tmp_path=tmp_path)
+    service._enabled = True
+
+    # The engine's stamp: 250ms before the decision reaches the autopilot.
+    decided_at = time.time() * 1000.0 - 250.0
+    engine_decision = {
+        "symbol": "BTCUSD",
+        "strategy": "Breakout",
+        "side": "BUY",
+        "confidence": 70,
+        "leverage": 5,
+        "decided_at_epoch_ms": decided_at,
+    }
+    candidate = {
+        "side": "BUY",
+        "valid": True,
+        "execution_ready": True,
+        "entry": 80_000.0,
+        "stop_loss": 79_500.0,
+        "take_profit": 81_000.0,
+    }
+    payload = automation_decision(
+        {"symbol": "BTCUSD", "timeframe": "1m", "trade_mode": "SCALP"},
+        engine_decision,
+        candidate,
+        80_000.0,
+    )
+
+    result = service.tick(payload)
+    assert result["status"] == "entered", result
+
+    rows = [
+        line
+        for line in captured.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert len(rows) == 1, f"expected one latency row, got {len(rows)}"
+    import json
+
+    row = json.loads(rows[0])
+    assert row["decided_at_epoch_ms"] == pytest.approx(decided_at), (
+        "the engine's stamp never reached the journal"
+    )
+    segments = row["latency_ms"]
+    headline = segments.get("decision_to_ack_ms")
+    assert headline is not None, (
+        "decision_to_ack_ms is unwritten again; the venue round trip is "
+        "unmeasured, which is what this whole path exists to prevent"
+    )
+    assert 0 <= headline < 60_000, f"implausible headline: {headline}"
+    assert segments.get("decision_to_tick_ms") is not None
+    assert segments.get("submit_roundtrip_ms") is not None
 
 
 def test_a_silent_tick_makes_no_venue_round_trip(monkeypatch, tmp_path):

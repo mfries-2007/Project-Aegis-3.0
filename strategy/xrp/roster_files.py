@@ -31,7 +31,19 @@ from strategy.vwap_reversion import VWAPReversionStrategy
 
 
 class XRPBreakout(BreakoutStrategy):
+    """XRPUSD Breakout - momentum + ATR filtered breakout.
+
+    Fires on breakout candles with RSI/MACD/ATR filters tuned for XRP's
+    1m volatility. Unlike the shared breakout, this one requires ATR >=
+    0.0008 (no dead-zone trades) and aligns with trend.
+    """
     name = "XRP Breakout"
+
+    def evaluate(self, analysis):
+        # Delegate to the dedicated strategy module which has the full
+        # XRP-tuned logic. This keeps roster_files.py as the import hub.
+        from strategy.xrp.breakout import XRPBreakout as _Tuned
+        return _Tuned.evaluate(self, analysis)
 
 
 class XRPRange(RangeStrategy):

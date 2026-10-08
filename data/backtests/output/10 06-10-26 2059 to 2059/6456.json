@@ -1,0 +1,1 @@
+{"status": "failed", "symbol": "XRPUSD", "mode": "SCALP", "pid": 6456, "analyzed": 779, "total": 48234, "percent": 1.6, "trades": 0, "balance": null, "eta_seconds": 21.6, "elapsed_seconds": 0.4, "updated_at": "2026-10-07T21:28:41", "seq": 5, "error": "cannot access local variable 'balance' where it is not associated with a value"}

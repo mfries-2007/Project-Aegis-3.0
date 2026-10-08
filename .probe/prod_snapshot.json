@@ -1,0 +1,42 @@
+{
+ "data/paper_trading/rotation_log.jsonl": [
+  2931216,
+  "8eb96adbb3e551ae"
+ ],
+ "data/paper_trading/trades.jsonl": [
+  22540,
+  "fa2ffa9a08d4d9cd"
+ ],
+ "data/paper_trading/events.jsonl": [
+  5867,
+  "158e9f05e125cc7c"
+ ],
+ "data/paper_trading/decision_context.jsonl": [
+  7795,
+  "58787ab3d8abb9b7"
+ ],
+ "data/journal/trades.jsonl": [
+  2007223,
+  "c4810b2f4564555a"
+ ],
+ "data/execution/audit.jsonl": [
+  959191,
+  "86fdf43e573c77c4"
+ ],
+ "data/execution/events.jsonl": [
+  662438,
+  "ae06546b818ac3aa"
+ ],
+ "data/execution/maker_events.jsonl": [
+  47586,
+  "80661dcf08f83b57"
+ ],
+ "data/trades/completed_trades.jsonl": [
+  16782,
+  "49194d45c04925a4"
+ ],
+ "data/signals/signals.jsonl": [
+  8380160,
+  "e709c767ef73c213"
+ ]
+}

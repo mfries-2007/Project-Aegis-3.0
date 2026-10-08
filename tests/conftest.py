@@ -42,6 +42,9 @@ fixture in test_execution_safety.py) still win — they patch after
 this, and monkeypatch applies in reverse order of application.
 """
 
+import hashlib
+import json
+
 import pytest
 
 
@@ -90,6 +93,25 @@ _REDIRECTS = (
         "MAKER_EVENTS_PATH",
         "execution/maker_events.jsonl",
     ),
+    # The rotation ledger. `_ledger_path()` used to recompute itself from
+    # core.paths.DATA_DIR on every call -- unredirectable, exactly like
+    # risk_engine's AUDIT_DIR above -- so every scanner test appended its
+    # own LIVENESS / NETWORK_OUTAGE fixtures to the PRODUCTION journal,
+    # and a torn line from one run made three scanner tests fail on the
+    # next read. The path is now a module attribute for this redirect.
+    (
+        "app.services.always_on_scanner",
+        "LEDGER_PATH",
+        "paper_trading/rotation_log.jsonl",
+    ),
+    # The latency journal. Found by auditing the file: every row in it
+    # was null-stamped, which read as "decision_to_ack_ms is still not
+    # being recorded" -- but the stamp path was fine and the rows were
+    # fixture rows. This is the one live journal the table had missed,
+    # and until now the only reason the latency tests did not pollute it
+    # was that each one remembered to pass its own path. That is luck,
+    # not protection: one test forgetting is all it takes.
+    ("execution.latency", "LATENCY_PATH", "execution/demo_latency.jsonl"),
 )
 
 
@@ -117,6 +139,185 @@ def quarantine_execution_records(execution_sandbox, monkeypatch):
         if not hasattr(module, attribute):
             continue
         monkeypatch.setattr(module, attribute, execution_sandbox / relative)
+
+
+# ---------------------------------------------------------------------
+# Production-journal integrity guard
+#
+# The redirects above PREVENT writes. This is the half that survives a
+# new writer appearing: it catches whatever actually reached the live
+# journals during the run. It is the pre-mortem's E1 check
+# (docs/PREMORTEM_XRP_REAL_MONEY_2026_10_08.md).
+#
+# Both checks hold while the LIVE APP is running and appending, because
+# it usually is:
+#
+#   1. PREFIX INTACT. The bytes a journal held when the session started
+#      are still its first bytes. Journals are append-only, so an
+#      unchanged prefix proves nothing rewrote or truncated history --
+#      which is what a torn line is.
+#   2. NO TORN LINES. Every complete line appended during the run
+#      parses as JSON. A half-written row is how the 2026-10-02
+#      corruption showed up, and it is what broke the scanner tests.
+#
+# Stated limitation, not a hidden one: if the live app itself tears a
+# line while the suite runs, this reports that too. Either way a journal
+# lost a row, so reporting it is the right way to be wrong.
+# ---------------------------------------------------------------------
+PRODUCTION_JOURNALS = (
+    "paper_trading/rotation_log.jsonl",
+    "paper_trading/trades.jsonl",
+    "paper_trading/events.jsonl",
+    "paper_trading/decision_context.jsonl",
+    "journal/trades.jsonl",
+    "execution/audit.jsonl",
+    "execution/events.jsonl",
+    "execution/maker_events.jsonl",
+    "trades/completed_trades.jsonl",
+)
+
+# (size, sha256) of each journal's bytes at session start.
+_JOURNAL_SNAPSHOT = {}
+
+
+def _torn_complete_lines(appended: bytes) -> int:
+    """Complete lines appended during the run that are not valid JSON.
+
+    An unterminated trailing fragment is deliberately IGNORED: the live
+    app appends while the suite runs, so catching it mid-write is not
+    evidence of anything. A torn line with more lines after it is --
+    that is the shape the 2026-10-02 corruption had.
+    """
+    text = appended.decode("utf-8", errors="replace")
+    complete, _separator, _tail = text.rpartition("\n")
+    torn = 0
+    for line in complete.split("\n"):
+        if not line.strip():
+            continue
+        try:
+            json.loads(line)
+        except ValueError:
+            torn += 1
+    return torn
+
+
+# Directory the journals are read from. None means core.paths.DATA_DIR.
+# That indirection is not decoration: it is what lets the failure path
+# itself be exercised (repoint the guard at a temp tree, tear a line,
+# watch the session fail) without writing to live data to prove that a
+# writer would be caught. A guard that can only be tested by corrupting
+# the thing it protects does not get tested.
+_JOURNAL_BASE_DIR = None
+
+
+def _journal_base_dir():
+    if _JOURNAL_BASE_DIR is not None:
+        return _JOURNAL_BASE_DIR
+    from core.paths import DATA_DIR
+
+    return DATA_DIR
+
+
+def fingerprint_journals(data_dir, relatives=PRODUCTION_JOURNALS):
+    """(size, sha256) for each journal that exists under `data_dir`."""
+    snapshot = {}
+    for relative in relatives:
+        path = data_dir / relative
+        if path.exists():
+            data = path.read_bytes()
+            snapshot[relative] = (
+                len(data),
+                hashlib.sha256(data).hexdigest(),
+            )
+    return snapshot
+
+
+def _journal_problems(snapshot, data_dir):
+    """Every way a live journal can fail to have survived the run.
+
+    Split out of the session hook so the detection itself is testable
+    against a temp directory -- a guard whose only test is "it stayed
+    quiet" has not been tested at all.
+    """
+    problems = []
+    for relative, (size, digest) in snapshot.items():
+        path = data_dir / relative
+        if not path.exists():
+            problems.append(f"{relative}: DELETED during the test run")
+            continue
+        data = path.read_bytes()
+        if len(data) < size:
+            problems.append(f"{relative}: SHRANK {size} -> {len(data)} bytes")
+            continue
+        if hashlib.sha256(data[:size]).hexdigest() != digest:
+            problems.append(
+                f"{relative}: recorded bytes REWRITTEN (prefix hash changed)"
+            )
+            continue
+        torn = _torn_complete_lines(data[size:])
+        if torn:
+            problems.append(f"{relative}: {torn} torn line(s) appended")
+    return problems
+
+
+@pytest.fixture(scope="session", autouse=True)
+def production_journal_snapshot():
+    """Fingerprint the live journals before the first test can write.
+
+    A session-scoped autouse FIXTURE, not a pytest_sessionstart hook, and
+    deliberately so: this is a non-rootdir conftest, and pytest fires
+    pytest_sessionstart before it imports this file, so the hook would
+    silently never run and the guard would silently never guard -- which
+    is precisely the bug class it exists to catch. A session fixture is
+    instantiated before the first test body, so the snapshot is real.
+    """
+    _JOURNAL_SNAPSHOT.update(fingerprint_journals(_journal_base_dir()))
+    yield
+
+
+def pytest_report_header(config):
+    """Say out loud that the guard is armed.
+
+    A guard nobody can see running is a guard nobody can trust, and an
+    assertion that only ever passes proves nothing. One line, every run:
+    if it is missing, the guard is not loaded.
+    """
+    try:
+        from core.paths import DATA_DIR
+
+        present = sum(
+            1 for relative in PRODUCTION_JOURNALS if (DATA_DIR / relative).exists()
+        )
+    except Exception:  # noqa: BLE001 - a broken header must not kill the run
+        present = 0
+    return (
+        f"production journal guard: {present} live journal(s) watched; "
+        "a test run that writes to them fails the session"
+    )
+
+
+def pytest_sessionfinish(session, exitstatus):
+    """Fail the run if the live journals did not survive it intact."""
+    problems = _journal_problems(_JOURNAL_SNAPSHOT, _journal_base_dir())
+
+    if not problems:
+        return
+
+    reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+    if reporter is not None:
+        reporter.write_line("")
+        reporter.write_line(
+            "PRODUCTION JOURNALS WERE WRITTEN TO during this test run:",
+            red=True,
+        )
+        for problem in problems:
+            reporter.write_line(f"  * {problem}", red=True)
+        reporter.write_line(
+            "  A test run must not touch live data. Redirect the writer"
+            " in tests/conftest.py (_REDIRECTS).",
+            red=True,
+        )
+    session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
 
 def pytest_collection_modifyitems(config, items):

@@ -601,6 +601,27 @@ class AnalyticsPanel(QWidget):
             _pct(report.get("configured_rate")),
         ))
 
+        # FX is a PREREQUISITE, not a footnote. Delta settles in INR
+        # while prices quote USD, so with AEGIS_INR_PER_USD unset NO
+        # fill can produce a rate -- and the sample is then empty for a
+        # reason that has nothing to do with fills. Saying so here stops
+        # the operator hunting for fills that were never missing.
+        fx_env = str(report.get("fx_env") or "AEGIS_INR_PER_USD")
+        fx_rate = report.get("fx_rate")
+        rows.append(self._kv_row(
+            "INR/USD conversion",
+            (
+                f"<span style='color:{theme.color('win')};'>{fx_rate:g}</span>"
+                f" <span style='color:{theme.color('text_dim')};font-size:90%;'>({fx_env})</span>"
+                if isinstance(fx_rate, (int, float))
+                else (
+                    f"<span style='color:{theme.color('warn')};'>NOT SET</span>"
+                    f" <span style='color:{theme.color('text_dim')};font-size:90%;"
+                    f"'>cannot measure tier -- set {fx_env}</span>"
+                )
+            ),
+        ))
+
         legs = tier.get("legs") or 0
         fills = tier.get("fills") or 0
         rows.append(self._kv_row(
@@ -733,16 +754,6 @@ class AnalyticsPanel(QWidget):
                 "listed at Delta's published rate until enough fills "
                 "carry a commission.</p>" % theme.color("text_dim")
             )
-        return body
-
-    @staticmethod
-    def _escape(value) -> str:
-        text = str(value)
-        return (
-            text.replace("&", "&amp;")
-            .replace("<", "&lt;")
-            .replace(">", "&gt;")
-        )
         body += self._render_advisory_state(theme)
         return body
 
@@ -869,3 +880,13 @@ class AnalyticsPanel(QWidget):
                 "an unconsulted model and a consulted-and-silent one "
                 "differ only in the log.</p>" % theme.color(token)
             )
+        return body
+
+    @staticmethod
+    def _escape(value) -> str:
+        text = str(value)
+        return (
+            text.replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+        )

@@ -632,20 +632,75 @@ class MakerRestService:
             rests = [dict(rest) for rest in self._rests.values()]
 
         if not rests:
-            return {
+            # An empty replay set is a MEASUREMENT, not a shrug: the
+            # venue still gets asked, so a divergence the journal
+            # cannot see (a rest from a lost journal, or a manual
+            # order) surfaces here as venue_only with the count
+            # attached. On the watch's cadence this is the thing
+            # that catches exactly what replay is blind to.
+            report = {
                 "status": "nothing_replayed",
                 "reconciled": False,
                 "reason": (
-                    "no rests replayed from the journal, so there is "
-                    "nothing of ours to confirm or lose; venue-only "
-                    "orders (if any) are invisible to this check -- it "
-                    "reconciles OUR rests only"
+                    "no rests replayed from the journal; venue asked "
+                    "anyway so a divergence the journal cannot see "
+                    "still surfaces"
                 ),
                 "confirmed_live": None,
                 "vanished": [],
                 "venue_only": [],
                 "venue_open_count": None,
             }
+            try:
+                from app.services.demo_trading_service import (
+                    demo_trading_service,
+                )
+
+                client = demo_trading_service.testnet_client()
+                if (
+                    getattr(client, "api_key", "")
+                    and getattr(client, "api_secret", "")
+                ):
+                    from execution.maker_state import (
+                        reconcile_with_venue,
+                    )
+
+                    empty = reconcile_with_venue([], client)
+                    report["venue_open_count"] = empty.get(
+                        "venue_open_count"
+                    )
+                    report["venue_only"] = (
+                        empty.get("venue_only") or []
+                    )
+                    report["unmatched_venue_rows"] = empty.get(
+                        "unmatched_venue_rows"
+                    )
+                    if empty.get("reconciled"):
+                        report["reconciled"] = True
+                    if report["venue_open_count"]:
+                        report["reason"] = (
+                            "no rests replayed from the journal, but "
+                            "the venue holds "
+                            f"{report['venue_open_count']} open "
+                            "order(s) replay cannot see -- this is the "
+                            "divergence the watch exists to surface"
+                        )
+            except Exception as error:  # noqa: BLE001 - report must not die
+                report["reason"] += f" (venue ask failed: {error})"
+            try:
+                self._record(
+                    {
+                        "event": "RECONCILE",
+                        **{
+                            k: v
+                            for k, v in report.items()
+                            if k != "confirmed_live"
+                        },
+                    }
+                )
+            except Exception as error:  # noqa: BLE001
+                print("[MAKER REST] reconcile record failed:", error)
+            return report
 
         from app.services.demo_trading_service import demo_trading_service
 

@@ -1,0 +1,93 @@
+"""AEGIS XRPUSD SCALP Backtest - last 30 days, 5m resolution, summary only."""
+
+import os
+import sys
+from app.services.analysis_service import AnalysisService
+from backtesting.backtest_runner import BacktestRunner
+from market_data.candle_service import CandleService
+
+OUT = os.path.join(os.path.dirname(__file__), "..", "..", "backtest_output", "xrp_scalp_5m_30d.log")
+
+
+def main():
+    symbol = "XRPUSD"
+    mode = "SCALP"
+    balance = 100
+
+    head = sys.stdout
+    tail = open(OUT, "w", buffering=1)
+
+    def out(*args, **kwargs):
+        print(*args, file=head, **kwargs)
+        print(*args, file=tail, **kwargs)
+
+    out("==== XRPUSD SCALP 30d (5m resolution) ====")
+
+    analysis = AnalysisService()
+    runner = BacktestRunner(analysis)
+    candle_service = CandleService()
+
+    candles = candle_service.load(symbol=symbol, resolution="5m")
+    out("loaded 5m:", len(candles))
+
+    if not candles:
+        out("NO SAVED CANDLES FOUND")
+        return
+
+    cutoff = candles[-1]["time"] - 30 * 24 * 3600
+    candles = [c for c in candles if c["time"] >= cutoff]
+    out("in 30d:", len(candles))
+
+    result = runner.run(
+        candles=candles,
+        balance=balance,
+        symbol=symbol,
+        trade_mode=mode,
+    )
+
+    completed = result["result"]["completed_trades"]
+    out("completed_trades:", len(completed))
+    out("validation:", result["validation"])
+
+    report = result["report"]
+    perf = result["strategy_performance"]
+
+    out("--- BACKTEST SUMMARY ---")
+    for k in (
+        "total_trades",
+        "wins",
+        "losses",
+        "win_rate",
+        "total_pnl",
+        "total_r",
+        "average_r",
+        "profit_factor",
+        "expectancy",
+        "max_drawdown",
+    ):
+        out(f"{k} = {report[k]}")
+    out("valid =", result["validation"]["valid"])
+
+    out("--- STRATEGY RANKING ---")
+    for s in perf["ranking"]:
+        out(
+            s["rank"],
+            s["strategy"],
+            "trades=",
+            s["trades"],
+            "WR=",
+            s["win_rate"],
+            "AvgR=",
+            s["average_r"],
+            "PF=",
+            s["profit_factor"],
+            "PnL=",
+            s["pnl"],
+        )
+
+    out("==== DONE ====")
+    tail.close()
+
+
+if __name__ == "__main__":
+    main()
