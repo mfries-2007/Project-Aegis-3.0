@@ -37,12 +37,25 @@ CANCEL_ALL_ENDPOINT = "/v2/orders/all"
 CLIENT_OID_ENDPOINT = "/v2/orders/client_order_id"
 
 # Production product IDs (verified against prod /v2/products, matches
-# config/instruments.py). The testnet has its OWN product universe:
-# BTCUSD=84, ETHUSD=1699 (tick 0.1/0.05; lot sizes identical to prod,
-# verified 2026-09-18) — resolved from the testnet's public products
+# config/instruments.py). The testnet has its OWN product universe and
+# its own id per symbol — resolved from the testnet's public products
 # endpoint rather than hardcoded, so drift stays impossible.
 PRODUCT_IDS = {"BTCUSD": 27, "ETHUSD": 3136}
-TESTNET_PRODUCT_IDS = {"BTCUSD": 84, "ETHUSD": 1699}
+# Static fallback for the testnet resolver below, verified 2026-10-10
+# against the live testnet /v2/products for the FULL approved roster
+# (config.constants.DEFAULT_SYMBOLS). The old map carried only BTC/ETH,
+# so XRPUSD/SOLUSD/DOGEUSD/PAXGUSD — the rest of the roster the
+# autopilot actually visits — were unmapped and every order on them
+# died at _product_id() before reaching the wire. All six are
+# perpetual_futures; lot/tick sizes identical to prod (verified same day).
+TESTNET_PRODUCT_IDS = {
+    "BTCUSD": 84,
+    "ETHUSD": 1699,
+    "SOLUSD": 92572,
+    "DOGEUSD": 101555,
+    "XRPUSD": 93723,
+    "PAXGUSD": 169532,
+}
 
 _product_ids_cache = {"testnet": None}
 
@@ -61,15 +74,22 @@ def resolve_product_ids(env):
     import json
     from urllib.request import urlopen
 
+    from config.constants import DEFAULT_SYMBOLS as _ROSTER
     from execution.config import TESTNET_BASE_URL
 
     try:
         with urlopen(f"{TESTNET_BASE_URL}/v2/products", timeout=10) as resp:
             rows = json.loads(resp.read().decode("utf-8")).get("result", [])
+        # Gate to the APPROVED ROSTER, not every perp the venue lists:
+        # testnet /v2/products also carries equities (QQQ/NVDA) and
+        # memecoins we must never auto-trade. The roster is the single
+        # source of truth (config.constants.DEFAULT_SYMBOLS) — exactly
+        # the set the autopilot visits — so this map can never widen
+        # beyond what the decision path is allowed to trade.
         resolved = {
             row["symbol"]: row["id"]
             for row in rows
-            if row.get("symbol") in ("BTCUSD", "ETHUSD")
+            if row.get("symbol") in _ROSTER
             and row.get("contract_type") == "perpetual_futures"
         }
         if resolved:
