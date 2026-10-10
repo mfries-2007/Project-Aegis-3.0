@@ -564,6 +564,18 @@ def main(argv=None):
     if args.mode == "collection":
         os.environ["AEGIS_COLLECTION_MODE"] = "1"
 
+    # Collection-gated DEMO run (WS1, 2026-10-10): demo mode launched
+    # with AEGIS_COLLECTION_MODE=1 already in the environment. The
+    # collection gates (confidence floor -> 40, fee wall stood down,
+    # decision/collection_mode.py) widen the funnel for labelled-row
+    # accrual; demo mode still places the testnet orders that produce
+    # the closes a label needs. Stamped distinctly in the ledger so
+    # the strict demo loop's rows stay separable from these.
+    collection_demo = (
+        args.mode == "demo"
+        and os.environ.get("AEGIS_COLLECTION_MODE") == "1"
+    )
+
     if args.mode == "demo" and not args.i_have_checked_the_roster:
         print(
             "REFUSING to arm demo mode.\n"
@@ -625,6 +637,8 @@ def main(argv=None):
     try:
         while args.cycles <= 0 or cycles < args.cycles:
             summary = run.cycle()
+            if collection_demo:
+                summary["mode"] = "demo+collection"
             log_event(summary)
             cycles += 1
             ready = sum(1 for r in summary["results"] if r.get("ready"))
