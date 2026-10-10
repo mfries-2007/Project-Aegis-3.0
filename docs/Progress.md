@@ -45,6 +45,14 @@ attempt 21:18 hit EngineBusy (nightly BTC/ETH round holds the engine
 since 21:10), re-fired 21:31 with a ≤90-min lock wait; binary
 `*_latest.json` backed up as `*_binary_2026-10-10.json` and restored
 after; managed candidates archive as `*_managed_ranchor_2026-10-10.json`.
+**RESULT (21:50): managed R-anchor loses to binary on both legs — third
+parameter set, same direction.** SWING net +46.48 → +8.34, PF 1.8133 →
+1.1785, fee share 19% → 62% (win rate DID rise 48.6% → 67.9%); SCALP
+net +1.99 → −27.70, PF 1.0256 → 0.5504, fee share 90% → 368%. The fee
+floor fixed the per-trade pathology (fee/trade better both legs) but
+managed still turns more and gives back more of every winner.
+`AEGIS_EXIT_MODEL=binary` stays; venue trailing stays off; tables in
+`docs/XRP_EXIT_VERDICT_2026_10_10.md`.
 
 **Honesty:** my own `tools.run_round_legs` (clean-baseline BTC+ETH
 SWING — non-XRP, contrary to the operator's XRP-only order) outlived

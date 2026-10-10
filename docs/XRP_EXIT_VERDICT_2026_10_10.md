@@ -1,5 +1,37 @@
 # XRP exit-model verdict — managed (tuned) vs binary, 2026-10-10
 
+> **THIRD PARAMETER SET (2026-10-10 ~21:50): still loses — the verdict
+> stands, now with the repaired ExitPolicy itself as evidence.** After
+> the fee-wall floor and the geometry-anchored R trail landed in
+> `decision/exit_policy.py` (the two defects this verdict named), both
+> XRP legs were re-run managed (`AEGIS_TRAIL_R_MULT=1.5`,
+> `AEGIS_BREAKEVEN_AT_R=1.5`, single target — scheduled task
+> `AEGIS_XRP_ManagedAB`, archived as `*_managed_ranchor_2026-10-10.json`):
+>
+> | metric | binary (today) | managed R-anchor | change |
+> |---|---|---|---|
+> | SWING net | +46.48 | +8.34 | −38.14 |
+> | SWING PF | 1.8133 | 1.1785 | −0.6348 |
+> | SWING fee share % | 19.05 | 62.04 | +42.99 |
+> | SWING win rate % | 48.57 | 67.86 | +19.29 |
+> | SCALP net | +1.99 | −27.70 | −29.69 |
+> | SCALP PF | 1.0256 | 0.5504 | −0.4752 |
+> | SCALP fee share % | 90.34 | 367.61 | +277.27 |
+> | SCALP win rate % | 34.09 | 52.46 | +18.37 |
+>
+> The floor fixed the per-trade pathology (fee/trade better on both
+> legs) but the managed model still turns more often, gives back more
+> of every winner than it locks, and loses decisively on net and PF on
+> both legs — third parameter set, same direction. SCALP expectancy CI
+> is entirely ≤0 (P(≤0)=0.9862); SWING's straddles zero (+0.149,
+> CI −0.36..+0.63). **`AEGIS_EXIT_MODEL=binary` stays; venue-side
+> trailing stays off.** Commodity caveat carried forward: the A/B
+> compares datasets whose hash and code fingerprint moved (both runs
+> recorded by `tools/xrp_ab_report.py`), and the managed legs ran
+> under CPU contention (28–54% cpu chunks). One useful signal inside
+> the loss: XRP Momentum on SWING again the best cell (25t, WR 76%,
+> PF 1.78, +11.91) — consistent with the earlier +14.58 SWING reading.
+
 **Question asked:** run the XRP SWING leg with the same tuned managed
 exits and report fee share, PF and drawdown against the binary baseline —
 i.e. is there evidence to enable the venue-side trailing stop?

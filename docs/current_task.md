@@ -104,6 +104,18 @@ restored after, managed candidates archive as `*_managed_ranchor_2026-10-10.json
 ETA: round ends ~21:50, A/B done ~22:15 — **laptop ON and PLUGGED IN
 until ~22:30.**
 
+**RESULT (21:50): managed R-anchor still LOSES to binary on both legs —
+third parameter set, verdict stands.** SWING net +46.48 → +8.34, PF
+1.8133 → 1.1785, fee share 19.05% → 62.04% (WR DID rise 48.6 → 67.9%);
+SCALP net +1.99 → −27.70, PF 1.0256 → 0.5504, fee share 90% → 368%.
+The fee floor fixed the per-trade pathology (fee/trade better on both
+legs) but managed still turns more often and gives back more of every
+winner. `AEGIS_EXIT_MODEL=binary` STAYS; venue trailing stays off.
+Archives: `*_managed_ranchor_2026-10-10.json`; `*_latest.json` restored
+to binary; full tables in `docs/XRP_EXIT_VERDICT_2026_10_10.md`.
+Side note worth mining later: XRP Momentum on SWING again the best
+managed cell (25t, WR 76%, PF 1.78, +11.91).
+
 **Honesty items (this session, not to be buried):**
 - My own `python -m tools.run_round_legs` (clean-baseline BTC+ETH
   SWING — non-XRP, against the operator's XRP-only order) outlived its
