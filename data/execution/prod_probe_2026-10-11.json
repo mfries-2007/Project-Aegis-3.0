@@ -1,0 +1,46 @@
+{
+  "date": "2026-10-11",
+  "probe": "prod products fetch + RTT (read-only)",
+  "prod_roster_ids": {
+    "DOGEUSD": 14745,
+    "SOLUSD": 14823,
+    "PAXGUSD": 123006,
+    "ETHUSD": 3136,
+    "XRPUSD": 14969,
+    "BTCUSD": 27
+  },
+  "prod_rtt_ms_first": 1620.7,
+  "prod_rtt_ms": [
+    2626.5,
+    2628.1,
+    3710.3,
+    1831.5,
+    1815.7
+  ],
+  "prod_rtt_ms_median": 2626.5,
+  "testnet_rtt_ms": [
+    2002.6,
+    1278.7,
+    845.5
+  ],
+  "testnet_rtt_ms_median": 1278.7,
+  "static_map_mismatches": {
+    "SOLUSD": {
+      "static": null,
+      "live": 14823
+    },
+    "PAXGUSD": {
+      "static": null,
+      "live": 123006
+    },
+    "DOGEUSD": {
+      "static": null,
+      "live": 14745
+    },
+    "XRPUSD": {
+      "static": null,
+      "live": 14969
+    }
+  },
+  "roster_complete_on_prod": true
+}

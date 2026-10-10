@@ -36,11 +36,23 @@ CANCEL_ENDPOINT = "/v2/orders"
 CANCEL_ALL_ENDPOINT = "/v2/orders/all"
 CLIENT_OID_ENDPOINT = "/v2/orders/client_order_id"
 
-# Production product IDs (verified against prod /v2/products, matches
-# config/instruments.py). The testnet has its OWN product universe and
-# its own id per symbol — resolved from the testnet's public products
-# endpoint rather than hardcoded, so drift stays impossible.
-PRODUCT_IDS = {"BTCUSD": 27, "ETHUSD": 3136}
+# Production product IDs for the full approved roster, verified against
+# the live public /v2/products on 2026-10-11 (read-only probe recorded
+# in data/execution/prod_probe_2026-10-11.json). The old map carried
+# only BTC/ETH — the same defect the testnet map had — so XRPUSD (the
+# account's ONLY tradeable instrument), SOLUSD, DOGEUSD and PAXGUSD
+# were unmapped and a live order on them would have died at
+# _product_id() before reaching the wire. Staged, not enabled: the
+# environment layer still hard-refuses live, and resolve_product_ids
+# hands this map out only when env == "live".
+PRODUCT_IDS = {
+    "BTCUSD": 27,
+    "ETHUSD": 3136,
+    "SOLUSD": 14823,
+    "DOGEUSD": 14745,
+    "XRPUSD": 14969,
+    "PAXGUSD": 123006,
+}
 # Static fallback for the testnet resolver below, verified 2026-10-10
 # against the live testnet /v2/products for the FULL approved roster
 # (config.constants.DEFAULT_SYMBOLS). The old map carried only BTC/ETH,

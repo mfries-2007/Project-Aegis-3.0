@@ -47,6 +47,22 @@ bracket placed. Remaining rejects are the confidence floor doing its
 job (915/1135 of today's REJECTs are `conf<70`; last XRP reject
 confidence 48 at 21:13) — NOT lowered, per the standing rule.
 
+## State as of 2026-10-11 (~00:30) - evidence-pack items 4+5 closed early; architecture guard RED at HEAD
+
+P1 items 4 (deadman) and 5 (prod product-ID fetch + latency probe) of
+`docs/NEXT_WEEK_ROADMAP.md` were closed ahead of their Oct-14 ETA with
+read-only probes — see `docs/WS3_PROD_PROBE_2026_10_11.md` for the full
+record. Headlines: (1) the static LIVE product map was missing XRPUSD
+and three others — fixed with verified IDs (XRPUSD=14969), pinned by
+`tests/test_product_map.py`, staged not enabled; (2) prod products
+median RTT 2,626 ms vs testnet 1,279 ms (list fetches); (3) the deadman
+endpoint stays an exchange-side gap (testnet 404; prod probe is a
+signed write, deferred to a supervised Oct-14 call per standing rule
+#6); (4) **the Phase-12 architecture guard is RED at HEAD** — three
+files import the execution layer from trade paths without allowlist
+sanction (two committed by other workstreams, one untracked in-flight:
+`app/services/boot_health_gate.py`) — owner: WS3/boot-health.
+
 ## State as of 2026-10-10 (~22:15) - tick-level trailing shipped on the demo path
 
 The operator's scalp ask — trailing stop + trailing take-profit on live
