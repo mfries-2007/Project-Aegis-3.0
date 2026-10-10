@@ -59,6 +59,10 @@ class DemoTradingService:
         # Staged-exit state per symbol (2026-10-02). Empty unless
         # AEGIS_EXIT_LADDER=1.
         self._ladders = {}
+        # Tick-level trailing anchors per symbol (2026-10-10 operator
+        # order): entry/initial stop/current bracket legs for the open
+        # position, so the trail has a baseline to improve on.
+        self._trails = {}
 
     # -------------------------------------------------
     # Switches
@@ -302,8 +306,28 @@ class DemoTradingService:
                         f"({position.get('size')} lots); close it first"
                     ),
                 }
-            # Our own position: exits ride on the attached bracket legs.
+            # Our own position: exits ride on the attached bracket legs,
+            # and now TRAIL them (2026-10-10 operator order: scalp exits
+            # must follow price instead of only riding fixed TP/SL).
+            # Pure math decides; the venue is touched only when a level
+            # improves by a full tick. Any failure degrades to the old
+            # static-bracket behaviour, never to a broken tick.
+            try:
+                trail_note = self._trail_position(
+                    manager, symbol, decision, position
+                )
+            except Exception as error:  # noqa: BLE001 - never break the tick
+                print("[DEMO TRAIL]", error)
+                trail_note = None
+            if trail_note:
+                return trail_note
             return {"status": "managing", "symbol": symbol}
+
+        if position is not None and position.get("size", 0) <= 0:
+            # Flat on the venue: forget the last trade's anchors so a
+            # future entry here starts from its own bracket, not stale
+            # prices from the trade that just closed.
+            self._trails.pop(symbol, None)
 
         entry = float(
             decision.get("entry")
@@ -396,7 +420,7 @@ class DemoTradingService:
         # with a manual exit — loud notification, never silent.
         if take_profit > 0:
             try:
-                manager.place_bracket_order(
+                bracket_result = manager.place_bracket_order(
                     symbol,
                     "SELL" if side == "BUY" else "BUY",
                     1,
@@ -412,11 +436,26 @@ class DemoTradingService:
                         "symbol": symbol,
                         "take_profit": take_profit,
                         "stop_loss": stop_loss,
+                        "order_id": bracket_result.get("order_id"),
                     }
                 )
                 self._notify(
                     f"DEMO BRACKET {symbol}: TP {take_profit} / SL {stop_loss}"
                 )
+                leverage = None
+                try:
+                    leverage = float(decision.get("leverage") or 0) or None
+                except (TypeError, ValueError):
+                    leverage = None
+                self._trails[symbol] = {
+                    "side": side,
+                    "entry": entry,
+                    "initial_stop": stop_loss,
+                    "stop_loss": stop_loss,
+                    "take_profit": take_profit,
+                    "bracket_order_id": bracket_result.get("order_id"),
+                    "leverage": leverage,
+                }
             except Exception as error:  # noqa: BLE001
                 self._notify(
                     f"DEMO bracket attach failed on {symbol}: {error}",
@@ -445,6 +484,251 @@ class DemoTradingService:
             return maker_rest_service.on_decision(decision)
         except Exception as error:  # noqa: BLE001
             print("[MAKER REST]", error)
+            return None
+
+    # -------------------------------------------------
+    # Tick-level trailing stop + take-profit (2026-10-10)
+    # -------------------------------------------------
+
+    TRAILING_ENV = "AEGIS_DEMO_TRAILING"
+
+    def trailing_enabled(self):
+        """ON by default: the operator ordered tick-level trailing for
+        the demo path (2026-10-10) — scalp exits must follow price
+        instead of only riding a fixed TP/SL. Opt out with
+        AEGIS_DEMO_TRAILING=0. Mutually exclusive with the staged
+        ladder: both replace the same bracket legs, and two writers
+        racing one exit set would leave whichever cancel lost.
+        """
+        if os.environ.get(self.TRAILING_ENV, "1").strip().lower() in (
+            "0", "false", "off", "no", "disabled",
+        ):
+            return False
+        return not self.ladder_enabled()
+
+    def _trail_position(self, manager, symbol, decision, position):
+        """Trail the open demo position's stop and take-profit.
+
+        The plan comes from decision.risk.adaptive_trailing — the same
+        pure-math module the engine's trade management publishes — and
+        the venue is only touched when a level improves by a full
+        instrument tick. The bracket is replaced by cancelling the old
+        legs and re-bracketing the remaining size at the SAME entry;
+        never with a reduce-only market order, which would close the
+        very position the trailing exists to protect.
+        """
+        if not self.trailing_enabled():
+            return None
+        state = self._trails.get(symbol)
+        if state is None:
+            state = self._recover_trail(symbol)
+            if state is None:
+                return None
+            self._trails[symbol] = state
+
+        price = float(decision.get("price") or 0)
+        side = str(state.get("side") or "").upper()
+        entry = float(state.get("entry") or 0)
+        stop = state.get("stop_loss")
+        tp = state.get("take_profit")
+        if price <= 0 or entry <= 0 or side not in ("BUY", "SELL") or not stop:
+            return None
+        stop = float(stop)
+        initial = float(state.get("initial_stop") or stop)
+
+        from decision.risk.adaptive_trailing import (
+            trail_stop,
+            trail_take_profit,
+        )
+
+        balance = None
+        try:
+            reader = self._wallet_balance_fn()
+            balance = float(reader() or 0.0)
+        except Exception:  # noqa: BLE001 - balance only feeds the loss cap
+            balance = None
+        size = float(position.get("size") or 0)
+
+        new_stop = trail_stop(
+            side, entry, price, stop, initial, symbol,
+            balance=balance, quantity=size or None,
+            leverage=state.get("leverage"),
+        )
+        new_tp = (
+            trail_take_profit(
+                side, entry, price, float(tp), initial, symbol
+            )
+            if tp
+            else None
+        )
+
+        from config.instruments import tick_size
+
+        tick = tick_size(symbol) or 0.0
+        if tick <= 0:
+            return None
+        # trail_stop can return a WORSE stop than the current one (its
+        # validity clamp drops a stop at/above the market), so improvement
+        # is decided HERE, by at least one tick on the improving side —
+        # BUY stops and TPs only rise, SELL ones only fall.
+        sign = 1.0 if side == "BUY" else -1.0
+        stop_improved = (
+            new_stop is not None
+            and sign * (float(new_stop) - stop) >= tick - 1e-12
+        )
+        tp_improved = (
+            new_tp is not None
+            and tp
+            and sign * (float(new_tp) - float(tp)) >= tick - 1e-12
+        )
+        if not stop_improved and not tp_improved:
+            return None
+
+        target_stop = float(new_stop) if stop_improved else stop
+        target_tp = (
+            float(new_tp) if tp_improved else (float(tp) if tp else None)
+        )
+        remaining_lots = _lots_from_quantity(symbol, size)
+        if remaining_lots < 1:
+            return None
+
+        # Replace: cancel the old bracket, then re-bracket the remaining
+        # size. cancel_order raises on venue/transport errors
+        # (order_manager), which leaves the live bracket untouched — we
+        # never stack a second exit set on top of one we failed to remove.
+        old_bracket = state.get("bracket_order_id")
+        if old_bracket:
+            try:
+                manager.cancel_order(
+                    symbol, old_bracket,
+                    context={"automation": "demo_trailing"},
+                )
+            except Exception as error:  # noqa: BLE001
+                print(f"[DEMO TRAIL] cancel failed on {symbol}: {error}")
+                return None
+            # The venue no longer holds the old legs. Clear the id NOW so
+            # a failed place below self-heals on the next tick: the retry
+            # goes straight to placement instead of re-cancelling an id
+            # the venue has already forgotten.
+            state["bracket_order_id"] = None
+        try:
+            replacement = manager.place_bracket_order(
+                symbol,
+                exit_side_of(side),
+                remaining_lots,
+                limit_price=entry,
+                take_profit_price=target_tp,
+                stop_loss_price=target_stop,
+                confirm_bracket=True,
+                context={"automation": "demo_trailing"},
+            )
+        except Exception as error:  # noqa: BLE001
+            self._notify(
+                f"DEMO TRAIL {symbol}: re-bracket failed ({error}); "
+                "position is briefly uncovered, retrying next tick",
+                "warning",
+            )
+            self._record({
+                "event": "TRAIL_FAILED",
+                "symbol": symbol,
+                "error": str(error),
+                "stop_loss": target_stop,
+                "take_profit": target_tp,
+            })
+            return None
+
+        prior_stop, prior_tp = stop, (float(tp) if tp else None)
+        state.update({
+            "stop_loss": target_stop,
+            "take_profit": target_tp,
+            "bracket_order_id": replacement.get("order_id"),
+        })
+        self._trails[symbol] = state
+        self._record({
+            "event": "TRAIL",
+            "symbol": symbol,
+            "side": side,
+            "entry": entry,
+            "price": price,
+            "initial_stop": initial,
+            "prior_stop": prior_stop,
+            "prior_take_profit": prior_tp,
+            "stop_loss": target_stop,
+            "take_profit": target_tp,
+            "order_id": replacement.get("order_id"),
+            "leverage": state.get("leverage"),
+        })
+        self._notify(
+            f"DEMO TRAIL {symbol}: SL {prior_stop} -> {target_stop}"
+            + (f", TP {prior_tp} -> {target_tp}" if tp_improved else "")
+            + f" @ {price}"
+        )
+        return {
+            "status": "trailing",
+            "symbol": symbol,
+            "stop_loss": target_stop,
+            "take_profit": target_tp,
+        }
+
+    def _recover_trail(self, symbol):
+        """Rebuild trail anchors from the ledger after an app restart.
+
+        Best effort and conservative: None when anything is missing
+        (no proof we attached a bracket, or the trade reads closed),
+        and only consulted while the venue actually reports an open,
+        tracked position — a stale row can never trail a position that
+        does not exist.
+        """
+        try:
+            if not DEMO_TRADES_PATH.exists():
+                return None
+            rows = DEMO_TRADES_PATH.read_text(
+                encoding="utf-8"
+            ).splitlines()[-500:]
+            entry_row = None
+            exit_row = None
+            bracket_id = None
+            for line in reversed(rows):
+                try:
+                    row = json.loads(line)
+                except (TypeError, ValueError):
+                    continue
+                if row.get("symbol") != symbol:
+                    continue
+                event = row.get("event")
+                if (
+                    event in ("TRAIL", "BRACKET")
+                    and bracket_id is None
+                    and row.get("order_id")
+                ):
+                    bracket_id = row.get("order_id")
+                if exit_row is None and event in ("TRAIL", "BRACKET"):
+                    if row.get("stop_loss"):
+                        exit_row = row
+                if entry_row is None and event == "ENTRY":
+                    if row.get("state") == "closed":
+                        return None  # this trade is over
+                    if row.get("entry") and row.get("stop_loss"):
+                        entry_row = row
+                if entry_row is not None and exit_row is not None:
+                    break
+            # Proof of a bracket attach is mandatory: without it there
+            # is nothing on the venue to replace and nothing to trust.
+            if entry_row is None or exit_row is None:
+                return None
+            tp = float(entry_row.get("take_profit") or 0) or None
+            if exit_row.get("take_profit"):
+                tp = float(exit_row["take_profit"])
+            return {
+                "side": entry_row.get("side"),
+                "entry": float(entry_row["entry"]),
+                "initial_stop": float(entry_row["stop_loss"]),
+                "stop_loss": float(exit_row["stop_loss"]),
+                "take_profit": tp,
+                "bracket_order_id": bracket_id,
+                "leverage": exit_row.get("leverage"),
+            }
+        except Exception:  # noqa: BLE001 - recovery never breaks trading
             return None
 
     # -------------------------------------------------

@@ -47,6 +47,24 @@ bracket placed. Remaining rejects are the confidence floor doing its
 job (915/1135 of today's REJECTs are `conf<70`; last XRP reject
 confidence 48 at 21:13) — NOT lowered, per the standing rule.
 
+## State as of 2026-10-10 (~22:15) - tick-level trailing shipped on the demo path
+
+The operator's scalp ask — trailing stop + trailing take-profit on live
+demo positions — is implemented in
+`app/services/demo_trading_service.py` (design notes in Progress.md's
+late-evening entry). Verification: `tests/test_demo_trailing.py`
+18 green, neighbouring demo/ladder/trailing/maker suites
+85 green, phase8 + execution-safety 20 green, `core.syntax_verify`
+clean (330 sources).
+
+**Operational: restart the app before tonight's session to run the new
+code.** Trailing is ON by default (`AEGIS_DEMO_TRAILING=0` to opt out)
+and `AEGIS_EXIT_LADDER` must stay unset (the ladder disables trailing
+by design). The trail fires from the automation payload the scanner
+already sends (`decision/automation_payload.py` carries `price` +
+`leverage`), so no other wiring was needed. New journal events to grep
+in `data/execution/demo_trades.jsonl`: `TRAIL`, `TRAIL_FAILED`.
+
 ## State as of 2026-10-10 (~21:35) - entry starvation unblocked, cell gate fixed, managed A/B queued
 
 **Two gates were starving XRP entries; both found, fixed, verified:**

@@ -4,6 +4,49 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-10-10 (late) — tick-level trailing stop + take-profit wired into the demo path
+
+**Operator order: scalp exits must follow price instead of only riding
+a fixed TP/SL.** `app/services/demo_trading_service.py` now trails the
+open demo position on every managing tick:
+
+- The plan is the SAME pure-math module the engine publishes
+  (`decision/risk/adaptive_trailing.trail_stop` + `trail_take_profit`),
+  so the demo rehearsal and the engine can never disagree about what a
+  trailing level should be.
+- The venue is touched ONLY when a level improves by a full instrument
+  tick (the quiet tick pays zero API calls). Replacement is cancel +
+  re-bracket of the remaining size at the SAME entry — never a
+  reduce-only market order, which would close the very trade the
+  trailing exists to protect.
+- ON by default (`AEGIS_DEMO_TRAILING=0` opts out); mutually exclusive
+  with the staged ladder (`AEGIS_EXIT_LADDER=1` disables it): both
+  replace the same bracket legs, and two writers racing one exit set
+  would leave whichever cancel lost.
+- Restart-safe: anchors (entry, initial stop, current bracket id, live
+  stop/TP) are rebuilt from `data/execution/demo_trades.jsonl`
+  (ENTRY+BRACKET/TRAIL rows) when the app restarts mid-position.
+  Recovery refuses without proof of a bracket attach and refuses a
+  `state: closed` trade — a stale row can never trail a position that
+  does not exist.
+- Failure modes are asymmetric by design: a failed CANCEL keeps the old
+  bracket (never stack two exit sets on one position); a failed PLACE
+  after a successful cancel self-heals on the next tick (bracket id is
+  cleared, so the retry goes straight to placement instead of
+  re-cancelling an id the venue has forgotten). Both are journaled
+  (`TRAIL`, `TRAIL_FAILED`).
+
+`tests/test_demo_trailing.py` (new, 18 tests: switches, BUY/SELL wiring
+with exact expected levels, ledger rows, both failure modes, restart
+recovery, entry integration). Suites run: demo trailing + demo service
++ exit ladder + adaptive trailing + maker rest = 85 green;
+`test_phase8_validation` + `test_execution_safety_service` = 20 green;
+`core.syntax_verify` clean (330 sources).
+
+**Operational note: the app must be restarted to run this code** (the
+instance started 12:06 holds the old module). No env vars needed —
+trailing defaults ON; `AEGIS_EXIT_LADDER` must stay unset.
+
 ## 2026-10-10 (evening) — entry starvation unblocked end-to-end: cell gate fixed, first automated entry since 10-02
 
 **The funnel showed a second starving gate after the liquidation
