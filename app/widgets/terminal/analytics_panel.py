@@ -157,6 +157,8 @@ class AnalyticsPanel(QWidget):
             body = self._render_phase15(report)
         elif phase == 16:
             body = self._render_phase16(report)
+        elif phase == 17:
+            body = self._render_phase17(report)
         elif report.get("text") is not None:
             body = f"<pre>{self._escape(report['text'])}</pre>"
         else:
@@ -881,6 +883,119 @@ class AnalyticsPanel(QWidget):
                 "differ only in the log.</p>" % theme.color(token)
             )
         return body
+
+    def _render_phase17(self, report) -> str:
+        """Sandbox autopilot: loop liveness, today's funnel, safety envelope.
+
+        The state token drives the color — RUNNING green, STALE amber,
+        OFFLINE red — so a dead loop is visible at a glance instead of
+        hiding behind a stale table.
+        """
+        state = str(report.get("state") or "OFFLINE")
+        token = (
+            "win" if state == "RUNNING"
+            else "warn" if state == "STALE"
+            else "loss"
+        )
+        rows = [
+            "<tr><td colspan='2' style='color:%s;font-weight:bold;'>"
+            "LOOP %s</td></tr>"
+            % (ui_theme.theme().color(token), self._escape(state))
+        ]
+        age = report.get("age_seconds")
+        if age is not None:
+            rows.append(self._kv_row("Last cycle", f"{float(age):.0f}s ago"))
+        rows.append(
+            self._kv_row(
+                "Modes today",
+                ", ".join(report.get("modes_today") or []) or "--",
+            )
+        )
+        rows.append(
+            self._kv_row(
+                "Roster",
+                ", ".join(report.get("roster") or []) or "--",
+            )
+        )
+
+        rows.append(
+            "<tr><td colspan='2' style='color:%s;font-weight:bold;'>"
+            "TODAY</td></tr>" % ui_theme.theme().color("accent")
+        )
+        rows.append(self._kv_row("Cycles", report.get("cycles_today", 0)))
+        rows.append(
+            self._kv_row("Scans (symbol x mode)", report.get("scans_today", 0))
+        )
+        rows.append(
+            self._kv_row(
+                "execution_ready candidates", report.get("ready_today", 0)
+            )
+        )
+        rows.append(
+            self._kv_row(
+                "Skipped / errors",
+                f"{report.get('skipped_today', 0)} / "
+                f"{report.get('errors_today', 0)}",
+            )
+        )
+        entries = int(report.get("entries_today") or 0)
+        rows.append(
+            "<tr><td>Entries opened</td>"
+            "<td style='color:%s;font-weight:bold;'>%d</td></tr>"
+            % (
+                ui_theme.theme().color("win")
+                if entries
+                else ui_theme.theme().color("text_dim"),
+                entries,
+            )
+        )
+
+        rows.append(
+            "<tr><td colspan='2' style='color:%s;font-weight:bold;'>"
+            "SAFETY ENVELOPE</td></tr>" % ui_theme.theme().color("accent")
+        )
+        live = report.get("live_allowed")
+        rows.append(
+            "<tr><td>LIVE_ALLOWED</td><td style='color:%s;'>%s</td></tr>"
+            % (
+                ui_theme.theme().color("loss")
+                if live
+                else ui_theme.theme().color("win"),
+                self._escape(
+                    f"{live} (False = live hard-blocked in code)"
+                ),
+            )
+        )
+        rows.append(
+            self._kv_row(
+                "Execution env",
+                report.get("execution_env") or "non-live (sandbox default)",
+            )
+        )
+        kill = report.get("kill_switch")
+        rows.append(
+            "<tr><td>Kill switch</td><td style='color:%s;'>%s</td></tr>"
+            % (
+                ui_theme.theme().color("loss")
+                if kill
+                else ui_theme.theme().color("win"),
+                "PRESENT -- every order blocked"
+                if kill
+                else "absent",
+            )
+        )
+        if report.get("last_event"):
+            rows.append(
+                self._kv_row(
+                    "Last audit event",
+                    f"{report['last_event']} at "
+                    f"{report.get('last_event_at', '?')}",
+                )
+            )
+        return (
+            "<table width='100%' cellpadding='3'>"
+            + "".join(rows) + "</table>"
+        )
 
     @staticmethod
     def _escape(value) -> str:

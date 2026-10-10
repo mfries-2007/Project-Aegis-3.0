@@ -10,6 +10,7 @@ phases share a single extension point:
     phase 11: automation reliability (planned — placeholder)
     phase 12: live-readiness review (planned — placeholder)
     phase 13: pilot telemetry (planned — placeholder)
+    phase 17: sandbox autopilot status (loop liveness + safety envelope)
 
 Later phases add reports by implementing `build()` and registering
 themselves in PHASE_REPORTS — no widget changes required. All builders
@@ -652,6 +653,193 @@ def _round_status_report():
     }
 
 
+def _autopilot_status_report():
+    """Sandbox autopilot status: loop liveness, today's decision funnel,
+    entries opened, and the safety envelope.
+
+    Read-only over the runner's own ledgers and the safety files — no
+    subprocess spawns (the panel must never open a console window from
+    the windowed GUI) and no in-process state (the loop runs in its own
+    process, so file freshness IS the heartbeat). Never raises: a
+    missing ledger degrades to OFFLINE, not a panel crash.
+    """
+    import json as _json
+    import time as _time
+    from datetime import datetime as _datetime
+
+    from core.paths import DATA_DIR
+
+    now = _time.time()
+    today = _datetime.now().replace(
+        hour=0, minute=0, second=0, microsecond=0
+    ).timestamp()
+    lines = []
+    report = {}
+
+    # --- Loop liveness: freshness of the runner's own ledger --------
+    rows = []
+    ledger = DATA_DIR / "execution" / "autopilot_runs.jsonl"
+    try:
+        with open(ledger, "rb") as handle:
+            handle.seek(0, 2)
+            size = handle.tell()
+            handle.seek(max(0, size - 262_144))
+            tail = handle.read().decode("utf-8", "replace").splitlines()
+        for chunk in tail:
+            try:
+                row = _json.loads(chunk)
+            except ValueError:
+                continue
+            if isinstance(row, dict) and row.get("ts"):
+                rows.append(row)
+    except OSError:
+        rows = []
+
+    if rows:
+        latest = rows[-1]
+        age = now - float(latest.get("ts") or 0)
+        if age <= 180:
+            state = "RUNNING"
+        elif age <= 900:
+            state = "STALE"
+        else:
+            state = "OFFLINE"
+        report.update(
+            {
+                "state": state,
+                "age_seconds": age,
+                "mode": latest.get("mode"),
+                "roster": latest.get("symbols") or [],
+            }
+        )
+        lines.append(
+            "AUTOPILOT LOOP: {} (last cycle {:.0f}s ago, mode={})".format(
+                state, age, latest.get("mode")
+            )
+        )
+        lines.append(
+            "  roster: " + (", ".join(latest.get("symbols") or []) or "--")
+        )
+    else:
+        report.update(
+            {"state": "OFFLINE", "age_seconds": None, "mode": None,
+             "roster": []}
+        )
+        lines.append(
+            "AUTOPILOT LOOP: OFFLINE (no ledger rows -- never started)"
+        )
+
+    # --- Today's funnel ---------------------------------------------
+    cycles = scans = ready = skipped = errors = entered = 0
+    modes = set()
+    for row in rows:
+        if float(row.get("ts") or 0) < today:
+            continue
+        cycles += 1
+        modes.add(str(row.get("mode") or "?"))
+        for result in row.get("results") or []:
+            if not isinstance(result, dict):
+                continue
+            scans += 1
+            if result.get("ready"):
+                ready += 1
+            if result.get("skipped"):
+                skipped += 1
+            if result.get("error"):
+                errors += 1
+            note = result.get("demo_note")
+            if isinstance(note, dict) and note.get("status") == "entered":
+                entered += 1
+    report.update(
+        {
+            "cycles_today": cycles,
+            "scans_today": scans,
+            "ready_today": ready,
+            "skipped_today": skipped,
+            "errors_today": errors,
+            "entries_today": entered,
+            "modes_today": sorted(modes),
+        }
+    )
+    lines.append("")
+    lines.append("TODAY (local midnight onward)")
+    lines.append(
+        f"  cycles: {cycles}   scans: {scans}   ready: {ready}   "
+        f"skipped: {skipped}   errors: {errors}"
+    )
+    lines.append(
+        f"  entries opened: {entered}   "
+        f"modes: {', '.join(sorted(modes)) or '--'}"
+    )
+    # --- Safety envelope --------------------------------------------
+    lines.append("")
+    lines.append("SAFETY ENVELOPE")
+    try:
+        from execution.config import LIVE_ALLOWED, requested_env
+    except Exception:  # noqa: BLE001 - report survives a broken import
+        LIVE_ALLOWED, env = None, None
+    else:
+        try:
+            env = requested_env()
+        except Exception:  # noqa: BLE001 - missing creds must not crash
+            env = None
+    report["live_allowed"] = LIVE_ALLOWED
+    report["execution_env"] = env
+    lines.append(
+        f"  LIVE_ALLOWED: {LIVE_ALLOWED} (False = live hard-blocked in code)"
+    )
+    lines.append(
+        "  requested env: "
+        + (str(env) if env else "non-live (sandbox default)")
+    )
+
+    try:
+        from execution.safety import audit_path, kill_switch_present
+
+        kill = kill_switch_present()
+        audit = audit_path()
+    except Exception:  # noqa: BLE001 - report survives a broken import
+        kill, audit = None, None
+    report["kill_switch"] = kill
+    lines.append(
+        "  kill switch: "
+        + ("PRESENT -- every order blocked" if kill else "absent")
+    )
+
+    # Last audit event (byte-tail; the file grows forever).
+    last_event = None
+    if audit is not None:
+        try:
+            with open(audit, "rb") as handle:
+                handle.seek(0, 2)
+                size = handle.tell()
+                handle.seek(max(0, size - 65_536))
+                chunk = handle.read().decode("utf-8", "replace").splitlines()
+            for piece in reversed(chunk):
+                try:
+                    entry = _json.loads(piece)
+                except ValueError:
+                    continue
+                if isinstance(entry, dict) and entry.get("event"):
+                    last_event = entry
+                    break
+        except OSError:
+            last_event = None
+    if last_event:
+        report["last_event"] = last_event.get("event")
+        report["last_event_at"] = last_event.get("at")
+        lines.append(
+            "  last audit event: {} at {}".format(
+                last_event.get("event"), last_event.get("at")
+            )
+        )
+    else:
+        lines.append("  last audit event: none found")
+
+    report["text"] = "\n".join(lines)
+    return report
+
+
 PHASE_REPORTS: Dict[int, PhaseReport] = {
     report.phase: report
     for report in [
@@ -751,6 +939,17 @@ PHASE_REPORTS: Dict[int, PhaseReport] = {
                 "tier, and which tier is configured"
             ),
             builder=_realised_fee_report,
+        ),
+        PhaseReport(
+            phase=17,
+            title="Sandbox Autopilot Status",
+            description=(
+                "Live autopilot state: loop liveness from the runner's "
+                "ledger, today's decision funnel, entries opened, and "
+                "the safety envelope (LIVE_ALLOWED, env, kill switch, "
+                "last audit event)"
+            ),
+            builder=_autopilot_status_report,
         ),
     ]
 }
