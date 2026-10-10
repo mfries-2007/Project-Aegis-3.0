@@ -4,6 +4,52 @@ This file is the **phase-keyed changelog** of delivered work. Phase
 definitions and current status live in `Phases.md`; significant decisions go
 to `Decisions.md`.
 
+## 2026-10-10 (late, batch 2) — outage audit + read-retry hardening, round on hold, go-live checklist, confidence-floor mining
+
+**Feed outages audited (19 in 24h) and hardened at the client layer.**
+16 read-timeouts (`read timeout=10`), 2 remote resets (10054), 5
+Max-retries on `/v2/history`; worst blind window 573s; heavy cluster
+20:45–21:39 (prime time). The scanner's outage machinery was already
+sound (one OUTAGE row per episode, bundle rebuild, backoff) — the gap
+was one layer below: `exchange/client.py` retried only AUTH
+rejections, so a single-flap timeout on an idempotent GET cost a full
+outage cycle. Now: **one bounded re-signed retry for GET reads only**
+(`READ_RETRY_ATTEMPTS=2`, jittered 0.4–1.2s; POSTs never retried on a
+transport error — a timeout there may mean the order reached the
+venue). `tests/test_client_retry.py` (6 tests: retry once, bounded
+budget, POST never, public_get path, no cache poisoning).
+
+**Nightly BTC/ETH round put on hold (operator: XRP-only).**
+`AEGIS_BacktestRound` disabled (`/ENABLE` reverses; battery flags
+survive; verified `<Enabled>false`, Next Run N/A). `AEGIS_XRPSweep`
+(02:00, both XRP legs vs binary) is the only nightly backtest now.
+Recorded in `docs/SCHEDULED_TASKS.md`.
+
+**Engine-trailing evidence pass: pre-registered, and the naive re-run
+refused.** The pass as worded (managed vs binary, same gate) already
+ran this morning with the repaired ExitPolicy and lost both legs —
+re-running identical code on identical data measures nothing. The one
+unmeasured variant is now registered in
+`docs/XRP_EXIT_VERDICT_2026_10_10.md` BEFORE any run: trailing
+TAKE-PROFIT in the engine (ExitPolicy trails the stop only today;
+`trail_take_profit` is never called in `backtesting/`), with the
+anchoring rule and the pass gate fixed in writing.
+
+**Go-live checklist written:** `docs/XRP_GOLIVE_CHECKLIST_2026_10_11.md`
+— 12 ordered gates with current pass/fail. Critical line: gate 2
+(demo sample) is the long pole, gate 1 (80% OOS WR) the hard pole,
+gate 10 the cheapest win.
+
+**Confidence-floor mining (last 3d, 611 XRP REJECTs):** 19 candidates
+reached conf≥70 and were still rejected — by `not_valid` /
+`no_trigger_stamp` / `no_side`, NOT by the confidence floor; the
+76–78 band is SWING-dominated and 10 of the first 12 fired between
+23:00 and 03:00 IST — outside both the watchdog (06–22) and uptime
+(08–22) windows. No floor was touched; the finding is coverage, not
+confidence: the system is structurally absent for most of its best
+hours. Recommended next: extend the watchdog/uptime windows to
+22:00–04:00 (deliberately not done tonight — no blind task surgery).
+
 ## 2026-10-10 (late) — tick-level trailing stop + take-profit wired into the demo path
 
 **Operator order: scalp exits must follow price instead of only riding

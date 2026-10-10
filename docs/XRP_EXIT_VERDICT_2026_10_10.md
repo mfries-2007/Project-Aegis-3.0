@@ -32,6 +32,49 @@
 > the loss: XRP Momentum on SWING again the best cell (25t, WR 76%,
 > PF 1.78, +11.91) — consistent with the earlier +14.58 SWING reading.
 
+## PRE-REGISTERED NEXT CANDIDATE — trailing take-profit (registered 2026-10-10 late, BEFORE any run)
+
+The operator asked for an engine-trailing evidence pass against the
+binary baseline. Two things made a naive re-run pointless, and one
+variant remains genuinely unmeasured:
+
+1. The pass as literally worded (`AEGIS_EXIT_MODEL=managed` vs binary,
+   same gate) **already ran this morning** with the repaired ExitPolicy
+   — the `_managed_ranchor_2026-10-10.json` artifacts above — and the
+   gate fired NO on both legs. Re-running identical code on identical
+data would measure nothing; the backtest path has not changed since.
+2. What has NEVER been measured: **the engine's managed model has no
+   trailing take-profit**. `decision/exit_policy.py` trails the stop
+   only — `take_profit` is a static hit level — and
+   `adaptive_trailing.trail_take_profit` is not called anywhere in
+   `backtesting/`. The operator's actual product ask ("trailing stop AND
+   trailing take-profit") is therefore half-untested in the engine.
+
+**Candidate (to be wired first):** `AEGIS_EXIT_MODEL=managed` extended
+with tick-anchored TP trailing from
+`decision/risk/adaptive_trailing.trail_take_profit`: original TP until
++1.5R, then the target ratchets toward price and is never lowered.
+Backtest anchoring rule (fixed here so the run cannot choose it): the
+TP is re-anchored on each bar's CLOSE, and a bar that gapped through
+the trailing TP fills at the TP level (no optimistic fills).
+
+**Gate (fixed now, before the run — same shape as the managed A/B):**
+on the SCALP leg, the candidate replaces binary ONLY IF net is higher
+AND profit factor is higher AND fee share of move is lower AND max
+ drawdown is not higher AND n ≥ 30 AND `xrp_ab_report` comparability
+is green; SWING must not regress (net not lower by more than 20%).
+Anything else: `AEGIS_EXIT_MODEL=binary` stays, managed stays off, no
+parameter tweaks after seeing the result. After this candidate, the
+engine-trailing question is CLOSED for the 30d/1m window (three
+stop-trail sets plus this TP variant) unless the tape or instrument
+changes.
+
+**Run mechanics when wired:** preserve `*_latest.json` first, archive
+the candidate as `*_managed_tptrail_<date>.json`, run the SCALP leg as
+a one-shot scheduled task under the engine lock AFTER the 02:00 sweep,
+report via `tools/xrp_ab_report.py` against the restored binary
+baseline.
+
 **Question asked:** run the XRP SWING leg with the same tuned managed
 exits and report fee share, PF and drawdown against the binary baseline —
 i.e. is there evidence to enable the venue-side trailing stop?

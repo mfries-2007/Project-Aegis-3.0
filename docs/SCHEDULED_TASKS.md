@@ -31,6 +31,16 @@ is DAILY 08:00→22:00 (≈14 h window, the accrual plan's 12 h/day
 target); `AEGIS_XRPSweep` is DAILY 02:00. All are deletable with
 `schtasks /Delete /TN <name> /F`.
 
+**HOLD (2026-10-10 late, operator order "XRP-only"):**
+`AEGIS_BacktestRound` is **disabled** — the nightly BTC/ETH 4-leg round
+burns ~1 h of CPU on instruments the account cannot trade (sub-$5
+balance, XRP-only focus) and contends with the XRP sweep + autopilot
+for the engine lock. `AEGIS_XRPSweep` (02:00, both XRP legs vs the
+binary baseline) is the ONLY nightly backtest while the hold lasts.
+Re-enable with `schtasks /Change /TN AEGIS_BacktestRound /ENABLE` (the
+battery-safe XML flags survive the disable; verified `<Enabled>false`
+and Next Run N/A at disable time).
+
 **Battery trap (found 2026-10-10, costs a silent night):**
 `schtasks /Create ... /TR ...` defaults the new task to
 `DisallowStartIfOnBatteries=true`. On a laptop running on battery the

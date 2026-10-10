@@ -106,6 +106,34 @@ def clear_market_cache():
 AUTH_RETRY_ATTEMPTS = 4
 AUTH_RETRY_BACKOFF_SECONDS = (0.4, 0.9, 1.6)
 
+# ---------------------------------------------------------------
+# TRANSPORT-ERROR RETRY FOR IDEMPOTENT READS (overnight outage audit,
+# 2026-10-10)
+#
+# The rotation log's 19 NETWORK_OUTAGE rows in 24h were almost all one
+# flavour: 16 read timeouts (`read timeout=10`) plus 2 remote resets
+# (10054) and a handful of Max-retries on /v2/history — the request
+# never got an ANSWER. A single such flap on a public read cost the
+# scanner a full outage cycle (outage row, service-bundle rebuild,
+# backoff, ~2 min blind) when one re-send would have been a normal tick.
+#
+# SAFETY: only GETs are retried. A GET is idempotent by construction
+# (a market read, a history page — never an order), so a resend after
+# a timeout cannot duplicate anything. POSTs are NEVER retried on a
+# transport error: a timeout there may mean the order reached the
+# venue, and a blind resend would double-place it. (The auth-rejection
+# retry above is different: an auth refusal is provably non-executing,
+# which is what makes even a POST resend safe there.)
+# ---------------------------------------------------------------
+
+READ_RETRY_ATTEMPTS = 2
+READ_RETRY_BACKOFF_SECONDS = (0.4, 1.2)
+
+_READ_TRANSPORT_ERRORS = (
+    requests.exceptions.Timeout,
+    requests.exceptions.ConnectionError,
+)
+
 # Delta error codes that mean "this request was never executed".
 _TRANSIENT_AUTH_CODES = frozenset(
     {"expired_signature", "invalid_signature", "unauthorized"}
@@ -237,14 +265,34 @@ class ExchangeClient:
             )
             previous_timestamp = timestamp
 
-            request = self.session.request(
-                method,
-                self.base_url + path,
-                headers=headers,
-                params=params,
-                data=body_string or None,
-                timeout=10,
-            )
+            try:
+                request = self.session.request(
+                    method,
+                    self.base_url + path,
+                    headers=headers,
+                    params=params,
+                    data=body_string or None,
+                    timeout=10,
+                )
+            except _READ_TRANSPORT_ERRORS:
+                # One re-signed resend for idempotent reads only (see
+                # the module note). The resend loops back through
+                # _next_timestamp above, so it is a genuinely new
+                # request, not a byte-identical replay.
+                if (
+                    method.upper() != "GET"
+                    or attempt >= READ_RETRY_ATTEMPTS - 1
+                ):
+                    raise
+                time.sleep(
+                    READ_RETRY_BACKOFF_SECONDS[
+                        min(
+                            attempt,
+                            len(READ_RETRY_BACKOFF_SECONDS) - 1,
+                        )
+                    ]
+                )
+                continue
 
             if not _is_transient_auth_failure(
                 request.status_code, request.text or ""
@@ -367,9 +415,24 @@ class ExchangeClient:
                 if hit is not None and now - hit[0] < ttl:
                     return copy.deepcopy(hit[1])
 
-        response = self.session.get(
-            self.base_url + path, params=params, timeout=10
-        )
+        response = None
+        for attempt in range(READ_RETRY_ATTEMPTS):
+            try:
+                response = self.session.get(
+                    self.base_url + path, params=params, timeout=10
+                )
+                break
+            except _READ_TRANSPORT_ERRORS:
+                if attempt >= READ_RETRY_ATTEMPTS - 1:
+                    raise
+                time.sleep(
+                    READ_RETRY_BACKOFF_SECONDS[
+                        min(
+                            attempt,
+                            len(READ_RETRY_BACKOFF_SECONDS) - 1,
+                        )
+                    ]
+                )
 
         if not response.ok:
             print("\n==========Delta API ERROR==========")
