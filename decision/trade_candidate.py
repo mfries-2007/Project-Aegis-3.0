@@ -19,6 +19,7 @@ class TradeCandidateEngine:
         confidence,
         verdict=None,
         minimum_confidence=None,
+        leverage=None,
     ):
 
         reasons = []
@@ -360,14 +361,78 @@ class TradeCandidateEngine:
         #
         # This is a HARD veto on execution_ready, unlike every other
         # dampener in the engine. It only bites when a leverage has
-        # actually been specified, so every unleveraged path behaves
+        # actually been resolved, so every unleveraged path behaves
         # exactly as before.
+        #
+        # REPAIR (2026-10-10). The first version of this block read
+        # `candidate.get("leverage")` — a name this function does not
+        # have. There is no `candidate` parameter, so the line raised
+        # NameError, the except below swallowed it, and the block set
+        # `liquidation = None` on EVERY call. The veto therefore never
+        # fired anywhere, and the XRP path went on building 100x
+        # entries whose 0.472% fee-wall stop is unreachable while
+        # liquidation sits 0.25% away. A guard that cannot veto is not
+        # a guard; it is a timestamp. The leverage now comes from the
+        # caller (the engine computes it in one place and passes it), or
+        # from the account projection's own leverage/required_leverage.
+        #
+        # The buffer is decision.risk.liquidation.SAFETY_BUFFER, the same
+        # object the trailing stop resolves its guard from — one constant,
+        # so the entry veto and the trailing guard cannot disagree about
+        # what "inside liquidation" means.
         # -------------------------------------------------
         liquidation = None
+        resolved_leverage = leverage
+        if resolved_leverage is None:
+            resolved_leverage = account_projection.get(
+                "leverage",
+            )
+        if resolved_leverage is None:
+            resolved_leverage = account_projection.get(
+                "required_leverage",
+            )
+
+        # -------------------------------------------------
+        # SANDBOX LEVERAGE CLAMP (2026-10-10)
+        #
+        # On any non-live path the balance-based solver returns the
+        # venue ceiling (100x on a sub-$25 XRPUSD wallet), but the
+        # fee-wall stop (~0.472%) has a liquidation-safe ceiling of only
+        # ~68.59x, so the check_entry veto below would refuse EVERY
+        # valid, graded, confirmed entry and the sandbox autopilot
+        # would never open a trade. Rather than loosen the guard (the
+        # one veto that must stay hard), resolve the leverage to the
+        # highest value the guard accepts -- capped for the sandbox --
+        # BEFORE the veto runs. The live path is excluded inside
+        # sandbox_active(), so this can never reach a live order.
+        # -------------------------------------------------
+        sandbox_clamp = None
+        try:
+            from decision.execution.sandbox_leverage import (
+                resolve_sandbox_leverage,
+                sandbox_active,
+            )
+
+            if (
+                sandbox_active()
+                and resolved_leverage is not None
+                and entry
+                and stop_loss
+            ):
+                sandbox_clamp = resolve_sandbox_leverage(
+                    resolved_leverage,
+                    entry,
+                    stop_loss,
+                )
+                if sandbox_clamp.get("clamped"):
+                    resolved_leverage = sandbox_clamp["leverage"]
+        except Exception:  # noqa: BLE001 - never break candidate build
+            sandbox_clamp = None
+
         try:
             from decision.risk.liquidation import check_entry
 
-            _lev = candidate.get("leverage")
+            _lev = resolved_leverage
             if _lev is not None and entry and stop_loss:
                 liquidation = check_entry(
                     strategy_side,
@@ -385,6 +450,13 @@ class TradeCandidateEngine:
             "candidate_valid": valid,
             "execution_ready": execution_ready,
             "liquidation_check": liquidation,
+            # Explicit, so a vetoed candidate is greppable in the funnel
+            # instead of only reading as "not execution ready".
+            "liquidation_veto": bool(
+                liquidation is not None
+                and not liquidation.get("passed")
+            ),
+            "liquidation_leverage": resolved_leverage,
 
             "side": strategy_side,
             "strategy": strategy.get(
