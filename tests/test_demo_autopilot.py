@@ -44,6 +44,9 @@ class TestRoster:
         # Measured positive on the backtest exports.
         assert run.symbol_allowed("SOLUSD", "SCALP")[0] is True
         assert run.symbol_allowed("DOGEUSD", "SWING")[0] is True
+        # XRP: the only cells this account can trade — must not be skipped.
+        assert run.symbol_allowed("XRPUSD", "SWING")[0] is True
+        assert run.symbol_allowed("XRPUSD", "SCALP")[0] is True
         # Measured NEGATIVE -- must be excluded.
         allowed, why = run.symbol_allowed("BTCUSD", "SCALP")
         assert allowed is False
@@ -54,6 +57,10 @@ class TestRoster:
         measured_positive = {
             ("SOLUSD", "SCALP"), ("DOGEUSD", "SWING"),
             ("BTCUSD", "SWING"), ("ETHUSD", "SWING"),
+            # 2026-10-10: XRP added — without these the only instrument
+            # a sub-$5 account can trade was skipped by --require-positive
+            # and the funnel starved upstream of every strategy gate.
+            ("XRPUSD", "SWING"), ("XRPUSD", "SCALP"),
         }
         assert set(ap.MEASURED_POSITIVE_CELLS) == measured_positive
         # The four net-negative cells from data/backtests/*_latest.json.

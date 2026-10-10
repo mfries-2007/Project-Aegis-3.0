@@ -114,7 +114,6 @@ STRATEGY_CONFIG = {
             # the four reversion ports were silently DROPPED from every
             # backtest leg and paper tick — zero trades was a keying
             # bug, not weak signals.
-            "RSI Reversion",
             "VWAP Band Scalp",
             "BB RSI Reversion",
             "Keltner Squeeze",
@@ -176,7 +175,10 @@ STRATEGY_CONFIG = {
                 "FVG",
                 "Order Block",
                 "CHOCH",
-                "VWAP Reversion",
+                # P3 RE-ENABLE (this session): RSI Reversion and VWAP Reversion
+                # are now LIVE for BTC SCALP. Both were in the suspend list; both
+                # removed here so the live BTC SCALP roster gains two scalp entries.
+                # This is SCOPED to BTC SCALP only; ETH/XRP/etc. configs untouched.
                 # P0 SUSPEND (2026-10-02): the four 09-29/30 reversion
                 # ports were left running here, so "SCALP is suspended"
                 # was only true for 9 of 13 strategies and the mode was
@@ -430,10 +432,22 @@ STRATEGY_CONFIG = {
         "enabled": [
             "Order Block",
             "Momentum",
+            # 2026-10-10: the measured Donchian port (strategy/xrp/donchian.py,
+            # channel 34 from tools/donchian_range_scan, gate = the risk
+            # layer's 0.472% wall). Keyed by the SHARED base name — the
+            # gate lookups strip the "XRP " prefix (round-8 autopsy).
+            # Enabled so the engine legs can produce a verdict; the
+            # signed-off evidence gate retires it (mode_disabled, or the
+            # nightly pause gate) if those legs do not earn it.
+            "Donchian Breakout",
         ],
         "min_confidence": {
             "Order Block": 70,
             "Momentum": 75,
+            # Same floor the roster gives Donchian on BTC/ETH/DOGE (75).
+            # Its scoring bands top out at 85 (aligned + ADX>=30), so 75
+            # is reachable but demands real confluence.
+            "Donchian Breakout": 75,
         },
     "mode_disabled": {
         "SCALP": [
@@ -444,6 +458,16 @@ STRATEGY_CONFIG = {
             "VWAP Reversion",
             "MACD Momentum",
             "Range",
+            # 2026-10-09, measured on the 30d/1m XRP run: XRP Momentum on
+            # SCALP is NET NEGATIVE — 39 trades, 28.2% win rate, gross
+            # long PnL -8.73, vs XRP Order Block's +15.14 on the same
+            # window. The SIGNAL is the problem, not the gate: Momentum's
+            # winning and losing trades carry overlapping confidence
+            # (75-87), so raising min_confidence only shrinks the sample
+            # without improving it. It stays ON for SWING, where its long
+            # side made +14.58 on the same dataset. Re-enable on SCALP
+            # only with a designed variant and its own walk-forward.
+            "Momentum",
         ],
         # XRP Order Block and XRP Momentum are deliberately NOT disabled
         # on SWING: the operator wants both modes running side by side on

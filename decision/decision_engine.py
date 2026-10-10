@@ -2,6 +2,7 @@
 Professional Decision Engine
 """
 
+import contextlib
 import os
 import strategy
 import time
@@ -34,6 +35,7 @@ from decision.execution.dynamic_leverage import DynamicLeverage
 from decision.execution.multi_target import MultiTarget
 from decision.execution.trailing_stop import TrailingStop
 from decision.execution.break_even import BreakEven
+from decision.risk.adaptive_trailing import trail_take_profit
 from decision.execution.partial_exit import PartialExit
 
 from decision.lifecycle.trade_lifecycle import TradeLifecycle
@@ -102,6 +104,34 @@ def funnel_delta(previous, current):
         key: max(0, int(current.get(key, 0)) - int(previous.get(key, 0)))
         for key in keys
     }
+
+
+@contextlib.contextmanager
+def funnel_isolation():
+    """Scope the module-global FUNNEL so a diagnostic reads only its own ticks.
+
+    FUNNEL is a process-wide Counter that a backtest or live autopilot
+    may also be accumulating into. A diagnostic that wants per-tick
+    funnel deltas (tools/execution_ready_diagnosis) has to subtract a
+    snapshot from the running total, which is exactly what an isolation
+    scope makes unnecessary: take a clean baseline on enter, clear the
+    live counter, yield it, and restore the baseline plus whatever this
+    scope accumulated on exit. Mirrors source_lock.engine_lock: acquire
+    the shared resource, do the work, restore the prior state.
+    """
+    baseline = dict(FUNNEL)
+    FUNNEL.clear()
+    try:
+        yield FUNNEL
+    finally:
+        # FUNNEL now holds ONLY what this scope accumulated (it started
+        # cleared), so fold those counts back onto the baseline by SUM —
+        # not update(), which would overwrite a baseline value the scope
+        # also touched and silently lose the pre-scope total.
+        for key, value in FUNNEL.items():
+            baseline[key] = baseline.get(key, 0) + int(value)
+        FUNNEL.clear()
+        FUNNEL.update(baseline)
 
 # Swing-structural allowlist (round-8 autopsy, 2026-10-02): strategies
 # whose own geometry is VALIDATED for swing and may therefore override
@@ -1307,6 +1337,52 @@ class DecisionEngine:
         )
 
         # -------------------------------------------------
+        # LIQUIDATION CEILING CLAMP (2026-10-10)
+        #
+        # The entry-side guard (decision/risk/liquidation.check_entry)
+        # is a HARD veto: a candidate whose stop sits outside its
+        # liquidation price is not execution_ready. On a sub-$5 balance
+        # DynamicLeverage resolves 100x, and at 100x liquidation is
+        # ~0.25% away while the fee wall forces a 0.472% stop — so EVERY
+        # XRP candidate was vetoed and the funnel starved at
+        # execution_ready no matter how good the signal was.
+        #
+        # The guard vetoes the LEVERAGE, not the trade (its own test
+        # suite pins this). So the engine must not hand the candidate
+        # layer a leverage that is already known to be untradeable:
+        # clamp to safe_leverage_for_stop() for THIS stop geometry.
+        # The same XRP signal that was refused at 100x passes at the
+        # ~68x ceiling — nothing about the strategy changes, only the
+        # margin the position opens with.
+        #
+        # Unleveraged / no-stop paths are untouched: the clamp only
+        # bites when a stop exists and the ceiling is computable.
+        # -------------------------------------------------
+        if (
+            side in ("BUY", "SELL")
+            and sl is not None
+            and current_price
+        ):
+            try:
+                from decision.risk.liquidation import (
+                    safe_leverage_for_stop,
+                )
+
+                _stop_fraction = (
+                    abs(float(current_price) - float(sl))
+                    / float(current_price)
+                )
+                _ceiling = safe_leverage_for_stop(_stop_fraction)
+                if (
+                    _ceiling is not None
+                    and leverage > float(_ceiling)
+                ):
+                    FUNNEL["leverage_clamped_to_ceiling"] += 1
+                    leverage = float(_ceiling)
+            except Exception:  # noqa: BLE001 - clamp is fail-open
+                pass
+
+        # -------------------------------------------------
         # CANDIDATE SIDE
         # -------------------------------------------------
 
@@ -1451,6 +1527,18 @@ class DecisionEngine:
             ),
             confidence=confidence,
             verdict=verdict,
+            # The leverage this candidate would actually open at. ONE
+            # number, computed once above via DynamicLeverage (100x for an
+            # XRP-sized balance, capped at the venue's per-symbol limit)
+            # and now handed to the candidate layer too — the entry-side
+            # liquidation veto needs it, and until 2026-10-10 it was never
+            # passed (the guard read a name that did not exist and the
+            # NameError was swallowed, so the veto never fired).
+            leverage=(
+                leverage
+                if candidate_side in ("BUY", "SELL")
+                else None
+            ),
             # Per-strategy floor from config (round-8 autopsy): the
             # candidate layer previously enforced a hardcoded 70 over
             # every strategy, silently voiding the configured floors
@@ -1697,15 +1785,79 @@ class DecisionEngine:
 
         # -------------------------------------------------
         # Trailing Stop
-        # -------------------------------------------------
+        # -------------------------------------------------        # Entry reference for the trailing layer: the OPEN position's own
+        # entry when there is one, else the current price (the pre-existing
+        # behaviour for a flat decision). The adaptive trail needs the real
+        # entry to know whether the stop is locking profit or still on the
+        # losing side, where the fee wall binds.
+
+        position_entry = current_price
+
+        if isinstance(position, dict):
+
+            try:
+
+                position_entry = float(
+
+                    position.get("entry")
+
+                    or position.get("entry_price")
+
+                    or current_price
+
+                )
+
+            except (TypeError, ValueError):
+
+                position_entry = current_price
 
         trailing_stop = self.trailing.calculate(
+
             execution_side,
+
+            position_entry,
+
             current_price,
-            current_price,
+
             sl,
+
             analysis["indicators"]["atr14"],
+
+            symbol=analysis.get("symbol"),
+
+            balance=account_balance,
+
+            quantity=(qty if isinstance(qty, (int, float)) else None),
+
         )
+
+        # Trailing take-profit (2026-10-09): the entry-time target stops
+        # being a hard cap once the trade has earned its activation
+        # multiple of profit; from there it trails the running extreme,
+        # so a runner keeps running instead of exiting inside a fixed
+        # window. None until then — the early trade keeps its target.
+
+        try:
+
+            trailing_take_profit = trail_take_profit(
+
+                side=execution_side,
+
+                entry=position_entry,
+
+                current_price=current_price,
+
+                current_tp=tp,
+
+                initial_stop=sl,
+
+                symbol=analysis.get("symbol"),
+
+            )
+
+        except (TypeError, ValueError, ZeroDivisionError):
+
+            trailing_take_profit = None
 
         # -------------------------------------------------
         # Break Even
@@ -2002,6 +2154,8 @@ class DecisionEngine:
             "targets": targets,
 
             "trailing_stop": trailing_stop,
+
+            "trailing_take_profit": trailing_take_profit,
 
             "break_even": break_even_stop,
 

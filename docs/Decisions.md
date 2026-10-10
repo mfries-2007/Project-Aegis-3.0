@@ -1,5 +1,78 @@
 # AEGIS Decision Log
 
+## 2026-10-10 — Managed exits refused on XRP; entry guard repaired; Donchian measured in
+
+1. **Keep `AEGIS_EXIT_MODEL=binary`; do not enable venue-side trailing on
+   XRP.** Measured on both legs (30d/1m, 43,201 candles): SWING PF 2.1261 ->
+   0.2384, fee share of move 15.96% -> 117.48%, max DD 13.08 -> 18.57,
+   expectancy +1.57 -> -0.40 (95% CI -0.60..-0.19, P(<=0)=0.9999); SCALP PF
+   1.051 -> 0.2301, fee share 81.18% -> 162.31%. Two managed parameter sets
+   (defaults and 3.0xATR/1.5R/single-target) now both lose to SL/TP, so the
+   result is attributed to the exit model, not to one bad parameter row.
+   The live tick-level trailing stop (`decision/risk/adaptive_trailing.py`)
+   is a different mechanism and is NOT indicted by this A/B - it has no
+   venue-side counterpart and no measurement yet.
+2. **The safety buffer has one owner.** `liquidation.SAFETY_BUFFER` (1.5) is
+   now imported by `adaptive_trailing` (`LIQUIDATION_BUFFER = SAFETY_BUFFER`)
+   instead of restated. Two equal literals are equal until someone edits
+   one; an entry veto and a trailing guard that disagree about "inside
+   liquidation" mean the venue decides which one was right.
+3. **The entry-side liquidation veto is repaired and wired.** The old block
+   read `candidate.get("leverage")` in a function with no `candidate`, and
+   the `NameError` was swallowed by its own except clause - it never vetoed
+   anything. The engine now passes the one leverage it computed
+   (`DynamicLeverage`), the projection's leverage/required_leverage is the
+   fallback, and `liquidation_veto`/`liquidation_leverage` are stamped into
+   the candidate. Unleveraged paths are byte-identical, as before.
+4. **XRP Donchian Breakout enters the roster with a measured channel (34)
+   and the risk layer's wall (0.472%) as its gate.** Measured with
+   `tools/donchian_range_scan --channels 20,34,55,89 --fee-wall 0.00472`:
+   5,146 breakouts, 63 survive the wall (1.2%); judged against the
+   strategy's shared 0.25% default, 563 of 4,351 survive (12.9%). The 10x
+   gap is why the XRP class adopts the wall - the strategy and the risk
+   layer should not disagree about which breakouts are worth firing. It is
+   enabled so the engine legs can produce a verdict; the pre-registered
+   gate retires it if they do not.
+5. **Evidence is automated:** `AEGIS_XRPSweep` (DAILY 02:00) re-runs both
+   XRP legs under the engine lock and persists a dated comparison against
+   the previous sweep and the binary baseline. A change that costs fee
+   share or drawdown is now visible the next morning without anyone
+   remembering to look.
+6. **Scheduled tasks must be created from XML with
+   `DisallowStartIfOnBatteries=false`.** `schtasks /Create` defaults it to
+   true, and a laptop on battery then queues the task forever with a
+   plausible-looking "Ready"/"Queued" state and no output. Discovered the
+   hard way on 2026-10-10 (first tuned-leg task never ran).
+
+## 2026-10-10 — Real-money mandate restated; XRP trailing/exit ownership
+
+1. **Mandate (operator, explicit):** everything in this workstream is for
+   REAL money. XRP-only until the principal is collected, scalp+swing
+   only, balance/liquidation-aware trailing SL+TP, $4 principal by
+   2026-10-10 with the app target at $20. Recorded so no future session
+   reads the goal as a simulation exercise (full text in
+   `docs/current_task.md`, state in
+   `docs/XRP_REAL_MONEY_STATUS_2026_10_10.md`).
+2. **XRP Momentum off on SCALP** (`config/strategy_config.py`): measured
+   net -8.73 over 39 trades vs XRP Order Block +15.14 on the same 30d
+   window; winner/loser confidence overlaps (75-87), so raising the floor
+   only shrinks the sample. It stays ON for SWING (+14.58).
+3. **Trailing ownership moved:** `decision/risk/adaptive_trailing.py` is
+   the live owner (tick-accurate, balance- and liquidation-aware,
+   multi-symbol by construction); `decision/risk/xrp_trailing.py` becomes
+   a compatibility shim. The old `decision/execution/trailing_stop.py`
+   arithmetic rounded to 2 decimals - a cent of error on XRP, the same
+   order as the fee wall - and now survives only for symbol-less callers.
+4. **Backtest trailing must be wall-floored and timeframe-anchored before
+   it is believed.** `ExitPolicy` trails off the 1m ATR while XRP geometry
+   is 5m-anchored; the resulting ~0.25% trail sits inside the 0.472% fee
+   wall, and every managed SCALP variant measured negative (-41.45 on the
+   defaults, -22.12 tuned). The binary bracket remains the measured-best
+   XRP exit until a wall-floored, geometry-anchored trail beats it. No
+   venue-side trailing is enabled on that basis.
+5. **Long jobs:** two in-session ~1h backtests violated standing rule #4;
+   future runs go through `docs/SCHEDULED_TASKS.md`, announced first.
+
 ## 2026-09-26 — Per-symbol moulding via config, not strategy folders
 
 The first per-symbol evidence pass (round 2026-09-25_2257) proved the

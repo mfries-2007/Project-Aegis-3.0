@@ -144,12 +144,30 @@ def test_per_symbol_files_do_not_leak_across_symbols():
     assert btc_names.isdisjoint(eth_names)
 
 
-def test_unknown_symbol_gets_defaults():
-    # Shared-class fallback for symbols without a package yet.
-    engine = StrategyEngine("XRPUSD")
+def test_symbol_without_package_gets_shared_defaults():
+    # Shared-class fallback for symbols without their own package yet
+    # (SOL/DOGE/PAXG today). This test used XRPUSD as its example until
+    # XRP got its own curated roster (strategy/xrp/roster_files.py +
+    # strategy/xrp/momentum.py): at that point XRPUSD stopped being an
+    # unmapped symbol, the fallback was never reached, and the test
+    # failed while the fallback it guards was still perfectly fine.
+    # The fallback is the thing under test, so pin it with a symbol that
+    # genuinely has no package.
+    engine = StrategyEngine("SOLUSD")
     names = {s.name for s in engine.strategies}
     assert "Donchian Breakout" in names
     assert "MACD Momentum" in names
+
+
+def test_xrp_trades_its_own_curated_roster():
+    # XRPUSD is a packaged symbol: its roster is the curated per-symbol
+    # set, and no shared fallback class leaks into it. Donchian/MACD are
+    # absent because no XRP evidence has admitted them — not by accident.
+    names = {s.name for s in StrategyEngine("XRPUSD").strategies}
+    assert "XRP Order Block" in names
+    assert "XRP Momentum" in names
+    assert "Donchian Breakout" not in names
+    assert "MACD Momentum" not in names
 
 
 def test_get_symbol_params_shape():

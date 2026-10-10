@@ -46,6 +46,22 @@ Usage
     python -X utf8 -m tools.donchian_range_scan --symbol BTCUSD --by volatility
     python -X utf8 -m tools.donchian_range_scan --symbol BTCUSD --json out.json
 
+TUNING MODE (added 2026-10-10, for the XRP Donchian)
+----------------------------------------------------
+    python -X utf8 -m tools.donchian_range_scan --symbol XRPUSD \
+        --channels 20,34,55,89 --fee-wall 0.00472
+
+`--channels` runs the same scan for several channel periods and prints
+the comparison, which is how a channel period is chosen from the data
+instead of from taste. `--fee-wall` OVERRIDES the wall the stop must
+clear, because the strategy's own gate (`MIN_STOP_FRACTION`, 0.25%) is
+LOOSER than the wall the risk module enforces on the same stop
+(`decision.risk.fee_wall.min_stop_fraction(symbol)`, 0.472% at list
+taker fees). A breakout that passes the 0.25% gate and then fails the
+0.472% wall is a trade the engine widens or refuses downstream — so a
+run whose numbers are going to be read as evidence should measure at
+the wall it will actually be judged by.
+
 Read-only: no export, no experiment registration, no round-folder writes.
 Safe to run while a round is in flight.
 """
@@ -172,10 +188,28 @@ def _band_index(value, edges):
 # ----------------------------------------------------------------------
 # the scan
 # ----------------------------------------------------------------------
-def scan(candles, horizon=DEFAULT_HORIZON, vol_bands=5, price_bands=5):
-    """Return (rows, meta). rows = one record per genuine breakout."""
+def scan(
+    candles,
+    horizon=DEFAULT_HORIZON,
+    vol_bands=5,
+    price_bands=5,
+    channel_period=CHANNEL_PERIOD,
+    stop_atr_mult=STOP_ATR_MULT,
+    fee_wall=None,
+    symbol="BTCUSD",
+):
+    """Return (rows, meta). rows = one record per genuine breakout.
+
+    ``channel_period`` / ``stop_atr_mult`` / ``fee_wall`` / ``symbol``
+    are the tuning parameters (added 2026-10-10). All of them default to
+    the live shared values, so every existing caller — and every number
+    already written into docs/ROUND_CHANGES.md — is unchanged by their
+    addition. ``fee_wall=None`` means the strategy's own gate; passing a
+    fraction measures against a different wall (see the module docstring
+    on why 0.472% is the wall an XRP run should be judged by).
+    """
     atr = _atr_series(candles)
-    warmup = CHANNEL_PERIOD + ATR_PERIOD + 5
+    warmup = channel_period + ATR_PERIOD + 5
 
     # Volatility/price bands are computed over the WHOLE archive so the
     # buckets describe the market, not the probe window.
@@ -189,15 +223,20 @@ def scan(candles, horizon=DEFAULT_HORIZON, vol_bands=5, price_bands=5):
     price_edges = _percentile_bands(closes, price_bands)
     lo, hi = min(closes), max(closes)
 
-    fee_wall = MIN_STOP_FRACTION  # fraction of price the stop must clear
-    taker_rt = 2.0 * fee_rate("BTCUSD", "taker")  # round trip, both legs
+    fee_wall = MIN_STOP_FRACTION if fee_wall is None else float(fee_wall)
+    taker_rt = 2.0 * fee_rate(symbol, "taker")  # round trip, both legs
 
     rows = []
     inside = 0
     no_atr = 0
     for i in range(warmup, len(candles)):
-        window = candles[: i + 1]
-        ch_high, ch_low = _donchian(window, CHANNEL_PERIOD)
+        # Only the tail can matter: _donchian reads the `period` candles
+        # BEFORE the last one. Slicing the whole prefix (the first version
+        # did) copies ~n/2 candles per bar — O(n^2) allocation over a 136k
+        # archive to produce the same two numbers, which made a
+        # multi-channel sweep unusable.
+        window = candles[max(0, i - channel_period): i + 1]
+        ch_high, ch_low = _donchian(window, channel_period)
         if ch_high is None or ch_low is None:
             continue
         close = float(candles[i]["close"])
@@ -217,7 +256,7 @@ def scan(candles, horizon=DEFAULT_HORIZON, vol_bands=5, price_bands=5):
             continue
 
         # --- the exact fee-wall test the strategy runs ---
-        stop_dist = max(STOP_ATR_MULT * a, 0.75 * abs(close - level))
+        stop_dist = max(stop_atr_mult * a, 0.75 * abs(close - level))
         passed = stop_dist >= fee_wall * close
 
         # --- faithful stop/target walk on the survivors ---
@@ -279,6 +318,7 @@ def scan(candles, horizon=DEFAULT_HORIZON, vol_bands=5, price_bands=5):
         )
 
     meta = {
+        "symbol": symbol,
         "candles": len(candles),
         "evaluated": len(candles) - warmup,
         "warmup": warmup,
@@ -286,9 +326,9 @@ def scan(candles, horizon=DEFAULT_HORIZON, vol_bands=5, price_bands=5):
         "no_atr": no_atr,
         "breakouts": len(rows),
         "viable": sum(1 for r in rows if r["passed"]),
-        "channel_period": CHANNEL_PERIOD,
+        "channel_period": channel_period,
         "min_stop_fraction": fee_wall,
-        "stop_atr_mult": STOP_ATR_MULT,
+        "stop_atr_mult": stop_atr_mult,
         "tp_r": TP_R,
         "taker_round_trip": taker_rt,
         "fee_share_of_stop": taker_rt / fee_wall,
@@ -302,7 +342,7 @@ def scan(candles, horizon=DEFAULT_HORIZON, vol_bands=5, price_bands=5):
         "depth_edges_bps": list(DEPTH_EDGES_BPS),
         # the ATR leg alone would need ATR% >= MIN_STOP_FRACTION/STOP_ATR_MULT;
         # below that ONLY a deep penetration can widen the stop enough
-        "atr_pct_needed_for_atr_leg": fee_wall / STOP_ATR_MULT,
+        "atr_pct_needed_for_atr_leg": fee_wall / stop_atr_mult,
     }
     return rows, meta
 
@@ -349,6 +389,83 @@ def _print_table(title, buckets, total_viable):
         )
 
 
+def _parse_channels(raw):
+    """'20,34,55' -> [20, 34, 55]; empty -> the shared channel period."""
+    raw = str(raw or "").strip()
+    if not raw:
+        return [CHANNEL_PERIOD]
+    periods = []
+    for part in raw.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        period = int(part)
+        if period < 2:
+            raise SystemExit(f"channel period {period} is not a channel")
+        if period not in periods:
+            periods.append(period)
+    if not periods:
+        return [CHANNEL_PERIOD]
+    return periods
+
+
+def _print_channel_sweep(runs, candles, args, wall):
+    """The tuning table: which channel period pays per breakout it fires."""
+    print("=" * 72)
+    print(f"DONCHIAN CHANNEL SWEEP - {args.symbol} 1m (read-only)")
+    print("=" * 72)
+    print(f"archive      {len(candles)} candles")
+    print(f"fee wall     stop must be >= {wall:.5f} of price")
+    print(f"geometry     stop {STOP_ATR_MULT}xATR (or 0.75x penetration), "
+          f"TP {TP_R}R, horizon {args.horizon} bars")
+    header = (
+        f"  {'channel':>8}{'breakouts':>11}{'viable':>8}{'pass%':>8}"
+        f"{'avgR':>9}{'totalR':>9}{'R/breakout':>12}"
+    )
+    print()
+    print(header)
+    best = None
+    for period, (rows, meta) in runs.items():
+        rs = [
+            r["realized_r"]
+            for r in rows
+            if r["passed"] and r["realized_r"] is not None
+        ]
+        total = sum(rs)
+        avg = (sum(rs) / len(rs)) if rs else None
+        breakouts = meta["breakouts"]
+        per_break = (total / breakouts) if breakouts else 0.0
+        pass_pct = (100.0 * meta["viable"] / breakouts) if breakouts else 0.0
+        avg_text = f"{avg:+.3f}" if avg is not None else "n/a"
+        print(
+            f"  {period:>8}{breakouts:>11}{meta['viable']:>8}"
+            f"{pass_pct:>7.1f}%{avg_text:>9}{total:>9.2f}{per_break:>12.4f}"
+        )
+        if meta["viable"] and (best is None or per_break > best[1]):
+            best = (period, per_break, meta, rs)
+
+    if best is None:
+        print()
+        print("  NO viable breakouts at any channel period tested.")
+        return 0
+
+    period, per_break, meta, rs = best
+    wins = sum(1 for x in rs if x > 0)
+    print()
+    print(
+        f"  best R per breakout: channel {period}  "
+        f"viable {meta['viable']}/{meta['breakouts']}  "
+        f"win {100.0 * wins / len(rs):.1f}%  totalR {sum(rs):+.2f}  "
+        f"({per_break:+.4f} R per breakout fired)"
+    )
+    print()
+    print("  R-per-breakout is the selection metric, not total R: a wider")
+    print("  channel always carries more breakouts, so total R mostly measures")
+    print("  how long the archive was. Per breakout is what has to clear the")
+    print("  fee wall and beat the roster on the trades actually fired.")
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--symbol", default="BTCUSD")
@@ -359,6 +476,13 @@ def main(argv=None):
     ap.add_argument("--by", default="all",
                     choices=["all", "volatility", "time", "price", "side", "depth"])
     ap.add_argument("--json", default="", help="also write full result here")
+    ap.add_argument("--channels", default="",
+                    help="comma-separated channel periods to compare, "
+                         "e.g. 20,34,55,89 (default: the shared period)")
+    ap.add_argument("--fee-wall", type=float, default=None,
+                    help="fraction of price the stop must clear "
+                         "(default: the strategy gate MIN_STOP_FRACTION; "
+                         "the risk module's own wall is 0.00472)")
     args = ap.parse_args(argv)
 
     from market_data.candle_service import CandleService
@@ -370,12 +494,24 @@ def main(argv=None):
     if args.limit:
         candles = candles[-args.limit:]
 
-    rows, meta = scan(
-        candles,
-        horizon=args.horizon,
-        vol_bands=args.vol_bands,
-        price_bands=args.price_bands,
-    )
+    wall = MIN_STOP_FRACTION if args.fee_wall is None else float(args.fee_wall)
+    channels = _parse_channels(args.channels)
+    runs = {}
+    for period in channels:
+        runs[period] = scan(
+            candles,
+            horizon=args.horizon,
+            vol_bands=args.vol_bands,
+            price_bands=args.price_bands,
+            channel_period=period,
+            fee_wall=wall,
+            symbol=args.symbol,
+        )
+
+    if len(channels) > 1:
+        return _print_channel_sweep(runs, candles, args, wall)
+
+    rows, meta = runs[channels[0]]
 
     print("=" * 72)
     print(f"DONCHIAN RANGE SCAN - {args.symbol} 1m (read-only)")
@@ -391,8 +527,11 @@ def main(argv=None):
               f"({100.0 * viable / n_break:.1f}%)")
     else:
         print("survive fee wall   0")
+    wall_source = (
+        "override" if args.fee_wall is not None else "strategy gate"
+    )
     print(f"fee wall           stop must be >= {meta['min_stop_fraction']:.4f} "
-          f"of price (fee wall)")
+          f"of price ({wall_source})")
     print(f"                   -> the 1.5xATR leg alone needs ATR% >= "
           f"{meta['atr_pct_needed_for_atr_leg']:.5f} "
           f"({100 * meta['atr_pct_needed_for_atr_leg']:.3f}%); anything shallower "

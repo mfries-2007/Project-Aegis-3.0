@@ -56,6 +56,11 @@ def automation_decision(analysis, decision, trade_candidate, price):
         "candles": [],
         "break_even": decision.get("break_even"),
         "trailing_stop": decision.get("trailing_stop"),
+        # Trailing take-profit (decision/risk/adaptive_trailing.py). The
+        # automation layer extends the target with it; a field missing
+        # here is invisible to every automation consumer, which is the
+        # dead-seam class this whitelist exists to prevent.
+        "trailing_take_profit": decision.get("trailing_take_profit"),
         "partial_exit": decision.get("partial_exit"),
         "trade_management": decision.get("trade_management"),
     }

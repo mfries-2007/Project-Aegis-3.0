@@ -56,6 +56,95 @@ DEFAULT_MODEL = BINARY
 
 MODEL_ENV = "AEGIS_EXIT_MODEL"
 
+# Managed-parameter env knobs (2026-10-09). The MODEL is chosen by
+# AEGIS_EXIT_MODEL; these address the three managed parameters so a
+# measured parameter set can be run without forking code:
+#
+#     AEGIS_TRAIL_ATR_MULT      trailing distance, in ATRs
+#     AEGIS_TRAIL_R_MULT        trailing distance, in R (geometry-
+#                               anchored; WINS over the ATR anchor
+#                               when the caller passes initial_risk)
+#     AEGIS_BREAKEVEN_AT_R      break-even activation, in R
+#     AEGIS_PARTIAL_FRACTIONS   ladder fractions, "1.0" or "0.3,0.3,0.4"
+#
+# WHY AN R ANCHOR AND AN ATR ANCHOR BOTH EXIST (2026-10-10)
+# ---------------------------------------------------------
+# The trail used to be anchored ONLY to whatever `atr` the caller
+# passed, and the backtest engine passes entry_factors["atr14"] — the
+# 1m ATR the strategy happened to see at entry. The scalp STOP is
+# 2.2 x 5m ATR (docs/SCALP_FEE_REDESIGN.md), so on XRP the trail
+# (~1.2 x 1m ATR) sat at barely half the stop the trade was opened
+# with: the trail cut winners at 22.7% WR and the tuned 30d A/B lost
+# money (docs/XRP_EXIT_VERDICT_2026_10_10.md). Anchoring the trail to
+# the position's OWN initial risk — the same geometry the stop was
+# built from, on any timeframe — makes the trail and the stop agree
+# by construction instead of by luck.
+#
+# THE FEE-WALL FLOOR (2026-10-10)
+# -------------------------------
+# A trailed stop that tightens closer to price than the fee wall
+# (decision/risk/fee_wall.min_stop_fraction: ~0.472% of price at
+# taker-taker) leaves a remaining risk distance smaller than the
+# round-trip fee: every subsequent stop-out pays more to exit than
+# the distance it protected. The trail therefore never tightens
+# inside the wall — the floor can only WIDEN the trail distance,
+# never shorten it, so it cannot turn a hold into a premature exit.
+#
+# WHY: the first XRP A/B (30d, 1m, 2026-10-09) measured the managed
+# DEFAULTS on a 5m-ATR-anchored scalp stop and they were destructive —
+# 1.2 ATR of trail is barely half the 2.2-ATR stop, so the trail cut
+# winners at 22.7% WR and the 30/60/100% ladder doubled the trade count
+# (119 vs 66 binary) and the fees. Net went 66 trades / +6.41 / PF 1.05
+# to 119 trades / -41.45 / PF 0.28. That is a PARAMETER result, not a
+# verdict on trailing, and the only way to test a different set without
+# editing this file is to let the run state it. Unset means the
+# documented default, so an unconfigured run is bit-identical.
+TRAIL_MULT_ENV = "AEGIS_TRAIL_ATR_MULT"
+TRAIL_R_MULT_ENV = "AEGIS_TRAIL_R_MULT"
+BREAKEVEN_ENV = "AEGIS_BREAKEVEN_AT_R"
+PARTIALS_ENV = "AEGIS_PARTIAL_FRACTIONS"
+
+
+def _env_float(name, default):
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = float(raw)
+    except ValueError as exc:
+        raise ExitPolicyError(f"{name}={raw!r} must be a number") from exc
+    if value <= 0:
+        raise ExitPolicyError(f"{name}={raw!r} must be positive")
+    return value
+
+
+def _env_optional_float(name, default):
+    """Like _env_float, but unset/empty means the default (which may
+    itself be None for the optional anchors)."""
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    return _env_float(name, default)
+
+
+def _env_fractions(name, default):
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        values = tuple(
+            float(part) for part in raw.split(",") if part.strip()
+        )
+    except ValueError as exc:
+        raise ExitPolicyError(
+            f"{name}={raw!r} must be comma-separated numbers"
+        ) from exc
+    if not values:
+        raise ExitPolicyError(
+            f"{name}={raw!r} must name at least one fraction"
+        )
+    return values
+
 
 class ExitPolicyError(ValueError):
     """An exit policy that cannot be evaluated."""
@@ -93,7 +182,35 @@ def normalize_model(model=None, default=DEFAULT_MODEL):
 # here is a PLACEHOLDER to be tuned per cell with evidence — not a
 # claim. See the module docstring on why managed is not the default.
 DEFAULT_TRAIL_ATR_MULT = 1.2        # matches TrailingStop's 1.2
+# None = the ATR anchor above stays authoritative (bit-identical to
+# every historical MANAGED run). Set via AEGIS_TRAIL_R_MULT to anchor
+# the trail to the position's initial risk instead.
+DEFAULT_TRAIL_R_MULT = None
 DEFAULT_BREAKEVEN_AT_R = 1.0       # move stop to entry at +1R
+
+# Fee-wall floor, resolved once. Lazy: min_stop_fraction pulls
+# config.instruments, and this module is imported by the backtest
+# engine's hot loop — resolve on first use, cache the float.
+_FEE_FLOOR_FRACTION = None
+
+
+def _fee_floor_fraction():
+    """Stop distance (fraction of price) below which the fee eats the
+    risk: the same wall entries are clamped to, applied to the trail.
+
+    Fail-soft: if the wall cannot be resolved the trail behaves exactly
+    as it did before the floor existed — a missing constant must never
+    be the thing that kills a managed run.
+    """
+    global _FEE_FLOOR_FRACTION
+    if _FEE_FLOOR_FRACTION is None:
+        try:
+            from decision.risk.fee_wall import min_stop_fraction
+
+            _FEE_FLOOR_FRACTION = float(min_stop_fraction())
+        except Exception:  # noqa: BLE001
+            _FEE_FLOOR_FRACTION = 0.0
+    return _FEE_FLOOR_FRACTION
 DEFAULT_PARTIAL_FRACTIONS = (0.30, 0.30, 0.40)
 
 # Where each partial leg sits along the entry->target distance. These
@@ -123,11 +240,19 @@ class ExitPolicy:
         self,
         model=None,
         trail_atr_mult=DEFAULT_TRAIL_ATR_MULT,
+        trail_r_mult=DEFAULT_TRAIL_R_MULT,
         breakeven_at_r=DEFAULT_BREAKEVEN_AT_R,
         partial_fractions=DEFAULT_PARTIAL_FRACTIONS,
     ):
         self.model = normalize_model(model)
         self.trail_atr_mult = float(trail_atr_mult)
+        self.trail_r_mult = (
+            None if trail_r_mult is None else float(trail_r_mult)
+        )
+        if self.trail_r_mult is not None and self.trail_r_mult <= 0:
+            raise ExitPolicyError(
+                f"trail_r_mult must be positive, got {trail_r_mult}"
+            )
         self.breakeven_at_r = float(breakeven_at_r)
         partial_fractions = tuple(
             float(f) for f in partial_fractions
@@ -158,6 +283,28 @@ class ExitPolicy:
 
     @classmethod
     def from_env(cls, **kwargs):
+        """The policy for this run: model + managed params from the env.
+
+        An explicit kwarg always wins, and an unset variable leaves the
+        documented default in place — so this is a no-op for every run
+        that does not set the new variables.
+        """
+        kwargs.setdefault(
+            "trail_atr_mult",
+            _env_float(TRAIL_MULT_ENV, DEFAULT_TRAIL_ATR_MULT),
+        )
+        kwargs.setdefault(
+            "trail_r_mult",
+            _env_optional_float(TRAIL_R_MULT_ENV, DEFAULT_TRAIL_R_MULT),
+        )
+        kwargs.setdefault(
+            "breakeven_at_r",
+            _env_float(BREAKEVEN_ENV, DEFAULT_BREAKEVEN_AT_R),
+        )
+        kwargs.setdefault(
+            "partial_fractions",
+            _env_fractions(PARTIALS_ENV, DEFAULT_PARTIAL_FRACTIONS),
+        )
         return cls(model=current_model(), **kwargs)
 
     def describe(self):
@@ -166,6 +313,16 @@ class ExitPolicy:
             "exit_model": self.model,
             "trail_atr_mult": (
                 self.trail_atr_mult if self.model == MANAGED else None
+            ),
+            "trail_r_mult": (
+                self.trail_r_mult
+                if self.model == MANAGED and self.trail_r_mult is not None
+                else None
+            ),
+            "trail_fee_floor_fraction": (
+                _fee_floor_fraction()
+                if self.model == MANAGED
+                else None
             ),
             "breakeven_at_r": (
                 self.breakeven_at_r if self.model == MANAGED else None
@@ -449,9 +606,19 @@ class ExitPolicy:
         entry = float(entry)
         close = float(close)
         current_stop = float(current_stop)
-        risk = (
+        # The POSITION's own opened-with risk, kept distinct from the
+        # current-stop fallback: the R anchor must only bind when the
+        # caller passed the real initial risk. Anchoring to the CURRENT
+        # stop instead would shrink the trail as it trails — the exact
+        # collapse-to-zero trap the break-even rule above documents.
+        anchor_risk = (
             abs(float(initial_risk))
             if initial_risk is not None
+            else None
+        )
+        risk = (
+            anchor_risk
+            if anchor_risk is not None
             else abs(entry - current_stop)
         )
         if risk <= 0:
@@ -476,11 +643,38 @@ class ExitPolicy:
         if reached:
             candidate = entry
 
-        # Trail: 1.2 ATR behind the close.
+        # Trail: geometry-anchored when an R multiplier is configured
+        # AND the caller passed the position's initial risk — the trail
+        # then sits at the same scale as the stop the trade was opened
+        # with, on any timeframe. Falls back to the ATR anchor
+        # otherwise, which is every historical MANAGED run.
+        trail_distance = None
+        if (
+            self.trail_r_mult is not None
+            and anchor_risk is not None
+            and anchor_risk > 0
+        ):
+            trail_distance = anchor_risk * self.trail_r_mult
         if atr is not None and float(atr) > 0:
-            trail = float(atr) * self.trail_atr_mult
+            atr_trail = float(atr) * self.trail_atr_mult
+            trail_distance = (
+                atr_trail if trail_distance is None
+                else max(trail_distance, atr_trail)
+            )
+
+        # Fee-wall floor: never tighten closer to price than the fee
+        # leaves worth risking. Only ever WIDENS the distance (a hold
+        # is unaffected; a premature exit is what this prevents).
+        if trail_distance is not None:
+            floor = _fee_floor_fraction() * close
+            if floor > 0:
+                trail_distance = max(trail_distance, floor)
+
+        if trail_distance is not None:
             trailed = (
-                close - trail if side == "BUY" else close + trail
+                close - trail_distance
+                if side == "BUY"
+                else close + trail_distance
             )
             if candidate is None or _improves(side, trailed, candidate):
                 candidate = trailed

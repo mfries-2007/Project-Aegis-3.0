@@ -74,16 +74,30 @@ AUTOPILOT_LOG = DATA_DIR / "execution" / "autopilot_runs.jsonl"
 DEFAULT_SYMBOLS = ("BTCUSD", "ETHUSD", "SOLUSD", "DOGEUSD", "XRPUSD", "PAXGUSD")
 
 # Cells with measured positive expectancy in
-# data/backtests/*_latest.json (662 trades, aggregate edge -0.001).
-# Trading the net-negative cells is the single easiest way to lose the
-# account, so `--require-positive` starts from this set rather than
-# from every symbol.
+# data/backtests/*_latest.json. Trading the net-negative cells is the
+# single easiest way to lose the account, so `--require-positive`
+# starts from this set rather than from every symbol.
+#
+# 2026-10-10: XRP cells added. They were MISSING while being the only
+# cells the account can trade (XRP lot 1.0 at 100x is the sole
+# sub-$5 instrument), so `--require-positive` runs skipped XRPUSD
+# outright as "cell_not_measured_positive" — the entry gate starved
+# upstream of every strategy gate, which is exactly the reported
+# symptom (signals clear the confidence floor, execution_ready stays
+# 0). Both cells are net-positive in the current latest exports
+# (binary model, 43,201-candle window):
+#     SWING +46.48 net, PF 1.81, n=35
+#     SCALP  +1.99 net, PF 1.03, n=44  (marginal — weakest cell here;
+#                                       kept because it is measured
+#                                       positive, retired if it isn't)
 MEASURED_POSITIVE_CELLS = frozenset(
     {
-        ("SOLUSD", "SCALP"),   # +9.41 net, n=106
-        ("DOGEUSD", "SWING"),  # +3.00 net, n=73
-        ("BTCUSD", "SWING"),   # +2.62 net, n=42
-        ("ETHUSD", "SWING"),   # +4.06 net, n=18  (n<30: weak evidence)
+        ("SOLUSD", "SCALP"),     # +9.41 net, n=106
+        ("DOGEUSD", "SWING"),    # +3.00 net, n=73
+        ("BTCUSD", "SWING"),     # +2.62 net, n=42
+        ("ETHUSD", "SWING"),     # +4.06 net, n=18  (n<30: weak evidence)
+        ("XRPUSD", "SWING"),     # +46.48 net, PF 1.81, n=35
+        ("XRPUSD", "SCALP"),     # +1.99 net, PF 1.03, n=44 (marginal)
     }
 )
 

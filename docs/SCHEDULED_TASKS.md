@@ -21,13 +21,28 @@ wasted nights.
 |---|---|---|---|
 | `AEGIS_BacktestRound` | 4-launcher backtest round, sequential (ETH swing → BTC scalp → BTC swing → ETH scalp) | **~1 h total (~11–12 min each; full data-path vectorization 2026-09-23: precomputed 5m/15m aggregates threaded into geometry, numpy ATR kernel — measured 7.6 ms/candle)** | `tools\check_round.bat` · stop: `schtasks /End /TN AEGIS_BacktestRound` |
 | `AEGIS_RoundSummary` | dumps round evidence to `backtest_output\round_summary.txt` | seconds | runs 01:45 after a round; one-shot |
+| `AEGIS_XRPSweep` | nightly XRP evidence: both XRP legs through their real launchers under the engine lock, each compared against the previous sweep AND the binary baseline, dated report to `data/backtests/xrp_sweep/` + one log line per leg to `backtest_output\xrp_sweep_log.txt` | **~16 min (2 x ~8 min on XRP's 43k-candle archive)** | log: `backtest_output\xrp_sweep_run.log` · report-only (no engine): `python -X utf8 -m tools.xrp_nightly_sweep --report-only` · stop: `schtasks /End /TN AEGIS_XRPSweep` |
 | `AEGIS_UptimeStart` | launches AEGIS daily with `AEGIS_AUTOSTART=1` + `AEGIS_EXEC_ARMED=1` + `AEGIS_MAKER_ENTRY=1` in its env; the app arms and enables demo automation through the sanctioned services (`app/services/autostart_service.py`) | seconds (app then runs ~14 h) | `schtasks /Run /TN AEGIS_UptimeStart` (manual test) · disable: `schtasks /Change /TN AEGIS_UptimeStart /DISABLE` |
 | `AEGIS_UptimeStop` | touches `data\execution\STOP_NOW`; the running app polls it every 30 s and closes GRACEFULLY — which fires the nightly-learning shutdown pass | seconds | `schtasks /Run /TN AEGIS_UptimeStop` · the app consumes the file on next start too |
 | `AEGIS_Watchdog` | keepalive (backtest_output\watchdog.ps1 via hidden watchdog_hidden.vbs — **no console windows**): ONE single-shot check per 5-min task firing; relaunches the app (after killing a hung instance) when `data\execution\app_heartbeat.json` is >10 min stale, with the AUTOSTART + ARMED + MAKER + ALWAYS_ON env set. Runs 06:00-22:00; nothing loops in the background, so firings cannot pile up | continuous 06:00-22:00 | log: `backtest_output\watchdog.log` · stop: `schtasks /End /TN AEGIS_Watchdog` |
 
 `AEGIS_BacktestRound` is DAILY (repaired 2026-09-25); the uptime pair
 is DAILY 08:00→22:00 (≈14 h window, the accrual plan's 12 h/day
-target). All are deletable with `schtasks /Delete /TN <name> /F`.
+target); `AEGIS_XRPSweep` is DAILY 02:00. All are deletable with
+`schtasks /Delete /TN <name> /F`.
+
+**Battery trap (found 2026-10-10, costs a silent night):**
+`schtasks /Create ... /TR ...` defaults the new task to
+`DisallowStartIfOnBatteries=true`. On a laptop running on battery the
+task then reports `Ready`/`Queued`, sets a `Last Run Time`, returns
+`Last Result: 0` — and **never starts the program**. The first XRP
+tuned-leg task queued exactly this way while the existing round task,
+created earlier with the flag off, ran fine. Create tasks from XML
+(`backtest_output/xrp_sweep_task16.xml` and
+`xrp_tuned_swing_task16.xml` are the templates: UTF-16LE with BOM) with
+`DisallowStartIfOnBatteries=false` and `StopIfGoingOnBatteries=false`,
+and verify with `schtasks /Query /TN <name> /XML | grep Batteries`
+before trusting a schedule.
 
 **Keepalive layer (2026-09-25 evening, the operator's "run whenever
 the laptop is on"):** the watchdog task re-runs every 5 minutes

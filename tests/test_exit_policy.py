@@ -440,3 +440,138 @@ def test_policy_is_stateless_across_calls():
         high=51.5, low=47.0, close=48.0, atr=0.5,
     )
     assert policy.evaluate(**kwargs) == first
+
+
+# -------------------------------------------------------------
+# Geometry-anchored trail + fee-wall floor (2026-10-10)
+#
+# The tuned 30d XRP A/B lost money with the trail anchored to the 1m
+# ATR14 the backtest engine passes (docs/XRP_EXIT_VERDICT_2026_10_10):
+# ~1.2 x 1m-ATR is barely half the 2.2 x 5m-ATR stop the trade was
+# opened with, so the trail cut winners at 22.7% WR. The R anchor
+# ties the trail to the position's OWN initial risk instead, and the
+# fee-wall floor stops the trail tightening inside the distance the
+# round-trip fee is worth.
+# -------------------------------------------------------------
+
+
+def test_r_anchor_trails_by_initial_risk_not_the_atr():
+    """With trail_r_mult set, the trail distance is risk x mult — the
+    same geometry the stop was built from, whatever the ATR says."""
+    policy = ExitPolicy.managed(trail_r_mult=1.0, trail_atr_mult=1.2)
+    trailed = policy.managed_stop(
+        side="BUY", entry=100.0, close=104.0,
+        current_stop=98.0, atr=0.1,   # ATR anchor would say 99.98
+        initial_risk=2.0,             # R anchor says 102.0
+    )
+    assert trailed == pytest.approx(102.0)
+
+
+def test_r_anchor_falls_back_to_the_atr_when_no_risk_is_given():
+    """initial_risk missing -> the ATR anchor is authoritative, exactly
+    as every historical MANAGED run behaved."""
+    policy = ExitPolicy.managed(trail_r_mult=1.0, trail_atr_mult=1.2)
+    trailed = policy.managed_stop(
+        side="BUY", entry=100.0, close=104.0,
+        current_stop=98.0, atr=1.0, initial_risk=None,
+    )
+    assert trailed == pytest.approx(102.8)  # 104 - 1.2
+
+
+def test_default_policy_has_no_r_anchor():
+    """Unset = bit-identical to every historical MANAGED run."""
+    assert ExitPolicy.managed().trail_r_mult is None
+    assert ExitPolicy.managed().describe()["trail_r_mult"] is None
+
+
+def test_env_selects_the_r_anchor(monkeypatch):
+    monkeypatch.setenv("AEGIS_TRAIL_R_MULT", "1.5")
+    monkeypatch.setenv("AEGIS_EXIT_MODEL", "managed")
+    try:
+        policy = ExitPolicy.from_env()
+        assert policy.trail_r_mult == pytest.approx(1.5)
+        assert policy.describe()["trail_r_mult"] == pytest.approx(1.5)
+    finally:
+        monkeypatch.delenv("AEGIS_TRAIL_R_MULT", raising=False)
+        monkeypatch.delenv("AEGIS_EXIT_MODEL", raising=False)
+
+
+def test_binary_exports_never_claim_the_r_anchor(monkeypatch):
+    """A BINARY export must not record managed anchors it never
+    applies — the export block is the comparison's evidence."""
+    monkeypatch.setenv("AEGIS_TRAIL_R_MULT", "1.5")
+    try:
+        policy = ExitPolicy.from_env()  # model unset -> BINARY
+        assert policy.model == "binary"
+        assert policy.describe()["trail_r_mult"] is None
+    finally:
+        monkeypatch.delenv("AEGIS_TRAIL_R_MULT", raising=False)
+
+
+def test_rejects_non_positive_r_mult():
+    with pytest.raises(ExitPolicyError):
+        ExitPolicy.managed(trail_r_mult=0.0)
+
+
+def test_the_trail_never_tightens_inside_the_fee_wall():
+    """The floor: a trailed stop closer to price than the fee wall
+    leaves remaining risk smaller than the round-trip fee — every
+    later stop-out pays more to exit than the distance it protected.
+
+    XRP geometry: close 1.49, floor 0.472% -> 0.00703. An ATR trail
+    of 1.2 x 0.001 = 0.0012 would sit INSIDE the wall; the floor must
+    widen it.
+    """
+    from decision.risk.fee_wall import min_stop_fraction
+
+    floor_fraction = min_stop_fraction()
+    policy = ExitPolicy.managed(trail_atr_mult=1.2)
+    close = 1.49
+    trailed = policy.managed_stop(
+        side="BUY", entry=close, close=close,
+        current_stop=close * (1 - floor_fraction * 3),
+        atr=0.001, initial_risk=close * floor_fraction * 2,
+    )
+    assert trailed is not None
+    distance = close - trailed
+    assert distance >= floor_fraction * close - 1e-12, (
+        f"trail sat {distance / close * 100:.4f}% from price, "
+        f"inside the {floor_fraction * 100:.4f}% fee wall"
+    )
+
+
+def test_the_fee_floor_can_only_widen_never_shorten():
+    """A trail already outside the wall is untouched by it — the floor
+    is a floor, not a new trail distance."""
+    policy = ExitPolicy.managed(trail_atr_mult=1.2)
+    # close 100, ATR 1.0 -> trail distance 1.2 (1.2% >> 0.472% wall)
+    without_floor = policy.managed_stop(
+        side="BUY", entry=100.0, close=100.0,
+        current_stop=97.0, atr=1.0, initial_risk=2.0,
+    )
+    assert without_floor == pytest.approx(98.8)
+
+
+def test_the_floor_never_moves_the_break_even_rule():
+    """Break-even is a level, not a distance: a wide trail that sits
+    BELOW entry must not drag the break-even stop down with it — the
+    floor changes trail DISTANCES only, never the break-even level."""
+    policy = ExitPolicy.managed(trail_atr_mult=1.2)
+    stop = policy.managed_stop(
+        side="BUY", entry=100.0, close=103.0,
+        current_stop=99.0, atr=5.0, initial_risk=1.0,
+    )
+    # Trail distance would be 6.0 -> trailed 97.0 (below entry).
+    # Break-even (+1R of the 1.0 risk) fired at close 103 and puts
+    # the stop ON entry; the looser trailed 97.0 must not win.
+    assert stop == pytest.approx(100.0)
+
+
+def test_describe_records_the_fee_floor_for_managed_runs():
+    block = ExitPolicy.managed().describe()
+    assert block["trail_fee_floor_fraction"] is not None
+    assert block["trail_fee_floor_fraction"] > 0
+    # Binary exports must not claim a floor they never apply.
+    assert ExitPolicy.binary().describe()[
+        "trail_fee_floor_fraction"
+    ] is None
