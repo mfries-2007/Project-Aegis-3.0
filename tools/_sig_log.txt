@@ -1,6 +1,0 @@
-candles 6000
-built AnalysisService
-analysis keys ['analysis', 'decision', 'indicators', 'price', 'snapshot']
-symbol in analysis None
-indicators present True
-structure present False

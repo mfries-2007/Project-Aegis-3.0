@@ -403,6 +403,46 @@ STRATEGY_CONFIG = {
     },
     "DOGEUSD": {
         "enabled": list(DEFAULT_ENABLED_STRATEGIES),
+        # 2026-10-11 ROUND-10 RETIREMENT: MACD Momentum and Order Block off
+        # DOGE, BOTH modes. Measured on the 2026-10-11 engine exports
+        # (data/backtests/DOGEUSD_{SWING,SCALP}_latest.json):
+        #
+        #   strategy        SWING                          SCALP
+        #   MACD Momentum    n=29 PF 0.621 net -3.812      n=37 PF 0.665 net -5.044
+        #   Order Block      n=58 PF 0.644 net -6.837      n=34 PF 0.793 net -2.517
+        #
+        # n=66 and n=92 combined, PF below 1.0 in BOTH modes for both, and
+        # the sign never flips. Each clears MIN_SAMPLE_FOR_VERDICT (20) in
+        # each mode SEPARATELY -- the bar the SOL Donchian retirement met
+        # (n=73, PF 0.62-0.70, same two-mode agreement).
+        #
+        # They are also the entire loss. DOGE SWING's gross PnL is -0.851
+        # against a 7.325 fee bill, so fees are 90% of the damage; these
+        # two contribute -5.323 of that gross AND pay 5.297 of those fees.
+        # The three strategies that traded and were gross-positive
+        # (Donchian, ADX Pullback, FVG) are +4.472 gross / +2.444 net.
+        # Removing these two takes SWING -8.172 -> +2.444 (n=51) and
+        # SCALP -5.182 -> +2.378 (n=52).
+        #
+        # ROSTER SURGERY, NOT PARAMETER TIGHTENING: the 2026-10-09 XRP
+        # Momentum note already established that raising min_confidence on
+        # a losing signal "only shrinks the sample without improving it" --
+        # its winning and losing trades carry overlapping confidence.
+        #
+        # CAVEAT that travels with this: those post-cut figures are
+        # in-sample (the losers were identified on the same window that
+        # shows them losing). The two-mode agreement is what lifts it above
+        # pure curve-fitting. Re-run both legs and read the new
+        # expectancy_ci before allocating capital -- docs/DOGE_ENGINE_
+        # VERDICT_AND_CORPUS_REBUILD_2026_10_11.md step 2.
+        #
+        # `enabled` and `min_confidence` keep both entries so a future
+        # repair round can re-enable them with fresh geometry without
+        # re-tuning from scratch (same pattern as RETIRED_STRATEGIES).
+        "mode_disabled": {
+            "SCALP": ["MACD Momentum", "Order Block"],
+            "SWING": ["MACD Momentum", "Order Block"],
+        },
         "min_confidence": {
             "MACD Momentum": 70,
             "Donchian Breakout": 75,

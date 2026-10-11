@@ -51,6 +51,7 @@ from strategy.eth.roster_files import (
 from strategy.eth.squeeze_breakout import ETHSqueezeBreakout
 from strategy.eth.vwap_band_scalp import ETHVWAPBandScalp
 
+from strategy.xrp.donchian import XRPDonchianBreakout
 from strategy.xrp.order_block import XRPOrderBlock
 from strategy.xrp.roster_files import (
     XRPBreakout,
@@ -92,6 +93,10 @@ SYMBOL_STRATEGY_CLASSES = {
         XRPOrderBlock,
         XRPBreakout,
         XRPMomentum,
+        # 2026-10-10: the measured Donchian (channel 34, wall 0.472%).
+        # Sits in the roster so the engine legs can trade it; whether it
+        # STAYS is the pre-registered gate's call, not this comment's.
+        XRPDonchianBreakout,
         XRPFVG,
         XRPADXPullback,
         XRPCHOCH,

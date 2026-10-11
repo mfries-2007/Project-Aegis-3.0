@@ -78,28 +78,47 @@ DEFAULT_SYMBOLS = ("BTCUSD", "ETHUSD", "SOLUSD", "DOGEUSD", "XRPUSD", "PAXGUSD")
 # single easiest way to lose the account, so `--require-positive`
 # starts from this set rather than from every symbol.
 #
+# This set is a NECESSARY condition, not a sufficient one: symbol_allowed()
+# also re-reads the cell's own export via _cell_export_positive(), so the
+# copy below can only ever narrow what trades, never widen it.
+#
 # 2026-10-10: XRP cells added. They were MISSING while being the only
 # cells the account can trade (XRP lot 1.0 at 100x is the sole
 # sub-$5 instrument), so `--require-positive` runs skipped XRPUSD
 # outright as "cell_not_measured_positive" — the entry gate starved
 # upstream of every strategy gate, which is exactly the reported
 # symptom (signals clear the confidence floor, execution_ready stays
-# 0). Both cells are net-positive in the current latest exports
-# (binary model, 43,201-candle window):
-#     SWING +46.48 net, PF 1.81, n=35
-#     SCALP  +1.99 net, PF 1.03, n=44  (marginal — weakest cell here;
-#                                       kept because it is measured
-#                                       positive, retired if it isn't)
+# 0). As of the 2026-10-11 fresh binary export (same 43,201-candle
+# window; fee basis = Delta list taker 0.05% + 18% GST = 0.059%/side,
+# taker/taker, binary exits):
+#     SWING +35.24 net, PF 1.50, n=38, WR 44.74%   (still positive)
+#     SCALP -14.44 net, PF 0.81, n=43, WR 27.91%   (NET-NEGATIVE ->
+#         retired 2026-10-11. Fee share of move = 694%: SCALP is
+#         trading a cost wall it cannot clear, and the 2026-10-10
+#         +1.99 / PF 1.03 reading was noise around zero, not edge.)
 MEASURED_POSITIVE_CELLS = frozenset(
     {
         ("SOLUSD", "SCALP"),     # +9.41 net, n=106
-        ("DOGEUSD", "SWING"),    # +3.00 net, n=73
-        ("BTCUSD", "SWING"),     # +2.62 net, n=42
         ("ETHUSD", "SWING"),     # +4.06 net, n=18  (n<30: weak evidence)
-        ("XRPUSD", "SWING"),     # +46.48 net, PF 1.81, n=35
-        ("XRPUSD", "SCALP"),     # +1.99 net, PF 1.03, n=44 (marginal)
+        ("XRPUSD", "SWING"),     # +35.24 net, PF 1.50, n=38 (2026-10-11)
     }
 )
+
+# 2026-10-11: BTCUSD SWING and DOGEUSD SWING retired from this set, and the
+# reason the set could not be trusted on its own.
+#
+# Both were still listed as positives ("+2.62 net, n=42" and "+3.00 net,
+# n=73") while their OWN exports -- the files this comment has always
+# claimed the set is derived from -- read the opposite on the 2026-10-11
+# re-run of the same window:
+#
+#     DOGEUSD SWING   expectancy -0.0592  n=138  P(exp <= 0) = 0.878
+#     BTCUSD  SWING   expectancy -0.0525  n=46   P(exp <= 0) = 0.615
+#
+# Nothing re-read those files, so --require-positive kept approving both.
+# Retiring them fixes TODAY's approvals; _cell_export_positive() is what
+# stops the NEXT drift from passing unnoticed, because a hand-maintained
+# copy of a measured fact will always eventually rot.
 
 MODES = ("shadow", "demo", "collection")
 
@@ -292,6 +311,35 @@ def log_event(row):
         pass
 
 
+def _cell_export_positive(symbol, mode_name):
+    """Does this cell's OWN backtest export still say the edge is positive?
+
+    True  -> export readable and expectancy > 0
+    False -> export readable and expectancy <= 0
+    None  -> export missing or unreadable: UNKNOWN
+
+    The caller must treat None as a refusal. A gate whose whole job is
+    "do not trade the losers" has no safe default when it cannot tell; it
+    fails the same way check_halt() does -- closed, not open.
+
+    `expectancy > 0` is the entire test, deliberately. The set's documented
+    meaning is "cells with measured positive expectancy in
+    data/backtests/*_latest.json", so that is the quantity read. It does
+    NOT additionally require `sufficient`: ETHUSD SWING is n=19 against a
+    30-trade floor and the operator kept it knowingly, so the sample bar
+    stays an operator decision instead of being smuggled in here.
+    """
+    path = DATA_DIR / "backtests" / f"{symbol}_{mode_name}_latest.json"
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    expectancy = (payload.get("expectancy_ci") or {}).get("expectancy")
+    if not isinstance(expectancy, (int, float)) or isinstance(expectancy, bool):
+        return None
+    return expectancy > 0
+
+
 class AutopilotRun:
     """One unattended pass over the roster."""
 
@@ -329,8 +377,16 @@ class AutopilotRun:
         """Is this cell tradeable under the run's policy?"""
         if symbol not in self.symbols:
             return False, "not_in_roster"
-        if self.require_positive and (symbol, mode_name) not in MEASURED_POSITIVE_CELLS:
-            return False, "cell_not_measured_positive"
+        if self.require_positive:
+            if (symbol, mode_name) not in MEASURED_POSITIVE_CELLS:
+                return False, "cell_not_measured_positive"
+            # Re-read the export the set claims to summarise. `verdict is
+            # None` is "could not read it", and unknown refuses.
+            verdict = _cell_export_positive(symbol, mode_name)
+            if verdict is None:
+                return False, "backtest_export_unreadable"
+            if not verdict:
+                return False, "backtest_export_non_positive"
         return True, ""
 
     def check_halt(self, balance=None):

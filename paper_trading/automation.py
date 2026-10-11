@@ -157,6 +157,25 @@ def _improves_stop(side, new_stop, current_stop):
     return new_stop > current_stop if side == "BUY" else new_stop < current_stop
 
 
+def _improves_target(side, new_target, current_target):
+    """True when the new take-profit EXTENDS the runner's room.
+
+    The trailing target mirrors the trailing stop but moves the other
+    way: it widens the target (BUY: higher, SELL: lower) so a position
+    that has already earned its activation multiple is not capped by a
+    target set at entry. A target that would move closer to price is a
+    profit-take, not a trail, and is refused.
+    """
+    try:
+        new_target = float(new_target)
+        current_target = float(current_target)
+    except (TypeError, ValueError):
+        return False
+    if new_target <= 0:
+        return False
+    return new_target > current_target if side == "BUY" else new_target < current_target
+
+
 def _on_profit_side(side, level, entry):
     """True when ``level`` is on the PROFIT side of the position's
     entry, i.e. an exit there realises a gain."""
@@ -695,6 +714,24 @@ class PaperAutomation:
                     self.last_action = f"stop trailed to {trailing}"
                 except (RuntimeError, ValueError) as error:
                     self.last_action = f"trail rejected: {error}"
+
+        # 4. Trailing take-profit (only ever EXTENDS the target).
+        #    Positions are not capped by the target set at entry: once a
+        #    trade has earned the activation multiple the target trails
+        #    the running extreme, which is what the operator asked for on
+        #    2026-10-09 — busy exits inside a fixed window have low win
+        #    probability, so the trade is left room to work.
+        trailing_tp = decision.get("trailing_take_profit")
+        if trailing_tp is not None:
+            current = self.paper.engine.positions.get(symbol)
+            if current is not None and _improves_target(
+                side, trailing_tp, current.take_profit
+            ):
+                try:
+                    self.paper.engine.trail_target(symbol, float(trailing_tp))
+                    self.last_action = f"target trailed to {trailing_tp}"
+                except (RuntimeError, ValueError) as error:
+                    self.last_action = f"target trail rejected: {error}"
 
         return self.paper.engine.positions.get(symbol)
 

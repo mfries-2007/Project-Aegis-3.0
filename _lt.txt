@@ -1,0 +1,6 @@
+20:25:42  mode=demo             pairs=12 ready=0 entered=0 trades_today=0
+20:27:58  mode=demo             pairs=12 ready=0 entered=0 trades_today=0
+20:30:37  mode=demo             pairs=12 ready=0 entered=0 trades_today=0
+20:36:23  mode=demo             pairs=12 ready=0 entered=0 trades_today=0
+20:40:14  mode=demo+collection  pairs=12 ready=0 entered=0 trades_today=0
+20:40:41  mode=demo             pairs=12 ready=0 entered=0 trades_today=0

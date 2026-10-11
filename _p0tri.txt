@@ -1,0 +1,18 @@
+== ETHUSD ==
+  POS size=1 entry=2672.250000000000000000
+  FILL side=sell size=2 price=0.08613 at=2026-10-10T17:45:08
+  FILL side=buy size=1 price=111.259 at=2026-10-10T17:45:06
+  FILL side=sell size=2 price=83011.5 at=2026-10-10T16:37:46
+  FILL side=buy size=1 price=83022 at=2026-10-10T16:37:45
+== XRPUSD ==
+  POS size=1 entry=1.40900000
+  FILL side=sell size=2 price=0.08613 at=2026-10-10T17:45:08
+  FILL side=buy size=1 price=111.259 at=2026-10-10T17:45:06
+  FILL side=sell size=2 price=83011.5 at=2026-10-10T16:37:46
+  FILL side=buy size=1 price=83022 at=2026-10-10T16:37:45
+== PAXGUSD ==
+  POS size=1 entry=4144.330000000000000000
+  FILL side=sell size=2 price=0.08613 at=2026-10-10T17:45:08
+  FILL side=buy size=1 price=111.259 at=2026-10-10T17:45:06
+  FILL side=sell size=2 price=83011.5 at=2026-10-10T16:37:46
+  FILL side=buy size=1 price=83022 at=2026-10-10T16:37:45

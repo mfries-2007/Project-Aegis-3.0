@@ -1,0 +1,24 @@
+
+========================================================================
+EXECUTION-READY DIAGNOSIS — DOGEUSD SWING (balance 0.4)
+3000 candles, stride 4, 725 ticks analysed in 89.0s
+========================================================================
+
+DOWNSTREAM FUNNEL (first gate that consumed each tick)
+  stage                         count    share
+  -------------------------- -------- --------
+  no_valid_candidate              725   100.0%  ##################################################
+  verdict_not_grade                 0     0.0%  
+  confirmations_incomplete          0     0.0%  
+  liquidation_veto                  0     0.0%  
+  execution_ready                   0     0.0%  
+  analysis_error                    0     0.0%  
+  -------------------------- -------- --------
+  TOTAL                           725
+
+EXECUTION-READY ticks: 0
+
+VERDICT DISTRIBUTION (candidate.verdict across all ticks)
+      703  'NO TRADE'
+       22  'WATCH'
+

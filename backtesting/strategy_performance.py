@@ -10,10 +10,17 @@ class StrategyPerformance:
         result,
     ):
 
-        trades = result.get(
-            "completed_trades",
-            [],
+        engine_result = (
+            result.get("result")
+            if isinstance(result, dict)
+            and "result" in result
+            else result
         )
+        trades = (
+            engine_result.get("completed_trades")
+            if isinstance(engine_result, dict)
+            else result.get("completed_trades")
+        ) or []
 
         strategies = {}
 
@@ -21,7 +28,7 @@ class StrategyPerformance:
         # Build strategy statistics
         # -----------------------------------------------------
 
-        for trade in trades:
+        for trade in trades or []:
 
             strategy = trade.get(
                 "strategy",

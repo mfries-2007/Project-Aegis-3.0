@@ -1,0 +1,14 @@
+Traceback (most recent call last):
+  File "<frozen runpy>", line 203, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "E:\Project-Aegis 3.0 - Copy\tools\probe_bracket_flow.py", line 211, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "E:\Project-Aegis 3.0 - Copy\tools\probe_bracket_flow.py", line 79, in main
+    safety.arm("bracket-attach probe (demo funds)")
+    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Project-Aegis 3.0 - Copy\execution\safety.py", line 80, in arm
+    raise ExecutionBlocked(
+    ...<2 lines>...
+    )
+execution.safety.ExecutionBlocked: Cannot arm: AEGIS_EXEC_ARMED=1 must be set in the environment before arm() is called.

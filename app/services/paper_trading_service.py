@@ -36,6 +36,7 @@ class PaperTradingService:
         initial_balance: float = 10_000.0,
         fee_rate: float = TAKER_FEE_WITH_GST,
         storage_path: Optional[Path] = None,
+        max_margin_per_position: Optional[float] = None,
     ):
         storage = (
             PaperTradeStorage(storage_path)
@@ -46,6 +47,7 @@ class PaperTradingService:
             initial_balance=initial_balance,
             fee_rate=fee_rate,
             storage=storage,
+            max_margin_per_position=max_margin_per_position,
             # Realised-fee capture (2026-10-04). The engine cannot
             # import execution/ itself (Phase 12), so the writer is
             # injected HERE, at the one place that is allowed to know

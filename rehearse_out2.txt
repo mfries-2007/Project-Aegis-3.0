@@ -1,0 +1,21 @@
+=== AEGIS testnet rehearsal - 2026-10-10 09:06 UTC ===
+[PASS] resolve_testnet_environment: env=testnet base=https://cdn-ind.testnet.deltaex.org
+[PASS] arm_execution_safety: armed in-process
+[PASS] fetch_reference_price: reference=1.407 test_price=0.7035 tick=0.0001
+[FAIL] place_limit_order: No product_id mapped for 'XRPUSD' in testnet; order not sent.
+[FAIL] lookup_by_client_order_id: Delta Exchange HTTP 400: {"error":{"code":"order_not_found"},"success":false}: Delta Exchange HTTP 400: {"error":{"code":"order_not_found"},"success":false} (detail: Delta Exchange HTTP 400: {"error":{"code":"order_not_found"},"success":false})
+[FAIL] cancel_order: no order_id from placement - cancel unverifiable
+[FAIL] place_bracket_order (schema confirmation): No product_id mapped for 'XRPUSD' in testnet; order not sent.
+
+=== Summary ===
+PASS resolve_testnet_environment
+PASS arm_execution_safety
+PASS fetch_reference_price
+FAIL place_limit_order
+FAIL lookup_by_client_order_id
+FAIL cancel_order
+FAIL place_bracket_order (schema confirmation)
+
+3 passed, 4 failed. Audit: E:\Project-Aegis 3.0 - Copy\data\execution\audit.jsonl
+
+Kill-the-process test (manual, Phase 12 gate): place an order with this script WITHOUT the cancel step (comment it out), then kill this process - the resting order must be cancelled by the exchange deadman within the heartbeat interval.

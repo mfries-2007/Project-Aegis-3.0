@@ -1,0 +1,164 @@
+{
+  "candidate_path": "E:\\Project-Aegis 3.0 - Copy\\data\\backtests\\XRPUSD_SCALP_latest.json",
+  "metrics": {
+    "total_trades": 41,
+    "win_rate": 17.07,
+    "profit_factor": 0.2301,
+    "net_pnl": -22.1197167,
+    "gross_pnl": -8.42037999,
+    "total_fees": 13.66692045,
+    "fee_per_trade": 0.33333952,
+    "fee_share_of_move": 162.31,
+    "max_drawdown": 22.1197167,
+    "expectancy": -0.53950529,
+    "turnover": 231.6427,
+    "symbol": "XRPUSD",
+    "mode": "SCALP",
+    "candles": 43201,
+    "exit_model": "managed",
+    "trail_atr_mult": 3.0,
+    "breakeven_at_r": 1.5,
+    "partial_fractions": [
+      1.0
+    ],
+    "round_trip_rate": 0.00118,
+    "candle_hash": "4e31ccf84a1658b25576b8a3c0584c399bdde1900d6afcba588be397e7cc8f93",
+    "code_fingerprint": "e468040b+dirty@c17920fb",
+    "experiment_id": "f312790792c94b6e93c5fa66f2b975e1",
+    "expectancy_ci_lower": -0.7768679062256098,
+    "expectancy_ci_upper": -0.28813516568292696,
+    "prob_expectancy_leq_zero": 0.9999,
+    "strategies": {
+      "XRP Order Block": {
+        "trades": 41,
+        "win_rate": 17.073170731707318,
+        "profit_factor": 0.2301,
+        "pnl": -22.1197167,
+        "fees": 13.666920449987542
+      }
+    }
+  },
+  "baseline_path": "E:\\Project-Aegis 3.0 - Copy\\data\\backtests\\XRPUSD_SCALP_binary_2026-10-09.json",
+  "baseline_metrics": {
+    "total_trades": 66,
+    "win_rate": 31.82,
+    "profit_factor": 1.051,
+    "net_pnl": 6.40767351,
+    "gross_pnl": 35.25852081,
+    "total_fees": 28.62276039,
+    "fee_per_trade": 0.43367819,
+    "fee_share_of_move": 81.18,
+    "max_drawdown": 47.72166122,
+    "expectancy": 0.09708596,
+    "turnover": 485.1315,
+    "symbol": "XRPUSD",
+    "mode": "SCALP",
+    "candles": 43201,
+    "exit_model": "binary",
+    "trail_atr_mult": null,
+    "breakeven_at_r": null,
+    "partial_fractions": null,
+    "round_trip_rate": 0.00118,
+    "candle_hash": "8b1ffadc26ec13117138f219b4e47776d7e42cdb631cdb522f3aeba1f9923dd3",
+    "code_fingerprint": "e468040b+dirty@ffad148d",
+    "experiment_id": "d17dfa03c237431eb125bf94ce40ccb1",
+    "expectancy_ci_lower": -0.8788970001136358,
+    "expectancy_ci_upper": 1.153309835821969,
+    "prob_expectancy_leq_zero": 0.4378,
+    "strategies": {
+      "XRP Momentum": {
+        "trades": 39,
+        "win_rate": 28.205128205128204,
+        "profit_factor": 0.888,
+        "pnl": -8.730276800000004,
+        "fees": 16.585232542337202
+      },
+      "XRP Order Block": {
+        "trades": 27,
+        "win_rate": 37.03703703703704,
+        "profit_factor": 1.3168,
+        "pnl": 15.13795031,
+        "fees": 12.03752784817452
+      }
+    }
+  },
+  "baseline_deltas": [
+    {
+      "metric": "trades",
+      "baseline": 66,
+      "candidate": 41,
+      "change": -25.0,
+      "better": null
+    },
+    {
+      "metric": "win rate %",
+      "baseline": 31.82,
+      "candidate": 17.07,
+      "change": -14.75,
+      "better": false
+    },
+    {
+      "metric": "profit factor",
+      "baseline": 1.051,
+      "candidate": 0.2301,
+      "change": -0.8209,
+      "better": false
+    },
+    {
+      "metric": "net",
+      "baseline": 6.40767351,
+      "candidate": -22.1197167,
+      "change": -28.52739021,
+      "better": false
+    },
+    {
+      "metric": "gross",
+      "baseline": 35.25852081,
+      "candidate": -8.42037999,
+      "change": -43.6789008,
+      "better": false
+    },
+    {
+      "metric": "fees",
+      "baseline": 28.62276039,
+      "candidate": 13.66692045,
+      "change": -14.95583994,
+      "better": true
+    },
+    {
+      "metric": "fee/trade",
+      "baseline": 0.43367819,
+      "candidate": 0.33333952,
+      "change": -0.10033867000000002,
+      "better": true
+    },
+    {
+      "metric": "fee share %",
+      "baseline": 81.18,
+      "candidate": 162.31,
+      "change": 81.13,
+      "better": false
+    },
+    {
+      "metric": "max DD",
+      "baseline": 47.72166122,
+      "candidate": 22.1197167,
+      "change": -25.60194452,
+      "better": true
+    },
+    {
+      "metric": "expectancy",
+      "baseline": 0.09708596,
+      "candidate": -0.53950529,
+      "change": -0.63659125,
+      "better": false
+    },
+    {
+      "metric": "turnover x",
+      "baseline": 485.1315,
+      "candidate": 231.6427,
+      "change": -253.48880000000003,
+      "better": true
+    }
+  ]
+}

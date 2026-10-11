@@ -133,6 +133,12 @@ def boot_execution_mode():
 def apply_boot_execution_mode():
     """Boot into AEGIS_BOOT_EXECUTION_MODE and arm that mode's automation.
 
+    Runs the pre-mortem boot health gate first (docs/PREMORTEM_XRP_REAL_MONEY_2026_10_08.md
+    §five checks worth wiring first): the five cheapest checks that catch the most money for
+    the least work. The gate is non-blocking by default — it prints a one-line verdict
+    and returns per-check results — but quarantine>0 and margin_cap>25% hard-fail the boot
+    because those are lost-money and blown-account conditions respectively.
+
     Returns a note, or None when no boot mode was requested. Never
     raises: a failure here must leave the app usable, just unarmed.
     """
@@ -140,6 +146,21 @@ def apply_boot_execution_mode():
     if mode is None:
         return None
     try:
+        # ---- pre-mortem boot health gate ----
+        from app.services.boot_health_gate import run_boot_health_gate
+
+        gate = run_boot_health_gate()
+        if gate.get("hard_fail"):
+            reason = gate.get("hard_fail_reason", "boot health gate failed")
+            print()
+            print("=" * 60)
+            print("[BOOT HEALTH GATE] HARD FAIL:", reason)
+            print("=" * 60)
+            print()
+            import sys
+            print("[BOOT] hard-fail boot — exiting to keep the operator from running with a quarantined position.")
+            sys.exit(1)
+
         if execution_safety_service.is_engaged():
             return (
                 f"boot mode {mode} NOT applied: kill switch engaged"

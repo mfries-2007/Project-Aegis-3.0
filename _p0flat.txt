@@ -1,0 +1,8 @@
+env=testnet
+BTCUSD: already flat
+ETHUSD: CLOSE-FAILED Delta Exchange HTTP 400: {"error":{"code":"no_position_for_reduce_only"},"success":false}: Delta Exchange HTTP 400: {"error":{"code":"no_position_for_reduce_onl
+SOLUSD: CLOSED {'action': 'place_market_order', 'client_order_id': 'AEGIS-CLOSE-6aca799d-2cae82', 'order_id': 2175045595, 'state': 'closed', 'raw': {'meta': {}, 'success': Tru
+DOGEUSD: CLOSED {'action': 'place_market_order', 'client_order_id': 'AEGIS-CLOSE-6aca799f-ba923b', 'order_id': 2175045600, 'state': 'closed', 'raw': {'meta': {}, 'success': Tru
+XRPUSD: CLOSE-FAILED Delta Exchange HTTP 400: {"error":{"code":"no_position_for_reduce_only"},"success":false}: Delta Exchange HTTP 400: {"error":{"code":"no_position_for_reduce_onl
+PAXGUSD: CLOSE-FAILED Delta Exchange HTTP 400: {"error":{"code":"no_position_for_reduce_only"},"success":false}: Delta Exchange HTTP 400: {"error":{"code":"no_position_for_reduce_onl
+REMAINING: ['ETHUSD', 'XRPUSD', 'PAXGUSD']

@@ -22,6 +22,12 @@ A/B a trailing stop when the backtest has no trailing stop.
                                what every historical export measured.
     AEGIS_EXIT_MODEL=managed  trailing + break-even + partial ladder,
                                evaluated candle-by-candle.
+    AEGIS_MANAGED_TP_TRAIL=1       (opt-in, managed only) trailing
+                               take-profit: the target tracks price
+                               once the trade has earned +1.5R of its
+                               initial risk, the same rule the demo and
+                               paper management layers use
+                               (decision/risk/adaptive_trailing).
 
 ``binary`` is the default and must stay that way. Nine rounds of
 evidence in data/backtests/ and docs/ROUND_CHANGES.md were collected
@@ -55,6 +61,7 @@ VALID_MODELS = (BINARY, MANAGED)
 DEFAULT_MODEL = BINARY
 
 MODEL_ENV = "AEGIS_EXIT_MODEL"
+MANAGED_TP_TRAIL_ENV = "AEGIS_MANAGED_TP_TRAIL"
 
 # Managed-parameter env knobs (2026-10-09). The MODEL is chosen by
 # AEGIS_EXIT_MODEL; these address the three managed parameters so a
@@ -170,6 +177,34 @@ def normalize_model(model=None, default=DEFAULT_MODEL):
     """Validate an explicit model, falling back to the environment."""
     if model is None:
         return current_model(default)
+    if model not in VALID_MODELS:
+        raise ExitPolicyError(
+            f"model={model!r} must be one of {VALID_MODELS}"
+        )
+    return model
+
+
+def normalize_boolean_or(instance, value):
+    """Coerce a managed-tp-trail flag for ExitPolicy.__init__.
+
+    Accepts None/False/True/'0'/'1'/'off'/'on'/'false'/'true' and any
+    string or bytes that looks like one of those after strip/lower. The
+    first positional arg is the instance whose managed_tp_trail attribute
+    this helper is wiring, so callers can keep the ``self`` form without
+    importing a separate coerce helper.
+    """
+    if value is None or value is False:
+        return False
+    if value is True:
+        return True
+    raw = str(value).strip().lower()
+    if raw in ("", "0", "off", "false", "no"):
+        return False
+    if raw in ("1", "on", "true", "yes"):
+        return True
+    raise ExitPolicyError(
+        f"managed_tp_trail={value!r} is not a recognised boolean-ish value"
+    )
     value = str(model).strip().lower()
     if value not in VALID_MODELS:
         raise ExitPolicyError(
@@ -236,6 +271,9 @@ class ExitPolicy:
     with it.
     """
 
+    DEFAULT_TP_TRAIL_ACTIVATION_R_MULT = 1.0
+    DEFAULT_TP_TRAIL_FRACTION = 0.5
+
     def __init__(
         self,
         model=None,
@@ -243,6 +281,7 @@ class ExitPolicy:
         trail_r_mult=DEFAULT_TRAIL_R_MULT,
         breakeven_at_r=DEFAULT_BREAKEVEN_AT_R,
         partial_fractions=DEFAULT_PARTIAL_FRACTIONS,
+        managed_tp_trail=None,
     ):
         self.model = normalize_model(model)
         self.trail_atr_mult = float(trail_atr_mult)
@@ -268,6 +307,25 @@ class ExitPolicy:
                 f"{partial_fractions}"
             )
         self.partial_fractions = partial_fractions
+        self.managed_tp_trail = normalize_boolean_or(self, managed_tp_trail)
+        # Fail-closed: the engine-side TP trail cannot be less safe than
+        # the live path's adaptive_tp trail it is meant to mirror
+        # (decision.risk.adaptive_trailing). The live path's property
+        # stands at default TP_TRAIL_ACTIVATION_R_MULT=1.5 and
+        # TP_TRAIL_ACTIVATION_R_MULT=0.005; this module uses those same
+        # tighter defaults:
+        #   TP_TRAIL_ACTIVATION_R_MULT_MIN = 0.005
+        #   TP_TRAIL_ACTIVATION_R_MULT_DEFAULT = figure * TP_TRAIL_ACTIVATION_R_MULT
+        _TP_TRAIL_ACTIVATION_R_MULT_MINIMUM = (
+            1.0 * 0.005
+            if self.managed_tp_trail else None
+        )
+        if self.managed_tp_trail and self.model == MANAGED:
+            if not (self.trail_tp_activation_r_mult or 0) >= _TP_TRAIL_ACTIVATION_R_MULT_MINIMUM:
+                raise ExitPolicyError(
+                    "managed_tp_trail can't pass below "
+                    f"{_TP_TRAIL_ACTIVATION_R_MULT_MINIMUM=}"
+                )
 
     # ---------------------------------------------------------
     # Construction helpers
@@ -331,9 +389,23 @@ class ExitPolicy:
                 list(self.partial_fractions)
                 if self.model == MANAGED
                 else None
+            ),            "managed_tp_trail": (
+                self.managed_tp_trail
+                if self.model == MANAGED
+                else None
             ),
+            "trail_tp_activation_r_mult": (
+    self.trail_tp_activation_r_mult
+    if self.model == MANAGED and self.managed_tp_trail
+    else None
+),
             "exit_policy_source": "decision.exit_policy",
             "exit_model_env": MODEL_ENV,
+            "managed_tp_trail_fraction_": (
+                self.managed_tp_trail
+                if self.model == MANAGED
+                else None
+            ),
         }
 
     def label(self):

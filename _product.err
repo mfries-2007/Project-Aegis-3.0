@@ -1,0 +1,16 @@
+Traceback (most recent call last):
+  File "<frozen runpy>", line 203, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "E:\Project-Aegis 3.0 - Copy\tools\_product_id_proof.py", line 53, in <module>
+    raise SystemExit(main())
+                     ~~~~^^
+  File "E:\Project-Aegis 3.0 - Copy\tools\_product_id_proof.py", line 27, in main
+    mg = OrderManager(ExecutionSafety(), env="testnet")
+  File "E:\Project-Aegis 3.0 - Copy\execution\order_manager.py", line 180, in __init__
+    self.environment = resolve_environment(env)
+                       ~~~~~~~~~~~~~~~~~~~^^^^^
+  File "E:\Project-Aegis 3.0 - Copy\execution\config.py", line 98, in resolve_environment
+    raise ExecutionConfigError(
+    ...<2 lines>...
+    )
+execution.config.ExecutionConfigError: Testnet credentials missing: set DELTA_TESTNET_API_KEY and DELTA_TESTNET_API_SECRET (demo-account API keys).

@@ -1,0 +1,32 @@
+Traceback (most recent call last):
+  File "E:\Project-Aegis 3.0 - Copy\exchange\client.py", line 274, in _parse
+    request.raise_for_status()
+    ~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\HP\AppData\Roaming\Python\Python314\site-packages\requests\models.py", line 1167, in raise_for_status
+    raise HTTPError(http_error_msg, response=self)
+requests.exceptions.HTTPError: 400 Client Error: Bad Request for url: https://cdn-ind.testnet.deltaex.org/v2/positions
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "<frozen runpy>", line 203, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "E:\Project-Aegis 3.0 - Copy\tools\probe_bracket_flow.py", line 211, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "E:\Project-Aegis 3.0 - Copy\tools\probe_bracket_flow.py", line 110, in main
+    position = _read_position(client, args.symbol)
+  File "E:\Project-Aegis 3.0 - Copy\tools\probe_bracket_flow.py", line 52, in _read_position
+    payload = client.get("/v2/positions") or {}
+              ~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "E:\Project-Aegis 3.0 - Copy\exchange\client.py", line 313, in get
+    return self._request("GET", path, params=params)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Project-Aegis 3.0 - Copy\exchange\client.py", line 252, in _request
+    return self._parse(request)
+           ~~~~~~~~~~~^^^^^^^^^
+  File "E:\Project-Aegis 3.0 - Copy\exchange\client.py", line 276, in _parse
+    raise RuntimeError(
+        f"Delta Exchange HTTP {request.status_code}: {request.text[:500]}"
+    ) from exc
+RuntimeError: Delta Exchange HTTP 400: {"error":{"code":"bad_schema","context":{"schema_errors":[{"code":"validation_error","message":"one out of product_id or underlying_asset_symbol is required","param":"product_id"},{"code":"validation_error","message":"one out of product_id or underlying_asset_symbol is required","param":"underlying_asset_symbol"}]}},"success":false}

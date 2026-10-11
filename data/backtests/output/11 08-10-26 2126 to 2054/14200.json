@@ -1,0 +1,1 @@
+{"status": "failed", "symbol": "XRPUSD", "mode": "SCALP", "pid": 14200, "analyzed": 0, "total": 0, "percent": null, "trades": 0, "balance": null, "eta_seconds": null, "elapsed_seconds": 0.0, "updated_at": "2026-10-09T15:07:32", "seq": 1, "error": "patched_engine_run() missing 1 required positional argument: 'self'"}

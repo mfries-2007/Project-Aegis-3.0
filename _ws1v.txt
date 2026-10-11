@@ -1,0 +1,43 @@
+collection_mode=True
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+== SOLUSD|SCALP (n=400) ==
+   {"cand_valid": false, "cand_reasons": ["Strategy invalid", "Strategy direction unavailable", "Trade filter rejected candidate", "Account projection invalid"], "verdict": "NO TRADE", "confirmations": {"trigger": false, "volume": true, "mtf": false}, "cand_ready": false, "payload_ready": false, "payload_side": null, "payload_strategy": "None", "payload_conf": 49, "decision_conf": 49}
+== DOGEUSD|SWING (n=400) ==
+   {"cand_valid": false, "cand_reasons": ["Strategy invalid", "Strategy direction unavailable", "Trade filter rejected candidate", "Account projection invalid"], "verdict": "NO TRADE", "confirmations": {"trigger": false, "volume": false, "mtf": false}, "cand_ready": false, "payload_ready": false, "payload_side": null, "payload_strategy": "None", "payload_conf": 47, "decision_conf": 47}
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+== BTCUSD|SWING (n=400) ==
+   {"cand_valid": false, "cand_reasons": ["Strategy invalid", "Strategy direction unavailable", "Trade filter rejected candidate", "Account projection invalid"], "verdict": "NO TRADE", "confirmations": {"trigger": false, "volume": false, "mtf": false}, "cand_ready": false, "payload_ready": false, "payload_side": null, "payload_strategy": "None", "payload_conf": 53, "decision_conf": 53}
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+== ETHUSD|SWING (n=400) ==
+   {"cand_valid": false, "cand_reasons": ["Strategy invalid", "Strategy direction unavailable", "Trade filter rejected candidate", "Account projection invalid"], "verdict": "NO TRADE", "confirmations": {"trigger": false, "volume": true, "mtf": false}, "cand_ready": false, "payload_ready": false, "payload_side": null, "payload_strategy": "None", "payload_conf": 55, "decision_conf": 55}
+done in 7.6s

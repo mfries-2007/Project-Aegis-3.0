@@ -1,0 +1,21 @@
+=== AEGIS testnet rehearsal - 2026-10-10 09:17 UTC ===
+[PASS] resolve_testnet_environment: env=testnet base=https://cdn-ind.testnet.deltaex.org
+[PASS] arm_execution_safety: armed in-process
+[PASS] fetch_reference_price: reference=1.4095 test_price=0.7047 tick=0.0001
+[PASS] place_limit_order: order_id=2175011833 state=open oid=AEGIS-REHEAR-6aca02a3-5837a1
+[PASS] lookup_by_client_order_id: lookup returned 1434 chars of state
+[PASS] cancel_order: cancel acknowledged: {'success': True, 'result': {'bracket_stop_loss_price': None, 'quote_size': None
+[FAIL] place_bracket_order (schema confirmation): Delta Exchange HTTP 400: {"error":{"code":"no_open_position"},"success":false}: Delta Exchange HTTP 400: {"error":{"code":"no_open_position"},"success":false} (detail: Delta Exchange HTTP 400: {"error":{"code":"no_open_position"},"success":false})
+
+=== Summary ===
+PASS resolve_testnet_environment
+PASS arm_execution_safety
+PASS fetch_reference_price
+PASS place_limit_order
+PASS lookup_by_client_order_id
+PASS cancel_order
+FAIL place_bracket_order (schema confirmation)
+
+6 passed, 1 failed. Audit: E:\Project-Aegis 3.0 - Copy\data\execution\audit.jsonl
+
+Kill-the-process test (manual, Phase 12 gate): place an order with this script WITHOUT the cancel step (comment it out), then kill this process - the resting order must be cancelled by the exchange deadman within the heartbeat interval.

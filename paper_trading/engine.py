@@ -106,6 +106,7 @@ class PaperTradingEngine:
         maker_fee_rate: Optional[float] = None,
         fee_capture_open: Optional[Callable] = None,
         fee_capture_close: Optional[Callable] = None,
+        max_margin_per_position: Optional[float] = None,
     ):
         if initial_balance <= 0:
             raise ValueError("initial_balance must be positive")
@@ -113,6 +114,13 @@ class PaperTradingEngine:
             raise ValueError("fee_rate cannot be negative")
         if maker_fee_rate is not None and maker_fee_rate < 0:
             raise ValueError("maker_fee_rate cannot be negative")
+        if (
+            max_margin_per_position is not None
+            and max_margin_per_position <= 0
+        ):
+            raise ValueError(
+                "max_margin_per_position must be positive when set"
+            )
         self.initial_balance = float(initial_balance)
         self.balance = float(initial_balance)
         # fee_rate=None means "use the per-symbol exchange rate from
@@ -124,6 +132,13 @@ class PaperTradingEngine:
         self.maker_fee_rate = (
             None if maker_fee_rate is None else float(maker_fee_rate)
         )
+        # Per-trade margin cap (2026-10-08): a single open position may
+        # not reserve more than this much of the account, so one absurd
+        # quantity cannot strand the entire balance. None = no cap
+        # (pre-2026-10-08 behaviour). Set explicitly by the service for
+        # the real-money run; backtest/replay/tests pass None unless
+        # they specifically probe the cap.
+        self.max_margin_per_position = max_margin_per_position
         self.storage = storage or PaperTradeStorage()
         self.positions: Dict[str, PaperPosition] = {}
         self.prices: Dict[str, float] = {}
@@ -150,6 +165,11 @@ class PaperTradingEngine:
         if position.symbol in self.positions:
             raise ValueError(f"an open position already exists for {position.symbol}")
         margin = position.entry_price * position.quantity / position.leverage
+        if self.max_margin_per_position is not None and margin > self.max_margin_per_position:
+            raise ValueError(
+                f"margin {margin:.4f} exceeds per-trade cap "
+                f"{self.max_margin_per_position:.4f}"
+            )
         if margin > self.available_margin():
             raise ValueError("insufficient available margin")
         self.positions[position.symbol] = position
@@ -218,13 +238,43 @@ class PaperTradingEngine:
                 "candidate source must be PAPER_MANUAL or PAPER_SYSTEM"
             )
         candidate_metadata["source"] = source
+
+        # ---- Pre-persist bracket-geometry guard ----
+        # Reject a candidate whose stop/target geometry is already unreachable
+        # at open time, so the orphan-row class is prevented at write time rather
+        # than only reconciled after the fact by _recover(). The model's
+        # __post_init__ also enforces this, but the error from the dataclass is
+        # generic; this check gives a domain message and is the documented
+        # first-class guard for the candidate path.
+        #
+        # "Unreachable" means: (a) the stop is at or past the target in the
+        # losing direction (an inverted or already-trailed-past-target bracket),
+        # or (b) the levels fail the symbol's entry-level rules (wrong side of
+        # entry, not on the tick grid, non-positive).
+        _entry = float(candidate["entry"])
+        _stop = float(candidate["stop_loss"])
+        _target = float(candidate["take_profit"])
+        _side = side
+        if _side == "BUY" and not (_stop < _target):
+            raise ValueError(
+                f"candidate bracket unreachable for {_side} {candidate['symbol']}: "
+                f"stop_loss {_stop} is at or above take_profit {_target} — "
+                f"the stop cannot be reached before the target fires"
+            )
+        if _side == "SELL" and not (_target < _stop):
+            raise ValueError(
+                f"candidate bracket unreachable for {_side} {candidate['symbol']}: "
+                f"stop_loss {_stop} is at or below take_profit {_target} — "
+                f"the stop cannot be reached before the target fires"
+            )
+
         position = self.open_position(
             symbol=candidate["symbol"],
             side=side,
             quantity=quantity,
-            entry_price=float(candidate["entry"]),
-            stop_loss=float(candidate["stop_loss"]),
-            take_profit=float(candidate["take_profit"]),
+            entry_price=_entry,
+            stop_loss=_stop,
+            take_profit=_target,
             leverage=float(candidate.get("leverage") or 1.0),
             strategy=candidate.get("strategy", ""),
             signal_id=candidate.get("signal_id"),
@@ -444,6 +494,35 @@ class PaperTradingEngine:
             position.stop_loss = new_stop
             self._persist(position)
             self._event("TRAILING_STOP", position, price=new_stop)
+        return position
+
+    def trail_target(self, symbol: str, new_take_profit: float) -> PaperPosition:
+        """Trailing TAKE-PROFIT — extend the target so a runner keeps running.
+
+        The mirror of trail_stop() with one deliberate asymmetry: this
+        only ever moves the target FURTHER from entry (BUY: higher, SELL:
+        lower). A target that would move closer to price is an ordinary
+        profit-take, not a trail, and is refused — so this method cannot
+        be used to tighten a target by accident.
+
+        Refused too when the new level would cross the stop: the bracket
+        must stay representable (PaperPosition requires stop < target for
+        a BUY, target < stop for a SELL), which is the same invariant
+        trail_stop() protects from the other side.
+        """
+        position = self._require_position(symbol)
+        if new_take_profit <= 0:
+            raise ValueError("new_take_profit must be positive")
+        if position.side == TradeDirection.BUY:
+            extends = new_take_profit > position.take_profit
+            representable = position.stop_loss < new_take_profit
+        else:
+            extends = new_take_profit < position.take_profit
+            representable = new_take_profit < position.stop_loss
+        if extends and representable:
+            position.take_profit = new_take_profit
+            self._persist(position)
+            self._event("TRAILING_TARGET", position, price=new_take_profit)
         return position
 
     def close_position(
@@ -715,7 +794,25 @@ class PaperTradingEngine:
                 continue
             self.positions[position.symbol] = position
             self.prices[position.symbol] = position.entry_price
+        # 2026-10-08: an unrestorable OPEN row is a one-time
+        # reconciliation, not a recurring boot message. Quarantine each
+        # skipped row once (mark it CLOSED with reason QUARANTINE and a
+        # current-market closing price so the row stops being an OPEN
+        # exposure and the SKIPPED message does not reappear on the next
+        # restart), then clear it from the in-memory skipped list. The
+        # sanitizer owns its own rotation-log EVENT so the fact is
+        # recorded rather than hidden (see
+        # paper_trading/quarantine_reconcile.py).
         if skipped:
+            from paper_trading.quarantine_reconcile import (
+                reconcile_quarantined,
+            )
+
+            reconcile_quarantined(
+                self.storage,
+                skipped,
+                current_prices=self.prices,
+            )
             emit(
                 f"[paper] SKIPPED {len(skipped)} unrestorable open "
                 f"position(s) during recovery: "

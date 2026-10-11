@@ -43,10 +43,32 @@ class TestRoster:
         run = ap.AutopilotRun(mode="shadow", require_positive=True)
         # Measured positive on the backtest exports.
         assert run.symbol_allowed("SOLUSD", "SCALP")[0] is True
-        assert run.symbol_allowed("DOGEUSD", "SWING")[0] is True
-        # XRP: the only cells this account can trade — must not be skipped.
+        # 2026-10-11: DOGE SWING sat on the hand-maintained allowlist at
+        # "+3.00 net, n=73" while its OWN export read expectancy -0.0592
+        # over n=138 (P(exp <= 0) = 0.878). Nothing re-read that file, so
+        # --require-positive waved it through. The gate now re-reads the
+        # export, so a stale allowlist entry can no longer trade.
+        allowed, why = run.symbol_allowed("DOGEUSD", "SWING")
+        assert allowed is False
+        # Refused at the ALLOWLIST layer, because it was retired from
+        # MEASURED_POSITIVE_CELLS on 2026-10-11. The export layer refuses
+        # the same cell independently -- test_allowlisted_cell_is_still_
+        # refused... exercises that half directly -- so a cell has to pass
+        # BOTH before it trades.
+        assert why == "cell_not_measured_positive"
+        # ...and the export this set summarises does read negative.
+        assert ap._cell_export_positive("DOGEUSD", "SWING") is False
+        assert ap._cell_export_positive("BTCUSD", "SWING") is False
+        # XRP SWING is the only net-positive XRP cell (2026-10-11
+        # export) and the only instrument this sub-$5 account can
+        # trade: must not be skipped.
         assert run.symbol_allowed("XRPUSD", "SWING")[0] is True
-        assert run.symbol_allowed("XRPUSD", "SCALP")[0] is True
+        # XRP SCALP went NET-NEGATIVE in that same export, so it is
+        # retired from the whitelist and excluded like any other
+        # losing cell.
+        allowed, why = run.symbol_allowed("XRPUSD", "SCALP")
+        assert allowed is False
+        assert why == "cell_not_measured_positive"
         # Measured NEGATIVE -- must be excluded.
         allowed, why = run.symbol_allowed("BTCUSD", "SCALP")
         assert allowed is False
@@ -55,18 +77,57 @@ class TestRoster:
     def test_positive_cell_set_only_contains_measured_positives(self):
         """Guard against the roster drifting back to a losing cell."""
         measured_positive = {
-            ("SOLUSD", "SCALP"), ("DOGEUSD", "SWING"),
-            ("BTCUSD", "SWING"), ("ETHUSD", "SWING"),
-            # 2026-10-10: XRP added — without these the only instrument
-            # a sub-$5 account can trade was skipped by --require-positive
-            # and the funnel starved upstream of every strategy gate.
-            ("XRPUSD", "SWING"), ("XRPUSD", "SCALP"),
+            ("SOLUSD", "SCALP"),
+            ("ETHUSD", "SWING"),
+            # 2026-10-10: XRP SWING added - without it the only
+            # instrument a sub-$5 account can trade was skipped by
+            # --require-positive and the funnel starved upstream of
+            # every strategy gate. (XRPUSD SCALP retired 2026-10-11.)
+            ("XRPUSD", "SWING"),
         }
         assert set(ap.MEASURED_POSITIVE_CELLS) == measured_positive
-        # The four net-negative cells from data/backtests/*_latest.json.
+        # The net-negative cells from data/backtests/*_latest.json.
+        # 2026-10-11: XRPUSD SCALP joins them (-14.44 net, PF 0.81).
         for cell in (("DOGEUSD", "SCALP"), ("SOLUSD", "SWING"),
-                     ("BTCUSD", "SCALP"), ("ETHUSD", "SCALP")):
+                     ("BTCUSD", "SCALP"), ("ETHUSD", "SCALP"),
+                     ("XRPUSD", "SCALP"),
+                     # 2026-10-11: both retired above - their exports
+                     # read -0.0525 and -0.0592 expectancy respectively.
+                     ("BTCUSD", "SWING"), ("DOGEUSD", "SWING")):
             assert cell not in ap.MEASURED_POSITIVE_CELLS
+
+    def test_allowlisted_cell_is_still_refused_when_its_export_is_negative(
+        self, monkeypatch
+    ):
+        """The allowlist is a COPY of a fact that lives in the exports.
+
+        2026-10-11: that copy rotted -- DOGEUSD SWING stayed listed at
+        "+3.00 net" while its export read -0.0592 expectancy, and BTCUSD
+        SWING the same way. A set that is only ever hand-edited will rot
+        again, so symbol_allowed() re-reads the export and this proves the
+        re-read can actually REFUSE an allowlisted cell.
+        """
+        run = ap.AutopilotRun(mode="shadow", require_positive=True)
+        assert ("XRPUSD", "SWING") in ap.MEASURED_POSITIVE_CELLS
+        monkeypatch.setattr(ap, "_cell_export_positive", lambda s, m: False)
+        allowed, why = run.symbol_allowed("XRPUSD", "SWING")
+        assert allowed is False
+        assert why == "backtest_export_non_positive"
+
+    def test_unreadable_export_refuses_instead_of_defaulting_to_tradable(
+        self, monkeypatch
+    ):
+        """Unknown must fail CLOSED. A gate that decides whether to trade
+        net-negative cells has no safe "assume positive" branch, which is
+        the same rule check_halt() applies to an unknown balance."""
+        run = ap.AutopilotRun(mode="shadow", require_positive=True)
+        monkeypatch.setattr(ap, "_cell_export_positive", lambda s, m: None)
+        allowed, why = run.symbol_allowed("SOLUSD", "SCALP")
+        assert allowed is False
+        assert why == "backtest_export_unreadable"
+
+    def test_missing_export_yields_none_so_the_cell_cannot_trade(self):
+        assert ap._cell_export_positive("NOSUCHUSD", "SWING") is None
 
     def test_unknown_mode_rejected(self):
         with pytest.raises(ValueError):

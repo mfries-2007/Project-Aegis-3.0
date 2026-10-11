@@ -1,12 +1,18 @@
-"""AEGIS XRPUSD SWING Backtest - last 30 days, 1m resolution, summary only.
+"""AEGIS XRPUSD SWING Backtest - 30d, 1m resolution, with walk-forward OOS.
 
-Mirrors launch_xrp_scalp_1m_30d.py with trade_mode=SWING.
+Wires the same walk-forward OOS evaluation + compact run export the BTC
+launchers use, so the XRP SWING result is a real export artefact and the
+per-fold OOS expectancy is on record — not a single lucky-month headline.
 """
 
 import os
 import sys
 from app.services.analysis_service import AnalysisService
-from backtesting.backtest_runner import BacktestRunner
+from backtesting.backtest_runner import BacktestRunner, run_walk_forward_for_run
+from backtesting.fold_walk_forward import print_walk_forward
+from backtesting.run_export import save_run_export
+from backtesting.launcher_report import print_strategy_report
+from backtesting.launcher_report import print_research_report
 from market_data.candle_service import CandleService
 
 OUT = os.path.join(
@@ -39,25 +45,47 @@ def main():
 
     if not candles:
         out("NO SAVED CANDLES FOUND")
+        tail.close()
         return
 
     cutoff = candles[-1]["time"] - 30 * 24 * 3600
-    candles = [c for c in candles if c["time"] >= cutoff]
-    out("in 30d:", len(candles))
+    candles_window = [c for c in candles if c["time"] >= cutoff]
+    out("in 30d:", len(candles_window))
 
     result = runner.run(
-        candles=candles,
+        candles=candles_window,
         balance=balance,
         symbol=symbol,
         trade_mode=mode,
     )
 
-    completed = result["result"]["completed_trades"]
-    out("completed_trades:", len(completed))
-    out("validation:", result["validation"])
+    # Defend: the runner returns report/report keys at the TOP level.
+    # The legacy result['result']['completed_trades'] path is NOT the
+    # contract any more (the last summary was truncated to 3 lines because
+    # the launcher read that stale path). Read from the real keys.
+    report = result.get("report") or {}
+    perf = result.get("strategy_performance") or {}
+    validation = result.get("validation") or {}
+    trades = report.get("trade_summaries") or []
+    completed = report.get("completed_trades") or trades
+    out("completed_trades (report.trade_summaries):", len(trades))
+    out("completed_trades (report.completed_trades):", len(completed))
+    out("validation:", validation)
+    out("result top-level keys:", sorted(result.keys()))
+    out("report keys:", sorted(report.keys()) if isinstance(report, dict) else type(report).__name__)
+    if not report:
+        out("NO report in result — runner returned:", sorted(result.keys()))
+        out("NO REPORT — aborting before truncating the summary.")
+        tail.close()
+        return
 
-    report = result["report"]
-    perf = result["strategy_performance"]
+    # Legacy path still wired in the SCALP launcher and in
+    # run_walk_forward_for_run; keep a defensive read so a stale
+    # result['result'] does not silently hide a real report.
+    legacy_completed = (result.get("result") or {}).get("completed_trades")
+    if legacy_completed and not completed:
+        completed = legacy_completed
+    out("completed_trades (from report.trade_summaries):", len(completed))
 
     out("--- BACKTEST SUMMARY ---")
     for k in (
@@ -75,6 +103,18 @@ def main():
         out(f"{k} = {report[k]}")
     out("valid =", result["validation"]["valid"])
 
+    # -----------------------------------------------------
+    # Walk-forward OOS (per-fold expectancy)
+    # -----------------------------------------------------
+
+    out()
+    out("========== WALK-FORWARD (OOS) ==========")
+    walk_forward_report = run_walk_forward_for_run(result)
+    # print_walk_forward emits the fold table to out() so it lands in
+    # both stdout and the summary file.
+    print_walk_forward(walk_forward_report, _print=out)
+
+    out()
     out("--- STRATEGY RANKING ---")
     for s in perf["ranking"]:
         out(
@@ -92,8 +132,47 @@ def main():
             s["pnl"],
         )
 
+    # -----------------------------------------------------
+    # Print what the run export will contain (fee share + expectancy CI)
+    # -----------------------------------------------------
+
+    out()
+    out("--- COST + EXPECTANCY ---")
+    out(f"gross_pnl        = {report.get('gross_pnl', 0):.4f}")
+    out(f"total_fees       = {report.get('total_fees', 0):.4f}")
+    out(f"fee_per_trade    = {report.get('fee_per_trade', 0):.4f}")
+    out(f"fee_share_of_move= {report.get('fee_share_of_move', 0)}%")
+    out(f"turnover         = {report.get('turnover', 0)}x")
+    out(f"expectancy       = {report.get('expectancy', 0):.4f}")
+    out(f"win_rate         = {report.get('win_rate', 0)}%")
+    out(f"total_trades     = {report.get('total_trades', 0)}")
+
+    out()
+    out(f"completed_trades (from report) = {len(completed)}")
+    out(f"result keys      = {sorted(result.keys())}")
+    out(f"report keys      = {sorted(report.keys())}")
+
+    # -----------------------------------------------------
+    # Compact run export (summary + strategy_stats + fee share)
+    # -----------------------------------------------------
+
+    research = print_research_report(result, candles_window, symbol)
+    export_path = save_run_export(
+        result,
+        candles=candles_window,
+        resolution=resolution,
+        parameters={"symbol": symbol, "mode": mode},
+        research=research,
+    )
+    out(f"Run export saved: {export_path}")
+
+    out()
     out("==== DONE ====")
     tail.close()
+
+
+if __name__ == "__main__":
+    main()
 
 
 if __name__ == "__main__":

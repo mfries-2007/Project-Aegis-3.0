@@ -110,7 +110,8 @@ class ResearchRecorder:
     # -----------------------------------------------------------------
     def capture(self, symbol, trade_mode, price, side, strategy, confidence,
                 structural_sl, structural_tp, stop_fraction, tp_fraction,
-                fee_wall_ok, tp_floor_ok, structural_ok, time):
+                fee_wall_ok, tp_floor_ok, structural_ok, time,
+                context=None):
         self.candidates.append({
             "symbol": symbol,
             "mode": trade_mode,
@@ -138,6 +139,23 @@ class ResearchRecorder:
                 "tp_floor" if not tp_floor_ok else
                 None
             ),
+            # MARKET CONTEXT (schema extension, 2026-10-04). Passed as
+            # ONE optional dict by decision_engine._market_context_kwargs
+            # (learning/corpus_schema.market_context). Stored NESTED so
+            # this signature keeps its old shape for every other caller,
+            # and absent-from-None stays distinguishable from an all-
+            # defaults context. Consumers flatten via
+            # corpus_schema.MARKET_FIELDS when they need features.
+            #
+            # THE BUG THIS FIXES (2026-10-11): the engine has spread
+            # `**_market_context_kwargs(...)` into this call since
+            # 2026-10-04, but the parameter was never added here. Every
+            # capture() therefore raised TypeError, which
+            # research_hook.capture() SWALLOWS BY DESIGN so a diagnostic
+            # cannot break a trade -- so every research scan silently
+            # wrote ZERO rows for every symbol. The XRP 0-byte corpus
+            # was the visible symptom of a repo-wide silent failure.
+            **({"context": context} if context is not None else {}),
         })
         # Checkpoint automatically. A caller that never calls
         # checkpoint() must still keep partial progress: the cells

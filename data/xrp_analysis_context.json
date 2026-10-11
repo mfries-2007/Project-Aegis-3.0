@@ -1,0 +1,63 @@
+{
+  "window": "2026-10-09T22:40 UTC",
+  "focus": "XRPUSD only — initial capital runway for bigger symbols",
+  "why_xrp": "XRPUSD lot_size=1.0, tick=0.0001, max_leverage=100x. At price ~1.4941, margin_per_lot at 100x = $0.0149 — a $2 account can open 133 lots. It is the only instrument in config/instruments.py a sub-$5 account can actually open a position on. Every other symbol (BTC 0.001/lot, ETH 0.01/lot, SOL 1/lot, DOGE 100/lot) requires more margin than a $2-$4 balance can fund at 100x. So XRP is the only playable instrument at this balance, and the only path to the $4 principal.",
+  "candle_data": {
+    "XRPUSD_1m": {"total": 51312, "first": 1788488520, "last": 1791567180, "note": "51,312 candles — short archive. BTC/ETH have 146,813/146,803. XRP is ~35% of BTC's history. A 30d window = 43,201 candles. The archive is concentrated in the recent ~35 days."},
+    "30d_window": 43201,
+    "archive_span_days": "~35 days"
+  },
+  "fee_wall": {
+    "taker_fee_with_gst": 0.00059,
+    "round_trip_taker": 0.00118,
+    "fee_wall_max_share_of_risk": 0.25,
+    "min_viable_stop_fraction_list_tier": 0.004720,
+    "min_stop_distance_at_1.4941": 0.0071,
+    "min_stop_percent_of_price": 0.4720,
+    "scalp_geometry": {
+      "SL": "SCALP_STOP_ATR_MULT (2.2) x 5m ATR14, fee-wall clamped UP to 0.472%",
+      "TP": "SCALP_TP_R (3.0) x risk",
+      "required_ATR_to_clear_wall_at_3R": "0.215% of price (ATR_MULT 2.2)",
+      "note": "All ATRs from 0.5% up clear the wall. The wall is cleared by the ATR*2.2 stop being >= 0.472% of price. XRP 1m ATR histroy needs to be checked to see what fraction of time XRP actually delivers >= 0.215% ATR on the 5m bucket."
+    },
+    "scalp_current_result": {
+      "fee_share_of_move": 81.18,
+      "verdict": "FAIL vs 25% gate — fee wall NOT cleared on the 30d 1m SCALP run",
+      "why": "The 30d SCALP run produced 66 trades at 81.18% fee share of move. This means the LIVE geometry being fired did NOT use the fee-wall-clamped 5m-ATR stop consistently, OR the ATRs were systematically below the 0.215% threshold, OR the strategies are firing stops tighter than the scalp_geometry floor. This is the #1 thing to diagnose before any further tuning — the geometry is not expressing as designed."
+    }
+  },
+  "position_sizing_at_100x": {
+    "price": 1.4941,
+    "margin_per_lot": 0.014941,
+    "examples": {
+      "balance_2": {"affordable_lots": 133, "qty_xrp": 133},
+      "balance_4": {"affordable_lots": 267, "qty_xrp": 267},
+      "balance_10": {"affordable_lots": 669, "qty_xrp": 669},
+      "balance_50": {"affordable_lots": 3346, "qty_xrp": 3346}
+    },
+    "note": "XRP at 100x can size meaningfully even from $2. This is the entire reason XRP is the focus — it is the only symbol where the account can actually take a position."
+  },
+  "fee_economics_to_principal_4_dollars": {
+    "current_balance_estimate": 2.0,
+    "target_principal": 4.0,
+    "gap": 2.0,
+    "per_trade_risk": "At 133 lots, 0.472% stop = ~$0.95 risk per trade (entry-side only; exit fee ~$0.18). A single 1R loss at 133 lots = ~$0.95. A single winner at 3R = ~$2.84 gross before fees.",
+    "realistic_path": "A $2 -> $4 doubling requires either: (a) several 3R winners with the 133-lot position, or (b) a higher leverage / larger effective position, or (c) a fee discount. At list fees, the fee on a 133-lot round trip = 2 * 0.00059 * 1.4941 * 133 = ~$0.23 per trade — material but not fatal. The fee wall is the binding constraint, not the absolute fee.",
+    "maker_lever": "A maker rest entry at fill probability p=1.0 reduces the floor from 0.472% to 0.3304% — widening the tradable ATR band. This is the structural unlock for scalp frequency, NOT a fee tier (78.8% off would be needed for that and the account cannot evidence it)."
+  },
+  "current_state_of_xrp_strategies": {
+    "configured_in_XRPUSD_strategy_config": ["Order Block", "Momentum"],
+    "mode_disabled_Scalp": ["Breakout","FVG","ADX Pullback","CHOCH","VWAP Reversion","MACD Momentum","Range"],
+    "mode_disabled_Swing": ["Breakout","FVG","ADX Pullback","CHOCH","VWAP Reversion","MACD Momentum","Range"],
+    "roster_all_9": ["Order Block","Breakout","Momentum","FVG","ADX Pullback","CHOCH","VWAP Reversion","MACD Momentum","Range"],
+    "note": "Only 2 of 9 XRP strategies are enabled, both SCALP+SWING. The other 7 are mode-disabled (SCALP+SWING). This is the BTC/ETH pattern of suspending the losing mode as a unit, applied to XRP before XRP has any evidence. That is premature for XRP — there is no XRP evidence showing the mode loses. But per the user's request, the focus is fine-tuning the 2 active ones first."
+  },
+  "what_matters_for_principal_4": [
+    "Fix the fee_share_of_move=81.18% on the SCALP run — the geometry is not expressing as designed. This is the binding constraint.",
+    "XRP 5m ATR distribution — what fraction of candles clear the 0.215% ATR threshold the fee wall requires at 3R?",
+    "Trailing stop/take-profit that does not hard-exit within 1m/5m/15m — the user explicitly wants positions held longer with trailing, because quick exits have low win probability.",
+    "Trailing stop sizing tied to balance / margin health / liquidation avoidance.",
+    "More strategies beyond the 9 in the roster — the user wants lesser-known/advanced strategies, like how Donchian was found.",
+    "Multi-symbol architecture kept intact so future symbols can be added without rework — but only XRP fires for now."
+  ]
+}

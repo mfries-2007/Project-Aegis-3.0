@@ -33,7 +33,7 @@ class XRPMomentum:
 
     MIN_ATR = 0.0015
     STOP_ATR_MULT = 2.5
-    TARGET_R_MULT = 2.5
+    TARGET_R_MULT = 3.0      # same 3R rail as XRP Order Block (PF 1.25+ at list tier)
 
     def evaluate(self, analysis):
         analysis = safe_dict(analysis)

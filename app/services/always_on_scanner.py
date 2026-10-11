@@ -94,6 +94,24 @@ DORMANT_SYMBOLS = frozenset(
 
 LEDGER_PATH_STEM = "rotation_log"
 
+# Operator focus (2026-10-10 order: "stop rest other symbols and
+# currently only focus on xrp to complete our funding goal").
+#
+# The rotation visits ONLY these symbols. The full roster stays wired
+# (config, instruments, launchers, evidence plumbing all work) — the
+# focus narrows what the scanner ACTS on, nothing is uninstalled, and
+# clearing the variable restores the full rotation without a code
+# change.
+#
+# The funding goal ($20 principal) is blocked by entry starvation on
+# XRP, not by a lack of symbols: spreading a $0.96 balance across six
+# pairs produces six starved funnels instead of one funded one.
+FOCUS_SYMBOLS = frozenset(
+    s.strip().upper()
+    for s in os.environ.get("AEGIS_FOCUS_SYMBOLS", "XRPUSD").split(",")
+    if s.strip()
+)
+
 # The ledger's on-disk location, resolved ONCE at import into a module
 # attribute so the test session can redirect it (tests/conftest.py).
 # Recomputed from core.paths.DATA_DIR inside _ledger_path() it could not
@@ -162,6 +180,18 @@ def _pairs():
         active = tuple(
             s for s in symbols if s.upper() not in DORMANT_SYMBOLS
         ) or symbols or ("BTCUSD", "ETHUSD")
+        # Operator focus gate (2026-10-10): only the focused symbols
+        # are visited. Empty FOCUS_SYMBOLS (AEGIS_FOCUS_SYMBOLS="")
+        # disables the gate and restores the full active rotation.
+        if FOCUS_SYMBOLS:
+            focused = tuple(
+                s for s in active if s.upper() in FOCUS_SYMBOLS
+            )
+            # A focused symbol missing from the available list would
+            # silently stop the scanner entirely; keep the focused
+            # subset, but never return an empty rotation when the
+            # operator named a symbol the service does not list.
+            active = focused or tuple(FOCUS_SYMBOLS)
         # Opposite modes across symbols: symbol i gets ROTATION_MODES
         #[(i + parity) % 2]; with two active symbols that is exactly
         # one on SCALP and one on SWING. The parity seed alternates

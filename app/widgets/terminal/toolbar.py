@@ -530,6 +530,29 @@ class TerminalToolbar(QWidget):
         self.price.setText(f"${market.price:,.2f}")
         self.direction.setText(market.recommendation)
 
-    def set_paper_controls(self, enabled, has_position=False):
-        self._paper_enabled = enabled
-        self._paper_has_position = has_position
+    def set_paper_controls(self, enabled, has_position=False, wallet_stale=None):
+        """Show/hide the paper controls in the toolbar.
+
+        When the approved-trading amount is stale (balance moved, mode
+        changed, or a loss threshold was crossed since last re-confirmation)
+        the paper-position controls are hidden until the operator re-confirms
+        the amount. A stale cap that looks live is the worst of both worlds.
+        """
+        # 2026-10-10 regression fix: this method used to call
+        # `self.paper_toggle_menu.setVisible(...)`,
+        # `self.paper_controls_frame.setVisible(...)` and
+        # `self._update_paper_controls_text()` -- three names that exist
+        # nowhere in the toolbar. The AttributeError escaped
+        # Terminal.update_terminal() at the set_paper_controls() call,
+        # which sits BEFORE update_portfolio() in the refresh, so the
+        # exception aborted every panel update after it: the whole GUI
+        # sat on its initial "--" forever while only the toolbar BTC
+        # price (written earlier in the same pass) ever changed.
+        #
+        # The paper controls live in the overflow menu, so the only
+        # gate that exists is the same _paper_enabled/_paper_has_position
+        # state _sync_menu() reads. A stale approved-trading amount
+        # disables the lot until the operator re-confirms: a stale cap
+        # that looks live is the worst of both worlds.
+        self._paper_enabled = bool(enabled) and not wallet_stale
+        self._paper_has_position = bool(has_position)

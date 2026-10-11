@@ -1,0 +1,1 @@
+{"status": "failed", "symbol": "XRPUSD", "mode": "SCALP", "pid": 18060, "analyzed": 0, "total": 0, "percent": null, "trades": 0, "balance": null, "eta_seconds": null, "elapsed_seconds": 0.3, "updated_at": "2026-10-11T10:24:58", "seq": 1, "error": "name 'os' is not defined"}

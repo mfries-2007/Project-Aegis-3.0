@@ -365,15 +365,28 @@ class BacktestReport:
         result,
     ):
 
-        trades = result.get(
-            "completed_trades",
-            [],
+        # The runner wraps the engine output one level deeper:
+        #   runner_result = {"result": engine_output, "report": ..., ...}
+        # The engine itself returns {"completed_trades": [...], ...}.
+        # Read from the engine layer when present; fall back to legacy
+        # top-level keys so callers that pass either shape both work.
+        engine_result = (
+            result.get("result")
+            if isinstance(result, dict)
+            and "result" in result
+            else result
         )
+        trades = (
+            engine_result.get("completed_trades")
+            if isinstance(engine_result, dict)
+            else result.get("completed_trades")
+        ) or []
 
-        decisions = result.get(
-            "decisions",
-            [],
-        )
+        decisions = (
+            engine_result.get("decisions")
+            if isinstance(engine_result, dict)
+            else result.get("decisions")
+        ) or []
 
         symbol = result.get(
             "symbol"
@@ -792,7 +805,7 @@ class BacktestReport:
 
         max_drawdown = 0.0
 
-        for trade in trades:
+        for trade in trades or []:
 
             equity = self._float(
                 trade.get(

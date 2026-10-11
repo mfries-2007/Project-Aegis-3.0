@@ -5,6 +5,7 @@ AEGIS Historical Backtesting Engine
 from copy import deepcopy
 
 import numpy as np
+import os
 import sys
 import time
 
@@ -982,7 +983,24 @@ class BacktestEngine:
         # -------------------------------------------------
 
         resolved_cost_model = self._cost_model_for(symbol, trade_mode)
-        resolved_exit_policy = self.exit_policy or ExitPolicy.from_env()
+        resolved_exit_policy = ExitPolicy.from_env(
+            managed_tp_trail=bool(
+                os.environ.get("AEGIS_MANAGED_TP_TRAIL", "").strip().lower()
+                in ("1", "true", "yes")
+            ),
+        )
+        resolved_exit_policy = self.exit_policy or resolved_exit_policy
+        # Managed TP-trail (pre-registered 2026-10-11). When the managed
+        # exit model is selected AND the AEGIS_MANAGED_TP_TRAIL env is on,
+        # the backtest engine tells the policy to trail the target behind
+        # price the same way the live paper path does. That closes the gap
+        # the pre-registration named: the classic managed A/B measured
+        # trailing stop but had no trailing take-profit in the backtest
+        # engine, because decision.risk.adaptive_trailing.trail_take_profit
+        # was never called there. Off by default (unset env) — every
+        # historical export stays identical — and the verifier in
+        # tests/test_exit_policy.py asserts the export's
+        # managed_tp_trail field matches the env the run actually used.
         self._active_cost_model = resolved_cost_model
         self._active_exit_policy = resolved_exit_policy
 

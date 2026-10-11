@@ -1,0 +1,18 @@
+CANDIDATE-LAYER REASONS — DOGEUSD SWING (balance 0.4)
+363 ticks in 54.9s   valid candidates: 0
+--- reasons attached to INVALID candidates ---
+    217 x Strategy direction unavailable
+    217 x Account projection invalid
+    217 x Trade is not affordable for current account
+    217 x Entry price unavailable
+    217 x Stop loss unavailable
+    217 x Take profit unavailable
+    213 x Strategy invalid
+    213 x Trade filter rejected candidate
+     21 x confidence below minimum (42 < 70)
+     15 x confidence below minimum (37 < 70)
+     14 x confidence below minimum (36 < 70)
+     13 x confidence below minimum (38 < 70)
+     13 x confidence below minimum (45 < 70)
+     11 x confidence below minimum (48 < 70)
+     11 x confidence below minimum (46 < 70)

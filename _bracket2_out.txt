@@ -1,0 +1,3 @@
+=== bracket-attach probe - 16:14:51 UTC ===
+reference=83007.5
+entry order: 2175040295 state=closed

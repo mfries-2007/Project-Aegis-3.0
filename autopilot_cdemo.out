@@ -1,0 +1,4582 @@
+[autopilot] loaded 7 var(s) from .env: AEGIS_MAKER_RECONCILE_SECONDS, APP_ENV, DELTA_API_KEY, DELTA_API_SECRET, DELTA_TESTNET_API_KEY, DELTA_TESTNET_API_SECRET, LOG_LEVEL
+====================================================================
+PREFLIGHT
+====================================================================
+  [OK ] credentials            key=30 chars secret=60 chars
+  [OK ] public_api             649 live perpetuals from https://cdn-ind.testnet.deltaex.org
+  [OK ] authenticated_api      wallet reachable, USD available = 100.47
+  [OK ] balance                100.47
+  [OK ] symbols_listed         all roster symbols listed on testnet
+  [OK ] symbols_specced        all roster symbols have an InstrumentSpec
+  [OK ] candles                archives present for every symbol/timeframe
+--------------------------------------------------------------------
+  7/7 passed
+
+====================================================================
+AUTOPILOT RUNNING  mode=demo  symbols=BTCUSD,ETHUSD,SOLUSD,DOGEUSD,XRPUSD,PAXGUSD
+  interval=30s  max_trades=5  max_consecutive_losses=3  daily_drawdown_limit=10%
+  log: E:\Project-Aegis 3.0 - Copy\data\execution\autopilot_runs.jsonl
+====================================================================
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:10:14] cycle 1: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:11:38] cycle 2: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:12:51] cycle 3: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:14:13] cycle 4: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:15:19] cycle 5: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:16:24] cycle 6: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:17:23] cycle 7: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:18:25] cycle 8: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:19:23] cycle 9: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:20:17] cycle 10: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:21:11] cycle 11: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:22:04] cycle 12: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:22:57] cycle 13: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:24:01] cycle 14: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:25:07] cycle 15: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:26:09] cycle 16: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:27:12] cycle 17: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:28:04] cycle 18: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:28:56] cycle 19: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:30:00] cycle 20: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:30:52] cycle 21: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:31:42] cycle 22: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:32:33] cycle 23: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:33:23] cycle 24: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:34:15] cycle 25: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:35:11] cycle 26: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:36:03] cycle 27: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:36:55] cycle 28: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:37:47] cycle 29: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:38:43] cycle 30: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:39:35] cycle 31: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:40:27] cycle 32: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:41:20] cycle 33: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:42:12] cycle 34: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:43:05] cycle 35: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:43:59] cycle 36: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:44:57] cycle 37: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:45:53] cycle 38: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:46:51] cycle 39: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:47:46] cycle 40: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:48:43] cycle 41: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:49:38] cycle 42: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:50:41] cycle 43: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:52:03] cycle 44: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:53:13] cycle 45: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:54:26] cycle 46: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:55:46] cycle 47: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:57:03] cycle 48: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:58:06] cycle 49: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[15:59:08] cycle 50: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:00:09] cycle 51: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:01:06] cycle 52: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:02:07] cycle 53: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:03:08] cycle 54: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:04:08] cycle 55: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:05:06] cycle 56: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:06:02] cycle 57: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:07:04] cycle 58: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:07:59] cycle 59: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:08:53] cycle 60: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:09:45] cycle 61: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:10:36] cycle 62: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:11:26] cycle 63: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:12:17] cycle 64: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:13:06] cycle 65: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:13:58] cycle 66: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:14:54] cycle 67: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:15:50] cycle 68: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:16:58] cycle 69: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:17:50] cycle 70: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:18:44] cycle 71: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:19:32] cycle 72: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:20:23] cycle 73: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:21:19] cycle 74: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:22:04] cycle 75: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:22:48] cycle 76: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:23:32] cycle 77: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:24:20] cycle 78: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:25:05] cycle 79: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:25:50] cycle 80: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:26:39] cycle 81: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:27:23] cycle 82: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:28:10] cycle 83: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:28:57] cycle 84: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:29:44] cycle 85: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:30:33] cycle 86: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:31:36] cycle 87: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:32:32] cycle 88: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:33:18] cycle 89: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:34:07] cycle 90: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:34:58] cycle 91: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:35:47] cycle 92: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:36:52] cycle 93: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:38:04] cycle 94: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:39:08] cycle 95: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:39:57] cycle 96: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:40:42] cycle 97: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:41:46] cycle 98: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:42:29] cycle 99: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:43:13] cycle 100: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:43:59] cycle 101: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:44:43] cycle 102: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:45:28] cycle 103: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:46:18] cycle 104: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:47:09] cycle 105: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:47:55] cycle 106: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:48:48] cycle 107: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:49:36] cycle 108: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:50:22] cycle 109: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:51:09] cycle 110: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:52:03] cycle 111: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:53:03] cycle 112: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:54:02] cycle 113: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:54:55] cycle 114: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:55:48] cycle 115: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:56:42] cycle 116: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:57:41] cycle 117: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:58:32] cycle 118: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[16:59:21] cycle 119: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[17:00:11] cycle 120: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[17:00:58] cycle 121: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[17:01:53] cycle 122: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[17:02:47] cycle 123: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[17:03:39] cycle 124: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[17:04:31] cycle 125: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[17:05:26] cycle 126: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[17:06:16] cycle 127: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[17:07:06] cycle 128: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[17:07:58] cycle 129: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[17:08:49] cycle 130: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[17:09:38] cycle 131: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[17:10:30] cycle 132: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[17:11:17] cycle 133: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       : 82832.0
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 2497.15
+Support          : 2493.4
+Current Close     : 2497.0
+Current High      : 2497.05
+Current Low       : 2496.65
+Bullish Breakout  : False
+Bearish Breakout  : False
+====================================
+
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 109.725
+Support          : 109.454
+Current Close     : 109.745
+Current High      : 109.745
+Current Low       : 109.694
+Bullish Breakout  : True
+Bearish Breakout  : False
+====================================
+
+[17:12:05] cycle 134: 12 pairs, 0 ready, 0 error(s), 12 skipped, trades_today=0
+
+========== BREAKOUT DEBUG ==========
+Resistance       : 82833.0
+Support          : 82755.0
+Current Close     : 82834.5
+Current High      : 82834.5
+Current Low       :

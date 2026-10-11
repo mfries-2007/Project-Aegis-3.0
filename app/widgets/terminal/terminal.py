@@ -107,6 +107,14 @@ class Terminal(QWidget):
         self.module.toolbar.set_paper_controls(
             state.execution_mode == "PAPER",
             has_paper_position,
+            # A stale approved-trading amount (balance moved, mode
+            # changed, loss threshold crossed) gates the paper controls
+            # off until the operator re-confirms. The snapshot carries
+            # {} when fresh, {reason...} when stale.
+            wallet_stale=bool(
+                state.active_wallet
+                and state.active_wallet.get("stale")
+            ),
         )
 
         # =======================

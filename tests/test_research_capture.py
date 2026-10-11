@@ -181,3 +181,138 @@ class TestRefusalDiagnosis:
         assert report["candidates"] == 0
         for key in ("targets", "stops", "unresolved", "win_rate"):
             assert key in report
+
+
+class TestEngineRecorderKwargContract:
+    """Regression guard for the 2026-10-11 silent 0-row bug.
+
+    The engine spreads `**_market_context_kwargs(...)` into
+    research_hook.capture(), adding `context` to the 14 explicit kwargs.
+    ResearchRecorder.capture() did NOT accept `context`, so every call
+    raised TypeError -- which research_hook.capture() swallows BY DESIGN
+    (a diagnostic must never break a live trade). The result: every
+    research scan silently recorded ZERO rows, for every symbol, for a
+    week. The XRP 0-byte corpus was the visible symptom.
+
+    The failure is invisible in normal operation because the exception
+    is eaten. These tests make it LOUD by asserting the contract that
+    was actually violated.
+    """
+
+    # The 14 explicit kwargs decision_engine passes, plus the `context`
+    # key that _market_context_kwargs() spreads in. If the engine adds
+    # another key, TEST_ENGINE_SENDS_CONTEXT_AND_RECORDER_ACCEPTS_IT
+    # catches the drift via inspect.signature below.
+    ENGINE_KWARGS = {
+        "symbol": "XRPUSD", "trade_mode": "SWING", "price": 1.40,
+        "side": "BUY", "strategy": "XRP Order Block", "confidence": 80,
+        "structural_sl": 1.39, "structural_tp": 1.42,
+        "stop_fraction": 0.0071, "tp_fraction": 0.021,
+        "fee_wall_ok": True, "tp_floor_ok": True, "structural_ok": True,
+        "time": 1_000_000,
+        "context": {"market_return_1": 0.0, "rsi_14": 55.0,
+                    "atr_pct": 0.001, "hour_utc": 9, "day_of_week": 1},
+    }
+
+    def _engine_capture_call_source(self):
+        """Extract the capture( call from decision_engine.py source.
+
+        Read-only introspection of the LIVE call site, so this test
+        tracks the engine rather than duplicating a frozen copy of it.
+        """
+        import inspect
+        from decision import decision_engine
+        src = inspect.getsource(decision_engine)
+        start = src.index("_research_hook.capture(")
+        # Walk to the close paren that matches capture('s opening paren.
+        # Decrement BEFORE the zero-check: the opening '(' pushes depth
+        # to 1, and the matching ')' is the one that brings it back to 0.
+        depth = 0
+        for i in range(start + len("_research_hook.capture"), len(src)):
+            ch = src[i]
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    return src[start:i]
+        raise AssertionError("could not isolate the capture() call site")
+
+    def test_engine_capture_site_still_exists(self):
+        """If the hook is ever removed, this contract test goes stale."""
+        call = self._engine_capture_call_source()
+        assert "_market_context_kwargs" in call, (
+            "decision_engine no longer spreads _market_context_kwargs "
+            "into research_hook.capture(). The market-context schema "
+            "extension (2026-10-04) has moved; update this test and "
+            "ResearchRecorder.capture() together."
+        )
+
+    def test_recorder_accepts_every_kwarg_the_engine_sends(self):
+        """THE regression: capture() must accept context= without raising.
+
+        A TypeError here is swallowed by research_hook, so it would
+        silently empty every corpus. Asserting the signature directly is
+        the only way to make that failure loud.
+        """
+        import inspect
+        sig = inspect.signature(ResearchRecorder.capture)
+        params = set(sig.parameters) - {"self"}
+        # accepts **kwargs -> forward-compatible by construction
+        accepts_var_kw = any(
+            p.kind is inspect.Parameter.VAR_KEYWORD
+            for p in sig.parameters.values()
+        )
+        if accepts_var_kw:
+            return
+        missing = set(self.ENGINE_KWARGS) - params
+        assert not missing, (
+            f"ResearchRecorder.capture() is missing {sorted(missing)} "
+            f"that decision_engine passes. Every one of these raises "
+            f"TypeError, which research_hook swallows -- silently "
+            f"recording 0 rows for EVERY symbol. This is the 2026-10-11 "
+            f"bug; add the parameter(s) before merging."
+        )
+
+    def test_capture_with_context_records_a_row(self):
+        """End-to-end: engine-shaped kwargs must store exactly one row."""
+        research_hook.clear()
+        rec = ResearchRecorder(_candles(5), horizon=10)
+        prev = research_hook.set_recorder(rec)
+        try:
+            ok = research_hook.capture(**self.ENGINE_KWARGS)
+        finally:
+            research_hook.set_recorder(prev)
+
+        assert ok is True, (
+            "research_hook.capture() returned False, meaning it SWALLOWED "
+            "an exception. With a real ResearchRecorder installed that "
+            "must never happen -- a swallowed error here is precisely how "
+            "the 2026-10-11 bug emptied every corpus silently."
+        )
+        assert len(rec.candidates) == 1, (
+            f"expected 1 recorded candidate, got {len(rec.candidates)}. "
+            "Zero rows with a live recorder is the silent-failure shape."
+        )
+        row = rec.candidates[0]
+        assert row["context"] == self.ENGINE_KWARGS["context"], (
+            "market context must be stored on the row, not dropped"
+        )
+
+    def test_capture_without_context_still_records(self):
+        """Back-compat: a caller that sends no context must not break."""
+        research_hook.clear()
+        rec = ResearchRecorder(_candles(5), horizon=10)
+        prev = research_hook.set_recorder(rec)
+        try:
+            kw = {k: v for k, v in self.ENGINE_KWARGS.items() if k != "context"}
+            ok = research_hook.capture(**kw)
+        finally:
+            research_hook.set_recorder(prev)
+        assert ok is True
+        assert len(rec.candidates) == 1
+        assert rec.candidates[0].get("context") is None, (
+            "an absent context must read back as None so consumers can "
+            "distinguish 'not captured' from 'captured but defaulted'"
+        )
+

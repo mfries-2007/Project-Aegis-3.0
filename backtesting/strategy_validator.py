@@ -383,7 +383,7 @@ def group_and_validate(
     t = thresholds or ValidationThresholds()
     groups: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
 
-    for trade in trades:
+    for trade in trades or []:
         status = str(trade.get("status", "")).upper()
         if status != "CLOSED":
             continue
@@ -423,16 +423,37 @@ def split_out_of_sample(
 
 
 def validate_with_oos(
-    trades: Sequence[Dict[str, Any]],
+    trades: Optional[Sequence[Dict[str, Any]]] = None,
+    result: Optional[Dict[str, Any]] = None,
     group_by: Sequence[str] = ("strategy", "symbol"),
     thresholds: Optional[ValidationThresholds] = None,
     train_ratio: float = 0.7,
 ) -> Dict[str, Dict[str, Any]]:
     """Run validation with out-of-sample split.
 
+    Accepts either a raw trades list (legacy) or a BacktestRunner.run()
+    result dict (preferred). When a result dict is passed, reads the
+    engine's completed_trades from result['result'] OR falls back to
+    top-level keys.
+
     Returns a dict per group containing both in-sample and out-of-sample
     ValidationResult dicts plus a consistency flag.
     """
+    if result is not None:
+        engine_result = (
+            result.get("result")
+            if isinstance(result, dict)
+            and "result" in result
+            else result
+        )
+        trades = (
+            engine_result.get("completed_trades")
+            if isinstance(engine_result, dict)
+            else result.get("completed_trades")
+        ) or []
+    elif trades is None:
+        trades = []
+
     in_sample, out_sample = split_out_of_sample(trades, train_ratio)
     is_results = group_and_validate(in_sample, group_by, thresholds)
     oos_results = group_and_validate(out_sample, group_by, thresholds)

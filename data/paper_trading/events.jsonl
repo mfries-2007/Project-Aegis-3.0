@@ -38,3 +38,21 @@
 {"event": "TRAILING_STOP", "price": 114.99304285714285, "symbol": "SOLUSD", "timestamp": "2026-10-07T13:38:29.072715+00:00", "trade_id": "e653f0e8202a43b496228657ef95f58f"}
 {"event": "OPENED", "symbol": "XRPUSD", "timestamp": "2026-10-07T19:48:20.369030+00:00", "trade_id": "3cfede64dac6455fbfd41c9bf69c96f7"}
 {"event": "TRAILING_STOP", "price": 1.42, "symbol": "XRPUSD", "timestamp": "2026-10-07T19:48:20.695233+00:00", "trade_id": "3cfede64dac6455fbfd41c9bf69c96f7"}
+{"event": "CLOSED", "price": 1.3956214285714283, "symbol": "XRPUSD", "timestamp": "2026-10-08T12:36:03.193219+00:00", "trade_id": "3cfede64dac6455fbfd41c9bf69c96f7"}
+{"event": "OPENED", "symbol": "ETHUSD", "timestamp": "2026-10-08T15:36:50.940969+00:00", "trade_id": "d04320bab23d43e5bbe279434b1db148"}
+{"event": "OPENED", "symbol": "SOLUSD", "timestamp": "2026-10-08T16:07:21.297373+00:00", "trade_id": "d49b398aaaa848088868da8e0de151b7"}
+{"event": "TRAILING_STOP", "price": 108.43, "symbol": "SOLUSD", "timestamp": "2026-10-08T16:07:23.584126+00:00", "trade_id": "d49b398aaaa848088868da8e0de151b7"}
+{"event": "OPENED", "symbol": "PAXGUSD", "timestamp": "2026-10-09T05:31:36.478155+00:00", "trade_id": "f27a9cd9221c4849a4fb434266af7157"}
+{"event": "TRAILING_STOP", "price": 4188.94, "symbol": "PAXGUSD", "timestamp": "2026-10-09T05:32:02.112460+00:00", "trade_id": "f27a9cd9221c4849a4fb434266af7157"}
+{"event": "CLOSED", "price": 2450.174308983314, "symbol": "ETHUSD", "timestamp": "2026-10-09T06:38:22.626483+00:00", "trade_id": "d04320bab23d43e5bbe279434b1db148"}
+{"event": "CLOSED", "price": 108.43, "symbol": "SOLUSD", "timestamp": "2026-10-09T06:39:19.036898+00:00", "trade_id": "d49b398aaaa848088868da8e0de151b7"}
+{"event": "CLOSED", "price": 4188.94, "symbol": "PAXGUSD", "timestamp": "2026-10-09T06:40:19.018681+00:00", "trade_id": "f27a9cd9221c4849a4fb434266af7157"}
+{"event": "OPENED", "symbol": "XRPUSD", "timestamp": "2026-10-09T07:47:21.105697+00:00", "trade_id": "1dc3246f28264f2598d1ad9d37c8fb01"}
+{"event": "TRAILING_STOP", "price": 1.4, "symbol": "XRPUSD", "timestamp": "2026-10-09T07:47:22.892616+00:00", "trade_id": "1dc3246f28264f2598d1ad9d37c8fb01"}
+{"event": "CLOSED", "price": 1.4, "symbol": "XRPUSD", "timestamp": "2026-10-09T08:32:21.958288+00:00", "trade_id": "1dc3246f28264f2598d1ad9d37c8fb01"}
+{"event": "OPENED", "symbol": "PAXGUSD", "timestamp": "2026-10-09T18:01:56.415605+00:00", "trade_id": "72ea8d95af814de7881b92791c122f70"}
+{"event": "TRAILING_STOP", "price": 4189.13, "symbol": "PAXGUSD", "timestamp": "2026-10-09T18:02:25.982754+00:00", "trade_id": "72ea8d95af814de7881b92791c122f70"}
+{"event": "CLOSED", "price": 4189.13, "symbol": "PAXGUSD", "timestamp": "2026-10-09T18:05:13.025802+00:00", "trade_id": "72ea8d95af814de7881b92791c122f70"}
+{"event": "OPENED", "symbol": "PAXGUSD", "timestamp": "2026-10-09T18:07:56.384290+00:00", "trade_id": "cdd5009741104aa585b09b4c897e6fd7"}
+{"event": "TRAILING_STOP", "price": 4190.03, "symbol": "PAXGUSD", "timestamp": "2026-10-09T18:08:22.188135+00:00", "trade_id": "cdd5009741104aa585b09b4c897e6fd7"}
+{"event": "CLOSED", "price": 4190.03, "symbol": "PAXGUSD", "timestamp": "2026-10-09T18:17:22.561738+00:00", "trade_id": "cdd5009741104aa585b09b4c897e6fd7"}

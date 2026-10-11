@@ -115,12 +115,17 @@ class DonchianBreakoutStrategy(BaseStrategy):
         # -------------------------------------------------
         stop_distance = max(self.STOP_ATR_MULT * atr, 0.75 * (close - breakout_level))
         if stop_distance < self.MIN_STOP_FRACTION * close:
+            # The INSTANCE's wall, not the module constant: per-symbol
+            # moulding (config/strategy_config.py params) sets this class
+            # attribute, and a message quoting the shared 0.25% while the
+            # gate applied XRP's 0.472% would misreport why the breakout
+            # was rejected (2026-10-10).
             return make_result(
                 self.name,
                 side=side,
                 reason=(
                     f"Stop {stop_distance:.4f} below the fee-wall floor "
-                    f"({MIN_STOP_FRACTION * close:.4f})"
+                    f"({self.MIN_STOP_FRACTION * close:.4f})"
                 ),
             )
 

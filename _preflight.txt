@@ -1,0 +1,14 @@
+=== AEGIS demo smoke test === 2026-10-10 22:07:35
+[PASS] preflight (signed testnet read)
+[PASS] arming (in-process, env-gated)
+[PASS] entry order (1 lot market buy): id=2175041769
+[PASS] recorder entry registered (AUTOMATED)
+[PASS] close order (reduce-only market)
+Polling recorder for the close (up to 120s)...
+[DEMO RECORDER] BTCUSD: close detected but fill prices unavailable; skipped
+[PASS] recorder detection: 5 event(s)
+[PASS] money math: quantity: 0.001 (= 1 lot x 0.001)
+[PASS] money math: fees netted: 0.09510269
+[PASS] source tag DEMO (learning feed, not the manual trail)
+
+=== SMOKE TEST COMPLETE: demo trade recorded end to end ===

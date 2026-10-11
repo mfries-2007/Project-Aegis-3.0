@@ -1,0 +1,18 @@
+CANDIDATE-LAYER REASONS — SOLUSD SCALP (balance 0.4)
+363 ticks in 32.3s   valid candidates: 0
+--- reasons attached to INVALID candidates ---
+    299 x Strategy direction unavailable
+    299 x Account projection invalid
+    299 x Trade is not affordable for current account
+    299 x Entry price unavailable
+    299 x Stop loss unavailable
+    299 x Take profit unavailable
+    298 x Strategy invalid
+    298 x Trade filter rejected candidate
+     21 x confidence below minimum (42 < 70)
+     20 x confidence below minimum (33 < 70)
+     20 x confidence below minimum (50 < 70)
+     19 x confidence below minimum (46 < 70)
+     19 x confidence below minimum (40 < 70)
+     16 x confidence below minimum (44 < 70)
+     16 x confidence below minimum (38 < 70)

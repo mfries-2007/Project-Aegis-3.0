@@ -56,7 +56,7 @@ def _available():
     return tuple(symbol_service.available())
 
 
-def test_pairs_exclude_dormant_symbols():
+def test_pairs_exclude_dormant_symbols(monkeypatch):
     """Every available symbol trades unless it is explicitly dormant.
 
     Policy change 2026-10-02: DORMANT_SYMBOLS is now EMPTY by default
@@ -64,7 +64,15 @@ def test_pairs_exclude_dormant_symbols():
     strongest legs), so the invariant under test is the EXCLUSION rule,
     not a hardcoded two-symbol count. AEGIS_DORMANT_SYMBOLS restores
     the old behaviour.
+
+    2026-10-10: the operator focus gate (XRP-only until the funding
+    goal is met) sits DOWNSTREAM of dormancy and would narrow this
+    test's rotation to one symbol. The invariant under test here is
+    the dormancy rule across the full roster, so the focus gate is
+    opened for this test; the gate itself is pinned by
+    test_focus_gate_* below.
     """
+    monkeypatch.setattr(scanner, "FOCUS_SYMBOLS", frozenset())
     pairs = _pairs()
     symbols = {s for s, _ in pairs}
     assert symbols.isdisjoint(DORMANT_SYMBOLS)
@@ -79,9 +87,11 @@ def test_pairs_exclude_dormant_symbols():
 
 def test_dormant_env_override_restores_the_old_rotation(monkeypatch):
     monkeypatch.setenv("AEGIS_DORMANT_SYMBOLS", "SOLUSD,DOGEUSD")
+    monkeypatch.setattr(scanner, "FOCUS_SYMBOLS", frozenset())
     import importlib
 
     importlib.reload(scanner)
+    monkeypatch.setattr(scanner, "FOCUS_SYMBOLS", frozenset())
     try:
         symbols = {s for s, _ in scanner._pairs()}
         assert symbols.isdisjoint({"SOLUSD", "DOGEUSD"})
@@ -97,6 +107,47 @@ def test_dormant_env_override_restores_the_old_rotation(monkeypatch):
     finally:
         monkeypatch.delenv("AEGIS_DORMANT_SYMBOLS", raising=False)
         importlib.reload(scanner)
+
+
+# -------------------------------------------------------------
+# Operator focus gate (2026-10-10: "stop rest other symbols and
+# currently only focus on xrp to complete our funding goal")
+# -------------------------------------------------------------
+
+
+def test_focus_gate_defaults_to_xrp_only():
+    """The default rotation visits XRPUSD and nothing else.
+
+    The order is explicit: other symbols are stopped until the
+    funding goal is met. A default that still scanned six pairs would
+    quietly ignore it.
+    """
+    symbols = {s for s, _ in _pairs()}
+    assert symbols == {"XRPUSD"}, symbols
+
+
+def test_focus_gate_open_rotation_restores_every_active_symbol(
+    monkeypatch,
+):
+    """Empty AEGIS_FOCUS_SYMBOLS disables the gate (documented escape
+    hatch): the rotation returns to the full active set."""
+    monkeypatch.setattr(scanner, "FOCUS_SYMBOLS", frozenset())
+    symbols = {s for s, _ in _pairs()}
+    available = {s.upper() for s in _available()}
+    assert symbols == available - set(DORMANT_SYMBOLS)
+
+
+def test_focus_gate_never_yields_an_empty_rotation():
+    """A focused symbol the service does not list must not stop the
+    scanner: the focus set itself is the last-resort rotation."""
+    monkey_focus = frozenset({"NOTALISTEDUSD"})
+    original = scanner.FOCUS_SYMBOLS
+    scanner.FOCUS_SYMBOLS = monkey_focus
+    try:
+        symbols = {s for s, _ in _pairs()}
+        assert symbols, "focus gate produced an empty rotation"
+    finally:
+        scanner.FOCUS_SYMBOLS = original
 
 
 def test_liveness_fires_once_per_hour_not_per_tick():
@@ -116,7 +167,10 @@ def test_liveness_fires_once_per_hour_not_per_tick():
     assert row["pairs"] >= 1
 
 
-def test_pairs_assign_opposite_modes():
+def test_pairs_assign_opposite_modes(monkeypatch):
+    # Focus gate off: this test is about the mode-assignment rule
+    # across the full rotation (see test_focus_gate_* for the gate).
+    monkeypatch.setattr(scanner, "FOCUS_SYMBOLS", frozenset())
     pairs = _pairs()
     modes = {s: m for s, m in pairs}
     assert modes["BTCUSD"] != modes["ETHUSD"]
@@ -275,9 +329,14 @@ def test_scan_feeds_engine_price_for_scanned_symbol(monkeypatch):
     scanned symbol's own live price each tick (never a cross-symbol
     price — BTCUSD 84000 fed to an ETHUSD short is an instant fake
     stop-out).
+
+    The rotation is faked to the two symbols the fixture ticker knows,
+    so the focus gate is opened here — the invariant under test is the
+    per-symbol price feed, not which symbols rotate.
     """
     import time as _time
 
+    monkeypatch.setattr(scanner, "FOCUS_SYMBOLS", frozenset())
     calls = []
 
     class _FakePaper:

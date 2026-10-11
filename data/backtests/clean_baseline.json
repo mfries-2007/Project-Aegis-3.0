@@ -1,42 +1,32 @@
 [
   {
     "symbol": "BTCUSD",
-    "mode": "SCALP",
-    "candles": 136595,
-    "trades": 1,
-    "win_rate": 0.0,
-    "profit_factor": 0.0,
-    "net_pnl": -221.451559,
-    "seconds": 4102.5
-  },
-  {
-    "symbol": "ETHUSD",
-    "mode": "SCALP",
-    "candles": 136655,
-    "trades": 5,
-    "win_rate": 20.0,
-    "profit_factor": 0.6243,
-    "net_pnl": -348.053936,
-    "seconds": 5798.5
-  },
-  {
-    "symbol": "BTCUSD",
     "mode": "SWING",
-    "candles": 136760,
-    "trades": 43,
-    "win_rate": 37.21,
-    "profit_factor": 1.163,
-    "net_pnl": 1058.747279,
-    "seconds": 39887.1
+    "candles": 147901,
+    "trades": 47,
+    "win_rate": 34.04,
+    "profit_factor": 0.9999,
+    "net_pnl": -0.819574,
+    "seconds": 11098.2,
+    "cpu_seconds": 1307.5,
+    "ms_per_candle": 75.038,
+    "cpu_percent": 11.8,
+    "starved_chunks": 13,
+    "starved_seconds": 9743.2
   },
   {
     "symbol": "ETHUSD",
     "mode": "SWING",
-    "candles": 137415,
-    "trades": 18,
-    "win_rate": 44.44,
-    "profit_factor": 1.3608,
-    "net_pnl": 902.504663,
-    "seconds": 1948.9
+    "candles": 147893,
+    "trades": 19,
+    "win_rate": 42.11,
+    "profit_factor": 1.2227,
+    "net_pnl": 617.234089,
+    "seconds": 1258.8,
+    "cpu_seconds": 986.1,
+    "ms_per_candle": 8.511,
+    "cpu_percent": 78.3,
+    "starved_chunks": 1,
+    "starved_seconds": 30.3
   }
 ]
