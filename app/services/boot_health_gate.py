@@ -8,6 +8,17 @@ The gate is NON-BLOCKING by default: it prints a one-line verdict and
 returns the per-check results. A calling seam (autostart_service or
 application.py) decides whether a failing check should hard-stop the boot.
 
+Sixth check, added 2026-10-13 after the incident this module could
+have caught:
+    6. CANDLE_ARCHIVE_FRESHNESS -- newest 1m bar per roster symbol;
+       report symbols older than CANDLE_MAX_AGE_SECONDS. Does not
+       hard-fail. It exists because five of six archives sat three
+       days stale for three days while every other check stayed green,
+       and because the OOS/evidence numbers downstream are computed
+       from exactly this data -- a stale archive makes a backtest
+       claim unfalsifiable without anything looking wrong. See this
+       module's `_check_candle_freshness` for the full account.
+
 Checks (in pre-mortem order):
     1. PER_TRADE_MARGIN_CAP  — max(entry*qty/leverage) / balance over
        CLOSED trades; fail if > 0.25 (A1).
@@ -53,6 +64,18 @@ LATENCY_STORE = DATA_DIR / "execution" / "demo_latency.jsonl"
 # The margin cap the pre-mortem calls for: no single trade may reserve
 # more than this share of the account. 0.25 = 25%.
 MARGIN_CAP_FRACTION = 0.25
+
+# How old a roster symbol's newest 1m bar may be before this is worth
+# reporting. Deliberately far looser than the 300s the entry guard uses
+# (execution/feed_health.py): this is a boot-time health report, not a
+# trading gate, and it should stay quiet through an ordinary gap. The
+# number that matters at 3 days is 3 DAYS over, not 30 seconds.
+CANDLE_MAX_AGE_SECONDS = 3600
+
+# Which resolution to probe. 1m, because that is what the entry
+# decision is made on. 5m/15m are derived from it in the decision path,
+# so a stale 1m implies stale ones.
+CANDLE_RESOLUTION = "1m"
 
 
 def run_boot_health_gate(
@@ -106,9 +129,99 @@ def run_boot_health_gate(
         "note": "E1 (ledger hash across pytest) is the session guard in tests/conftest.py",
     }
 
+    # 6. Candle archive freshness (2026-10-13).
+    results["candle_archive_freshness"] = _check_candle_freshness()
+
     # One-line verdict for the boot log.
     _print_verdict(results)
     return results
+
+
+def _check_candle_freshness(
+    *,
+    symbols=None,
+    resolution: str = CANDLE_RESOLUTION,
+    max_age_seconds: float = CANDLE_MAX_AGE_SECONDS,
+    now: Optional[float] = None,
+    database: Optional[Any] = None,
+) -> Dict[str, Any]:
+    """How current is each roster symbol's candle archive?
+
+    REPORTS, never hard-fails. Blocking the boot on stale candles would
+    be the wrong instrument twice over: a stale archive stops a cell
+    producing entries rather than producing a WRONG entry, and the guard
+    that actually matters (execution/feed_health.py) refuses the entry
+    at the point of use. This check exists to make the condition visible
+    at boot instead of three days later.
+
+    The symbol list is the VENUE roster (config.constants.DEFAULT_SYMBOLS)
+    and deliberately NOT the operator focus list. Using the focus list
+    would reproduce the exact bug being guarded against: a symbol nobody
+    is trading would be a symbol nobody notices going stale.
+    """
+    import time
+
+    if symbols is None:
+        from config.constants import DEFAULT_SYMBOLS
+
+        symbols = DEFAULT_SYMBOLS
+
+    at = float(now) if now is not None else time.time()
+
+    try:
+        if database is None:
+            from storage.database.candle_database import CandleDatabase
+
+            database = CandleDatabase()
+        ages: Dict[str, Any] = {}
+        for symbol in symbols:
+            try:
+                newest = database.latest_bar_time(symbol, resolution)
+            except Exception as error:  # noqa: BLE001 - a health report
+                ages[symbol] = {"error": f"{type(error).__name__}: {error}"}
+                continue
+            if newest is None:
+                # No rows at all. Distinct from fresh, and reported as
+                # such -- "we have never seen this symbol" and "this
+                # symbol is current" must not read the same.
+                ages[symbol] = {"age_seconds": None, "state": "no_rows"}
+            else:
+                age = at - float(newest)
+                ages[symbol] = {
+                    "age_seconds": round(age, 1),
+                    "last_bar": int(newest),
+                    "state": (
+                        "stale" if age > max_age_seconds else "fresh"
+                    ),
+                }
+    except Exception as error:  # noqa: BLE001
+        return {
+            "ok": None,
+            "error": f"{type(error).__name__}: {error}",
+            "note": "candle freshness could not be determined",
+        }
+
+    stale = sorted(
+        s for s, row in ages.items() if row.get("state") == "stale"
+    )
+    unknown = sorted(
+        s for s, row in ages.items() if row.get("state") == "no_rows"
+    )
+    unknown += sorted(s for s, row in ages.items() if "error" in row)
+
+    return {
+        "ok": not stale and not unknown,
+        "resolution": resolution,
+        "max_age_seconds": max_age_seconds,
+        "checked": sorted(ages),
+        "stale": stale,
+        "unknown": sorted(set(unknown)),
+        "ages": ages,
+        "note": (
+            "stale/unknown archives feed every downstream backtest "
+            "claim; run `python -m tools.backfill_candles`"
+        ),
+    }
 
 
 def _check_margin_cap(
@@ -232,10 +345,17 @@ def _paper_store():
 
 
 def _load_latency(latency_store: Optional[Any] = None):
-    from execution.latency import load_records
+    # Read through core.jsonl_append -- the same leaf execution.latency
+    # itself calls. load_records() over there is a one-line wrapper around
+    # read_jsonl(path) with a default argument this caller never uses (the
+    # path is always resolved explicitly below), so the behaviour is
+    # identical. What changes is the import: execution is the layer that can
+    # reach a live order, and the Phase 12 disconnection guard
+    # (tests/test_execution_safety.py) forbids app/ from importing it.
+    from core.jsonl_append import read_jsonl
 
     path = latency_store if latency_store is not None else LATENCY_STORE
-    return load_records(path)
+    return read_jsonl(path)
 
 
 def _best_balance(trades: List[Any]) -> float:

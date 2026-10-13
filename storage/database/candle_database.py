@@ -346,3 +346,51 @@ class CandleDatabase:
 
 
         return cursor.fetchone()[0]
+
+
+    # ---------------------------------
+    # Freshness
+    # ---------------------------------
+
+    def latest_bar_time(
+        self,
+        symbol,
+        resolution,
+    ):
+        """Newest bar open-time for a symbol/resolution, or None.
+
+        `MAX(time)` walks the (symbol, resolution, time) primary key, so
+        this is an index probe rather than a scan -- which is the point.
+        `count()` answers the same question the expensive way: it calls
+        `load()`, materialising every row. A boot check that did that
+        for six symbols would read ~900k rows.
+
+        Returns None when the symbol has no rows at all, which is NOT
+        the same as "fresh". Callers must treat None as unknown; see
+        `_check_candle_freshness`.
+        """
+
+        cursor = self.connection.cursor()
+
+        cursor.execute(
+            """
+            SELECT MAX(time)
+
+            FROM candles
+
+            WHERE symbol=?
+
+            AND resolution=?
+            """,
+            (
+                symbol,
+                resolution,
+            ),
+        )
+
+        row = cursor.fetchone()
+
+        if not row or row[0] is None:
+            return None
+
+        return int(row[0])
