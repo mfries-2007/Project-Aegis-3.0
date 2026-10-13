@@ -55,6 +55,9 @@ class DemoTradingService:
         self._trades_today = 0
         self._day = ""
         self._tracked_symbol = None
+        # Closes observed since the last drain, handed to the risk
+        # stops by take_closed_trades(). Empty until a poll records one.
+        self._closed_trades = []
         self._lock = threading.Lock()
         # Staged-exit state per symbol (2026-10-02). Empty unless
         # AEGIS_EXIT_LADDER=1.
@@ -465,13 +468,51 @@ class DemoTradingService:
         return {"status": "entered", "symbol": symbol, "side": side}
 
     def _poll_recorder(self):
-        """One close-detection pass. Failure never breaks the tick."""
+        """One close-detection pass. Returns the trades it recorded.
+
+        The return value was being discarded, which is why nothing
+        downstream ever saw a close. The recorder detects every close
+        on every tick; the caller now receives the records so a risk
+        stop can be fed. Failure never breaks the tick.
+        """
         try:
             from execution.demo_recorder import demo_recorder
 
-            demo_recorder.poll()
+            recorded = demo_recorder.poll() or []
+            if recorded:
+                self._closed_trades.extend(recorded)
+            return list(recorded)
         except Exception as error:  # noqa: BLE001
             print("[DEMO RECORDER]", error)
+            return []
+
+    def take_closed_trades(self):
+        """Closed trades observed since the last call, then forget them.
+
+        The autopilot drains this after each tick and feeds it to its
+        risk stops. Handing the list over (rather than exposing a
+        growing attribute) means a caller that never drains cannot
+        accumulate an unbounded backlog.
+        """
+        closed = list(self._closed_trades)
+        self._closed_trades.clear()
+        return closed
+
+    def poll_recorder_once(self):
+        """Detect closes without placing or managing any order.
+
+        `tick()` polls the recorder as its first act, but tick() is only
+        ever called when a decision arrives. A cycle that produces no
+        signal therefore detected nothing -- so the autopilot's loss
+        streak could only advance on cycles that also happened to
+        place an order. That is a coincidence, not a rule.
+
+        Callers that need closes on a cadence of their own (the
+        autopilot, once per cycle) call this instead. It returns the
+        same list take_closed_trades() will hand back, and fails soft:
+        a recorder error returns an empty list rather than raising.
+        """
+        return self._poll_recorder()
 
     def _maker_tick(self, decision):
         """Maker rest/replace lifecycle (Stage 1 trial). Off unless

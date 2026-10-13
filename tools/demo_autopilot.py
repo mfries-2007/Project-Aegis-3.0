@@ -70,8 +70,31 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from core.paths import DATA_DIR  # noqa: E402
 
 AUTOPILOT_LOG = DATA_DIR / "execution" / "autopilot_runs.jsonl"
+# The loss streak and the day's drawdown baseline, so a restart
+# cannot hand the run three fresh lives. SEPARATE from
+# risk_state_store.RISK_STATE_PATH on purpose -- see
+# tests/test_autopilot_risk_persistence.py for why one writer
+# must not clobber the other's anchors.
+AUTOPILOT_RISK_STATE_PATH = (
+    DATA_DIR / "execution" / "autopilot_risk_state.json"
+)
+# Flap history across a restart, so a feed that was failing all
+# afternoon is not declared healthy by a redeploy. Same reasoning,
+# same opt-in rule.
+AUTOPILOT_FEED_HEALTH_PATH = (
+    DATA_DIR / "execution" / "autopilot_feed_health.json"
+)
 
 DEFAULT_SYMBOLS = ("BTCUSD", "ETHUSD", "SOLUSD", "DOGEUSD", "XRPUSD", "PAXGUSD")
+
+# 2026-10-12: the funding push (docs/XRP_DOGE_FUNDING_LOG.md) is scoped to
+# XRP and DOGE ONLY; the other four perpetuals are set aside for its
+# duration. This is a POLICY scope, deliberately separate from
+# DEFAULT_SYMBOLS above -- that list is the VENUE's roster, read by the
+# scanner rotation, nightly learning and the candle backfill, so narrowing
+# it would stop collecting evidence for symbols we intend to come back to.
+# Scope the money, not the data collection.
+FUNDING_GOAL_SYMBOLS = ("XRPUSD", "DOGEUSD")
 
 # Cells with measured positive expectancy in
 # data/backtests/*_latest.json. Trading the net-negative cells is the
@@ -82,25 +105,42 @@ DEFAULT_SYMBOLS = ("BTCUSD", "ETHUSD", "SOLUSD", "DOGEUSD", "XRPUSD", "PAXGUSD")
 # also re-reads the cell's own export via _cell_export_positive(), so the
 # copy below can only ever narrow what trades, never widen it.
 #
-# 2026-10-10: XRP cells added. They were MISSING while being the only
-# cells the account can trade (XRP lot 1.0 at 100x is the sole
-# sub-$5 instrument), so `--require-positive` runs skipped XRPUSD
-# outright as "cell_not_measured_positive" — the entry gate starved
-# upstream of every strategy gate, which is exactly the reported
-# symptom (signals clear the confidence floor, execution_ready stays
-# 0). As of the 2026-10-11 fresh binary export (same 43,201-candle
-# window; fee basis = Delta list taker 0.05% + 18% GST = 0.059%/side,
-# taker/taker, binary exits):
-#     SWING +35.24 net, PF 1.50, n=38, WR 44.74%   (still positive)
-#     SCALP -14.44 net, PF 0.81, n=43, WR 27.91%   (NET-NEGATIVE ->
-#         retired 2026-10-11. Fee share of move = 694%: SCALP is
-#         trading a cost wall it cannot clear, and the 2026-10-10
-#         +1.99 / PF 1.03 reading was noise around zero, not edge.)
+# 2026-10-12 (iteration 1 of the funding push, docs/XRP_DOGE_FUNDING_LOG.md):
+# the set is now the XRP/DOGE scope AND nothing else, judged against the
+# operator's own bar -- P(exp <= 0) <= 0.20, n >= 30, read from each cell's
+# CURRENT export:
+#
+#     XRPUSD  SWING   +1.1450   P(exp<=0) 0.0718   n=41   fee share  7.0%
+#     DOGEUSD SWING   +0.1099   P(exp<=0) 0.1644   n=82   fee share 11.0%
+#     DOGEUSD SCALP   +0.0678   P(exp<=0) 0.1893   n=232  fee share 44.7%
+#
+# Why DOGE is admitted: BOTH its cells passed the bar on their OWN exports
+# for a full round and were refused anyway -- not by the market and not by
+# a gate, but by this hand-maintained copy. That is the same rot the
+# 2026-10-11 note below describes, running the other way: a stale entry
+# costs real trades as surely as a stale admission costs real money.
+# DOGEUSD SWING in particular was retired on a SINGLE negative reading;
+# its export has since read -0.0592 then +0.1099 on re-runs of the SAME
+# window. Admitting it is safe only because _cell_export_positive()
+# re-reads the file on every run and refuses the instant it turns negative.
+#
+# Why SOLUSD SCALP and ETHUSD SWING are OUT: out of scope (XRP/DOGE only),
+# and independently they no longer clear the bar -- SOLUSD SCALP +0.0887
+# P(exp<=0) 0.3195, ETHUSD SWING +0.1693 P(exp<=0) 0.3198. Both were
+# admitted under the older, looser "expectancy > 0" test. They come back
+# through the four-step method in docs/XRP_DOGE_FUNDING_LOG.md section 5,
+# not by re-adding a name here.
+#
+# Why XRPUSD SCALP stays OUT: measured NEGATIVE (-0.0274, P(exp<=0)
+# 0.5310) with the fee share of the move at 134.6% -- it trades a cost
+# wall it cannot clear. Iteration 2 of the funding log re-runs that leg
+# under the managed exit; it is re-admitted only if that turns it positive
+# on its own export.
 MEASURED_POSITIVE_CELLS = frozenset(
     {
-        ("SOLUSD", "SCALP"),     # +9.41 net, n=106
-        ("ETHUSD", "SWING"),     # +4.06 net, n=18  (n<30: weak evidence)
-        ("XRPUSD", "SWING"),     # +35.24 net, PF 1.50, n=38 (2026-10-11)
+        ("XRPUSD", "SWING"),     # +1.1450  P(exp<=0) 0.0718  n=41
+        ("DOGEUSD", "SWING"),    # +0.1099  P(exp<=0) 0.1644  n=82
+        ("DOGEUSD", "SCALP"),    # +0.0678  P(exp<=0) 0.1893  n=232
     }
 )
 
@@ -120,6 +160,11 @@ MEASURED_POSITIVE_CELLS = frozenset(
 # stops the NEXT drift from passing unnoticed, because a hand-maintained
 # copy of a measured fact will always eventually rot.
 
+# 2026-10-12: DOGEUSD SWING re-admitted -- see the note above. It is the
+# same lesson twice: this copy rots in BOTH directions, and
+# _cell_export_positive() is the layer that makes either rot survivable,
+# because it re-reads the export on every run instead of trusting this set.
+
 MODES = ("shadow", "demo", "collection")
 
 
@@ -130,6 +175,37 @@ class PreflightError(RuntimeError):
 # -------------------------------------------------------------------
 # Preflight
 # -------------------------------------------------------------------
+
+
+def _close_identity(record):
+    """Stable identity for one closed trade, for the risk stops.
+
+    The loss streak must count TRADES, not deliveries. One trade
+    delivered three times is one loss.
+
+    The identity is `(symbol, side, opened_at)` -- the same rule the
+    store uses (see storage/trade_logger.py and
+    tests/test_trades_store_dedupe.py). It is deliberately NOT
+    `signal_id`, even though the recorder mints one per close: that id
+    embeds a fresh timestamp at recording time, so re-delivering the
+    same close under a second id would count twice. `opened_at` is a
+    property of the trade itself and survives any re-delivery.
+
+    The price rule this replaces was disproved twice (see
+    docs/REMAINING_WORK_2026_10_03.txt I-3): ids 130/131 match on
+    symbol, side, entry, exit, quantity and pnl, and are still two
+    real trades.
+
+    Falls back to `signal_id` when the close carries no `opened_at` --
+    59 of the 70 historical closed rows do not. That fallback is
+    weaker, and the docstring says so rather than pretending otherwise.
+    """
+    opened = record.get("opened_at")
+    if opened:
+        return "|".join(
+            str(record.get(field) or "") for field in ("symbol", "side")
+        ) + "|" + str(opened)
+    return record.get("signal_id")
 
 
 def load_dotenv_if_present(path=".env"):
@@ -345,13 +421,16 @@ class AutopilotRun:
 
     def __init__(
         self,
-        symbols=DEFAULT_SYMBOLS,
+        symbols=FUNDING_GOAL_SYMBOLS,
         mode="shadow",
         interval=30,
         max_trades=5,
         max_consecutive_losses=3,
         daily_drawdown_limit=0.10,
         require_positive=False,
+        risk_state_path=None,
+        feed_health=None,
+        feed_health_path=None,
     ):
         if mode not in MODES:
             raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
@@ -366,10 +445,40 @@ class AutopilotRun:
         self._day = ""
         self._trades_today = 0
         self._consecutive_losses = 0
+        # Identities of the trades already counted against the caps.
+        # See note_trade(): a close delivered twice is ONE trade.
+        self._counted_trades = set()
         self._day_start_balance = None
         self._halted_reason = None
         self._cached_balance = None
         self._analysis = None
+
+        # Risk-anchor persistence. None means this run keeps its
+        # anchors in memory and writes nothing -- the default, because a
+        # test or a backtest must never inherit a previous run's loss
+        # streak off disk. A path opts the run in; `main()` passes
+        # AUTOPILOT_RISK_STATE_PATH.
+        self._risk_state_path = risk_state_path
+        # Anchors are restored on the FIRST cycle, not here: restoring
+        # needs a live balance to compare the stored peak against, and
+        # constructing a run must not touch the network. Until it
+        # happens this is False and `_restore_risk_state` returns
+        # immediately -- which is the first-boot case.
+        self._risk_state_restored = risk_state_path is None
+
+        # The feed-flap guard (checklist 0.7). NOT optional: entries are
+        # refused while the feed is unhealthy or the data being analysed
+        # is stale, whatever the caller passes. `feed_health_path` only
+        # decides whether the flap HISTORY survives a restart.
+        #
+        # An injected `feed_health` wins, so a test can drive the state
+        # machine directly instead of manufacturing a feed.
+        if feed_health is not None:
+            self._feed_health = feed_health
+        else:
+            from execution.feed_health import FeedHealth
+
+            self._feed_health = FeedHealth(path=feed_health_path)
 
     # -- policy ------------------------------------------------------
 
@@ -410,6 +519,79 @@ class AutopilotRun:
                 )
         return self._halted_reason
 
+    # -- risk anchors across a restart ---------------------------
+
+    def _restore_risk_state(self, balance=None):
+        """Adopt the anchors this run was last holding. Never raises.
+
+        Called once, on the first cycle. Every branch is fail-safe and
+        can only tighten the stops:
+
+          * no file, a corrupt file, or a file from an earlier UTC day
+            all read as "no history" -- the first-boot case. A run that
+            was mid-streak when the file was lost starts from zero,
+            which is the pre-existing behaviour, not a new one;
+          * a restored `consecutive_losses` can only RAISE the streak
+            above what this process has counted, never lower it;
+          * a restored `daily_start_equity` can only be HIGHER than the
+            live balance, so the drawdown stop measures from the day's
+            real opening anchor rather than from a post-loss trough.
+
+        Returns True when the store was consulted successfully --
+        INCLUDING when it held nothing usable, which adopts the
+        first-boot anchors. False means either that no path is
+        configured, or that the store raised; both leave the run's
+        anchors exactly as they were.
+        """
+        self._risk_state_restored = True
+        if self._risk_state_path is None:
+            return False
+        try:
+            from execution.risk_state_store import restore
+
+            peak, daily_start, losses = restore(
+                float(balance or 0.0),
+                path=self._risk_state_path,
+                today=self._day or None,
+            )
+        except Exception:  # noqa: BLE001 - persistence never blocks trading
+            return False
+
+        self._consecutive_losses = max(
+            self._consecutive_losses, int(losses or 0)
+        )
+        if self._day_start_balance is None and daily_start:
+            # max(), never min(): a restored anchor below the live
+            # balance would measure the day's drawdown from a trough
+            # and report a smaller loss than actually happened.
+            self._day_start_balance = max(float(daily_start), float(peak or 0.0))
+        return True
+
+    def _persist_risk_state(self):
+        """Write the anchors so a restart cannot reset them.
+
+        Best-effort and quiet on failure, deliberately: losing this file
+        must never stop a trade. The consequence of losing it is the
+        behaviour this change replaces -- the next boot falls back to
+        first-boot anchors -- and that is recorded in
+        docs/REAL_MONEY_READINESS_CHECKLIST.md row 0.4 rather than left
+        to be discovered.
+        """
+        if self._risk_state_path is None:
+            return False
+        try:
+            from execution.risk_state_store import save
+
+            return save(
+                peak_equity=None,
+                daily_start_equity=self._day_start_balance,
+                consecutive_losses=self._consecutive_losses,
+                path=self._risk_state_path,
+                day=self._day or None,
+            )
+        except Exception:  # noqa: BLE001 - persistence never blocks trading
+            return False
+
     def _roll_day(self):
         today = datetime.now(timezone.utc).strftime("%Y%m%d")
         if today != self._day:
@@ -417,20 +599,121 @@ class AutopilotRun:
             self._trades_today = 0
             self._consecutive_losses = 0
             self._day_start_balance = None
+            # A new UTC day is a NEW record, and the reset must be
+            # PERSISTED or the next restart would restore the streak
+            # this line just cleared.
+            #
+            # But only for a genuine mid-session change. On a process's
+            # FIRST roll `_day` is still "", and persisting then would
+            # overwrite the saved anchors with zeros before
+            # _restore_risk_state has read them -- a restart deleting
+            # its own loss streak, which is the exact bug this change
+            # exists to fix. `_risk_state_restored` is False until the
+            # restore has happened, so it distinguishes the two.
+            if self._risk_state_restored:
+                self._persist_risk_state()
 
-    def note_trade(self, net=None, balance=None):
-        """Record one closed trade against the caps."""
+    def note_trade(self, net=None, balance=None, trade_id=None):
+        """Record one closed trade against the caps -- once per trade.
+
+        IDENTITY. `trade_id` is the closed trade's stable id. A close
+        delivered more than once under the same id is the SAME trade and
+        must not spend a second of the three lives, nor a second unit of
+        the daily budget.
+
+        Not hypothetical. On 2026-10-12 the XRPUSD trade opened at
+        2026-10-11T22:26:23.783954 appears TWICE -- in the store (ids
+        128 and 129, identical opened_at to the microsecond) and twice
+        more in the TradeLogger feed (signal
+        XRPUSD-BUY-79dc898b910c, closed 08:21:38 and 08:37:05). Counted
+        naively, ONE loss spends a whole 3-loss stop and halts the run.
+        The rows are collapsed in the store
+        (tools/reconcile_trades_db.py); this is the counter's half of the
+        same fix, so a duplicate arriving from any other source -- a
+        replayed close, a second listener -- cannot trip the stop either.
+
+        With no id the call counts as its own trade, which is what
+        callers with no identity to offer have always got.
+        """
+        if trade_id is not None:
+            if trade_id in self._counted_trades:
+                return
+            self._counted_trades.add(trade_id)
         self._trades_today += 1
         if net is not None and net < 0:
             self._consecutive_losses += 1
+        elif net is not None and net > 0:
+            self._consecutive_losses = 0
         if balance is not None and self._day_start_balance is None:
             self._day_start_balance = balance
+        self._persist_risk_state()
+
+    def note_close(self, net=None, balance=None, trade_id=None):
+        """Feed ONE closed trade's outcome to the risk stops.
+
+        Split from note_trade() because the two are charged at different
+        moments:
+
+        * the TRADE BUDGET is spent when the order is placed, and
+          _scan_pair already does that;
+        * the LOSS STREAK and the day's starting balance are only
+          knowable once the trade closes.
+
+        Charging both from one method would either double-count the
+        budget -- silently halving the daily cap -- or leave the streak
+        unfed, which is exactly what happened until 2026-10-13:
+        note_trade had no production caller at all, so the 3-loss stop
+        could not fire in a run even though it was correct and tested.
+
+        Identity: as in note_trade, one id counted once. A close
+        delivered twice (a replayed close, a second listener) is one
+        loss, not two.
+        """
+        if trade_id is not None:
+            if trade_id in self._counted_trades:
+                return
+            self._counted_trades.add(trade_id)
+        if net is not None and net < 0:
+            self._consecutive_losses += 1
+        elif net is not None and net > 0:
+            self._consecutive_losses = 0
+        if balance is not None and self._day_start_balance is None:
+            self._day_start_balance = balance
+        # Every loss and every win changes the state worth keeping.
+        # Persisting on a WIN too is deliberate: a restart after a win
+        # must not resurrect the streak that win just cleared.
+        self._persist_risk_state()
 
     @property
     def trade_budget_left(self):
         if self.max_trades <= 0:
             return None  # uncapped
         return max(0, self.max_trades - self._trades_today)
+
+    def _feed_outcomes(self, demo_trading_service):
+        """Move observed closes into the loss streak and day baseline.
+
+        Until 2026-10-13 nothing did this, so check_halt()'s
+        consecutive-loss half was never fed and the 3-loss stop could
+        not fire in a run. The drawdown half read the live balance and
+        did work, which is why the gap was invisible.
+
+        `tick()` returns as soon as it has an entry, so the drain is
+        also done on the no-entry path -- a close is detected on every
+        poll, not only when a new order is placed.
+        """
+        try:
+            closed = demo_trading_service.take_closed_trades()
+        except Exception:  # noqa: BLE001 - an outcome feed never breaks a run
+            return 0
+        balance = self._balance()
+        for record in closed:
+            self.note_close(
+                net=record.get("pnl"),
+                balance=balance,
+                trade_id=_close_identity(record),
+            )
+        return len(closed)
 
     # -- the loop ---------------------------------------------------
 
@@ -443,6 +726,44 @@ class AutopilotRun:
         self._roll_day()
         # Refresh once per cycle; the risk halt is evaluated against it.
         self._cached_balance = None
+        # Adopt the persisted anchors BEFORE anything reads them.
+        # Runs constructed without a risk_state_path set this in
+        # __init__ and return here immediately.
+        if not self._risk_state_restored:
+            self._restore_risk_state(balance=self._balance())
+        # Detect closes ONCE PER CYCLE, before the halt is evaluated.
+        #
+        # The recorder is polled inside demo_trading_service.tick(), and
+        # tick() is only reached when a pair is execution_ready. So a
+        # quiet cycle -- no new signal -- polled nothing, detected no
+        # close, and fed no outcome. The loss streak could therefore
+        # only advance on cycles that also placed an order.
+        #
+        # Polling here makes closes independent of entries. It also puts
+        # the market's verdict ahead of the decision: check_halt() below
+        # judges the streak as it stands now, not as it stood when the
+        # last order was placed.
+        if self.mode == "demo":
+            try:
+                from app.services.demo_trading_service import (
+                    demo_trading_service,
+                )
+
+                demo_trading_service.poll_recorder_once()
+                self._feed_outcomes(demo_trading_service)
+            except Exception:  # noqa: BLE001 - detection never breaks a run
+                pass
+
+        # A cycle that completed without raising is evidence the feed
+        # worked. Recorded so the flap counter advances on recovery, and
+        # so `feed_recovering` can ever be satisfied -- otherwise a run
+        # that never records a success would stay in `feed_in_outage`
+        # for good once anything failed.
+        try:
+            self._feed_health.note_success()
+        except Exception:  # noqa: BLE001 - health never breaks a run
+            pass
+
         self.check_halt(balance=self._balance())
         if self._halted_reason:
             return {
@@ -503,6 +824,29 @@ class AutopilotRun:
         if not candles_1m:
             return {"symbol": symbol, "mode": mode_name,
                     "skipped": "no candles in archive"}
+
+        # Gate 0.7. REFUSE BEFORE ANALYSING.
+        #
+        # Placed here, above `analyze()`, on purpose. Checking after the
+        # decision would mean a stop, an exit and a bracket are computed
+        # from a three-day-old bar and then thrown away -- and any code
+        # path added later that read `record["ready"]` directly would
+        # bypass the guard by accident. One check, before the data is
+        # allowed to mean anything.
+        #
+        # Measured on 2026-10-13: BTCUSD/ETHUSD/DOGEUSD/PAXGUSD 1m bars
+        # were ~4520 min old and SOLUSD ~3498 min, so this returns
+        # `feed_stale` for five of the six roster symbols. That is the
+        # guard working, not a regression.
+        feed = self._feed_health.check(candles=candles_1m)
+        if not feed.healthy:
+            return {
+                "symbol": symbol,
+                "mode": mode_name,
+                "skipped": feed.reason,
+                "feed": feed.as_dict(),
+            }
+
         balance = self._balance()
         higher = {}
         for resolution in ("5m", "15m"):
@@ -553,6 +897,7 @@ class AutopilotRun:
             elif record["ready"]:
                 note = demo_trading_service.tick(payload)
                 record["demo_note"] = note
+                self._feed_outcomes(demo_trading_service)
                 if isinstance(note, dict) and note.get("status") == "entered":
                     self._trades_today += 1
             else:
@@ -600,7 +945,14 @@ class AutopilotRun:
         return self._cached_balance
 
 
-def main(argv=None):
+def _build_parser():
+    """The CLI surface, as its own function so a test can read it.
+
+    Extracted so `test_persistence_is_on_by_default_from_the_cli` can
+    assert the DIRECTION of a flag's default without running a trading
+    loop. A flag that defaults to the unsafe direction is how the
+    2026-10-12 double-close shipped.
+    """
     parser = argparse.ArgumentParser(
         description="Run the AEGIS demo autopilot headlessly.",
     )
@@ -610,8 +962,19 @@ def main(argv=None):
     parser.add_argument("--cycles", type=int, default=0,
                         help="0 = run until interrupted")
     parser.add_argument("--max-trades", type=int, default=5)
-    parser.add_argument("--max-consecutive-losses", type=int, default=3)
+    parser.add_argument("--max-consecutive-losses", type=int, default=3,
+                        help="3 by default; a close delivered twice under "
+                             "one trade id counts once")
     parser.add_argument("--daily-drawdown-limit", type=float, default=0.10)
+    parser.add_argument(
+        "--no-persist-risk",
+        action="store_true",
+        help=(
+            "Do not persist the loss streak / day baseline across "
+            "restarts. Off by default: persisting is what stops a "
+            "crash mid-streak handing the run three fresh lives."
+        ),
+    )
     parser.add_argument("--require-positive", action="store_true",
                         help="only trade cells with measured positive expectancy")
     parser.add_argument("--preflight-only", action="store_true")
@@ -619,7 +982,11 @@ def main(argv=None):
                         help="shadow runs do not need the wallet endpoint")
     parser.add_argument("--i-have-checked-the-roster", action="store_true",
                         help="required acknowledgement before demo mode arms")
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv=None):
+    args = _build_parser().parse_args(argv)
 
     symbols = [s.strip().upper() for s in args.symbols.split(",") if s.strip()]
 
@@ -683,6 +1050,15 @@ def main(argv=None):
         return 0
 
     run = AutopilotRun(
+        risk_state_path=(
+            None if args.no_persist_risk else AUTOPILOT_RISK_STATE_PATH
+        ),
+        # The GUARD is always on; this only keeps its history across a
+        # restart. Tied to the same switch so an operator who asked for
+        # a stateless run gets a stateless guard.
+        feed_health_path=(
+            None if args.no_persist_risk else AUTOPILOT_FEED_HEALTH_PATH
+        ),
         symbols=symbols,
         mode=args.mode,
         interval=args.interval,
