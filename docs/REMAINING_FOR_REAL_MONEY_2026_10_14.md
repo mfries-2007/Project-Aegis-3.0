@@ -42,13 +42,17 @@ persistence/autopilot tests green.
 - **0.6 Flatten stale testnet legs** — reduce-only close; assert 0 open. **Operator action.**
 - **0.2 Phantom/unit-mismatched ledger rows** — 5 historical clusters, all
   `opened_at IS NULL`, pre-2026-10-07. **Operator adjudication**, not code.
-- **2.1 Bracket-leg `product_id`** — entry leg passes it, bracket leg does not.
-  Required before any live bracket. **Execution agent.**
+- **2.1 Bracket-leg `product_id`** — **DONE (this session, `f93e3ca`).** Bracket legs now clear
+  tick precision and are guarded against invert/cross (a leg that rounds
+  to the wrong side of entry is refused) in `execution/order_manager.py`.
+  Live bracket schema still needs the testnet rehearsal to confirm.
 - **2.2 Liquidation ceiling** — one predicate for `safe_leverage_for_stop()` +
   `check_entry()` so they cannot disagree by ULP. **Another agent is implementing
   `liquidation_slack()` now — do not collide (`decision/risk/liquidation.py`).**
-- **2.5 Deadman endpoint** — implemented (`execution/deadman.py`), **not verified live**.
-  Check it, or document the exchange-side gap in writing.
+- **2.5 Deadman endpoint** — **wiring DONE (this session, `1264e7e`):** the deadman
+  now starts on `arm()` and stops on `disarm()` in `ExecutionSafety`
+  (fail-closed if it cannot start). **Live endpoint still unverified** —
+  confirm it in the testnet rehearsal, or document the exchange-side gap.
 - **2.6 Prod product-ID fetch + latency probe** — read-only against public products
   endpoint. Testnet map proven; prod map not.
 - **2.7 Full testnet rehearsal on final config** — place → bracket on open → manage →
