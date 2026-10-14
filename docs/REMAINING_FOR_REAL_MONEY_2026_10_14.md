@@ -41,7 +41,10 @@ persistence/autopilot tests green.
   confirm open orders cancel and new entries stop. **Operator action.**
 - **0.6 Flatten stale testnet legs** — reduce-only close; assert 0 open. **Operator action.**
 - **0.2 Phantom/unit-mismatched ledger rows** — 5 historical clusters, all
-  `opened_at IS NULL`, pre-2026-10-07. **Operator adjudication**, not code.
+  `opened_at IS NULL`, pre-2026-10-07. **Surfaced by `tools/reconcile_trades_db.py`**
+  (handles the `opened_at IS NULL` ambiguous clusters for review) --
+  but that file is being actively built by another agent; the
+  adjudication itself is **operator action, not code**.
 - **2.1 Bracket-leg `product_id`** — **DONE (this session, `f93e3ca`).** Bracket legs now clear
   tick precision and are guarded against invert/cross (a leg that rounds
   to the wrong side of entry is refused) in `execution/order_manager.py`.
@@ -53,12 +56,18 @@ persistence/autopilot tests green.
   now starts on `arm()` and stops on `disarm()` in `ExecutionSafety`
   (fail-closed if it cannot start). **Live endpoint still unverified** —
   confirm it in the testnet rehearsal, or document the exchange-side gap.
-- **2.6 Prod product-ID fetch + latency probe** — read-only against public products
-  endpoint. Testnet map proven; prod map not.
+- **2.6 Prod product-ID fetch + latency probe** — **DONE (this session, `4f6c8d0`).** `tools/prod_product_probe.py`
+  fetches the public prod /v2/products read-only (no creds), compares each
+  roster id + spec vs config, and reports latency. **Live result: all 6
+  ids+specs match, ~1.4 s.** Fails soft (exit 2) if the endpoint is unreachable.
 - **2.7 Full testnet rehearsal on final config** — place → bracket on open → manage →
-  cancel/flatten → restart/reconcile, plus the P0 negative tests. **Not run.**
+  cancel/flatten → restart/reconcile, plus the P0 negative tests. **Harness EXISTS
+  (`tools/rehearse_testnet.py`, unfillable orders, testnet-pinned);
+  RUNNING it needs demo keys + arming = operator action. Not yet run.**
 - **2.8 Round-results → ledger reconciliation** — every session's closed trades must
-  reconcile to store + exchange. **Not built.**
+  reconcile to store + exchange. **In progress -- another agent
+  owns `tools/reconcile_trades_db.py` (contested ` M`); not mine to
+  duplicate.** Operator/other-agent track.
 
 ## C. Evidence & throughput — remaining (research agent, the real blocker)
 
