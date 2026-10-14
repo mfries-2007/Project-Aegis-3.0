@@ -491,3 +491,68 @@ def test_reduce_only_and_iceberg_qty_reach_the_exchange(
     # A plain reduce-only order must NOT be marked post-only.
     assert "post_only" not in body
     assert "time_in_force" not in body
+def test_bracket_legs_are_tick_validated(audit_dir, monkeypatch):
+    """2.1: a bracket leg that is not a multiple of the tick size is
+    refused before the wire -- the same rule the entry already followed."""
+    transport = FakeTransport()
+    manager = armed_manager(audit_dir, monkeypatch, transport)
+    with pytest.raises(ExecutionError, match="tick size"):
+        manager.place_bracket_order(
+            "BTCUSD", "BUY", 1, 76000.5, 77000.33, 75000.0,
+            confirm_bracket=True,
+        )
+    assert transport.calls == []
+
+
+def test_bracket_stop_above_entry_is_refused(audit_dir, monkeypatch):
+    """2.1: a BUY whose stop rounds ABOVE the entry is an inverted bracket
+    that would trigger immediately. Refused, not sent."""
+    transport = FakeTransport()
+    manager = armed_manager(audit_dir, monkeypatch, transport)
+    with pytest.raises(ExecutionError, match="inverted"):
+        manager.place_bracket_order(
+            "BTCUSD", "BUY", 1, 76000.5, 77000.0, 76001.0,
+            confirm_bracket=True,
+        )
+    assert transport.calls == []
+
+
+def test_bracket_target_below_entry_is_refused(audit_dir, monkeypatch):
+    """2.1: a BUY whose take-profit is at/below the entry is inverted."""
+    transport = FakeTransport()
+    manager = armed_manager(audit_dir, monkeypatch, transport)
+    with pytest.raises(ExecutionError, match="inverted"):
+        manager.place_bracket_order(
+            "BTCUSD", "BUY", 1, 76000.5, 76000.0, 75000.0,
+            confirm_bracket=True,
+        )
+    assert transport.calls == []
+
+
+def test_bracket_sell_legs_inverted_is_refused(audit_dir, monkeypatch):
+    """2.1: the mirror image. A SELL whose stop is below entry, or target
+    above it, is inverted."""
+    transport = FakeTransport()
+    manager = armed_manager(audit_dir, monkeypatch, transport)
+    # SELL stop below entry -> inverted
+    with pytest.raises(ExecutionError, match="inverted"):
+        manager.place_bracket_order(
+            "BTCUSD", "SELL", 1, 76000.5, 75000.0, 75999.0,
+            confirm_bracket=True,
+        )
+    assert transport.calls == []
+
+
+def test_valid_bracket_still_passes_the_guard(audit_dir, monkeypatch):
+    """2.1 control: a correctly-sided bracket (BUY: SL < entry < TP) is
+    NOT refused by the new guard -- the guard only stops inverted legs."""
+    transport = FakeTransport()
+    manager = armed_manager(audit_dir, monkeypatch, transport)
+    manager.place_bracket_order(
+        "BTCUSD", "BUY", 1, 76000.5, 77000.0, 75000.0,
+        confirm_bracket=True,
+    )
+    method, path, body = transport.calls[0]
+    assert (method, path) == ("POST", "/v2/orders/bracket")
+    assert body["take_profit"]["limit_price"] == "77000.0"
+    assert body["stop_loss"]["stop_price"] == "75000.0"

@@ -582,6 +582,15 @@ class OrderManager:
         product_id = self._product_id(symbol)
         size = self._size_int(lots)
         self._validate_price(symbol, limit_price)
+        # 2.1: the bracket legs must clear the SAME tick precision as
+        # the entry, and must sit on the correct side of it after
+        # rounding. A stop that rounds across the entry (or a target
+        # below it on a BUY) is an inverted bracket that fires at once.
+        self._validate_price(symbol, take_profit_price)
+        self._validate_price(symbol, stop_loss_price)
+        self._guard_bracket_not_inverted(
+            side, limit_price, take_profit_price, stop_loss_price
+        )
         body = {
             "product_id": product_id,
             "size": size,
@@ -737,6 +746,41 @@ class OrderManager:
     # -------------------------------------------------
     # Validation + response mapping
     # -------------------------------------------------
+
+    def _guard_bracket_not_inverted(
+        self, side, entry, take_profit, stop_loss
+    ):
+        """Refuse a bracket whose legs sit on the wrong side of the
+        entry (checklist 2.1: the leg must not invert/cross due to
+        precision rounding). Evaluated on the tick-rounded prices,
+        because a leg that rounds across the entry is exactly the
+        failure. Strictly refuses; never widens a bracket."""
+        entry = float(entry)
+        take_profit = float(take_profit)
+        stop_loss = float(stop_loss)
+        buy = str(side).lower() == "buy"
+        if buy:
+            if stop_loss >= entry:
+                raise ExecutionError(
+                    f"BUY bracket stop_loss {stop_loss} is not below "
+                    f"entry {entry}; inverted bracket would trigger now"
+                )
+            if take_profit <= entry:
+                raise ExecutionError(
+                    f"BUY bracket take_profit {take_profit} is not "
+                    f"above entry {entry}; inverted bracket"
+                )
+        else:
+            if stop_loss <= entry:
+                raise ExecutionError(
+                    f"SELL bracket stop_loss {stop_loss} is not above "
+                    f"entry {entry}; inverted bracket would trigger now"
+                )
+            if take_profit >= entry:
+                raise ExecutionError(
+                    f"SELL bracket take_profit {take_profit} is not "
+                    f"below entry {entry}; inverted bracket"
+                )
 
     def _product_id(self, symbol):
         normalized = str(symbol or "").strip().upper()
