@@ -53,7 +53,6 @@ Testability note:
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from core.paths import DATA_DIR
@@ -66,11 +65,24 @@ LATENCY_STORE = DATA_DIR / "execution" / "demo_latency.jsonl"
 MARGIN_CAP_FRACTION = 0.25
 
 # How old a roster symbol's newest 1m bar may be before this is worth
-# reporting. Deliberately far looser than the 300s the entry guard uses
-# (execution/feed_health.py): this is a boot-time health report, not a
-# trading gate, and it should stay quiet through an ordinary gap. The
-# number that matters at 3 days is 3 DAYS over, not 30 seconds.
-CANDLE_MAX_AGE_SECONDS = 3600
+# reporting.
+#
+# COUPLED TO A COLLECTION CADENCE, not chosen freely. AEGIS_CandleBackfill
+# runs hourly (registered 2026-10-14), so a correctly-working archive is
+# routinely 60-70 minutes old between runs. A 1-hour threshold would
+# therefore report stale for most of every hour -- and a health check
+# that is red by default is one operators learn to ignore, which is the
+# failure mode that let 5 of 6 archives rot unnoticed for three days in
+# the first place.
+#
+# Two missed runs before it complains. Sensitivity is unaffected where it
+# matters: the 2026-10-10 incident was 4521 minutes, and a 3-day hole is
+# still caught on the very next boot. Deliberately far looser than the
+# 300s the entry guard uses (execution/feed_health.py) -- this is a
+# boot-time health report, not a trading gate, and the two answers to
+# "can I trade this?" and "is my evidence pipeline alive?" are allowed
+# to differ.
+CANDLE_MAX_AGE_SECONDS = 7200
 
 # Which resolution to probe. 1m, because that is what the entry
 # decision is made on. 5m/15m are derived from it in the decision path,

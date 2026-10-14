@@ -338,17 +338,38 @@ def backfill_symbol(
 
     # Persist through CandleService so SQLite AND the JSON archive stay
     # in sync (it writes both, dedup by candle time).
+    #
+    # `save()` returns None and swallows every exception (a persist
+    # thread must never die), so its silence is not a result. Measured
+    # against the archive instead.
     service.save(symbol, resolution, merged)
 
     # ---- verify ----
     after = service.load(symbol, resolution)
+    landed = max(0, len(after) - len(existing))
     remaining = detect_gaps(existing_times(after), start_ts, end_ts, step)
     coverage = summarize_coverage(after, start_ts, end_ts, step)
 
-    print(
-        f"merged: +{added} new candles "
-        f"({len(existing)} -> {len(after)} in archive)"
-    )
+    # Two numbers, because they can differ and the difference is the
+    # whole point. `added` is what we meant to write; `landed` is what
+    # is actually in the archive.
+    if landed == added:
+        print(
+            f"merged: +{landed} new candles "
+            f"({len(existing)} -> {len(after)} in archive)"
+        )
+    else:
+        print(
+            f"merged: INTENDED +{added}, LANDED +{landed} "
+            f"({len(existing)} -> {len(after)} in archive)"
+        )
+        print(
+            "  !! the persist did not take. The archive is unchanged, "
+            "so this gap will still be here next run. Usual cause: "
+            "another process holds the SQLite write lock "
+            "('database is locked'); CandleService.save() logs the "
+            "reason to the 'aegis.candles' logger and does not raise."
+        )
     print(
         f"coverage in window: {coverage['present']}/{coverage['expected']} "
         f"= {coverage['coverage_pct']}%"

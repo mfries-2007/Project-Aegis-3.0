@@ -6,7 +6,9 @@ from __future__ import annotations
 
 import json
 import logging
+import sqlite3
 import threading
+import time
 from pathlib import Path
 
 from core.paths import DATA_DIR
@@ -15,6 +17,16 @@ from storage.database.candle_database import CandleDatabase
 from exchange.market import MarketService
 
 logger = logging.getLogger("aegis.candles")
+
+# A persist that loses the race for the SQLite write lock is retried.
+# The holder always finishes; the loser does not have to give up.
+#
+# Every attempt costs the connection's busy_timeout (5 s) before it
+# raises, so this is ~17 s worst case, on a daemon thread that was put
+# off the hot path precisely so it could afford to wait. See this
+# module's `save()` for why a plain log-and-move-on was not enough.
+PERSIST_LOCK_RETRIES = 3
+PERSIST_LOCK_BACKOFF_SECONDS = 0.75
 
 # Candle width per resolution seconds — used to drop the forming bar.
 _BAR_SECONDS = {
@@ -159,13 +171,43 @@ class CandleService:
         # is the documented bottleneck for the whole evidence pipeline,
         # so a silently stopped archive is expensive. Log and move on:
         # the next refresh re-covers the rows.
-        try:
-            self._save(symbol, resolution, candles)
-        except Exception as error:  # noqa: BLE001 - never kill the writer
-            logger.warning(
-                "candle persist failed (%s %s): %s",
-                symbol, resolution, error,
-            )
+        #
+        # ...with one exception to "move on". A write-lock loss is the
+        # ONE failure here that is transient and that the caller cannot
+        # recover from: the backfill runs once and exits, so "the next
+        # refresh" means the next hourly run an hour from now, and even
+        # the scanner path only re-requests the last hour, so the batch
+        # is lost rather than deferred. Measured 2026-10-14: 15 of 18
+        # symbol/resolution pairs lost their whole batch this way while
+        # `tools.xrp_nightly_sweep` held the lock, and the archive did
+        # not advance at all.
+        #
+        # Only "locked" is retried. Disk-full, a malformed row and a
+        # schema error are not transient, and retrying those converts a
+        # clear one-line failure into a slow one that ends the same way.
+        for attempt in range(1, PERSIST_LOCK_RETRIES + 1):
+            try:
+                self._save(symbol, resolution, candles)
+                return
+            except sqlite3.OperationalError as error:
+                transient = "locked" in str(error).lower()
+                if not transient or attempt == PERSIST_LOCK_RETRIES:
+                    logger.warning(
+                        "candle persist failed (%s %s) after %d attempt(s): %s",
+                        symbol, resolution, attempt, error,
+                    )
+                    return
+                logger.info(
+                    "candle persist contended (%s %s), retry %d/%d: %s",
+                    symbol, resolution, attempt, PERSIST_LOCK_RETRIES, error,
+                )
+                time.sleep(PERSIST_LOCK_BACKOFF_SECONDS * attempt)
+            except Exception as error:  # noqa: BLE001 - never kill the writer
+                logger.warning(
+                    "candle persist failed (%s %s): %s",
+                    symbol, resolution, error,
+                )
+                return
 
     def _save(
         self,
