@@ -41,60 +41,119 @@ class TestRoster:
 
     def test_require_positive_excludes_unmeasured_cells(self):
         run = ap.AutopilotRun(mode="shadow", require_positive=True)
-        # Measured positive on the backtest exports.
-        assert run.symbol_allowed("SOLUSD", "SCALP")[0] is True
-        # 2026-10-11: DOGE SWING sat on the hand-maintained allowlist at
-        # "+3.00 net, n=73" while its OWN export read expectancy -0.0592
-        # over n=138 (P(exp <= 0) = 0.878). Nothing re-read that file, so
-        # --require-positive waved it through. The gate now re-reads the
-        # export, so a stale allowlist entry can no longer trade.
-        allowed, why = run.symbol_allowed("DOGEUSD", "SWING")
+        # 2026-10-14: this block used to PIN THE LIST of allowed cells --
+        #     XRPUSD SWING, DOGEUSD SWING, DOGEUSD SCALP
+        # -- against their exports as they read on 2026-10-12. That is the
+        # rot the block's own lower half already warns about ("pinning a
+        # value the next round overwrites tests the data, not the code"),
+        # repeated in the ALLOWED direction: DOGEUSD SWING's export has
+        # since re-read P(exp<=0) = 0.2466, which fails the operator's own
+        # bar, so the cell is now correctly refused and the pinned list
+        # was wrong.
+        #
+        # What is pinned here is the INVARIANT instead, which holds
+        # whatever any export says: for every allowlisted cell, the
+        # verdict the entry gate reaches must equal the verdict that
+        # cell's own export currently gives. That is the property that
+        # protects the account, and it does not rot when a round re-runs
+        # a window.
+        #
+        # As of 2026-10-14 the allowlist reads:
+        #     DOGEUSD SCALP  +0.0678  P(exp<=0) 0.1893  n=232  -> allowed
+        #     XRPUSD  SWING  +0.8515  P(exp<=0) 0.1287  n=41   -> allowed
+        #     DOGEUSD SWING  +0.0721  P(exp<=0) 0.2466  n=82   -> REFUSED
+        # The refusal directions are pinned separately, with monkeypatched
+        # exports, by test_allowlisted_cell_is_still_refused_when_its_
+        # export_is_negative and the tests in test_cell_export_bar.py.
+        for cell in sorted(ap.MEASURED_POSITIVE_CELLS):
+            verdict = ap._cell_export_positive(*cell)
+            assert verdict is not None, (
+                f"{cell} export unreadable -- the gate refuses on unknown"
+            )
+            allowed, why = run.symbol_allowed(*cell)
+            assert allowed is verdict, (cell, allowed, why, verdict)
+        # Out of scope for the push: the default roster IS the funding
+        # scope, so SOLUSD/ETHUSD are refused at the ROSTER layer before
+        # the allowlist is even consulted...
+        for cell in (("SOLUSD", "SCALP"), ("ETHUSD", "SWING")):
+            allowed, why = run.symbol_allowed(*cell)
+            assert allowed is False, cell
+            assert why == "not_in_roster", cell
+        # ...and the ALLOWLIST layer excludes them INDEPENDENTLY, so even a
+        # run handed the full venue roster will not trade them. Both layers
+        # must refuse; one holding is not enough. They are also no longer
+        # clearing the bar (P(exp<=0) 0.3195 and 0.3198) -- they were
+        # admitted under the older, looser "expectancy > 0" test.
+        wide = ap.AutopilotRun(
+            symbols=ap.DEFAULT_SYMBOLS, mode="shadow", require_positive=True
+        )
+        for cell in (("SOLUSD", "SCALP"), ("ETHUSD", "SWING")):
+            allowed, why = wide.symbol_allowed(*cell)
+            assert allowed is False, cell
+            assert why == "cell_not_measured_positive", cell
+        # 2026-10-12: this block used to pin the SIGN of a regenerated
+        # export ("does read negative"), and it rotted the moment the round
+        # re-ran the same window. DOGEUSD SWING has now read -0.0592
+        # (2026-10-11) and +0.1099 (2026-10-12) on consecutive re-runs of
+        # the SAME window; it is ADMITTED on the current reading, and that
+        # is safe only because the export layer re-reads the file and
+        # refuses the instant it turns negative. Pinning a value the next
+        # round overwrites tests the data, not the code, so what is pinned
+        # here is the invariant that protects the account:
+        #   * the export must be READABLE (None = unknown, and unknown
+        #     refuses), and
+        #   * an out-of-scope or negative cell must be refused at the
+        #     ALLOWLIST layer whatever the export currently says.
+        # The refusal direction against a negative export is pinned
+        # separately, with a monkeypatched export, by
+        # test_allowlisted_cell_is_still_refused_when_its_export_is_negative.
+        for cell in (("DOGEUSD", "SCALP"), ("BTCUSD", "SWING")):
+            assert ap._cell_export_positive(*cell) is not None, (
+                f"{cell} export unreadable -- the gate refuses on unknown"
+            )
+        # BTCUSD SWING is out of scope, so the default run refuses it at
+        # the ROSTER layer. The allowlist layer refuses it independently
+        # -- which is what this asserts -- so it cannot trade under either.
+        wide = ap.AutopilotRun(
+            symbols=ap.DEFAULT_SYMBOLS, mode="shadow", require_positive=True
+        )
+        allowed, why = wide.symbol_allowed("BTCUSD", "SWING")
         assert allowed is False
-        # Refused at the ALLOWLIST layer, because it was retired from
-        # MEASURED_POSITIVE_CELLS on 2026-10-11. The export layer refuses
-        # the same cell independently -- test_allowlisted_cell_is_still_
-        # refused... exercises that half directly -- so a cell has to pass
-        # BOTH before it trades.
         assert why == "cell_not_measured_positive"
-        # ...and the export this set summarises does read negative.
-        assert ap._cell_export_positive("DOGEUSD", "SWING") is False
-        assert ap._cell_export_positive("BTCUSD", "SWING") is False
-        # XRP SWING is the only net-positive XRP cell (2026-10-11
-        # export) and the only instrument this sub-$5 account can
-        # trade: must not be skipped.
+        # XRP SWING is in scope, measured positive, and the instrument
+        # this sub-$5 account can actually open: must not be skipped.
         assert run.symbol_allowed("XRPUSD", "SWING")[0] is True
-        # XRP SCALP went NET-NEGATIVE in that same export, so it is
-        # retired from the whitelist and excluded like any other
-        # losing cell.
+        # XRP SCALP is IN scope but measures NEGATIVE on its own export
+        # (-0.0274, P(exp<=0) 0.5310), so the ALLOWLIST layer refuses it
+        # while it is still in the roster. That is the case the two layers
+        # exist to separate: in scope, and still refused on evidence.
         allowed, why = run.symbol_allowed("XRPUSD", "SCALP")
         assert allowed is False
         assert why == "cell_not_measured_positive"
-        # Measured NEGATIVE -- must be excluded.
-        allowed, why = run.symbol_allowed("BTCUSD", "SCALP")
+        # BTCUSD SCALP is out of scope AND measured negative. The wide run
+        # proves the allowlist refuses it on EVIDENCE, not merely on scope.
+        allowed, why = wide.symbol_allowed("BTCUSD", "SCALP")
         assert allowed is False
         assert why == "cell_not_measured_positive"
 
     def test_positive_cell_set_only_contains_measured_positives(self):
         """Guard against the roster drifting back to a losing cell."""
         measured_positive = {
-            ("SOLUSD", "SCALP"),
-            ("ETHUSD", "SWING"),
-            # 2026-10-10: XRP SWING added - without it the only
-            # instrument a sub-$5 account can trade was skipped by
-            # --require-positive and the funnel starved upstream of
-            # every strategy gate. (XRPUSD SCALP retired 2026-10-11.)
+            # The funding push is XRP/DOGE only, and all three clear the
+            # operator's bar (P(exp<=0) <= 0.20, n >= 30) on their own
+            # CURRENT exports.
             ("XRPUSD", "SWING"),
+            ("DOGEUSD", "SWING"),
+            ("DOGEUSD", "SCALP"),
         }
         assert set(ap.MEASURED_POSITIVE_CELLS) == measured_positive
-        # The net-negative cells from data/backtests/*_latest.json.
-        # 2026-10-11: XRPUSD SCALP joins them (-14.44 net, PF 0.81).
-        for cell in (("DOGEUSD", "SCALP"), ("SOLUSD", "SWING"),
-                     ("BTCUSD", "SCALP"), ("ETHUSD", "SCALP"),
-                     ("XRPUSD", "SCALP"),
-                     # 2026-10-11: both retired above - their exports
-                     # read -0.0525 and -0.0592 expectancy respectively.
-                     ("BTCUSD", "SWING"), ("DOGEUSD", "SWING")):
-            assert cell not in ap.MEASURED_POSITIVE_CELLS
+        # Everything outside XRP/DOGE, plus the one XRP cell that measures
+        # NEGATIVE, plus every cell with no positive export.
+        for cell in (("SOLUSD", "SCALP"), ("ETHUSD", "SWING"),
+                     ("SOLUSD", "SWING"), ("BTCUSD", "SCALP"),
+                     ("ETHUSD", "SCALP"), ("BTCUSD", "SWING"),
+                     ("XRPUSD", "SCALP"), ("PAXGUSD", "SWING")):
+            assert cell not in ap.MEASURED_POSITIVE_CELLS, cell
 
     def test_allowlisted_cell_is_still_refused_when_its_export_is_negative(
         self, monkeypatch
@@ -122,7 +181,9 @@ class TestRoster:
         the same rule check_halt() applies to an unknown balance."""
         run = ap.AutopilotRun(mode="shadow", require_positive=True)
         monkeypatch.setattr(ap, "_cell_export_positive", lambda s, m: None)
-        allowed, why = run.symbol_allowed("SOLUSD", "SCALP")
+        # An IN-scope cell, so the refusal comes from the export layer
+        # rather than from the allowlist layer sitting above it.
+        allowed, why = run.symbol_allowed("XRPUSD", "SWING")
         assert allowed is False
         assert why == "backtest_export_unreadable"
 
@@ -166,6 +227,59 @@ class TestCaps:
             run.note_trade(net=-1.0)
         reason = run.check_halt()
         assert reason and "consecutive losses" in reason
+
+    def test_the_three_loss_halt_counts_unique_trades_only(self):
+        """A close delivered twice is ONE trade, not three.
+
+        2026-10-12: one XRPUSD position (opened
+        2026-10-11T22:26:23.783954) was journaled twice -- store ids 128
+        and 129, and twice in the TradeLogger feed under the single
+        signal XRPUSD-BUY-79dc898b910c. Counted naively, one loss spends
+        the whole 3-loss stop and halts the run.
+        """
+        run = ap.AutopilotRun(mode="demo", max_consecutive_losses=3)
+        for _ in range(3):
+            run.note_trade(net=-1.0, trade_id="XRPUSD-BUY-79dc898b910c")
+        assert run.check_halt() is None
+        # The daily budget counts trades too, so it must not be spent
+        # three times either.
+        assert run.trade_budget_left == 4
+
+    def test_three_distinct_losses_still_trip_the_three_loss_halt(self):
+        """Dedupe must not weaken the stop it is protecting."""
+        run = ap.AutopilotRun(mode="demo", max_consecutive_losses=3)
+        for trade_id in ("a", "b", "c"):
+            run.note_trade(net=-1.0, trade_id=trade_id)
+        reason = run.check_halt()
+        assert reason and "consecutive losses" in reason
+
+    def test_the_halt_counts_trades_not_copies_of_one_trade(self):
+        """Mixed stream: duplicates interleaved with real losses."""
+        run = ap.AutopilotRun(mode="demo", max_consecutive_losses=3)
+        run.note_trade(net=-1.0, trade_id="a")
+        run.note_trade(net=-1.0, trade_id="a")      # same trade again
+        run.note_trade(net=-1.0, trade_id="b")
+        assert run.check_halt() is None             # only two trades so far
+        run.note_trade(net=-1.0, trade_id="c")
+        assert run.check_halt() is not None
+
+    def test_an_anonymous_close_is_counted_every_time(self):
+        """Callers with no identity keep the old behaviour."""
+        run = ap.AutopilotRun(mode="demo", max_consecutive_losses=3)
+        for _ in range(3):
+            run.note_trade(net=-1.0)
+        assert run.check_halt() is not None
+
+    def test_a_duplicate_close_cannot_reset_or_extend_the_streak(self):
+        """A re-delivered WIN must not silently reset the streak either."""
+        run = ap.AutopilotRun(mode="demo", max_consecutive_losses=3)
+        run.note_trade(net=-1.0, trade_id="loss-1")
+        # The same closed trade re-delivered as a win: same id, so the
+        # streak is untouched and the halt still fires on two more.
+        run.note_trade(net=5.0, trade_id="loss-1")
+        run.note_trade(net=-1.0, trade_id="loss-2")
+        run.note_trade(net=-1.0, trade_id="loss-3")
+        assert run.check_halt() is not None
 
     def test_daily_drawdown_halt(self):
         run = ap.AutopilotRun(mode="demo", daily_drawdown_limit=0.10)

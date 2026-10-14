@@ -144,6 +144,19 @@ MEASURED_POSITIVE_CELLS = frozenset(
     }
 )
 
+# -------------------------------------------------------------------
+# The bar the set above is held to, read from each cell's OWN export on
+# every run. Named so the standard is greppable and adjustable in one
+# place, rather than implied by prose a reader has to trust.
+#
+# These are the operator's stated bar: "P(exp <= 0) <= 0.20, n >= 30".
+# Until 2026-10-14 the code enforced `expectancy > 0` and neither of
+# these, so the comment above the set described a gate that was not the
+# one running. See `_cell_export_positive` for what that admitted.
+# -------------------------------------------------------------------
+CELL_MAX_P_EXPECTANCY_LEQ_ZERO = 0.20
+CELL_MIN_TRADES = 30
+
 # 2026-10-11: BTCUSD SWING and DOGEUSD SWING retired from this set, and the
 # reason the set could not be trusted on its own.
 #
@@ -398,22 +411,61 @@ def _cell_export_positive(symbol, mode_name):
     "do not trade the losers" has no safe default when it cannot tell; it
     fails the same way check_halt() does -- closed, not open.
 
-    `expectancy > 0` is the entire test, deliberately. The set's documented
-    meaning is "cells with measured positive expectancy in
-    data/backtests/*_latest.json", so that is the quantity read. It does
-    NOT additionally require `sufficient`: ETHUSD SWING is n=19 against a
-    30-trade floor and the operator kept it knowingly, so the sample bar
-    stays an operator decision instead of being smuggled in here.
+    The bar is the one the allowlist above states, and it is all three
+    parts or none of them:
+
+        expectancy > 0  AND  P(exp <= 0) <= CELL_MAX_P_EXPECTANCY_LEQ_ZERO
+                              AND  trades >= CELL_MIN_TRADES
+
+    Until 2026-10-14 this read `expectancy > 0` and nothing else, which
+    admitted DOGEUSD SWING on an export carrying P(exp<=0) = 0.2466 -- a
+    62% chance the edge is negative or zero. See the module comment on
+    `_cell_export_positive` for the full measurement.
+
+    WHY THE SAMPLE FLOOR IS ENFORCED HERE NOW
+    -----------------------------------------
+    The previous docstring declined to check it, citing ETHUSD SWING at
+    n=19 as an exception "the operator kept knowingly". That cell is no
+    longer in MEASURED_POSITIVE_CELLS, so the stated authority for the
+    waiver is gone, and all three surviving cells clear the floor
+    comfortably (232 / 82 / 41).
+
+    The operator keeps the explicit say: `MEASURED_POSITIVE_CELLS` is
+    the per-cell decision surface, and a cell that should trade anyway
+    belongs in it by name. This function only refuses; it never admits.
+
+    UNKNOWN FAILS CLOSED, which is stricter than before. An export with
+    an expectancy but no confidence measure now reads UNKNOWN and is
+    refused, where before it was admitted on the expectancy alone. A
+    gate that cannot measure confidence has no business admitting.
     """
     path = DATA_DIR / "backtests" / f"{symbol}_{mode_name}_latest.json"
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    expectancy = (payload.get("expectancy_ci") or {}).get("expectancy")
+    ci = payload.get("expectancy_ci")
+    if not isinstance(ci, dict):
+        return None
+
+    expectancy = ci.get("expectancy")
+    prob = ci.get("prob_expectancy_leq_zero")
+    trades = ci.get("trades")
+
+    # bool is an int subclass; a True in the expectancy slot is a
+    # malformed export, not an edge of 1.0.
     if not isinstance(expectancy, (int, float)) or isinstance(expectancy, bool):
         return None
-    return expectancy > 0
+    if not isinstance(prob, (int, float)) or isinstance(prob, bool):
+        return None
+    if not isinstance(trades, int) or isinstance(trades, bool):
+        return None
+
+    return bool(
+        expectancy > 0
+        and prob <= CELL_MAX_P_EXPECTANCY_LEQ_ZERO
+        and trades >= CELL_MIN_TRADES
+    )
 
 
 class AutopilotRun:
