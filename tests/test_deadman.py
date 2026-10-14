@@ -153,3 +153,59 @@ def test_double_start_refused(clean_kill_switch, armed_safety):
             switch.start()
     finally:
         switch.stop(notify_exchange=False)
+class TestDeadmanWiredIntoArmDisarm:
+    """Checklist 2.5: the deadman is no longer only a manual-rehearsal
+    prototype -- arm() starts an attached one, disarm() stops it."""
+
+    def test_arm_starts_an_attached_deadman(self, armed_safety):
+        client = FakeClient()
+        deadman = DeadmanSwitch(armed_safety, client, interval_seconds=30)
+        armed_safety.attach_deadman(deadman)
+        # arm() already ran in the fixture BEFORE the deadman was attached,
+        # so attach+start explicitly here mirrors the real order: the caller
+        # attaches, then arms. Re-disarm first to get a clean slate.
+        armed_safety.disarm("rewire")
+        armed_safety.attach_deadman(deadman)
+        armed_safety.arm("with deadman")
+        try:
+            assert deadman.state in ("created", "protected")
+            # The heartbeat config was posted to the exchange.
+            assert any(
+                path == "/v2/heartbeats" and method == "POST"
+                for method, path, _ in client.calls
+            )
+        finally:
+            armed_safety.disarm("cleanup")
+        assert deadman.state == "stopped"
+
+    def test_disarm_stops_the_deadman(self, armed_safety):
+        client = FakeClient()
+        deadman = DeadmanSwitch(armed_safety, client)
+        armed_safety.disarm("reset")
+        armed_safety.attach_deadman(deadman)
+        armed_safety.arm("start")
+        assert deadman.state in ("created", "protected")
+        armed_safety.disarm("stop it")
+        assert deadman.state == "stopped"
+
+    def test_arm_fails_closed_if_deadman_cannot_start(self, armed_safety):
+        class ExplodingClient(FakeClient):
+            def post(self, path, body=None, params=None):
+                raise RuntimeError("exchange unreachable")
+
+        deadman = DeadmanSwitch(armed_safety, ExplodingClient())
+        armed_safety.disarm("reset")
+        armed_safety.attach_deadman(deadman)
+        with pytest.raises(ExecutionBlocked, match="deadman could not start"):
+            armed_safety.arm("should fail closed")
+        # And it must NOT be armed after the failed start.
+        assert armed_safety.armed is False
+
+    def test_arm_without_a_deadman_is_unchanged(self, armed_safety):
+        """Regression: the wiring is optional. No deadman attached -> arm()
+        behaves exactly as before (the documented gap, not a break)."""
+        armed_safety.disarm("reset")
+        armed_safety.arm("no deadman")
+        assert armed_safety.armed is True
+        armed_safety.disarm("done")
+        assert armed_safety.armed is False

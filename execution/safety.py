@@ -63,6 +63,21 @@ class ExecutionSafety:
     def __init__(self, component="execution"):
         self.component = component
         self._armed = False
+        # Optional exchange-side cancel-on-disconnect (checklist 2.5).
+        # Attached by the caller that owns a signed client; see
+        # attach_deadman(). None means "no deadman" and arm()/disarm()
+        # behave exactly as before.
+        self._deadman = None
+
+    def attach_deadman(self, deadman):
+        """Attach an exchange-side DeadmanSwitch (checklist 2.5).
+
+        When attached, arm() starts it and disarm() stops it, so real
+        automation runs with exchange-side protection instead of
+        relying on the manual rehearsal script alone. Omit it and
+        arm()/disarm() are unchanged (the documented gap)."""
+        self._deadman = deadman
+        return deadman
 
     @property
     def armed(self):
@@ -89,8 +104,36 @@ class ExecutionSafety:
                 "reason": reason,
             }
         )
+        # 2.5: start the exchange-side deadman if one is attached.
+        # Fail CLOSED -- arming without the protection we explicitly
+        # asked for is unsafe, so a deadman that cannot start blocks
+        # the arm (and disarms).
+        if self._deadman is not None:
+            try:
+                self._deadman.start()
+            except Exception as error:  # noqa: BLE001
+                self._armed = False
+                _audit(
+                    {
+                        "event": "DEADMAN_START_FAILED",
+                        "component": self.component,
+                        "reason": str(error),
+                    }
+                )
+                raise ExecutionBlocked(
+                    f"deadman could not start; execution not armed: "
+                    f"{error}"
+                ) from error
 
     def disarm(self, reason=""):
+        # 2.5: stop the deadman BEFORE disarming, so its ack thread is
+        # joined before check_order_allowed would start refusing it.
+        # Best-effort: a stop failure must never block disarm.
+        if self._deadman is not None:
+            try:
+                self._deadman.stop()
+            except Exception:  # noqa: BLE001
+                pass
         self._armed = False
         _audit(
             {
