@@ -1,3 +1,4 @@
+import pytest
 from decision.execution.dynamic_leverage import DynamicLeverage
 from decision.structure.fvg_detector import FVGDetector
 from decision.risk.position_size import PositionSize
@@ -511,3 +512,54 @@ def test_trade_filter_accepts_confidence_at_minimum():
     )
 
     assert result["approved"] is True
+def test_position_size_caps_margin_at_a_fraction_of_balance():
+    """The live sizing path must not let one position's margin consume the
+    whole account. Boot gate 2026-10 measured a single trade at 75.3% of
+    balance as margin against a 25% cap; this pins the fix at the source
+    (PositionSize.calculate -> maximum_notional = balance*lev*MARGIN_CAP)."""
+    from decision.risk.position_size import MARGIN_CAP_FRACTION
+
+    # A TIGHT stop makes the risk-parity quantity enormous
+    # (1000*0.01 / 0.01 = 10,000), so the MARGIN cap is what binds, not
+    # risk-parity. This is the exact blowup the boot gate measured.
+    balance, entry, stop = 1000.0, 100.0, 99.99
+    leverage = 20.0
+
+    quantity = PositionSize().calculate(
+        balance=balance, entry=entry, stop_loss=stop,
+        risk_percent=0.01, leverage=leverage,
+    )
+
+    # Margin consumed = notional / leverage must be <= cap * balance.
+    notional = quantity * entry
+    margin = notional / leverage
+    assert margin <= balance * MARGIN_CAP_FRACTION + 1e-9
+
+    # And it is the margin cap, not the risk-parity quantity, that binds:
+    # the uncapped risk-parity quantity (10,000) far exceeds the
+    # margin-capped quantity (50).
+    risk_parity_qty = balance * 0.01 / abs(entry - stop)
+    margin_capped_qty = balance * leverage * MARGIN_CAP_FRACTION / entry
+    assert risk_parity_qty > margin_capped_qty  # cap genuinely binds
+    assert quantity == pytest.approx(margin_capped_qty)
+
+
+
+def test_position_size_cap_is_strictly_risk_reducing():
+    """A cap can only shrink a position, never enlarge it: at low leverage
+    the risk-parity quantity already fits under the cap and passes through
+    unchanged."""
+    from decision.risk.position_size import MARGIN_CAP_FRACTION
+
+    balance, entry, stop = 1000.0, 100.0, 99.0  # risk qty = 10
+    # At 1x, margin-capped qty = balance*1*cap/entry = 1000*0.25/100 = 2.5;
+    # risk qty is 10, so the cap still binds. Use a wide stop instead so the
+    # risk-parity quantity is small and the cap is a no-op.
+    wide_stop = 90.0  # stop_distance=10 -> risk qty = balance*0.01/10 = 1.0
+    quantity = PositionSize().calculate(
+        balance=balance, entry=entry, stop_loss=wide_stop,
+        risk_percent=0.01, leverage=1.0,
+    )
+    risk_qty = balance * 0.01 / abs(entry - wide_stop)
+    # risk_qty (1.0) is under the cap (2.5), so it passes through untouched.
+    assert quantity == pytest.approx(risk_qty)

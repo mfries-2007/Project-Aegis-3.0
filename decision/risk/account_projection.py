@@ -8,6 +8,41 @@ This module does NOT execute trades.
 """
 
 
+import os
+
+
+def _max_notional_cap(balance=None):
+    """Per-position notional ceiling.
+
+    Default is 1x account balance: a single position is never larger than
+    the account that funds it. This is a self-scaling pathology guard, not
+    a target — risk-percent sizing already keeps normal positions well
+    under it. It exists to stop the risk-parity blowup (quantity =
+    risk_amount / stop_distance) from opening five-figure notionals on a
+    micro-live account, which is exactly what poisoned the paper evidence
+    store with 169k-unit / $55k positions.
+
+    Override with AEGIS_MAX_NOTIONAL (absolute dollars) when a stricter
+    micro-live ceiling is wanted. Never negative.
+    """
+    raw = os.environ.get("AEGIS_MAX_NOTIONAL")
+    if raw:
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            value = 0.0
+        if value > 0:
+            return value
+    if balance is not None:
+        try:
+            balance = float(balance)
+        except (TypeError, ValueError):
+            balance = 0.0
+        if balance > 0:
+            return balance
+    return 0.0
+
+
 class AccountProjection:
 
     def calculate(
@@ -19,6 +54,7 @@ class AccountProjection:
         leverage=1,
         risk_percent=0.01,
         maximum_leverage=100.0,
+        max_notional=None,
     ):
 
         # -------------------------------------------------
@@ -94,6 +130,29 @@ class AccountProjection:
 
         if notional <= 0:
             return self._empty()
+
+        # -------------------------------------------------
+        # Notional Ceiling (risk-parity guard)
+        #
+        # quantity = risk_amount / stop_distance explodes when
+        # stop_distance is tiny relative to entry (tight stop on a
+        # low-priced coin), producing a five-figure notional on a
+        # micro-live account. This is the sizing blowup that poisoned
+        # the paper evidence store with 169k-unit / $55k positions.
+        # Cap notional at the sanctioned per-position ceiling and scale
+        # quantity down to match, so potential loss/profit and margin
+        # all shrink together and the projection stays self-consistent.
+        # A cap can only ever reduce size — never enlarge it.
+        # -------------------------------------------------
+        cap = (
+            _max_notional_cap(balance)
+            if max_notional is None
+            else float(max_notional)
+        )
+        if cap > 0 and notional > cap:
+            shrink = cap / notional
+            quantity *= shrink
+            notional = cap
 
         # -------------------------------------------------
         # Required Leverage

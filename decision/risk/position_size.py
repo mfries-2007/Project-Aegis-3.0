@@ -17,6 +17,20 @@ on the live exchange without dust.
 
 from config.instruments import round_quantity_to_lots
 
+# Per-trade margin cap, as a fraction of account balance. MUST equal
+# app/services/boot_health_gate.py:MARGIN_CAP_FRACTION -- the boot gate
+# flags `exceeds_cap` when a recorded trade's margin exceeds this, so the
+# sizing engine and the auditor have to agree on one number or a capped
+# trade still reads as a breach. Kept local rather than imported to avoid
+# a decision->app layer inversion; change both together.
+#
+# Why cap MARGIN (notional / leverage) and not notional: the old bound was
+# `notional <= balance * leverage`, i.e. margin <= 100% of balance, which
+# lets a single leveraged position consume the whole account. The 2026-10
+# boot gate measured exactly that -- one trade at 75.3% of balance as
+# margin. This holds margin to a quarter of the account.
+MARGIN_CAP_FRACTION = 0.25
+
 
 class PositionSize:
 
@@ -108,11 +122,16 @@ class PositionSize:
         # Margin Constraint
         #
         # Notional value cannot exceed the leveraged
-        # buying capacity of the account.
+        # buying capacity of the account, AND the margin it
+        # consumes cannot exceed MARGIN_CAP_FRACTION of the
+        # account. margin = notional / leverage, so capping
+        # margin at a fraction of balance bounds notional to
+        # balance * leverage * MARGIN_CAP_FRACTION. This is
+        # the boot gate's cap, enforced at the source.
         # -------------------------------------------------
 
         maximum_notional = (
-            balance * leverage
+            balance * leverage * MARGIN_CAP_FRACTION
         )
 
         maximum_quantity = (

@@ -206,6 +206,74 @@ def test_live_blocked_pending_rollout_gates(audit_dir, monkeypatch):
 
 
 # -------------------------------------------------
+# Three-key live activation (checklist item 0.8)
+# -------------------------------------------------
+
+# A live order must be impossible when ANY ONE of the three keys is
+# missing. The keys, and the layer each one owns:
+#   1. exec_config.LIVE_ALLOWED - the code-level rollout gate (owned by
+#      config/exec_policy.py; False until the operator's Go/No-Go).
+#   2. AEGIS_LIVE_CONFIRM=I_UNDERSTAND - explicit human confirmation, so
+#      a stray AEGIS_EXEC_ENV=live can never be enough on its own.
+#   3. AEGIS_EXEC_ARMED=1 plus an in-process arm() call - the dual-gate
+#      arming that must happen in the live process.
+# The per-key tests above each cover one column; this covers the row:
+# remove each key in turn from an otherwise-complete set, and prove the
+# live order stays blocked at the layer that key owns.
+
+
+def _all_live_keys_present(monkeypatch):
+    """Set every key, so the only difference in each sub-case is the one
+    key that gets removed."""
+    monkeypatch.setenv("AEGIS_EXEC_ENV", "live")
+    monkeypatch.setenv("DELTA_API_KEY", "k")
+    monkeypatch.setenv("DELTA_API_SECRET", "s")
+    monkeypatch.setenv("AEGIS_LIVE_CONFIRM", "I_UNDERSTAND")
+    monkeypatch.setenv("AEGIS_EXEC_ARMED", "1")
+    monkeypatch.setattr(exec_config, "LIVE_ALLOWED", True)
+
+
+def test_live_order_blocked_with_any_one_key_missing(audit_dir, monkeypatch):
+    _all_live_keys_present(monkeypatch)
+
+    # Control: with every key present the environment resolves as live,
+    # so each removal below is the ONLY difference.
+    environment = resolve_environment()
+    assert environment.is_live is True
+
+    # Key 1 removed: the code gate refuses before anything else runs.
+    monkeypatch.setattr(exec_config, "LIVE_ALLOWED", False)
+    with pytest.raises(ExecutionConfigError, match="not permitted"):
+        resolve_environment()
+    monkeypatch.setattr(exec_config, "LIVE_ALLOWED", True)
+
+    # Key 2 removed: no explicit human confirmation.
+    monkeypatch.delenv("AEGIS_LIVE_CONFIRM", raising=False)
+    with pytest.raises(ExecutionConfigError, match="I_UNDERSTAND"):
+        resolve_environment()
+    monkeypatch.setenv("AEGIS_LIVE_CONFIRM", "I_UNDERSTAND")
+
+    # Key 3 removed: config resolution still succeeds (its keys are
+    # intact) but the process is not armed, so the pre-order gate blocks.
+    monkeypatch.delenv("AEGIS_EXEC_ARMED", raising=False)
+    assert resolve_environment().is_live is True
+    safety = ExecutionSafety(component="tests")
+    with pytest.raises(ExecutionBlocked, match="not armed"):
+        safety.check_order_allowed("place_limit_order")
+
+    # Positive control: restore key 3 AND arm in-process, and the same
+    # order is allowed. Without this, a test that always blocks would
+    # prove nothing about the keys - it would pass even if the harness
+    # were broken. The blocks above must be caused by the missing keys.
+    monkeypatch.setenv("AEGIS_EXEC_ARMED", "1")
+    safety = ExecutionSafety(component="tests")
+    safety.arm("three-key control")
+    safety.check_order_allowed("place_limit_order")
+    audit = (audit_dir / "audit.jsonl").read_text(encoding="utf-8")
+    assert '"event": "ALLOWED"' in audit
+
+
+# -------------------------------------------------
 # Order payloads (fake transport)
 # -------------------------------------------------
 
