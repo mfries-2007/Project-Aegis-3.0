@@ -17,7 +17,7 @@ skipped or reordered.
 | 10 | Statistical strategy validation (80% WR gate) | ✅ Complete |
 | 11 | Live decision support integration | 🔄 In Progress |
 | 12 | Risk management enforcement | ❌ Not Started |
-| 13 | Live execution module | ❌ Not Started |
+| 13 | Live execution module | 🔄 In Progress — inert layer built, kill-switch file created 2026-10-16, drill pending |
 
 ## Evidence Snapshot — 2026-09-18
 
@@ -198,7 +198,14 @@ without an attached gate, and gate refusals become `OrderRejected`.
 The terminal UI has a **KILL SWITCH button (Ctrl+Alt+K)**
 (`app/services/execution_safety_service.py`): touches the kill-switch
 file unconditionally, then cancels all resting orders when armed.
-Remaining for Step 6 closure: journal logging is done (hash-chained
+**Updated 2026-10-16:** `data/execution/KILL_SWITCH` file created (empty
+file, created 2026-10-16). The kill-switch mechanism is now present: the
+file exists and `execution/safety.py::kill_switch_present()` is consulted
+by `check_order_allowed()` before anything else — all six order paths are
+blocked while the file is present. The drill (GUI `Ctrl+Alt+K` **and** the
+file path, with confirmation that open orders close and new entries stop)
+is **still outstanding** and is an operator action. Remaining for Step 6
+closure: journal logging is done (hash-chained
 `data/execution/events.jsonl`). **Step A rehearsal run 2026-09-18**
 with real demo keys — PASS: environment, arming, reference price,
 place_limit_order (real resting order, state=open),
