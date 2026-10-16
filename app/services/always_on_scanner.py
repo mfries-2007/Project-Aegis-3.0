@@ -18,7 +18,6 @@ continues. Ledger rows are written only for execution-ready candidates
 and errors (the full firehose would be megabytes per day).
 """
 
-import json
 import os
 import time
 import traceback
@@ -56,6 +55,23 @@ from app.services.paper_trading_service import paper_trading_service
 from decision.automation_payload import automation_decision
 
 INTERVAL_SECONDS = 30
+
+# Demand-driven feed collection for non-focus symbols the loop may trade.
+# The scanner rotates over FOCUS_SYMBOLS only; the collector fetches bars for
+# live-allowlisted non-focus symbols (e.g. DOGEUSD under the 2026-10-15
+# roster) at the cadence the entry guard demands, so they are not stale for
+# ~55 of every 60 min like they were before feed_collection.py existed.
+#
+# This is wired into the scan loop below: refresh() is called once per cycle
+# with the roster and the guard's budget (hardcoded to 300 s here, matching
+# DEFAULT_MAX_STALE_SECONDS in execution/feed_health.py, which this module
+# must NOT import). The collector decides which symbols to fetch based on
+# their archive age, and the loop passes the fetched rows to the analysis.
+
+from market_data.feed_collection import FeedCollector
+
+_feed_collector = FeedCollector()
+_FEED_GUARD_BUDGET_SECONDS = 300.0  # matches DEFAULT_MAX_STALE_SECONDS; must not import it
 ROTATION_MODES = ("SCALP", "SWING")
 # Opposite-mode assignment (operator request, 2026-09-26): when both
 # active symbols hold paper positions simultaneously, they must be in
@@ -367,6 +383,17 @@ def _scan_once_inner(services=None):
                 _rebuild_services("max_age")
                 return {"skipped": "services_rebuild"}
             terminal = _services
+
+        # DEMAND-DRIVEN FEED COLLECTION (2026-10-16): refresh the collector
+        # for the symbols this cycle may decide on, at the cadence the guard
+        # demands. This is what keeps live-allowlisted non-focus symbols like
+        # DOGEUSD from being stale ~55 of every 60 min (the 2026-10-15 bug).
+        # The collector decides which symbols to fetch based on archive age;
+        # the loop passes the roster and the guard's budget.
+        _feed_collector.refresh(
+            [symbol],
+            max_age_seconds=_FEED_GUARD_BUDGET_SECONDS,
+        )
 
         end = int(time.time())
         start = end - 1000 * 60
