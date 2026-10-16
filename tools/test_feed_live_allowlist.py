@@ -292,6 +292,61 @@ def test_roster_and_allowlist_agree_with_config(
     )
 
 
+def test_the_scan_cycle_hands_the_collector_the_non_focus_allowlist() -> None:
+    """The regression for the wiring bug this policy exists for.
+
+    The collector was wired into the scan loop on 2026-10-16 and called with
+    the current rotation symbol alone -- ``refresh([symbol])``. The rotation
+    is FOCUS_SYMBOLS-filtered, so DOGEUSD is never the current symbol: the
+    collector was installed and never once named the symbol it was installed
+    for, so DOGEUSD stayed on the hourly-backfill cadence it was meant to
+    replace. This pins the LIST the loop passes.
+    """
+    from app.services.always_on_scanner import _feed_refresh_symbols
+
+    symbols = _feed_refresh_symbols((("XRPUSD", "SWING"),))
+
+    assert "XRPUSD" in symbols, "the rotation symbol must still be refreshed"
+    for symbol in sorted(live_allowlisted_non_focus_symbols()):
+        assert symbol in symbols, (
+            f"{symbol} is live-allowlisted, but the scan cycle does not hand "
+            "it to the feed collector, so its archive only advances on the "
+            "hourly backfill (the 2026-10-15 staleness bug)"
+        )
+
+
+def test_a_newly_allowlisted_symbol_is_collected_without_a_second_edit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A symbol added to LIVE_SYMBOL_ALLOWLIST starts being collected from
+    the next cycle, with no edit in the scanner and none here.
+
+    The scanner derives the demand-driven set at call time; this test fails
+    if it ever goes back to a restated list, which is the shape of the
+    2026-10-15 bug -- the allowlist and the list of symbols that actually get
+    fetched were two facts, and only one of them was updated.
+    """
+    import config.exec_policy as exec_policy
+    from app.services.always_on_scanner import _feed_refresh_symbols
+
+    assert "ETHUSD" not in live_allowlisted_non_focus_symbols()
+
+    monkeypatch.setattr(
+        exec_policy,
+        "LIVE_SYMBOL_ALLOWLIST",
+        (*exec_policy.LIVE_SYMBOL_ALLOWLIST, "ETHUSD"),
+    )
+
+    assert "ETHUSD" in live_allowlisted_non_focus_symbols(), (
+        "adding a symbol to LIVE_SYMBOL_ALLOWLIST must be enough to get it "
+        "collected; a restated list in the scanner is the 2026-10-15 bug"
+    )
+    assert "ETHUSD" in _feed_refresh_symbols((("XRPUSD", "SWING"),)), (
+        "the newly allowlisted symbol must reach the collector on the same "
+        "cycle, not only after a second edit"
+    )
+
+
 def test_non_allowlisted_symbol_is_not_in_this_policy(
     caplog: pytest.fixture,
 ) -> None:

@@ -532,6 +532,54 @@ def _stub_valid_decision(monkeypatch):
     monkeypatch.setattr(scanner._analysis, "analyze", _fake_analyze)
 
 
+def test_every_tick_hands_the_collector_the_non_focus_allowlist(monkeypatch):
+    """Wiring, not policy: a scan tick must hand the live-allowlisted
+    non-focus symbols to the feed collector on EVERY cycle.
+
+    The rotation is FOCUS_SYMBOLS-filtered (default XRPUSD), so DOGEUSD is
+    never the tick's `symbol`. A collector called with `[symbol]` is a
+    collector that never names it -- what shipped on 2026-10-16, leaving
+    DOGEUSD on the hourly-backfill cadence the collector was built for.
+    """
+    import time as _time
+
+    from app.services.always_on_scanner import (
+        _live_allowlisted_non_focus_symbols,
+    )
+
+    calls = []
+
+    class _RecordingCollector:
+        @staticmethod
+        def refresh(symbols, **kwargs):
+            calls.append((tuple(symbols), kwargs))
+            return {}
+
+    monkeypatch.setattr(
+        scanner.paper_trading_service, "automation_enabled",
+        staticmethod(lambda: True),
+    )
+    monkeypatch.setattr(scanner, "_feed_collector", _RecordingCollector())
+    monkeypatch.setattr(scanner, "_pairs", lambda: [("XRPUSD", "SWING")])
+    # Old candles so the tick stops at the staleness guard: the refresh call
+    # happens BEFORE the candle read, so the test never reaches the analysis
+    # path and needs no indicator stubs.
+    scanner._services = _fake_env(candles_time=int(_time.time()) - 600)
+    scanner._services_built_at = _time.time()
+
+    scanner.scan_once()
+
+    assert len(calls) == 1, calls
+    passed, kwargs = calls[0]
+    assert kwargs.get("max_age_seconds") == 300.0, kwargs
+    assert passed.count("XRPUSD") == 1, passed
+    for symbol in sorted(_live_allowlisted_non_focus_symbols()):
+        assert symbol in passed, (
+            f"a scan tick did not hand {symbol} to the feed collector; its "
+            "archive would only advance on the hourly backfill"
+        )
+
+
 def test_stale_candles_are_rejected(monkeypatch):
     """A mid-outage cache serving pre-outage bars must not be analyzed:
     deciding on minutes-old prices books phantom rows."""

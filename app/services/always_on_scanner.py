@@ -62,11 +62,15 @@ INTERVAL_SECONDS = 30
 # roster) at the cadence the entry guard demands, so they are not stale for
 # ~55 of every 60 min like they were before feed_collection.py existed.
 #
-# This is wired into the scan loop below: refresh() is called once per cycle
-# with the roster and the guard's budget (hardcoded to 300 s here, matching
-# DEFAULT_MAX_STALE_SECONDS in execution/feed_health.py, which this module
-# must NOT import). The collector decides which symbols to fetch based on
-# their archive age, and the loop passes the fetched rows to the analysis.
+# This is wired into the scan loop below: refresh() is called on EVERY cycle
+# with _feed_refresh_symbols(pairs) -- the rotation PLUS the live-allowlisted
+# symbols the focus gate keeps out of it -- and the guard's budget (hardcoded
+# to 300 s here, matching DEFAULT_MAX_STALE_SECONDS in execution/feed_health.py,
+# which this module must NOT import). The collector decides which of those
+# symbols to fetch from their archive age. Passing the rotation ALONE was the
+# 2026-10-16 wiring bug: the focus gate hides DOGEUSD from the rotation, so
+# refresh([symbol]) never named it, and its archive stayed on the hourly
+# backfill cadence that this collector exists to replace.
 
 from market_data.feed_collection import FeedCollector
 
@@ -220,6 +224,43 @@ def _pairs():
         ]
         _pairs_cache_at = now
     return _pairs_cache
+
+
+def _live_allowlisted_non_focus_symbols() -> frozenset[str]:
+    """The order path's allowlist minus the symbols this loop already visits.
+
+    The scanner rotates over FOCUS_SYMBOLS (default XRPUSD) while the order
+    path authorises more than that (XRPUSD and DOGEUSD under the 2026-10-15
+    roster). A symbol that is allowlisted but NOT focus-scanned has no
+    continuously-running caller advancing its archive: it was tradeable for
+    roughly the five minutes after each hourly backfill and refused on
+    staleness for the other fifty-five.
+
+    Derived at call time rather than restated as a list: a symbol added to
+    LIVE_SYMBOL_ALLOWLIST is collected from the next cycle with no second
+    edit in this file. The import is local and fail-soft because a policy
+    that cannot be read must not stop a scan tick.
+    """
+    try:
+        from config.exec_policy import LIVE_SYMBOL_ALLOWLIST
+    except Exception:  # noqa: BLE001 - never break a tick over the policy
+        return frozenset()
+    return frozenset(
+        str(symbol).strip().upper() for symbol in LIVE_SYMBOL_ALLOWLIST
+    ) - frozenset(FOCUS_SYMBOLS)
+
+
+def _feed_refresh_symbols(pairs) -> tuple[str, ...]:
+    """What a cycle hands the feed collector: every symbol the rotation may
+    decide on this cycle, plus the live-allowlisted symbols the focus gate
+    keeps out of the rotation -- the ones with no other caller.
+
+    The collector, not this list, decides who is actually stale; the order
+    here is only so the report reads in the rotation's own order.
+    """
+    rotation = [str(symbol) for symbol, _mode in pairs]
+    extra = sorted(_live_allowlisted_non_focus_symbols())
+    return tuple(dict.fromkeys([*rotation, *extra]))
 
 
 def _ledger_path():
@@ -388,10 +429,11 @@ def _scan_once_inner(services=None):
         # for the symbols this cycle may decide on, at the cadence the guard
         # demands. This is what keeps live-allowlisted non-focus symbols like
         # DOGEUSD from being stale ~55 of every 60 min (the 2026-10-15 bug).
-        # The collector decides which symbols to fetch based on archive age;
-        # the loop passes the roster and the guard's budget.
+        # The roster handed over is the rotation PLUS the non-focus
+        # allowlisted symbols: the rotation alone never names DOGEUSD, because
+        # the focus gate keeps it out (the 2026-10-16 wiring bug).
         _feed_collector.refresh(
-            [symbol],
+            _feed_refresh_symbols(pairs),
             max_age_seconds=_FEED_GUARD_BUDGET_SECONDS,
         )
 
