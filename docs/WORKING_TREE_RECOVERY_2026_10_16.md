@@ -61,9 +61,10 @@ git restore --source='stash@{0}' --worktree -- data/backtests/*_latest.json \
 ## `stash@{0}` is still on disk — do NOT pop it
 
 The stash was left in place as the recovery point for the record above. Its content is now
-**already in the working tree** (verified: `git diff --numstat stash@{0} -- app tools tests
-core config decision execution market_data strategy learning backtesting paper_trading
-exchange storage docs diagnostics` is empty). A `git stash pop` now would re-apply 267
+**already in the working tree**: `git diff --name-only stash@{0} | grep -v '^data/'` names
+only the files changed *after* the restore (the scanner wiring fix, its two test files,
+this document, and the `.freebuff` worktree pointer) — every other path it holds is on
+disk. A `git stash pop` now would re-apply 267
 files onto themselves and produce a conflict mess for no gain; `git stash drop` would throw
 away the only copy of anything the restore deliberately skipped.
 
