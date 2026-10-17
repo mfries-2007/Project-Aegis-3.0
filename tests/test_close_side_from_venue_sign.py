@@ -123,3 +123,32 @@ def test_the_close_still_costs_one_venue_read(venue):
     manager.close_position_market("XRPUSD")
 
     assert len(transport.gets) == 1, transport.gets
+
+
+def test_direction_never_comes_from_the_row_side_string():
+    """CI guard: the signed size is the only permitted direction source.
+
+    `close_position_market` must not consult a row's `side` at all -- that
+    preference is what sent BUY against three longs. The shared helper may
+    fall back to the string only when the sign is unknown, so a
+    contradicting string next to a signed size must lose. Scanned rather
+    than trusted to review.
+    """
+    from pathlib import Path as _Path
+
+    from execution.live_state import _position_side
+
+    root = _Path(__file__).resolve().parents[1]
+    src = (root / "execution" / "order_manager.py").read_text(encoding="utf-8")
+    start = src.index("def close_position_market")
+    end = src.index("def cancel_order")
+    body = src[start:end]
+    assert 'get("side")' not in body, (
+        "close_position_market reads a position row's side string; the "
+        "sign of size is the only field that cannot disagree with the book"
+    )
+
+    for size in (1, -1, 2.5, -2.5, 100):
+        contradicting = {"side": "sell" if size > 0 else "buy"}
+        expected = "BUY" if size > 0 else "SELL"
+        assert _position_side(contradicting, size) == expected, size

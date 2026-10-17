@@ -32,9 +32,11 @@ import argparse
 import collections
 import contextlib
 import io
+import json
 import os
 import re
 import time
+from pathlib import Path
 
 os.environ["AEGIS_QUIET"] = "1"
 
@@ -68,15 +70,29 @@ def _percentiles(values):
     }
 
 
-def diagnose(symbol, mode, candles_arg, stride, balance):
+def diagnose(symbol, mode, candles_arg, stride, balance,
+             snapshot=None, save_snapshot=None):
     from app.services.analysis_service import AnalysisService
     from market_data.candle_service import CandleService
 
-    candles = CandleService().load(symbol=symbol, resolution="1m")
+    # The archive is LIVE: a running scan loop rewrites these files every
+    # minute (measured 2026-10-17, mtimes advancing 60 s apart), so
+    # `candles[-N:]` is a different window on every run. That is the whole
+    # explanation for counts that move between runs on "the same" window.
+    # --snapshot freezes the exact slice so a re-run is comparable.
+    if snapshot:
+        candles = json.loads(Path(snapshot).read_text(encoding="utf-8"))
+    else:
+        candles = CandleService().load(symbol=symbol, resolution="1m")
+        if candles:
+            candles = candles[-candles_arg:]
+            if save_snapshot:
+                Path(save_snapshot).write_text(
+                    json.dumps(candles), encoding="utf-8"
+                )
     if not candles:
         print(f"no candles for {symbol} -- nothing measured")
         return 1
-    candles = candles[-candles_arg:]
 
     analysis_service = AnalysisService()
     stages = collections.Counter()
@@ -164,8 +180,10 @@ def diagnose(symbol, mode, candles_arg, stride, balance):
     print("=" * 74)
     print(f"NO-VALID-CANDIDATE DIAGNOSIS -- {symbol} {mode} "
           f"(balance {balance})")
-    print(f"{len(candles)} candles, stride {stride}, {ticks} ticks, "
-          f"{elapsed:.1f}s")
+    first_ts = int(candles[0].get("time") or 0)
+    last_ts = int(candles[-1].get("time") or 0)
+    print(f"{len(candles)} candles [{first_ts}..{last_ts}], stride "
+          f"{stride}, {ticks} ticks, {elapsed:.1f}s")
     print("=" * 74)
     print("\nFUNNEL")
     for stage in STAGES:
@@ -234,6 +252,15 @@ def main(argv=None):
     parser.add_argument("--candles", type=int, default=1500)
     parser.add_argument("--stride", type=int, default=8)
     parser.add_argument("--balance", type=float, default=0.40)
+    parser.add_argument(
+        "--snapshot",
+        help="read the frozen candle slice from this JSON file (comparable "
+             "runs; the live archive moves every minute)",
+    )
+    parser.add_argument(
+        "--save-snapshot",
+        help="write the loaded slice here so a later run can reuse it",
+    )
     args = parser.parse_args(argv)
 
     for raw in args.symbols.split(","):
@@ -245,6 +272,8 @@ def main(argv=None):
             args.candles,
             args.stride,
             args.balance,
+            snapshot=args.snapshot,
+            save_snapshot=args.save_snapshot,
         )
     return 0
 

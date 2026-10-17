@@ -134,6 +134,17 @@ class DemoTradingService:
                 raise RuntimeError(
                     f"demo gate could not read wallet balance: {error}"
                 )
+            # Fail LOUD at arm time, not per order: a gate that cannot see
+            # the venue should not be armed at all. Before this, the
+            # position read failed on every refresh and the aggregate
+            # caps happily passed against an empty list (2026-10-16).
+            try:
+                gate.verify_exposure()
+            except Exception as error:  # noqa: BLE001
+                raise RuntimeError(
+                    f"demo gate cannot verify open positions, refusing to "
+                    f"arm: {error}"
+                )
             manager.attach_risk_gate(gate)
             self._manager = manager
         return self._manager

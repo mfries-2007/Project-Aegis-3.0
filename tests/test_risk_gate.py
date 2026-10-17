@@ -70,10 +70,10 @@ def test_check_order_refuses_bad_levels():
         )
 
 
-def test_reduce_only_skips_sizing_but_keeps_limits():
+def test_reduce_only_skips_sizing_never_the_halt_guards():
     """A close cannot open risk: sizing must not run (the $15-balance
-    deadlock found by the 2026-09-28 canary), but notional caps still
-    apply to the lots being closed."""
+    deadlock found by the 2026-09-28 canary). The halt guards DO still
+    run -- this is the narrow half of the exemption."""
     gate = gate_with(limits=RiskLimits(max_notional=100_000))
     result = gate.check_order(
         OrderRiskRequest(
@@ -88,19 +88,45 @@ def test_reduce_only_skips_sizing_but_keeps_limits():
     assert result["lots"] == 1
     assert result["risk_amount"] == 0.0
     assert result["reduce_only"] is True
-    # Notional cap still enforced on the closing lots: 2000 lots
-    # = 2000 * 0.001 BTC * 84k = $168k > the 100k cap.
-    with pytest.raises(RiskGateBlocked):
-        gate.check_order(
+    # A halted account refuses the close too. (This used to assert the
+    # notional cap instead -- 2000 lots of closing notional over a 100k
+    # cap was refused, which stranded any position larger than the cap.
+    # Measured 2026-10-16: the demo account could not flatten three stale
+    # legs for exactly that reason.)
+    with pytest.raises(RiskGateBlocked, match="consecutive_losses"):
+        gate_with(consecutive_losses=5).check_order(
             OrderRiskRequest(
                 symbol="BTCUSD",
                 side="SELL",
                 entry=84_000.0,
                 stop_loss=83_400.0,
-                lots=2000,
+                lots=1,
                 reduce_only=True,
             )
         )
+
+
+def test_reduce_only_close_over_the_cap_where_an_open_is_refused():
+    """Positive control for the exemption: on ONE limit that binds, the
+    opening order is refused and the close is not."""
+    gate = gate_with(limits=RiskLimits(max_notional=50_000))
+    # ~1000 lots at 77,900 = $77.9k of OPENING notional against a 50k cap.
+    with pytest.raises(RiskGateBlocked, match="max_notional"):
+        gate.check_order(OrderRiskRequest(**REQUEST))
+    # 2000 lots at 84k = $168k of CLOSING notional. Allowed: closing it
+    # is the fix, and a cap that refuses the fix is the defect.
+    sizing = gate.check_order(
+        OrderRiskRequest(
+            symbol="BTCUSD",
+            side="SELL",
+            entry=84_000.0,
+            stop_loss=83_400.0,
+            lots=2000,
+            reduce_only=True,
+        )
+    )
+    assert sizing["lots"] == 2000
+    assert sizing["reduce_only"] is True
 
 
 def test_check_order_refuses_oversized_request():
@@ -164,3 +190,55 @@ def test_provider_updaters_track_streak_and_peak():
     assert provider.peak_equity == 1_200
     provider.record_equity(1_100)
     assert provider.peak_equity == 1_200  # peak never decreases
+
+
+def test_an_unreadable_source_refuses_an_opening_order():
+    """A source that cannot read the venue is NOT a flat account.
+
+    This is the state behind the 2026-10-16 finding: the reader called an
+    endpoint the venue refuses, every refresh failed, and the aggregate
+    caps passed against an empty list while the account held three legs.
+    Opening an order has to be refused; a close must not be.
+    """
+    gate = RiskGate()
+    gate.load_state_from_balance(lambda: 10_000.0)
+    gate.attach_position_source(lambda: None)
+
+    with pytest.raises(RiskGateBlocked, match="could not read the venue"):
+        gate.check_order(OrderRiskRequest(**REQUEST))
+
+
+def test_a_reduce_only_close_survives_an_unreadable_source():
+    """A close shrinks exposure, so it must stay possible exactly when
+    the gate is blind."""
+    gate = RiskGate()
+    gate.load_state_from_balance(lambda: 10_000.0)
+    gate.attach_position_source(lambda: None)
+
+    sized = gate.check_order(OrderRiskRequest(**REQUEST, reduce_only=True))
+    assert sized["reduce_only"] is True
+
+
+def test_verify_exposure_refuses_a_blind_gate():
+    gate = RiskGate()
+    gate.load_state_from_balance(lambda: 10_000.0)
+    gate.attach_position_source(lambda: None)
+
+    with pytest.raises(RiskGateBlocked, match="cannot verify exposure"):
+        gate.verify_exposure()
+
+
+def test_verify_exposure_returns_the_book_it_read():
+    gate = RiskGate()
+    gate.load_state_from_balance(lambda: 10_000.0)
+    gate.attach_position_source(
+        lambda: [{"symbol": "XRPUSD", "side": "BUY", "quantity": 1.0,
+                  "notional": 1.4}]
+    )
+
+    assert len(gate.verify_exposure()) == 1
+    # ... and the read reached the caps: the refusal is now the REAL
+    # position cap (one open position against max_open_positions=1),
+    # not "could not read the venue". That distinction is the whole fix.
+    with pytest.raises(RiskGateBlocked, match="max_open_positions"):
+        gate.check_order(OrderRiskRequest(**REQUEST))

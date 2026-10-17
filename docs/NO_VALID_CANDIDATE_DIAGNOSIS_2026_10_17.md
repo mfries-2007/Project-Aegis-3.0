@@ -107,16 +107,62 @@ looks like it "admits trades" and provably cannot.
 * The walk is archive-based, not live; live NONE-vs-archive differences
   (feed age, forming bar) are not in these numbers.
 * 138 ticks per cell over ~20 h of 1m tape is a sample, not a season.
-* **The split is not bit-reproducible across runs.** Two consecutive runs
-  within the same minute matched exactly, but runs a few minutes apart on
-  the same window moved DOGEUSD SWING between 101/37 and 110/28
-  (no-direction / floor-only), and DOGEUSD SCALP between 98/40 and
-  104/34; XRPUSD stayed at 135/3 and 130/8. Something in the analysis
-  path is wall-clock or persisted-state dependent. Treat the split as
-  ±7 ticks, and re-run before quoting a count.
+* **The archive is LIVE, and that is why counts moved.** A running scan
+  loop rewrites `data/candles/*` every minute (measured 2026-10-17:
+  mtimes advancing exactly 60 s apart), so `candles[-1200:]` is a
+  DIFFERENT window on every run. The analysis is deterministic: two runs
+  70 s apart from one frozen slice (`--snapshot`) produced identical
+  counts, and only the elapsed-time header differed. Earlier runs moved
+  by up to 9 ticks because the tape had advanced, not because anything
+  in the decision path is wall-clock dependent.
+  The tool now prints the window bounds (`[first..last]` epoch) so a
+  count is only comparable when the window matches, and `--snapshot` /
+  `--save-snapshot` freeze a slice for reproducible runs. Re-measure
+  with a snapshot before quoting any number.
   The *conclusion* — no floor change produces a ready tick — held in
   every run because it is structural (`verdict_engine` tiers) and the
-  measured maximum confidence (60–62 on DOGE, 49/64 on XRP) never
-  reached the gradeable threshold (75 SWING / 70 SCALP).
+  measured maximum confidence never
 * Nothing here places, cancels or arms anything: `backtest=True` keeps
   the order path unreachable.
+
+## 5. Component breakdown — setups, not weights
+
+Measured 2026-10-17 on directional ticks only (the ticks that had a side),
+stride 8 over the newest 1,200 1m candles. `confidence` is
+
+    0.30 * base + 0.30 * confluence + 0.20 * ai/setup
+    + 0.10 * trend_strength + 0.05 * regime + 0.05 * volatility
+
+and `score_breakdown` already records the setup half (`Trigger`,
+`Pullback`, `Volume`, `MTF`, `RiskReward`, `Structure`, `Setup`).
+
+| cell | directional ticks | median conf | confluence | trend | vol | ai total | Trigger=0 | Pullback=0 | MTF=0 |
+|---|---|---|---|---|---|---|---|---|---|
+| DOGEUSD SWING | 33 | 46 | 33 | 80 | 2 | 40 | **33/33** | 22/33 | **33/33** |
+| XRPUSD SWING | 2 | 49 | 43 | 70 | 2 | 30 | **2/2** | 2/2 | **2/2** |
+| DOGEUSD SCALP | 39 | 47 | 33 | 60 | 2 | 35 | **39/39** | 28/39 | **39/39** |
+| XRPUSD SCALP | 5 | 51 | 45 | 80 | 2 | 35 | **5/5** | 4/5 | **5/5** |
+
+**The two 30% terms are both starved.** Confluence sits at a third of its
+scale (33–45 of 100) and `Trigger` and `MTF` are **zero on 100% of
+directional ticks in every cell** — those are the components that make a
+setup a setup. Trend strength is healthy (60–80) at only 10% weight, and
+volatility contributes 2/100 because the tape is `VERY_LOW`.
+
+The ceiling is the answer to "weights or setups". Take the measured
+medians and allow the two unobserved terms (`base`, `regime`) to be
+**perfect**:
+
+    DOGEUSD SWING: 30 + 9.9 + 8.0 + 8.0 + 5.0 + 0.1 = 61
+    XRPUSD SWING : 30 + 12.9 + 6.0 + 7.0 + 5.0 + 0.1 = 61
+
+61 against a `GOOD` threshold of 75. **No defensible reweighting closes a
+14-point gap**; shifting weight from the setup terms onto trend strength
+would raise the number by manufacturing it, which is the failure mode
+this report exists to avoid. `Trigger` and `MTF` have to fire.
+
+So the answer to the question that opened this document: the detected
+setups, not the weights. Both fixes that look cheap — lower the floor,
+reweight the score — are measured dead ends; the tape has to produce
+triggered, multi-timeframe-confirmed setups, or the strategies have to
+look for ones this tape actually contains.

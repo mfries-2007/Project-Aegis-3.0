@@ -147,6 +147,11 @@ class RiskGate:
         self.limits = limits or RiskLimits()
         self.state = state
         self._position_source = None
+        # False until a source has actually answered. "No data yet" and
+        # "the account is flat" are different states, and the gate used
+        # to conflate them: a source that could not read the venue left
+        # open_positions == [] looking exactly like a flat account.
+        self._positions_verified = False
         # Escape hatch for OFFLINE callers only -- backtests, replay,
         # unit tests that isolate sizing math from exposure. It requires a
         # reason string, so the choice is greppable and cannot be reached
@@ -176,6 +181,12 @@ class RiskGate:
         exchange read cannot silently reopen the cap.
         """
         self._position_source = source
+        # `_positions_verified` is deliberately NOT reset here. It means
+        # "this gate has a known book", not "this exact callable has
+        # answered": a transient failure after a successful read keeps
+        # the last known list AND keeps the caps binding, which is the
+        # documented fail-closed behaviour. Only a gate that has never
+        # read successfully is treated as blind.
         return self
 
     def refresh_positions(self):
@@ -201,7 +212,39 @@ class RiskGate:
             self.state.open_positions = list(positions)
         except TypeError:
             return False
+        self._positions_verified = True
         return True
+
+    def verify_exposure(self):
+        """Read the venue once and REFUSE to proceed if it cannot be read.
+
+        The order path already refreshes per order, but a failed refresh
+        only left the last known list in place -- and on a fresh gate that
+        list is empty, which looks like a flat account. Measured
+        2026-10-16: the reader was calling an endpoint the venue refuses,
+        so every refresh failed and the aggregate caps passed against an
+        account holding three legs. Call this at arm time: an armed gate
+        that cannot see the venue is not armed, it is guessing.
+
+        Returns the verified positions. Raises RiskGateBlocked unless an
+        offline caller declared `unverified_exposure_reason`, which stays
+        the one documented escape hatch.
+        """
+        if self._position_source is None:
+            if self.unverified_exposure_reason:
+                return list(getattr(self.state, "open_positions", []) or [])
+            raise RiskGateBlocked(
+                "cannot verify exposure: no position source attached"
+            )
+        if not self.refresh_positions():
+            if self.unverified_exposure_reason:
+                return list(getattr(self.state, "open_positions", []) or [])
+            raise RiskGateBlocked(
+                "cannot verify exposure: the position source could not "
+                "read the venue, so open positions are unknown. Refusing "
+                "to arm rather than trade against an assumed flat book."
+            )
+        return list(self.state.open_positions)
 
     def require_state(self) -> AccountState:
         if self.state is None:
@@ -220,6 +263,35 @@ class RiskGate:
         symbol = str(request.symbol or "").strip().upper()
         if not symbol:
             raise RiskGateBlocked("order symbol missing")
+        # THE REAL-MONEY UNIVERSE (operator decision, 2026-10-14): initial
+        # live farming is XRPUSD + DOGEUSD. Demo and paper keep the full
+        # symbol list so the other four keep accruing evidence; real orders
+        # do not.
+        #
+        # Keyed off the live gate rather than a caller-supplied flag, so a
+        # new order path cannot forget it: while LIVE_ALLOWED is False this
+        # cannot fire, and the moment live opens it fires on every real
+        # order. Reduce-only is EXEMPT for the same reason it is exempt
+        # below -- refusing a close would strand a position on a symbol that
+        # was authorised when it was opened.
+        from config.exec_policy import (
+            LIVE_ALLOWED,
+            LIVE_SYMBOL_ALLOWLIST,
+            live_symbol_allowed,
+            requested_env,
+        )
+
+        if (
+            LIVE_ALLOWED
+            and requested_env() == "live"
+            and not request.reduce_only
+            and not live_symbol_allowed(symbol)
+        ):
+            raise RiskGateBlocked(
+                f"{symbol} is not in the live symbol allowlist "
+                f"({', '.join(LIVE_SYMBOL_ALLOWLIST)}): real orders are "
+                "limited to those two, demo and paper are not."
+            )
         # Refresh BEFORE sizing, so the aggregate gates see what the
         # venue actually holds rather than what it held at boot.
         self.refresh_positions()
@@ -242,21 +314,37 @@ class RiskGate:
         # Reduce-only is EXEMPT on purpose. A close shrinks exposure and
         # cannot open risk, so refusing it would strand a position
         # precisely when the system is least able to reduce it.
-        if (
-            self._position_source is None
-            and not request.reduce_only
-            and not self.unverified_exposure_reason
-        ):
-            raise RiskGateBlocked(
-                "no position source attached: the aggregate caps "
-                "(max_notional, max_open_positions, correlation_exposure) "
-                "would read an account this gate believes is flat. Call "
-                "attach_position_source(...) before arming, or pass "
-                "unverified_exposure_reason for an offline caller only."
-            )
+        if not request.reduce_only and not self.unverified_exposure_reason:
+            if self._position_source is None:
+                raise RiskGateBlocked(
+                    "no position source attached: the aggregate caps "
+                    "(max_notional, max_open_positions, "
+                    "correlation_exposure) would read an account this gate "
+                    "believes is flat. Call attach_position_source(...) "
+                    "before arming, or pass unverified_exposure_reason for "
+                    "an offline caller only."
+                )
+            # A source that RAISED or answered None is not a flat account.
+            # This is the state that let three real legs sit behind an
+            # empty list; the refresh above has just failed, so the book
+            # is unknown and an opening order has to be refused.
+            if not self._positions_verified:
+                raise RiskGateBlocked(
+                    "position source could not read the venue, so open "
+                    "positions are unknown; refusing an OPENING order. A "
+                    "reduce-only close is still allowed."
+                )
         if request.reduce_only:
             # Exposure-shrinking: no new risk, sizing is meaningless.
             # Notional reflects the lots actually being closed.
+            #
+            # reduce_only=True also exempts the growth caps the candidate
+            # is otherwise measured against. They read the CURRENT book,
+            # so on an account already over a cap they refuse the very
+            # order that reduces it: measured 2026-10-16, the demo
+            # account's three stale legs against max_open_positions=1
+            # were refused on every close. The halt guards are
+            # deliberately NOT exempt -- see risk.enforce_risk_limits.
             from config.instruments import get_spec
 
             lots = int(request.lots or 1)
@@ -272,6 +360,7 @@ class RiskGate:
                     },
                     state,
                     self.limits,
+                    reduce_only=True,
                 )
             except RiskViolation as error:
                 raise RiskGateBlocked(str(error)) from error
