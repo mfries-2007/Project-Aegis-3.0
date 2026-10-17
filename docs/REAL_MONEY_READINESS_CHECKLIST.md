@@ -179,12 +179,12 @@ at save time instead of trusting a construction snapshot).
 
 | # | Item | State | Note |
 |---|---|---|---|
-| 2.1 | **Bracket leg schema (`product_id`)** | ⚠️ entry leg passes it, bracket leg does not | Required before any bracket is placed on a live account |
+| 2.1 | **Bracket leg schema (`product_id`)** | ⚠️ propagation **done** 2026-10-17: both TP/SL legs now carry the entry's `product_id` (`test_bracket_legs_carry_the_entry_product_id`, ETHUSD so a hardcoded id fails); venue acceptance still **unverified** | `tools/probe_bracket_flow.py` now offers the flat-leg and leg-product_id shapes; the P2.7 rehearsal settles which the venue takes. The 2026-09-18 confirmation was against flat legs, so this is additive |
 | 2.2 | **Acceptance-defined liquidation ceiling** | ⏳ **requested, design settled** — `safe_leverage_for_stop()` is the algebraic supremum and `check_entry()` refuses it at the boundary by ~26 ULP; today the clamp masks it with a step-down loop | One predicate used by both, so they cannot disagree |
 | 2.3 | **Order Block regime-conformance A/B** | ⏳ **requested, queued** — needs one engine run; the engine is saturated | Answers whether the ban costs P&L or protects it |
 | 2.4 | **Maker entry decision** | ⚠️ measured 2026-10-12, **verdict mixed** — DOGE SCALP clears its breakeven rate (`is a RESCUE: True`), XRP SCALP flips positive but does **not** clear breakeven | A live order-path change; operator's call, not a config edit |
 | 2.5 | **Deadman endpoint** | ❌ unchecked | Check it, or document the exchange-side gap in writing |
-| 2.6 | **Prod product-ID fetch + latency probe** | ❌ not done | Read-only against the public products endpoint; testnet map is already proven |
+| 2.6 | **Prod product-ID fetch + latency probe** | ✅ **done** 2026-10-17, read-only, staged not enabled | `tools/venue_probe.py`: production lists 1,076 products and **all six roster ids match the static map**; testnet lists 633 and matches. RTT on `/v2/products?page_size=1`: prod median 50.0 ms (n=5, p95 67.6), testnet median 48.7 ms (p95 64.4) — one earlier testnet sample spiked to 518 ms, so it is a distribution, not a constant |
 | 2.7 | **Full testnet rehearsal on final config** | ❌ | place → bracket on open → manage → cancel, plus the negative tests in P0 |
 | 2.8 | **Round-results → ledger reconciliation** | ❌ | Every session's closed trades must reconcile to the store and the exchange, or P0 recurs silently |
 

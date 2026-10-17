@@ -153,14 +153,40 @@ This project has chosen **(B)** and built the staged activation around it. That 
 ### P2 — engineering
 
 #### P2.1 — bracket leg product_id
-- Documented: entry leg passes, bracket leg does not.
+- **Propagation done 2026-10-17.** Both `take_profit` and `stop_loss`
+  legs now carry the entry's `product_id`; pinned by
+  `tests/test_execution_safety.py::test_bracket_legs_carry_the_entry_product_id`
+  (ETHUSD, so a hardcoded BTC id fails).
+- **Venue acceptance still unverified.** The 2026-09-18 testnet
+  confirmation was against **flat** legs and returned success, so this is
+  additive rather than a fix for a known refusal.
+  `tools/probe_bracket_flow.py` now tries the plain shape and the
+  leg-`product_id` shape; the P2.7 rehearsal decides which the venue
+  accepts, and the probe record lands in
+  `data/execution/bracket_schema_probe.json`.
+- Documented gap (previously): entry leg passes it, bracket leg did not.
 - This is the kind of inconsistency that only shows up in a bracket flow, so it is exactly the sort of thing a testnet rehearsal is meant to catch. It is listed as an outstanding engineering item, not yet a shipped live bug, because live orders are OFF.
 
 #### P2.5 — deadman endpoint unchecked
 - `execution/safety.py` has the hook (`attach_deadman`) and the arm/disarm ordering for it, but the checklist says the deadman endpoint itself is unchecked. In the current build, `ExecutionSafety` can run with `_deadman = None`, which is the documented gap. So the code anticipates the feature; the exchange-side deadman verification is the missing operational piece.
 
-#### P2.6 — prod product-ID fetch + latency probe not done
-- Listed as not done. The plan wanted a read-only fetch of live product IDs from the public products endpoint and a latency probe (REST RTT, testnet vs prod), staged as static fallback but not enabled. This is a "verify the real venue looks right before we point a live order at it" item.
+#### P2.6 — prod product-ID fetch + latency probe
+- **Done 2026-10-17** by `tools/venue_probe.py`, read-only and staged
+  (`"enabled": false` in its record; it changes no map and no env var).
+- Production `/v2/products`: 1,076 products, and **every roster symbol
+  matches `PRODUCT_IDS`** (BTC 27, ETH 3136, SOL 14823, DOGE 14745,
+  XRP 14969, PAXG 123006). Testnet: 633 products, all match
+  `TESTNET_PRODUCT_IDS`.
+- RTT on `/v2/products?page_size=1` (n=5 each, two runs): production
+  median 50.0 / 45.0 ms, p95 67.6 / 54.2 ms; testnet median
+  48.7 / 37.7 ms, but its tail is heavy — p95 64.4 ms, then 234.3 ms,
+  with one earlier single sample at 518 ms. Testnet latency is a
+  distribution with real spikes, not a constant, and n=5 does not pin
+  the tail.
+  `/v2/time` is **404** on this venue, which is why the sample path is the
+  products read.
+- What it does not do: prove the venue behaves under order load, or
+  enable the fetched ids. The static maps remain the shipped path.
 
 #### P2.7 — full testnet rehearsal on final config not done
 - This is the practical union of P2.1, P2.5, P2.6 and the risk-gate negative tests: place → lookup → cancel, bracket on an open position, kill switch, deadman (or documented exchange-side gap), and negative tests proving the gates refuse (oversize, 1-position breach, daily-cap breach). The plan treats this as a WS3 Week-2 item and a Go/No-Go prerequisite.
