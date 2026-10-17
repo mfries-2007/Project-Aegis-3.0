@@ -23,6 +23,7 @@ from core.paths import DATA_DIR, PROJECT_ROOT
 
 load_dotenv(PROJECT_ROOT / ".env", override=False)
 
+from exchange.endpoints import POSITIONS_MARGINED
 from execution.config import TESTNET_BASE_URL, resolve_environment
 from execution.order_manager import (
     ExecutionError,
@@ -30,7 +31,8 @@ from execution.order_manager import (
     OrderRejected,
     new_client_order_id,
 )
-from execution.safety import ExecutionBlocked, ExecutionSafety, audit_path
+from execution.live_state import _position_side
+from execution.safety import ExecutionSafety
 
 
 def _reference_price(symbol):
@@ -49,16 +51,29 @@ def _reference_price(symbol):
 
 
 def _read_position(client, symbol):
-    payload = client.get("/v2/positions") or {}
-    for row in payload.get("result") or []:
+    # Every position in ONE call, on the endpoint the venue
+    # answers. This probe used the bare `/v2/positions`, which
+    # Delta refuses with `400 bad_schema` (2026-10-16), so a
+    # failing read looked like a flat account and the probe
+    # reported a bracket attaching to nothing.
+    payload = client.get(POSITIONS_MARGINED) or {}
+    rows = payload.get("result") or []
+    if isinstance(rows, dict):
+        rows = [rows]
+    for row in rows:
         if str(
             row.get("product_symbol") or row.get("symbol") or ""
         ).upper() == symbol.upper():
-            size = abs(float(row.get("size") or 0))
+            raw_size = float(row.get("size") or 0)
+            size = abs(raw_size)
             if size > 0:
                 return {
                     "size": size,
-                    "side": str(row.get("side") or ""),
+                    # The sign, not the row's `side`: this probe is what
+                    # recorded "no side" for three longs on 2026-10-16,
+                    # and a position record without a direction is how a
+                    # close gets computed the wrong way later.
+                    "side": _position_side(row, raw_size),
                     "entry_price": row.get("entry_price"),
                     "product_id": row.get("product_id"),
                     "raw_keys": sorted(row.keys()),
@@ -126,6 +141,21 @@ def main():
                 "stop_loss": {
                     "order_type": "stop_market_order",
                     "stop_price": f"{reference * 0.99:.1f}",
+                },
+            },
+        ),
+        (
+            "legs carrying product_id",
+            {
+                "take_profit": {
+                    "order_type": "limit_order",
+                    "limit_price": f"{reference * 1.01:.1f}",
+                    "product_id": manager._product_id(args.symbol),
+                },
+                "stop_loss": {
+                    "order_type": "stop_market_order",
+                    "stop_price": f"{reference * 0.99:.1f}",
+                    "product_id": manager._product_id(args.symbol),
                 },
             },
         ),

@@ -169,21 +169,26 @@ class DemoTradingService:
         """
         from exchange.client import ExchangeClient
 
-        from execution.live_state import _cluster_positions
+        from execution.live_state import open_positions_reader
 
         client = ExchangeClient()
         client.base_url = self._testnet_base()
         client.api_key = os.environ.get("DELTA_TESTNET_API_KEY", "")
         client.api_secret = os.environ.get("DELTA_TESTNET_API_SECRET", "")
 
-        def read():
-            payload = client.get("/v2/positions") or {}
-            rows = payload.get("result") or []
-            if not isinstance(rows, list):
-                return None
-            return _cluster_positions(rows)
-
-        return read
+        # ONE reader, shared with the tools. This used to call the bare
+        # `/v2/positions`, which Delta refuses with `400 bad_schema,
+        # "one out of product_id or underlying_asset_symbol is
+        # required"` (measured on testnet 2026-10-16). The raise was
+        # swallowed by the gate's contract, so `refresh_positions()`
+        # returned False on every tick and the aggregate caps
+        # (max_notional / max_open_positions / correlation_exposure)
+        # kept passing against an empty list while the venue held three
+        # legs. `open_positions_reader` uses `/v2/positions/margined` --
+        # every position in one round trip, the budget the order path is
+        # also held to -- and normalises the single-dict shape a
+        # per-product answer can return.
+        return open_positions_reader(client)
 
     def _testnet_base(self):
         from execution.config import TESTNET_BASE_URL

@@ -598,13 +598,26 @@ class OrderManager:
             "order_type": "limit_order",
             "limit_price": str(limit_price),
             "client_order_id": oid,
+            # P2.1: each leg carries the SAME product_id as the entry.
+            # The entry leg always did; the legs did not, and a bracket
+            # is the one flow where the venue has to attach both exits
+            # to one position -- a leg that does not name its product is
+            # a leg the venue has to guess at. The 2026-09-18 confirmation
+            # was against flat legs and still returned success, so this is
+            # additive rather than a correction of a known refusal: the
+            # probe (tools/probe_bracket_flow.py) now offers both shapes
+            # so the testnet rehearsal settles which the venue accepts,
+            # and `test_bracket_legs_carry_the_entry_product_id` pins the
+            # propagation in the meantime.
             "take_profit": {
                 "order_type": "limit_order",
                 "limit_price": str(take_profit_price),
+                "product_id": product_id,
             },
             "stop_loss": {
                 "order_type": "stop_market_order",
                 "stop_price": str(stop_loss_price),
+                "product_id": product_id,
             },
         }
         response = self._send("POST", BRACKET_ENDPOINT, body)
@@ -639,28 +652,46 @@ class OrderManager:
             ).upper()
             if row_symbol and row_symbol != str(symbol).upper():
                 continue
-            size = abs(float(row.get("size") or 0))
-            if size > 0:
-                target = (str(row.get("side") or "").upper(), int(size))
+            try:
+                raw_size = float(row.get("size") or 0)
+            except (TypeError, ValueError):
+                continue
+            if raw_size:
+                # Direction comes from the SIGN of size, and only from
+                # it. Delta reports a long as positive and a short as
+                # negative, and the sign is the direction every read
+                # shape carries: the product-scoped read answers a bare
+                # {"size": 1, "entry_price": ...} with NO side at all.
+                #
+                # Measured 2026-10-16: all three open legs reported +1,
+                # every reduce-only close went out as BUY, and the venue
+                # refused all three with no_position_for_reduce_only -- a
+                # long cannot be reduced by buying. Two independent
+                # signals agreed the legs were longs: each leg's
+                # entry/mark pair moved the way a long would, and the
+                # venue refused the buy.
+                #
+                # The row's own `side` is NOT consulted even when it is
+                # present. Preferring it is how a close goes out the wrong
+                # way: a stale value, or one describing the entry action
+                # rather than the position, wins over a signed size that
+                # cannot lie. The venue then refuses a reduce-only order
+                # that looked correct in the log.
+                #
+                # The fills-based guess this replaced was the earlier bug:
+                # /v2/fills?product_id=<id> returned the SAME ten rows for
+                # ETHUSD, XRPUSD and PAXGUSD (same order ids, prices
+                # belonging to BTC/SOL/DOGE), so the filter matched nothing
+                # and it inferred SELL from an unrelated fill. With the
+                # sign known, both the side and the size come from the
+                # position itself.
+                side = "BUY" if raw_size > 0 else "SELL"
+                target = (side, int(abs(raw_size)))
                 break
         if target is None:
             raise ExecutionError(f"no open position on {symbol} to close")
         side, size_lots = target
-        if side not in ("BUY", "SELL"):
-            # Testnet quirk: the product-scoped positions response can be
-            # a bare dict with size/entry_price but no side. The position's
-            # opening direction is the side of the most recent fill for
-            # that product (fills list is newest-first).
-            fills = self.client.get(
-                "/v2/fills",
-                params={"product_id": self._product_id(symbol)},
-            ) or {}
-            for fill in fills.get("result") or []:
-                fill_side = str(fill.get("side") or "").upper()
-                if fill_side in ("BUY", "SELL"):
-                    side = fill_side
-                    break
-        close_side = "sell" if side == "BUY" or side == "buy" else "buy"
+        close_side = "sell" if side == "BUY" else "buy"
         lots = max(1, int(round(size_lots)))
         # Testnet race (observed 2026-09-20): a reduce-only close sent
         # seconds after the entry fill is refused with
@@ -890,14 +921,21 @@ class OrderManager:
         None when nothing measurable came back.
         """
         from config.instruments import lot_size
-        from execution.realised_fees import capture
+        from execution.realised_fees import capture, fills_for_product
 
+        product_id = self._product_id(symbol)
         response = self.client.get(
-            "/v2/fills", params={"product_id": self._product_id(symbol)}
+            "/v2/fills", params={"product_id": product_id}
         ) or {}
         rows = response.get("result") or []
         if not isinstance(rows, list):
             rows = [rows]
+        # The product_id ABOVE is not honoured by the venue: asking for
+        # three different products returned the same ten rows (measured
+        # 2026-10-16). Filtering on the rows' own product_id is what
+        # makes this fee attribution rather than a blend of the whole
+        # account -- see execution.realised_fees.fills_for_product.
+        rows = fills_for_product(rows, product_id)
         if size:
             # Only the fills this order's size could have produced, so
             # a prior order on the same product is not billed twice.

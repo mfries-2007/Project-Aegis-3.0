@@ -278,3 +278,68 @@ def test_a_silent_tick_makes_no_venue_round_trip(monkeypatch, tmp_path):
         }
     )
     assert reads, "an actionable tick must still check the venue"
+
+
+def test_gate_position_source_reads_the_endpoint_the_venue_accepts(monkeypatch):
+    """The gate's PRODUCTION wiring must read an endpoint Delta answers.
+
+    Bare `/v2/positions` is refused with `400 bad_schema ("one out of
+    product_id or underlying_asset_symbol is required")`, measured on
+    testnet 2026-10-16. `refresh_positions` keeps the last known list
+    when its source raises -- the right fail-closed choice, and the
+    reason the defect was invisible: the gate held `open_positions=[]`
+    forever while the venue held three legs, so max_notional,
+    max_open_positions and correlation_exposure all passed. This drives
+    the real shapes end to end: the venue refusing the bare call, the
+    margined list answering with every position.
+    """
+    import exchange.client as exchange_client
+
+    from execution.risk_gate import RiskGate
+
+    class VenueStub:
+        def __init__(self):
+            self.base_url = ""
+            self.api_key = ""
+            self.api_secret = ""
+            self.paths = []
+
+        def get(self, path, params=None):
+            self.paths.append(path)
+            if path == "/v2/positions":
+                raise RuntimeError(
+                    "Delta Exchange HTTP 400: bad_schema, one out of "
+                    "product_id or underlying_asset_symbol is required"
+                )
+            return {
+                "success": True,
+                "result": [
+                    {"product_symbol": "XRPUSD", "size": -2,
+                     "entry_price": "1.40"},
+                    {"product_symbol": "DOGEUSD", "size": 100,
+                     "entry_price": "0.20"},
+                ],
+            }
+
+    stub = VenueStub()
+    monkeypatch.setattr(
+        exchange_client, "ExchangeClient", lambda *a, **k: stub
+    )
+
+    class ServiceShim:
+        # Only the base-URL resolver is reached: the read itself is the
+        # real method under test, holding a stub signed client.
+        def _testnet_base(self):
+            return "https://cdn-ind.testnet.deltaex.org"
+
+    gate = RiskGate()
+    gate.load_state_from_balance(lambda: 1000.0)
+    gate.attach_position_source(
+        DemoTradingService._open_positions_fn(ServiceShim())
+    )
+
+    assert gate.refresh_positions() is True
+    assert sorted(
+        row["symbol"] for row in gate.state.open_positions
+    ) == ["DOGEUSD", "XRPUSD"]
+    assert stub.paths == ["/v2/positions/margined"], stub.paths

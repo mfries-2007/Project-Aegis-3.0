@@ -75,6 +75,35 @@ from config.fx import FX_ENV, inr_per_usd  # noqa: F401  (re-exported)
 MEASUREMENT_JOURNAL_PATH = DATA_DIR / "execution" / "realised_fees.jsonl"
 
 
+def fills_for_product(rows, product_id):
+    """Only the fills that belong to `product_id`.
+
+    The venue IGNORES the product_id query parameter. Measured
+    2026-10-16: `/v2/fills?product_id=<three different ids>` answered
+    with the SAME ten rows -- same fill ids, prices belonging to
+    BTC/SOL/DOGE -- so a reader that trusts the server filter bills one
+    product's commission to another product's journal entry, and the
+    measured fee tier is then a blend of whatever the account traded.
+
+    Each fill carries its own `product_id`, so the filter is applied
+    here. A row without one is DROPPED rather than attributed by
+    position: an unattributable fill must not be billed to the product
+    that happened to ask.
+    """
+    wanted = int(product_id)
+    kept = []
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        try:
+            if int(row.get("product_id") or 0) != wanted:
+                continue
+        except (TypeError, ValueError):
+            continue
+        kept.append(row)
+    return kept
+
+
 def _number(value):
     """Delta returns numerics as strings; None/''/junk -> None."""
     if value is None or value == "":

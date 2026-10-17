@@ -32,7 +32,12 @@ def main() -> int:
         prows = pos.get("result") or []
         if isinstance(prows, dict):
             prows = [prows]
-        frows = fills.get("result") or []
+        # Same trap as the fee capture: the venue ignores product_id on
+        # /v2/fills, so these are filtered before they are shown as this
+        # product's fills.
+        from execution.realised_fees import fills_for_product
+
+        frows = fills_for_product(fills.get("result") or [], pid)
         print(f"== {symbol} ==")
         for row in prows:
             if isinstance(row, dict):

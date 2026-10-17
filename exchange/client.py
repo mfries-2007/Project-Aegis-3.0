@@ -15,7 +15,7 @@ import requests
 
 from config.settings import settings
 
-from exchange.endpoints import BASE_URL
+from exchange.endpoints import BASE_URL, POSITIONS_MARGINED
 from exchange.signer import sign
 
 # ---------------------------------------------------------------
@@ -380,7 +380,13 @@ class ExchangeClient:
         return self.get("/v2/wallet/balances")
 
     def get_positions(self):
-        return self.get("/v2/positions")
+        # `/v2/positions/margined`, not the flat endpoint: Delta
+        # refuses a bare `/v2/positions` with `400 bad_schema ("one
+        # out of product_id or underlying_asset_symbol is
+        # required")`, measured 2026-10-16. The margined endpoint
+        # returns every position in one call, and the flat one
+        # returns nothing at all.
+        return self.get(POSITIONS_MARGINED)
 
     def get_live_orders(self):
         return self.get("/v2/orders", params={"state": "open"})
