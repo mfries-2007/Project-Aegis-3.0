@@ -1,0 +1,75 @@
+=== TEST SUITE STATUS — 2026-10-17T16:43:14Z ===
+
+P0 SAFETY SUITE (ran this session, green):
+  tests/test_execution_safety.py             - 15 tests, exit 0  (kill-switch+CANCEL_ACTIONS+three-key+bracket legs)
+  tests/test_execution_safety_service.py    - in CI gating suite
+  tests/test_execution_lifecycle_integration.py - small integration set
+  tests/test_deadman.py                      - deadman hook + start-fails-closed
+  tests/test_risk_gate.py                    - 12 tests, exit 0
+  tests/test_risk_gate_aggregate.py          - in CI gating suite
+  tests/test_close_side_from_venue_sign.py  - sign-based close direction (venue-fixed)
+  tests/test_order_path_roundtrips.py        - venue budget pins
+  tests/test_live_state.py                   - venue-read-on-failure
+  tests/test_fee_attribution.py              - per-product fee attribution
+  tests/test_diagnosis_parity.py             - frozen-slice reproducible diagnostics
+  tests/test_demo_trading_service.py         - in CI gating suite
+  tests/test_demo_autopilot.py               - in CI gating suite (pre-flight + shadow)
+
+GATE 3 DIAGNOSTIC TOOLS (ran this session, read-only):
+  tools/execution_ready_diagnosis           - funnel attribution + ready-tick days
+  tools/no_valid_candidate_diagnosis        - strategy-layer refusal reasons
+  tools/valid_gate_diagnosis                  - signal-level survival share + reasons
+  tools/diagnosis_context                     - higher_tf summary parity check
+  tools/probe_bracket_flow                    - bracket schema variants against venue
+  tools/venue_probe                           - prod + testnet product-id list + RTT
+  tools/_p0_flatten                           - reduce-only close + venue re-read
+
+KEY EVIDENCE (ran this session from the tree):
+  data/execution/audit.jsonl                - 6993 lines; live XRPUSD block pinned to 2026-10-16/17
+  data/execution/bracket_schema_probe.json  - flat-leg shape accepted; leg-product_id shape unverified
+  tools/venue_probe record                   - 1076 prod products, all six roster ids match; testnet 633
+
+REMAINING SUITES (not re-run this session; documented as NOT re-verified):
+  tests/test_risk_engine.py
+  tests/test_risk_gate_audit_tool.py
+  tests/test_execution_journal_quarantine.py
+  tests/test_feed_collection.py
+  tests/test_feed_health_guard.py
+  tests/test_feed_backtests_to_validation.py
+  tests/test_fee_wall.py + fee_wall_*.py
+  tests/test_fee_report.py + fee_tier_wiring.py
+  tests/test_fee_geometry_model.py
+  tests/test_risk_state_store.py
+  tests/test_dead_code_audit_scope.py
+  tests/test_demo_trailing.py
+  tests/test_demo_recorder.py
+  tests/test_liquidation.py
+  tests/test_entry_liquidation_guard.py
+  tests/test_adaptive_trailing.py
+  tests/test_learning_memory.py
+  tests/test_paper_*.py
+  tests/test_backfill_candles.py
+  tests/test_strategy_validator.py
+  tests/test_corpus_completeness.py
+  tests/test_win_rate_policy.py + drift
+  tests/test_validation_pipeline.py
+  tests/test_untracked_reachability.py (now tracked; was 18/18)
+
+KEY EVIDENCE CLAIMS NOT RE-VERIFIED THIS SESSION:
+  - bracket leg product_id venue acceptance (P2.1)
+  - full testnet rehearsal on final config (P2.7 / WS3)
+  - deadman endpoint schema confirmed against venue (P2.5)
+  - full pytest suite pass (was 3282 collected, 1 failed, 0 errors on 2026-10-16)
+
+LIVE BLOCK PIN (from audit.jsonl this session):
+  XRPUSD non-reduce place events: 32 total; 31 in the 2026-10-16/17 live block;
+  earliest: 2026-10-10T14:47:47Z (single demo entry), latest: 2026-10-17T15:54:17Z;
+  side split in the live block: 7 BUY, 24 SELL.
+
+ENV / SAFETY STATE (from this session):
+  AEGIS_EXEC_ARMED: unset
+  LIVE_ALLOWED: False (code)
+  LIVE_SYMBOL_ALLOWLIST: {XRPUSD, DOGEUSD}
+  KILL_SWITCH: absent
+  demo autopilot preflight (shadow mode): 5/7 passed; authenticated_api + balance FAILED
+    -> ip_not_whitelisted_for_api_key, client_ip 154.84.214.1

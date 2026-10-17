@@ -48,12 +48,14 @@ from __future__ import annotations
 
 import argparse
 import collections
+from datetime import datetime, timezone
 import contextlib
 import io
 import os
 import time
 
 from config.strategy_config import normalize_symbol
+from tools import diagnosis_context
 
 
 STAGES = (
@@ -125,8 +127,18 @@ def main():
 
     analysis_service = AnalysisService()
 
+    # PRODUCTION PARITY: both real callers (always_on_scanner,
+    # terminal_state_service) pass higher_timeframes, and this tool did
+    # not -- so MTF was pinned false here and this funnel reported
+    # `confirmations_incomplete` for a gate no tick could clear. See
+    # tools/diagnosis_context.py for the measurement that exposed it.
+    archives = diagnosis_context.load_archives(CandleService(), symbol)
+    if not all(archives.values()):
+        print(f"{symbol}: no 5m/15m archive -- MTF cannot be measured here")
+
     counts = collections.Counter()
     confidences_ready = []
+    ready_stamps = []
     leverage_seen = collections.Counter()
     ceiling_seen = collections.Counter()
     liquidation_reasons = collections.Counter()
@@ -144,6 +156,10 @@ def main():
         # stride 4 is ~725 of those blocks, which drowns the summary and
         # slows the run. Silence ONLY the analysis call; the funnel printout
         # below is unaffected because it runs after the redirect unwinds.
+        higher = diagnosis_context.summaries(
+            analysis_service, symbol, archives,
+            int(window[-1].get("time") or 0),
+        )
         with contextlib.redirect_stdout(io.StringIO()):
             bundle = analysis_service.analyze(
                 window,
@@ -152,6 +168,7 @@ def main():
                 trade_mode=args.mode,
                 backtest=True,  # never reaches the order path
                 timeframe="1m",
+                higher_timeframes=higher,
             )
 
         decision = bundle.get("decision") or {}
@@ -164,6 +181,11 @@ def main():
         verdict_names[str(candidate.get("verdict", ""))] += 1
         if stage == "execution_ready":
             confidences_ready.append(candidate.get("confidence"))
+            # Go/No-Go criterion #1 is "on >=3 SEPARATE DAYS", so the
+            # instant is part of the result, not decoration. A count
+            # without its dates cannot answer the criterion, and three
+            # ready ticks inside one hour are one day, not three.
+            ready_stamps.append(int(window[-1].get("time") or 0))
         if stage == "liquidation_veto":
             lev = candidate.get("liquidation_leverage")
             if lev is not None:
@@ -179,6 +201,16 @@ def main():
     total = sum(counts.get(s, 0) for s in STAGES)
 
     print(f"\n{'=' * 72}")
+    if ready_stamps:
+        days = sorted({
+            datetime.fromtimestamp(stamp, timezone.utc).strftime("%Y-%m-%d")
+            for stamp in ready_stamps
+        })
+        print(f"READY TICKS on {len(days)} separate day(s): "
+              f"{', '.join(days)}")
+    else:
+        print("READY TICKS: none -- no day to count")
+
     print(f"EXECUTION-READY DIAGNOSIS — {symbol} {args.mode} "
           f"(balance {args.balance})")
     print(f"{len(candles)} candles, stride {args.stride}, "

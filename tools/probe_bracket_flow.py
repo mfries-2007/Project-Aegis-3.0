@@ -106,7 +106,20 @@ def main():
     gate.attach_position_source(open_positions_reader(client))
 
     reference = _reference_price(args.symbol)
-    print(f"reference={reference}")
+    # TP/SL must sit on the instrument's tick grid, or the venue refuses
+    # the whole bracket with "is not a multiple of tick size" (measured
+    # 2026-10-17 on this probe's sibling, the rehearsal).
+    from config.instruments import get_spec
+
+    tick = get_spec(args.symbol).tick_size
+
+    def at_tick(value):
+        return round(round(value / tick) * tick, 8)
+
+    take_profit = at_tick(reference * 1.01)
+    stop_loss = at_tick(reference * 0.99)
+    print(f"reference={reference} tick={tick} "
+          f"tp={take_profit} sl={stop_loss}")
 
     # 1. Market entry: 1 lot
     entry = manager.place_market_order(
@@ -136,11 +149,11 @@ def main():
             {
                 "take_profit": {
                     "order_type": "limit_order",
-                    "limit_price": f"{reference * 1.01:.1f}",
+                    "limit_price": f"{take_profit}",
                 },
                 "stop_loss": {
                     "order_type": "stop_market_order",
-                    "stop_price": f"{reference * 0.99:.1f}",
+                    "stop_price": f"{stop_loss}",
                 },
             },
         ),
@@ -149,12 +162,12 @@ def main():
             {
                 "take_profit": {
                     "order_type": "limit_order",
-                    "limit_price": f"{reference * 1.01:.1f}",
+                    "limit_price": f"{take_profit}",
                     "product_id": manager._product_id(args.symbol),
                 },
                 "stop_loss": {
                     "order_type": "stop_market_order",
-                    "stop_price": f"{reference * 0.99:.1f}",
+                    "stop_price": f"{stop_loss}",
                     "product_id": manager._product_id(args.symbol),
                 },
             },
@@ -165,11 +178,11 @@ def main():
                 "bracket_response_type": "single_order_with_tpsl",
                 "take_profit": {
                     "order_type": "limit_order",
-                    "limit_price": f"{reference * 1.01:.1f}",
+                    "limit_price": f"{take_profit}",
                 },
                 "stop_loss": {
                     "order_type": "stop_market_order",
-                    "stop_price": f"{product_id_guard(0) or reference * 0.99:.1f}",
+                    "stop_price": f"{stop_loss}",
                 },
             },
         ),
@@ -230,11 +243,6 @@ def main():
     final_position = _read_position(client, args.symbol)
     print(f"final position: {final_position}")
     return 0
-
-
-def product_id_guard(_):
-    """Keep the variant table literal; unused helper."""
-    return None
 
 
 if __name__ == "__main__":

@@ -1,0 +1,62 @@
+{
+  "at": "2026-10-17T14:09:49+00:00",
+  "symbol": "XRPUSD",
+  "position_used": {
+    "size": 1.0,
+    "side": "BUY",
+    "entry_price": "1.3",
+    "product_id": 93723,
+    "raw_keys": [
+      "adl_level",
+      "auto_topup",
+      "bankruptcy_price",
+      "commission",
+      "created_at",
+      "credits_used",
+      "entry_price",
+      "liquidation_price",
+      "margin",
+      "margin_mode",
+      "mark_price",
+      "product",
+      "product_id",
+      "product_symbol",
+      "realized_cashflow",
+      "realized_funding",
+      "realized_holding_cost",
+      "realized_pnl",
+      "size",
+      "unrealized_cashflow",
+      "unrealized_pnl",
+      "updated_at",
+      "user_id"
+    ]
+  },
+  "working_schema": "flat-take_profit/stop_loss dicts",
+  "working_body": {
+    "product_id": 93723,
+    "size": 1,
+    "side": "sell",
+    "order_type": "limit_order",
+    "limit_price": "0.7",
+    "client_order_id": "AEGIS-BR-6ad381ad-0c88b4",
+    "take_profit": {
+      "order_type": "limit_order",
+      "limit_price": "1.313"
+    },
+    "stop_loss": {
+      "order_type": "stop_market_order",
+      "stop_price": "1.287"
+    }
+  },
+  "variants": [
+    [
+      "flat-take_profit/stop_loss dicts",
+      "OK",
+      {
+        "success": true,
+        "result": {}
+      }
+    ]
+  ]
+}

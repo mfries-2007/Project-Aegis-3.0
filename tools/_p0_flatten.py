@@ -1,7 +1,15 @@
 """P0-1: flatten every open testnet position on the roster with
 reduce-only market closes. One symbol at a time, each close verified
-before moving on. Exits non-zero if ANY leg remains open."""
+before moving on. Exits non-zero if ANY leg remains open.
+
+The final check is a fresh VENUE read, not the absence of exceptions
+from the closes above: an order can be accepted and still leave a leg
+(partial fill, propagation delay), so "no exception" is not "flat".
+Requires AEGIS_EXEC_ARMED=1 in the environment for arm() -- the same
+two-key rule every other order path follows.
+"""
 import sys
+import time
 
 from dotenv import load_dotenv
 
@@ -45,11 +53,27 @@ def main() -> int:
             else:
                 print(f"{symbol}: CLOSE-FAILED {msg[:160]}")
                 remaining.append(symbol)
-    if remaining:
-        print(f"REMAINING: {remaining}")
-        return 1
-    print("BOOK FLAT")
-    return 0
+    # P0.6 asks for an assertion, so assert on the only source that can
+    # answer it: the venue. Three reads, ten seconds apart, because a
+    # market close can take a moment to settle.
+    legs = []
+    for attempt in range(1, 4):
+        legs = open_positions_reader(mgr.client)()
+        if legs is None:
+            print(f"VERIFY-FAILED attempt {attempt}: position read "
+                  f"returned no data (not the same as flat)")
+        elif not legs:
+            print(f"BOOK FLAT: the venue reports 0 open legs "
+                  f"(read {attempt} of 3)")
+            return 0
+        else:
+            print(f"attempt {attempt}: venue still reports {len(legs)} "
+                  f"leg(s): {[(leg['symbol'], leg['quantity']) for leg in legs]}")
+        if attempt < 3:
+            time.sleep(10)
+    print(f"REMAINING: close_errors={remaining} "
+          f"venue={[(leg['symbol'], leg['quantity']) for leg in legs or []]}")
+    return 1
 
 
 if __name__ == "__main__":

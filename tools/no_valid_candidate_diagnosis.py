@@ -41,6 +41,7 @@ from pathlib import Path
 os.environ["AEGIS_QUIET"] = "1"
 
 from config.strategy_config import normalize_symbol  # noqa: E402
+from tools import diagnosis_context  # noqa: E402
 from tools.execution_ready_diagnosis import (  # noqa: E402
     GRADE_VERDICTS,
     STAGES,
@@ -71,7 +72,7 @@ def _percentiles(values):
 
 
 def diagnose(symbol, mode, candles_arg, stride, balance,
-             snapshot=None, save_snapshot=None):
+             snapshot=None, save_snapshot=None, higher_timeframes=True):
     from app.services.analysis_service import AnalysisService
     from market_data.candle_service import CandleService
 
@@ -95,6 +96,38 @@ def diagnose(symbol, mode, candles_arg, stride, balance,
         return 1
 
     analysis_service = AnalysisService()
+
+    # PRODUCTION PARITY (2026-10-17). `always_on_scanner` and
+    # `terminal_state_service` -- the only two callers that run the real
+    # decision path -- both pass `higher_timeframes={"5m": ..., "15m":
+    # ...}`. Every diagnosis tool passed NOTHING, so
+    # `analysis["higher_timeframes"]` was empty, the decision engine's
+    # MTF branch took its `else` (confirmed=False, score=0), and the
+    # measurement described a pipeline that production never runs: one
+    # of the three confirmations was structurally impossible to satisfy
+    # and the composite lost its 5% MTF weight on every tick. The MTF
+    # half of "Trigger and MTF are zero on 100% of directional ticks"
+    # is therefore a property of the HARNESS, not of the market.
+    #
+    # The 5m/15m bars are sliced to the same instant as the 1m window so
+    # the tick cannot see the future.
+    archives = {}
+    if higher_timeframes:
+        archives = diagnosis_context.load_archives(CandleService(), symbol)
+        if not all(archives.values()):
+            print(f"{symbol}: no 5m/15m archive -- MTF cannot be measured, "
+                  f"which is the state every earlier run was in")
+        else:
+            print(f"{symbol}: higher timeframes wired "
+                  f"(5m={len(archives['5m'])} bars, "
+                  f"15m={len(archives['15m'])} bars)")
+
+    def higher_for(end_time):
+        """The two summaries production would pass for this instant."""
+        return diagnosis_context.summaries(
+            analysis_service, symbol, archives, end_time
+        )
+
     stages = collections.Counter()
     had_direction = 0
     no_direction = 0
@@ -111,6 +144,7 @@ def diagnose(symbol, mode, candles_arg, stride, balance,
         window = candles[max(0, index + 1 - 1500): index + 1]
         if len(window) < 100:
             continue
+        higher = higher_for(int(window[-1].get("time") or 0))
         with contextlib.redirect_stdout(io.StringIO()):
             bundle = analysis_service.analyze(
                 window,
@@ -119,6 +153,7 @@ def diagnose(symbol, mode, candles_arg, stride, balance,
                 trade_mode=mode,
                 backtest=True,  # never reaches the order path
                 timeframe="1m",
+                higher_timeframes=higher,
             )
         decision = bundle.get("decision") or {}
         candidate = decision.get("trade_candidate") or {}
@@ -182,6 +217,7 @@ def diagnose(symbol, mode, candles_arg, stride, balance,
           f"(balance {balance})")
     first_ts = int(candles[0].get("time") or 0)
     last_ts = int(candles[-1].get("time") or 0)
+    print(f"MTF context: {'production parity' if higher_timeframes else 'OFF'}")
     print(f"{len(candles)} candles [{first_ts}..{last_ts}], stride "
           f"{stride}, {ticks} ticks, {elapsed:.1f}s")
     print("=" * 74)
@@ -258,6 +294,12 @@ def main(argv=None):
              "runs; the live archive moves every minute)",
     )
     parser.add_argument(
+        "--without-higher-timeframes",
+        action="store_true",
+        help="measure the bare 1m path (what the earlier runs did); the "
+             "default is production parity, where MTF can confirm at all",
+    )
+    parser.add_argument(
         "--save-snapshot",
         help="write the loaded slice here so a later run can reuse it",
     )
@@ -274,6 +316,7 @@ def main(argv=None):
             args.balance,
             snapshot=args.snapshot,
             save_snapshot=args.save_snapshot,
+            higher_timeframes=not args.without_higher_timeframes,
         )
     return 0
 
