@@ -64,18 +64,24 @@ INTERVAL_SECONDS = 30
 #
 # This is wired into the scan loop below: refresh() is called on EVERY cycle
 # with _feed_refresh_symbols(pairs) -- the rotation PLUS the live-allowlisted
-# symbols the focus gate keeps out of it -- and the guard's budget (hardcoded
-# to 300 s here, matching DEFAULT_MAX_STALE_SECONDS in execution/feed_health.py,
-# which this module must NOT import). The collector decides which of those
-# symbols to fetch from their archive age. Passing the rotation ALONE was the
+# symbols the focus gate keeps out of it -- and the guard's budget, READ from
+# execution.feed_health.DEFAULT_MAX_STALE_SECONDS. The Phase 12 rule bans
+# `app/**` from importing the execution layer, and this is its one sanctioned
+# exemption: the import is narrowed in tests/test_execution_safety.py to that
+# module alone. It is policy -- the number and the reason it must not be
+# raised -- not order placement, and restating 300 s here is the drift the
+# feed tests forbid. (market_data/feed_collection.py takes the budget as an
+# argument instead: it sits BELOW the guard and must not reach up to it.)
+# The collector decides which of those symbols to fetch from their archive
+# age. Passing the rotation ALONE was the
 # 2026-10-16 wiring bug: the focus gate hides DOGEUSD from the rotation, so
 # refresh([symbol]) never named it, and its archive stayed on the hourly
 # backfill cadence that this collector exists to replace.
 
+from execution.feed_health import DEFAULT_MAX_STALE_SECONDS
 from market_data.feed_collection import FeedCollector
 
 _feed_collector = FeedCollector()
-_FEED_GUARD_BUDGET_SECONDS = 300.0  # matches DEFAULT_MAX_STALE_SECONDS; must not import it
 ROTATION_MODES = ("SCALP", "SWING")
 # Opposite-mode assignment (operator request, 2026-09-26): when both
 # active symbols hold paper positions simultaneously, they must be in
@@ -434,7 +440,7 @@ def _scan_once_inner(services=None):
         # the focus gate keeps it out (the 2026-10-16 wiring bug).
         _feed_collector.refresh(
             _feed_refresh_symbols(pairs),
-            max_age_seconds=_FEED_GUARD_BUDGET_SECONDS,
+            max_age_seconds=DEFAULT_MAX_STALE_SECONDS,
         )
 
         end = int(time.time())

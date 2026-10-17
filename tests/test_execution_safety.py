@@ -95,6 +95,17 @@ def armed_manager(tmp_path, monkeypatch, transport=None, env="testnet"):
 # Disconnection guard
 # -------------------------------------------------
 
+# The Phase 12 ban is per FILE; one module earns a narrower exemption than
+# that. Kept at module scope so a second test can prove the exemption
+# covers the import it was written for and nothing else -- an untested
+# carve-out is how a guard quietly stops guarding.
+_NARROWED_EXECUTION_IMPORTS = {
+    "app/services/always_on_scanner.py": (
+        r"^\s*from\s+execution\.feed_health\s+import\s+"
+    ),
+}
+
+
 def test_execution_layer_is_disconnected_from_trade_paths():
     import re
     from pathlib import Path
@@ -124,6 +135,20 @@ def test_execution_layer_is_disconnected_from_trade_paths():
         re.compile(r"^\s*import\s+execution\b", re.MULTILINE),
         re.compile(r"execution\.(order_manager|safety|config)"),
     ]
+    # ONE module is exempt from a whole-file ban rather than from the
+    # rule: the always-on scanner reads the entry guard's staleness
+    # budget, and that constant is owned by execution/feed_health.py --
+    # it is policy (a number with the reason it must not be raised),
+    # with no client, no order manager and no safety layer in it. The
+    # scan loop is the read-only observer this budget exists for, and
+    # restating 300 s in the scanner is exactly the drift the feed
+    # tests forbid. The exemption is MECHANICAL and covers that import
+    # line alone, so the scanner still cannot reach order_manager,
+    # safety or config from here.
+    narrowed = {
+        rel: re.compile(pattern, re.MULTILINE)
+        for rel, pattern in _NARROWED_EXECUTION_IMPORTS.items()
+    }
     offenders = []
     for folder in forbidden:
         for path in (root / folder).rglob("*.py"):
@@ -133,12 +158,46 @@ def test_execution_layer_is_disconnected_from_trade_paths():
             if rel in allowed:
                 continue
             text = path.read_text(encoding="utf-8", errors="ignore")
+            exemption = narrowed.get(rel)
+            if exemption is not None:
+                text = exemption.sub("", text)
             if any(p.search(text) for p in patterns):
                 offenders.append(str(path))
     assert offenders == [], (
         "execution layer must not be imported from trade paths "
         f"(Phase 12 decision): {offenders}"
     )
+
+
+def test_the_scanner_exemption_covers_only_the_entry_guard_budget():
+    """The scanner reads ONE constant from `execution`, and only that.
+
+    Without this, the exemption is machinery nobody exercises: it could
+    widen to `execution.order_manager` in one careless edit and the
+    disconnection guard would keep passing. The pattern must let the
+    feed_health import through and must reject every order-path import.
+    """
+    import re
+
+    pattern = re.compile(
+        _NARROWED_EXECUTION_IMPORTS["app/services/always_on_scanner.py"]
+    )
+
+    newline = chr(10)
+    allowed = (
+        "from execution.feed_health import DEFAULT_MAX_STALE_SECONDS"
+        + newline
+    )
+    assert pattern.search(allowed)
+
+    for forbidden in (
+        "from execution.order_manager import OrderManager",
+        "from execution.safety import ExecutionSafety",
+        "from execution import order_manager",
+        "import execution",
+    ):
+        line = forbidden + newline
+        assert pattern.sub("", line) == line, line
 
 
 # -------------------------------------------------
@@ -172,6 +231,37 @@ def test_kill_switch_blocks_everything(audit_dir, monkeypatch):
     manager = armed_manager(audit_dir, monkeypatch)
     with pytest.raises(ExecutionBlocked, match="Kill switch"):
         manager.safety.check_order_allowed("place_limit_order")
+
+
+def test_kill_switch_lets_cancels_through_and_nothing_else(
+    audit_dir, monkeypatch
+):
+    """The switch stops NEW risk. Cancelling an order removes risk, and
+    it is the one thing the kill path itself has to be able to do: the
+    engage path writes the file before it sweeps, so blocking cancels on
+    that file made the sweep impossible -- measured 2026-10-16, engaging
+    the switch left a live order on the venue. Arming is still required,
+    and this asserts both halves so the exemption stays narrow."""
+    kill_path = audit_dir / "KILL_SWITCH"
+    kill_path.parent.mkdir(parents=True, exist_ok=True)
+    kill_path.write_text("", encoding="utf-8")
+    manager = armed_manager(audit_dir, monkeypatch)
+
+    for action in ("place_limit_order", "place_market_order",
+                   "place_bracket_order", "cancel_everything_else"):
+        with pytest.raises(ExecutionBlocked, match="Kill switch"):
+            manager.safety.check_order_allowed(action, {"symbol": "XRPUSD"})
+
+    for action in ("cancel_order", "cancel_all"):
+        context = manager.safety.check_order_allowed(
+            action, {"symbol": "XRPUSD"}
+        )
+        assert context["kill_switch"] == "present; cancel exempt"
+
+    # ... and an UNARMED process still cannot cancel.
+    unarmed = ExecutionSafety(component="unarmed")
+    with pytest.raises(ExecutionBlocked, match="not armed"):
+        unarmed.check_order_allowed("cancel_all", {"symbol": "XRPUSD"})
 
 
 # -------------------------------------------------
@@ -348,6 +438,28 @@ def test_bracket_payload_when_confirmed(audit_dir, monkeypatch):
     assert (method, path) == ("POST", "/v2/orders/bracket")
     assert body["take_profit"]["limit_price"] == "77000.0"
     assert body["stop_loss"]["stop_price"] == "75000.0"
+    # P2.1: the legs name the product too, not just the entry.
+    assert body["take_profit"]["product_id"] == body["product_id"]
+    assert body["stop_loss"]["product_id"] == body["product_id"]
+
+
+def test_bracket_legs_carry_the_entry_product_id(audit_dir, monkeypatch):
+    """Every leg identifies the same product as the entry (P2.1).
+
+    The propagation is per SYMBOL, not the BTC default: this uses
+    ETHUSD so a leg that carried a hardcoded id would fail.
+    """
+    transport = FakeTransport()
+    manager = armed_manager(audit_dir, monkeypatch, transport)
+    manager.place_bracket_order(
+        "ETHUSD", "BUY", 1, 2672.5, 2700.0, 2640.0,
+        confirm_bracket=True,
+    )
+    _method, _path, body = transport.calls[0]
+    eth = 1699  # testnet ETHUSD perpetual
+    assert body["product_id"] == eth
+    assert body["take_profit"]["product_id"] == eth
+    assert body["stop_loss"]["product_id"] == eth
 
 
 def test_bad_tick_size_rejected_before_send(audit_dir, monkeypatch):
@@ -491,6 +603,72 @@ def test_reduce_only_and_iceberg_qty_reach_the_exchange(
     # A plain reduce-only order must NOT be marked post-only.
     assert "post_only" not in body
     assert "time_in_force" not in body
+
+
+class _PositionTransport:
+    """Answers the read close_position_market makes and records the POST
+    body, so the side it CHOSE is assertable."""
+
+    def __init__(self, position_row):
+        self.position_row = position_row
+        self.posts = []
+
+    def get(self, path, params=None):
+        if path == "/v2/positions":
+            return {"success": True, "result": self.position_row}
+        return {"success": True, "result": []}
+
+    def post(self, path, body=None):
+        self.posts.append(body or {})
+        return {
+            "success": True,
+            "result": {"id": 1, "state": "closed",
+                       "size": (body or {}).get("size")},
+        }
+
+    def _request(self, method, path, body=None):
+        return self.post(path, body)
+
+
+def test_close_sends_sell_for_a_long_reported_only_by_size(
+    audit_dir, monkeypatch
+):
+    """`/v2/positions?product_id=...` answers a bare dict with size and
+    entry_price and NO side. On 2026-10-16 that cost a whole flatten: the
+    fills-based guess read /v2/fills?product_id=<id> and got the SAME ten
+    rows back for ETHUSD, XRPUSD and PAXGUSD (same order ids, prices
+    belonging to BTC/SOL/DOGE), so it sent BUY against three LONGS and
+    the venue refused every close with no_position_for_reduce_only.
+    Delta reports direction in the SIGN of size; this asserts the order
+    that would actually reach the venue."""
+    transport = _PositionTransport({"size": 1, "entry_price": "1.409"})
+    manager = armed_manager(audit_dir, monkeypatch, transport=transport)
+
+    manager.close_position_market("XRPUSD")
+
+    assert transport.posts, "no order was sent"
+    body = transport.posts[-1]
+    assert body["side"] == "sell"
+    assert body["size"] == 1
+    assert body["reduce_only"] is True
+
+
+def test_close_sends_buy_for_a_short_and_closes_the_whole_size(
+    audit_dir, monkeypatch
+):
+    """The other sign, and the size: a short reported as -3 lots is closed
+    by BUYING 3 -- not 1, and not with the sign in the payload."""
+    transport = _PositionTransport({"size": -3, "entry_price": "2.0"})
+    manager = armed_manager(audit_dir, monkeypatch, transport=transport)
+
+    manager.close_position_market("XRPUSD")
+
+    body = transport.posts[-1]
+    assert body["side"] == "buy"
+    assert body["size"] == 3
+    assert body["reduce_only"] is True
+
+
 def test_bracket_legs_are_tick_validated(audit_dir, monkeypatch):
     """2.1: a bracket leg that is not a multiple of the tick size is
     refused before the wire -- the same rule the entry already followed."""

@@ -80,6 +80,20 @@ fixed while behaving unchanged. The fetched rows are therefore returned
 to the caller and used DIRECTLY; persistence stays with `history()`,
 where it already was, and the archive still advances for every other
 consumer.
+
+A FETCH IS NOT AN ARCHIVE WRITE
+-------------------------------
+Because persistence happens on that daemon thread, "rows returned" and
+"rows added" are two different facts, and only the second is what the rest
+of the system reads (backfills, the hourly task, every other consumer of
+`latest_bar_time`). Measured 2026-10-16: PAXGUSD 1m fetched 999 rows,
+the writer died on `database is locked` after three attempts, the archive
+stayed 3716 s old -- and the report still said `fetched`. The report now
+carries `archived` per resolution, confirmed against `latest_bar_time`
+with a bounded wait (`_confirm_archived`), and the run surfaces a
+not-landed fetch as loudly as a failed one. The guard's DECISION still
+uses the returned rows directly (see above); this is about every other
+reader being able to tell a live archive from a frozen one.
 """
 
 from __future__ import annotations
@@ -111,6 +125,18 @@ DEFAULT_REFRESH_AT_FRACTION = 0.5
 # The attempt stamp is written BEFORE the fetch, so a slow or hanging
 # request cannot be re-entered either.
 DEFAULT_MIN_REFETCH_SECONDS = 45.0
+
+# How long `refresh()` waits, after a fetch, for the writer thread to land the
+# rows before the report calls them not-landed. Covers the contended-but-
+# successful writer (~2.25 s of `database is locked` backoff plus the save) with
+# margin, and stays far below a cycle so a PERSISTENTLY failing writer cannot
+# stall the scanner: the whole point is to report the dead writer quickly
+# (2026-10-16, PAXGUSD 1m), not to wait out its full retry ladder.
+DEFAULT_LANDING_WAIT_SECONDS = 3.0
+
+# Poll interval during that wait: the writer is a daemon thread that has
+# typically finished by the first or second probe.
+DEFAULT_LANDING_POLL_SECONDS = 0.1
 
 # The same window `always_on_scanner` requests. Deliberately identical:
 # two callers asking for different spans of the same series is how the
@@ -187,6 +213,7 @@ class FeedCollector:
         resolutions=DEFAULT_RESOLUTIONS,
         refresh_at_fraction=DEFAULT_REFRESH_AT_FRACTION,
         min_refetch_seconds=DEFAULT_MIN_REFETCH_SECONDS,
+        landing_wait_seconds=DEFAULT_LANDING_WAIT_SECONDS,
     ):
         # Lazy by default: constructing the collector must not open a
         # SQLite connection or build an HTTP client, because `AutopilotRun`
@@ -196,6 +223,7 @@ class FeedCollector:
         self.resolutions = tuple(resolutions)
         self.refresh_at_fraction = float(refresh_at_fraction)
         self.min_refetch_seconds = float(min_refetch_seconds)
+        self.landing_wait_seconds = float(landing_wait_seconds)
         # {symbol: {resolution: [rows]}} for the CURRENT cycle only. It
         # is cleared on every refresh, so a symbol that drops out of the
         # roster cannot leave yesterday's bars behind for a later cycle
@@ -227,7 +255,12 @@ class FeedCollector:
         Returns `{symbol: report}` where each report carries a `state`
         of `fresh` (inside the budget, nothing fetched), `fetched`,
         `failed`, or `throttled` (a recent attempt has not cleared yet),
-        plus the per-resolution archive ages that produced it.
+        plus the per-resolution archive ages that produced it. A report
+        that returned rows also carries `archived`: which fetches actually
+        LANDED in the archive, so "fetched" and "archived" are never
+        reported as one fact (measured 2026-10-16: PAXGUSD 1m read
+        `fetched` out of a 999-row response while `database is locked`
+        left the archive 3716 s old).
 
         `symbols` is the loop's roster (everything it may decide on). The
         collector still checks every symbol's archive age, because a symbol
@@ -299,8 +332,12 @@ class FeedCollector:
             else:
                 errors[resolution] = "no rows returned"
 
+        archived = {}
         if fetched:
             self._fetched[symbol] = fetched
+            # Rows returned and rows ADDED are two different facts:
+            # the writer is a daemon thread (see _confirm_archived).
+            archived = self._confirm_archived(symbol, fetched)
 
         return {
             "symbol": symbol,
@@ -310,11 +347,69 @@ class FeedCollector:
                 resolution: len(rows)
                 for resolution, rows in fetched.items()
             },
+            "archived": archived,
             "errors": errors,
         }
 
-    def _archive_age(self, symbol, resolution, now):
-        """Seconds since the archive's newest bar, or None for unknown."""
+    def _confirm_archived(self, symbol, fetched):
+        """Did the rows a fetch returned actually land in the archive?
+
+        `CandleService.history()` returns the API response and hands
+        persistence to a daemon thread, so a fetch SUCCEEDING and the
+        archive ADVANCING are two different facts -- and only the second
+        is what every consumer other than this collector reads.
+
+        Measured 2026-10-16, PAXGUSD 1m: 999 rows fetched, the writer
+        died on `database is locked` after 3 attempts, the archive stayed
+        3716 s old, and the report said "fetched". A report that cannot
+        say "fetched but never archived" buries exactly the failure an
+        operator is looking for.
+
+        The wait is bounded (`landing_wait_seconds`): the writer may still
+        be in flight, but a dead writer has to be reported quickly rather
+        than waited out. The probe is last-known-bar time again, so
+        "did it land" and "how old is this series" stay one definition.
+
+        Returns {resolution: bool} for the fetched resolutions; False is
+        logged with the archive age that proves it. What the guard DECIDES
+        is unaffected -- `rows_for()` serves the returned rows either
+        way -- but a not-landed fetch leaves every OTHER archive reader
+        stale, and that has to be visible rather than implied.
+        """
+        target = {
+            resolution: max(int(row.get("time") or 0) for row in rows)
+            for resolution, rows in fetched.items()
+        }
+        pending = dict(target)
+        result = {}
+        deadline = time.monotonic() + self.landing_wait_seconds
+        while pending:
+            for resolution in list(pending):
+                newest = self._latest_bar_time(symbol, resolution)
+                if newest is not None and newest >= target[resolution]:
+                    result[resolution] = True
+                    del pending[resolution]
+            if not pending:
+                break
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            time.sleep(min(DEFAULT_LANDING_POLL_SECONDS, remaining))
+
+        now = time.time()
+        for resolution in pending:
+            result[resolution] = False
+            age = self._archive_age(symbol, resolution, now)
+            logger.warning(
+                "fetch did not land in the archive (%s %s): %d row(s) "
+                "returned, archive still at %s",
+                symbol, resolution, len(fetched[resolution]),
+                "unknown" if age is None else f"{age:.0f}s old",
+            )
+        return result
+
+    def _latest_bar_time(self, symbol, resolution):
+        """The archive's newest bar time, or None if unknown/unreadable."""
         try:
             newest = self.service.database.latest_bar_time(
                 symbol, resolution
@@ -327,7 +422,14 @@ class FeedCollector:
             return None
         if newest is None:
             return None
-        return max(0.0, now - float(newest))
+        return float(newest)
+
+    def _archive_age(self, symbol, resolution, now):
+        """Seconds since the archive's newest bar, or None for unknown."""
+        newest = self._latest_bar_time(symbol, resolution)
+        if newest is None:
+            return None
+        return max(0.0, now - newest)
 
     # ----------------------------------------------------------- serving
 
