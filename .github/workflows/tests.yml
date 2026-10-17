@@ -121,6 +121,55 @@ jobs:
       - name: Parse-check the decision-relevant sources
         run: python -X utf8 -m core.syntax_verify
 
+  venue-drift:
+    name: venue product ids match the maps
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    # A renumbered contract would send an order for XRPUSD against
+    # whatever product id 14969 now means. The probe is read-only -- no
+    # credentials, no order path -- and exits 1 on drift, 2 when the
+    # venue cannot be read at all.
+    #
+    # Exit 2 must NOT fail the build. A runner that cannot reach the
+    # venue would otherwise make this gate red for a reason unrelated to
+    # the maps, and a gate that cries wolf is a gate that gets disabled.
+    # It is surfaced as a warning, so "not checked" stays visible without
+    # pretending it passed.
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Compare live product IDs with the static maps
+        run: |
+          set +e
+          python -X utf8 -m tools.venue_probe
+          code=$?
+          set -e
+          if [ "$code" -eq 1 ]; then
+            echo "::error::product IDs drifted from the static maps; a live order would target the wrong contract"
+            exit 1
+          fi
+          if [ "$code" -eq 2 ]; then
+            echo "::warning::venue unreachable from this runner; product-ID drift was NOT checked"
+            exit 0
+          fi
+          if [ "$code" -ne 0 ]; then
+            echo "::error::venue probe failed with exit $code"
+            exit "$code"
+          fi
+
   journal-hygiene:
     name: journals not touched by tests
     runs-on: ubuntu-latest
