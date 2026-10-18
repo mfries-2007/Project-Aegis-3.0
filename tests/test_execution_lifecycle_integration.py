@@ -93,7 +93,7 @@ def test_end_to_end_arm_deadman_bracket_disarm(isolated):
     safety.arm("e2e")
     assert safety.armed is True
     assert any(
-        path == "/v2/heartbeats" and method == "POST"
+        path == "/v2/heartbeat/create" and method == "POST"
         for method, path, _ in deadman_client.calls
     ), "deadman did not start on arm"
 
@@ -104,7 +104,11 @@ def test_end_to_end_arm_deadman_bracket_disarm(isolated):
         "BTCUSD", "BUY", 1, 76000.5, 77000.0, 75000.0,
         confirm_bracket=True,
     )
-    assert any(path == "/v2/orders/bracket" for _, path, _ in transport.calls)
+    # The exits are two real reduce-only orders; the venue's bracket
+    # endpoint is not used (it creates nothing -- measured 2026-10-17).
+    assert [path for _, path, _ in transport.calls] == [
+        "/v2/orders", "/v2/orders"
+    ]
 
     # An inverted bracket (target below entry) is refused on this path (2.1).
     with pytest.raises(ExecutionError, match="inverted"):

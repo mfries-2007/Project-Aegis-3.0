@@ -3,10 +3,13 @@ AEGIS Layout Manager
 
 Simplified 2026-09-23 per operator request — two columns:
 
-LEFT  : portfolio (enlarged balance + live PnL), strategy efficiency
-        table, phase analytics tracker.
-RIGHT : the trade-taking section (AI decision + action panel) with the
-        decision reasons beneath it, and open positions.
+LEFT  : portfolio (enlarged balance + live PnL), strategy
+        efficiency table, maker trial, decision funnel, order
+        latency, uptime, accrual, phase analytics tracker, and
+        open positions.
+RIGHT : the trade-taking section (AI decision + action panel) with
+        the decision reasons beneath it, and recently-closed
+        trades.
 """
 
 from PySide6.QtWidgets import (

@@ -20,8 +20,18 @@ import json
 import statistics
 import sys
 from collections import Counter
+from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+# Direct-run bootstrap. `python tools/latency_record_audit.py` puts
+# tools/ on sys.path, not the repo root, so `import core` raised
+# ModuleNotFoundError before a single record was read -- the trap
+# documented in docs/OUTSTANDING_STATUS_2026_10_13.md. The `-m
+# tools.latency_record_audit` form worked, which is exactly why the
+# trap survived: the two entry points disagreed. Both work now, like
+# every other tool in tools/.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from core.paths import DATA_DIR
 
@@ -80,9 +90,9 @@ def main():
         if negatives:
             print(f"    !! {len(negatives):,} NEGATIVE values "
                   f"(worst {min(negatives):,.0f})")
-            print(f"       A latency cannot be negative. This field is")
-            print(f"       computing a DIFFERENCE BETWEEN INCOMPATIBLE CLOCKS")
-            print(f"       (epoch seconds vs epoch milliseconds, most likely)")
+            print("       A latency cannot be negative. This field is")
+            print("       computing a DIFFERENCE BETWEEN INCOMPATIBLE CLOCKS")
+            print("       (epoch seconds vs epoch milliseconds, most likely)")
 
     print("\n" + "=" * 74)
     print("WHAT THIS MEANS FOR THE 'MICROSECONDS' GOAL")

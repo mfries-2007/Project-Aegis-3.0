@@ -114,6 +114,22 @@ STRATEGY_CONFIG = {
             # the four reversion ports were silently DROPPED from every
             # backtest leg and paper tick — zero trades was a keying
             # bug, not weak signals.
+            #
+            # 2026-10-14: RSI Reversion was MISSING from this list. That
+            # key fix deleted the prefixed name and re-added three of
+            # the four base names, so the fourth stayed invisible on
+            # BTCUSD while ETHUSD carried all four — the same class of
+            # bug it was written to close, one name narrower. The S-2a
+            # verdict needs BOTH symbols to reach the n>=20 a verdict
+            # requires, and BTCUSD was the symbol where that was
+            # structurally impossible.
+            #
+            # SCALP-only by design, and this list does not decide that:
+            # the port is added here so the SCALP gate admits it, while
+            # mode_disabled.SWING below keeps refusing it on SWING.
+            # tests/test_reversion_cohort_verdict.py pins both
+            # directions.
+            "RSI Reversion",
             "VWAP Band Scalp",
             "BB RSI Reversion",
             "Keltner Squeeze",
@@ -439,6 +455,15 @@ STRATEGY_CONFIG = {
         # `enabled` and `min_confidence` keep both entries so a future
         # repair round can re-enable them with fresh geometry without
         # re-tuning from scratch (same pattern as RETIRED_STRATEGIES).
+        # 2026-10-12 (funding-push iteration 3): an ADX Pullback
+        # retirement on SCALP was proposed from the joint export (ADX
+        # Pullback -7.1058 over 75 trades inside a +15.71 cell) and
+        # REVERTED UNMEASURED. The sibling XRP change, tested the same
+        # day, made its cell WORSE (-1.26 -> -8.33): removing one
+        # strategy changes the trades the others take, so a joint-run
+        # per-strategy split is not a prediction. This one is queued for
+        # its own re-run rather than carried on faith -- see
+        # docs/XRP_DOGE_FUNDING_LOG.md section 5 note 6.
         "mode_disabled": {
             "SCALP": ["MACD Momentum", "Order Block"],
             "SWING": ["MACD Momentum", "Order Block"],
@@ -508,6 +533,26 @@ STRATEGY_CONFIG = {
             # side made +14.58 on the same dataset. Re-enable on SCALP
             # only with a designed variant and its own walk-forward.
             "Momentum",
+            # 2026-10-12 (funding-push iteration 3): Donchian Breakout was
+            # retired here and then REVERTED the same day, because the
+            # re-run measured the change and it FAILED.
+            #
+            # The reasoning that produced it looked sound: on the joint
+            # export Order Block read +2.4786 net (36 trades) against
+            # Donchian's -3.6879 (10 trades), so Donchian looked like the
+            # cell's entire drag. With Donchian disabled the re-run
+            # measured:
+            #
+            #   XRP Order Block  36 trades  WR 27.78%  PF 0.8689  net -8.3321
+            #   P(expectancy <= 0) = 0.6598
+            #
+            # i.e. the surviving strategy got WORSE than the cell it was
+            # supposed to rescue (-1.26 -> -8.33). Per-strategy
+            # attribution taken from a JOINT run does not predict what a
+            # strategy does alone -- the strategies share the engine's
+            # decision path, so removing one changes the trades the other
+            # takes. Reverted; the lesson is recorded in
+            # docs/XRP_DOGE_FUNDING_LOG.md section 5 note 6.
         ],
         # XRP Order Block and XRP Momentum are deliberately NOT disabled
         # on SWING: the operator wants both modes running side by side on

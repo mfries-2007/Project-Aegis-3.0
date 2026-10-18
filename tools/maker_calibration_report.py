@@ -99,7 +99,7 @@ def main():
         print(f"{symbol:9s} {str(mode):6s}  n={report['n_pairs']:6,}  "
               f"skipped={report['skipped']:5,}  "
               f"{'PASS' if report['verdict']['verdict'] else 'FAIL'}")
-        print(f"    bin               n   assumed   realised (Wilson 95%)")
+        print("    bin               n   assumed   realised (Wilson 95%)")
         for b in report["bins"]:
             print(f"    [{b['low']:.2f},{b['high']:.2f}) {b['n']:7,} "
                   f"{b['mean_assumed']:7.3f}   {b['realised_rate']:.3f} "

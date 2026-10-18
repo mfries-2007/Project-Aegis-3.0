@@ -224,15 +224,35 @@ def _audit(event: dict) -> None:
         pass
 
 
+# The checks in `enforce_risk_limits` that measure EXPOSURE GROWTH
+# against the current book. A reduce-only close fails none of them by
+# construction: it shrinks exposure or leaves it alone. See the
+# `reduce_only` argument.
+EXPOSURE_GROWTH_CHECKS = frozenset(
+    {"correlation_exposure", "max_open_positions", "max_notional"}
+)
+
+
 def enforce_risk_limits(
     candidate: dict,
     account_state: AccountState,
     risk_limits: RiskLimits | None = None,
+    reduce_only: bool = False,
 ) -> bool:
     """
     Full gate for one candidate trade. Returns True only if every
     check passes; otherwise raises RiskViolation with the first failed
     gate named (machine-readable via str(exc)).
+
+    `reduce_only=True` is a CLOSE. It cannot grow exposure, so the three
+    growth checks (EXPOSURE_GROWTH_CHECKS) are skipped and the skip is
+    audited by name. Keeping them on refuses the one order that fixes an
+    over-cap book: measured 2026-10-16 on the demo account, three stale
+    legs against max_open_positions=1 and max_notional=250 refused EVERY
+    close -- "risk gate failed: max_open_positions" for XRPUSD and
+    PAXGUSD, "correlation_exposure" for ETHUSD. The halt guards (daily
+    drawdown, consecutive losses) and the leverage cap are NOT exempt: a
+    close is still an order, and a halted account is halted.
     """
     limits = risk_limits or RiskLimits()
     symbol = str(candidate.get("symbol", "")).upper()
@@ -280,6 +300,22 @@ def enforce_risk_limits(
             ),
         ),
     ]
+    if reduce_only:
+        skipped = sorted(
+            name for name, _ in checks if name in EXPOSURE_GROWTH_CHECKS
+        )
+        checks = [
+            (name, allowed)
+            for name, allowed in checks
+            if name not in EXPOSURE_GROWTH_CHECKS
+        ]
+        _audit(
+            {
+                "event": "RISK_EXEMPT_REDUCE_ONLY",
+                "symbol": symbol,
+                "checks": skipped,
+            }
+        )
     for name, allowed in checks:
         if not allowed:
             _audit(

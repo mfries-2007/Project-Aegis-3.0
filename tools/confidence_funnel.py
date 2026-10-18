@@ -50,11 +50,8 @@ os.environ.setdefault("AEGIS_QUIET", "1")
 from config.instruments import fee_rate  # noqa: E402
 from config.strategy_config import (  # noqa: E402
     get_min_confidence,
-    get_regime_multiplier,
-    get_symbol_config,
     is_strategy_enabled,
 )
-from strategy.helpers import upper  # noqa: E402
 
 # The floor every verdict gate needs.
 VERDICT_MIN_TRADES = 20

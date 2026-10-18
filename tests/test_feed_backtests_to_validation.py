@@ -91,6 +91,20 @@ class TestMappingDoesNotSilentlyDrop:
             feed.run_validation([])
 
 
+class TestPolicyDefaults:
+    def test_tool_default_matches_the_policy(self):
+        """A drifted default is a silent policy change."""
+        import inspect
+
+        from backtesting.validation_pipeline import P0_2_NOMINAL_WIN_RATE
+
+        default = inspect.signature(
+            feed.run_validation
+        ).parameters["min_win_rate"].default
+        assert default == P0_2_NOMINAL_WIN_RATE
+        assert default == 80.0
+
+
 class TestScorecardIsOutOfSample:
     def _halves(self, is_trades, oos_trades, is_wr=90.0, oos_wr=30.0):
         return {
@@ -215,3 +229,7 @@ class TestCommandRunsAsAScript:
         payload = json.loads(result.stdout)
         assert payload["trades"] == 40
         assert isinstance(payload["scorecard"], list)
+        # The CLI default must be the policy's number, not a stale copy.
+        from backtesting.validation_pipeline import P0_2_NOMINAL_WIN_RATE
+
+        assert payload["min_win_rate"] == P0_2_NOMINAL_WIN_RATE

@@ -7,9 +7,15 @@ phases share a single extension point:
     phase 8 : paper-trading validation (paper_trading.validation)
     phase 9 : learning evidence + chronological model walk-forward
     phase 10: statistical validation (min-sample + Wilson + OOS gates)
-    phase 11: automation reliability (planned — placeholder)
-    phase 12: live-readiness review (planned — placeholder)
-    phase 13: pilot telemetry (planned — placeholder)
+    phase 11: live decision support (execution env, arming, kill
+              switch, order-event journal integrity)
+    phase 12: controlled pilot (planned — approval required)
+    phase 13: nightly strategy memory (verdicts, trends, pause list)
+    phase 14: model health (ship gate + drift)
+    phase 15: real-money readiness scorecard
+    phase 16: realised fee tier (charged vs configured)
+    phase 17: sandbox autopilot status (loop liveness + safety)
+    phase 71: demo account status
     phase 17: sandbox autopilot status (loop liveness + safety envelope)
 
 Later phases add reports by implementing `build()` and registering
@@ -17,7 +23,7 @@ themselves in PHASE_REPORTS — no widget changes required. All builders
 are read-only over stored data; none touch live decision thresholds.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Dict, List
 
 
@@ -546,7 +552,6 @@ def _round_status_report():
     export ages. Never raises into the panel. Spawns NO console
     processes (see _pid_alive — the 2026-09-27 CMD flood).
     """
-    from pathlib import Path
 
     from core.paths import PROJECT_ROOT
 
@@ -650,6 +655,193 @@ def _round_status_report():
     return {
         "text": "\n".join(lines),
         "task_status": task_status,
+    }
+
+
+def _phase11_report():
+    """Live decision support: what Phase 11 actually holds, right now.
+
+    History: Phase 11 was registered with no builder, so the panel
+    showed a placeholder reading "Report opens once this phase's work
+    begins" — for a phase whose exit items ALL closed on 2026-09-20
+    (docs/Phases.md). A started phase reading as "planned" is exactly
+    the "the GUI is out of date" complaint, so the placeholder is
+    replaced by the phase's own evidence.
+
+    Read-only over config, the environment and the two execution
+    ledgers. It reports arming state and never arms anything, spawns no
+    subprocess (the 2026-09-27 console-window flood), touches no
+    decision threshold, and never raises — a broken file degrades to a
+    line in the report, not a panel crash.
+    """
+    import json as _json
+    import os
+    import time as _time
+
+    from core.paths import DATA_DIR
+
+    lines = []
+
+    def show(label, value, colour=None):
+        suffix = f"  [{colour}]" if colour else ""
+        lines.append(f"  {label:24s} {value}{suffix}")
+
+    def count_newlines(path):
+        total = 0
+        with path.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(1 << 20), b""):
+                total += chunk.count(b'\n')
+        return total
+
+    def tail_line(path, window=8192):
+        with path.open("rb") as handle:
+            handle.seek(0, 2)
+            size = handle.tell()
+            handle.seek(max(0, size - window))
+            chunk = handle.read().decode("utf-8", "replace")
+        found = [row for row in chunk.splitlines() if row.strip()]
+        if size > window:
+            found = found[1:]  # first row may be truncated
+        return found[-1] if found else None
+
+    # ---------------------------------------------- goal + standing
+    lines.append(
+        "Goal: validated real-time recommendations, risk limits and an"
+    )
+    lines.append(
+        "audit trail supporting a MANUAL user decision. The execution"
+    )
+    lines.append(
+        "layer stays disconnected from strategy/decision/paper until the"
+    )
+    lines.append("operator's explicit go.")
+    lines.append("")
+    lines.append(
+        "STANDING: in progress. Phase 11 exit items ALL closed 2026-09-20"
+    )
+    lines.append(
+        "  event journal bridge ... closed (hash-chained, verified below)"
+    )
+    lines.append(
+        "  risk gate hook point ... closed (fail-closed until attach)"
+    )
+    lines.append(
+        "  testnet rehearsal ...... closed (rehearse_testnet.py 6/6)"
+    )
+    lines.append("")
+
+    # ---------------------------------------------- safety envelope
+    lines.append("Safety envelope")
+    try:
+        from config.exec_policy import LIVE_ALLOWED, requested_env
+
+        env = requested_env()
+        standing = LIVE_ALLOWED
+    except Exception as error:  # noqa: BLE001 - display only
+        standing, env = None, f"unreadable: {error}"
+    show(
+        "LIVE_ALLOWED",
+        f"{standing} — "
+        + (
+            "live hard-blocked in code"
+            if standing is False
+            else "LIVE PATH OPEN — operator gate cleared"
+        ),
+    )
+    show(
+        "requested env",
+        env if env else "(unset -> testnet default)",
+    )
+
+    try:
+        from app.services.execution_safety_service import execution_safety_service as _safety_svc
+
+        kill_switch_present = _safety_svc.is_engaged
+        KILL_SWITCH_PATH = _safety_svc.kill_switch_path()
+
+        if kill_switch_present():
+            show(
+                "kill switch",
+                f"PRESENT at {KILL_SWITCH_PATH} — orders blocked",
+                colour="loss",
+            )
+        else:
+            show("kill switch", f"clear ({KILL_SWITCH_PATH.name} absent)")
+    except Exception as error:  # noqa: BLE001
+        show("kill switch", f"unreadable: {error}")
+
+    for name, unset_note in (
+        ("AEGIS_ARM_EXECUTION", "(unset)"),
+        ("AEGIS_EXEC_ARMED", "(unset)"),
+        ("AEGIS_EXEC_ENV", "(unset -> testnet default)"),
+    ):
+        value = os.environ.get(name)
+        show(name, value if value is not None else unset_note)
+    lines.append("")
+
+    # ---------------------------------------------- event journal
+    lines.append("Execution event journal (data/execution/events.jsonl)")
+    try:
+        from app.services.execution_safety_service import execution_safety_service as _safety_svc
+
+        verify_chain = _safety_svc.event_journal_status
+
+        chain = verify_chain()
+        count = chain.get("events", 0)
+        if not chain.get("error") and chain.get("ok"):
+            show("events", f"{count:,}")
+            show("hash chain", "OK — every link verifies intact")
+        else:
+            show(
+                "hash chain",
+                "BROKEN at index %s (events read: %s)"
+                % (chain.get("first_break"), count),
+                colour="loss",
+            )
+    except Exception as error:  # noqa: BLE001
+        show("hash chain", f"unreadable: {error}", colour="loss")
+    lines.append("")
+
+    # ---------------------------------------------- order audit trail
+    lines.append("Order audit trail (data/execution/audit.jsonl)")
+    audit = DATA_DIR / "execution" / "audit.jsonl"
+    try:
+        if not audit.exists():
+            show("file", "absent — no order event has ever been written")
+        else:
+            show("audit lines", f"{count_newlines(audit):,}")
+            age_days = (_time.time() - audit.stat().st_mtime) / 86400
+            show("last write", f"{age_days:.1f} day(s) ago")
+            raw = tail_line(audit)
+            if raw:
+                try:
+                    event = _json.loads(raw)
+                    show(
+                        "last event",
+                        f"{event.get('event', '?')} "
+                        f"({event.get('component', '?')})",
+                    )
+                except (ValueError, TypeError):
+                    show("last event", "(unparseable tail line)")
+            else:
+                show("last event", "(empty file)")
+    except Exception as error:  # noqa: BLE001
+        show("audit trail", f"unreadable: {error}", colour="loss")
+    lines.append("")
+
+    # ---------------------------------------------- what is NOT started
+    lines.append("NEXT")
+    lines.append("  Phase 12 (optional sandbox automation) — NOT STARTED.")
+    lines.append("  It requires explicit operator approval; engineering")
+    lines.append("  readiness alone never starts it (docs/Phases.md rollout).")
+    lines.append("")
+    lines.append("This report is read-only: it never arms, never opens an")
+    lines.append("order, and never changes a threshold.")
+
+    return {
+        "phase": 11,
+        "text": "\n".join(lines),
+        "live_allowed": bool(standing) if standing is not None else None,
     }
 
 
@@ -775,7 +967,10 @@ def _autopilot_status_report():
     lines.append("")
     lines.append("SAFETY ENVELOPE")
     try:
-        from execution.config import LIVE_ALLOWED, requested_env
+        # Policy read via config.exec_policy (see config/exec_policy.py):
+        # this report only *displays* whether live is blocked, so it must
+        # not import the order layer. One definition of the gate.
+        from config.exec_policy import LIVE_ALLOWED, requested_env
     except Exception:  # noqa: BLE001 - report survives a broken import
         LIVE_ALLOWED, env = None, None
     else:
@@ -793,13 +988,30 @@ def _autopilot_status_report():
         + (str(env) if env else "non-live (sandbox default)")
     )
 
+    # Kill-switch state through the sanctioned facade
+    # (app/services/execution_safety_service.py) -- the one allowlisted
+    # owner of the operator's control plane. is_engaged() is the same
+    # kill_switch_present() read application.py uses for its startup
+    # warning, so the report and the banner can never disagree.
     try:
-        from execution.safety import audit_path, kill_switch_present
+        from app.services.execution_safety_service import (
+            execution_safety_service,
+        )
 
-        kill = kill_switch_present()
-        audit = audit_path()
+        kill = execution_safety_service.is_engaged()
     except Exception:  # noqa: BLE001 - report survives a broken import
-        kill, audit = None, None
+        kill = None
+
+    # The audit FILE location is not an order path -- it is where this
+    # report reads the last event from. Resolved from core.paths rather
+    # than the execution safety layer to keep the guard's rule intact.
+    audit = None
+    try:
+        from core.paths import DATA_DIR
+
+        audit = DATA_DIR / "execution" / "audit.jsonl"
+    except Exception:  # noqa: BLE001 - report survives a broken import
+        audit = None
     report["kill_switch"] = kill
     lines.append(
         "  kill switch: "
@@ -891,9 +1103,12 @@ PHASE_REPORTS: Dict[int, PhaseReport] = {
         PhaseReport(
             phase=11,
             title="Live Decision Support",
-            description="Planned: human-in-the-loop decision review",
-            builder=None,
-            status="PLANNED",
+            description=(
+                "Execution env + arming + kill switch + hash-chained "
+                "order-event journal: the phase's own exit evidence"
+            ),
+            builder=_phase11_report,
+            status="ACTIVE",
         ),
         PhaseReport(
             phase=12,

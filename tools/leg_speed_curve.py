@@ -122,7 +122,6 @@ def _save_export(result, candles, symbol, mode, balance):
     from backtesting.backtest_report import BacktestReport
     from backtesting.run_export import save_run_export
     from backtesting.strategy_performance import StrategyPerformance
-    from core.paths import DATA_DIR
 
     # build_export reads result["result"] / ["report"] /
     # ["strategy_performance"] -- the shape BacktestRunner.run()
@@ -140,6 +139,11 @@ def _save_export(result, candles, symbol, mode, balance):
         "strategy_performance": StrategyPerformance().analyze(result),
     }
 
+    # `tag` is this file's label for a wallet in every other print, and
+    # it was never defined in this function: the two messages below raised
+    # NameError, which the `except Exception` above swallowed into an
+    # "EXPORT FAILED" line that named no cause.
+    tag = "%g" % float(balance)
     destination = _export_path(symbol, mode, balance)
     try:
         written = save_run_export(

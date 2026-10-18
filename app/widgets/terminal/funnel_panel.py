@@ -19,16 +19,13 @@ before this panel there was no way to tell them apart live.
 """
 
 from app.widgets.terminal.table_repaint import render_rows
-from PySide6.QtGui import QColor
 from PySide6.QtCore import Qt
 from ui import theme as ui_theme
 from PySide6.QtWidgets import (
     QWidget,
     QVBoxLayout,
-    QHBoxLayout,
     QLabel,
     QTableWidget,
-    QTableWidgetItem,
     QHeaderView,
 )
 

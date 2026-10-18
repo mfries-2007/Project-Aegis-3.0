@@ -31,7 +31,6 @@ default: the experiment runs only when AEGIS_MAKER_ENTRY=1, and a
 disarmed layer cancels any live rest (REST_CANCELLED_DISARMED).
 """
 
-import json
 import logging
 import os
 import threading

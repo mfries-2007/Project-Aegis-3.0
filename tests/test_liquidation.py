@@ -166,3 +166,59 @@ def test_check_entry_survives_bad_inputs():
     ):
         verdict = check_entry(*args)
         assert verdict["passed"] is False
+
+
+def test_the_ceiling_the_module_returns_is_one_the_veto_accepts():
+    """The invariant that was broken until 2026-10-12.
+
+    `safe_leverage_for_stop` is DERIVED FROM the same inequality
+    `check_entry` vetoes with, so the value it returns must pass that
+    veto. It did not: the analytic ceiling is the exact supremum of a
+    STRICT inequality, and the veto -- which compared prices rather than
+    fractions -- refused it at the boundary by roughly 26 ULP. The
+    sandbox clamp papered over that with a one-ULP nextafter() which
+    could not cross the gap, so for a while the system's "safe" leverage
+    was one its own guard rejects.
+
+    Both now evaluate `liquidation_slack`, so they cannot disagree. This
+    sweeps geometries in the shape the real callers build -- the stop
+    fraction DERIVED from entry/stop, exactly as
+    `decision/execution/sandbox_leverage.py` and `decision/trade_candidate.py`
+    do -- and asserts the ceiling is accepted every time.
+    """
+    from decision.risk.liquidation import (
+        check_entry,
+        safe_leverage_for_stop,
+    )
+
+    disagreements = []
+    for i in range(1, 400):
+        entry = 1.0 + i * 0.01
+        stop = entry * (1 - i / 2000.0)
+        stop_fraction = abs(entry - stop) / entry
+        ceiling = safe_leverage_for_stop(stop_fraction)
+        if ceiling is None:
+            continue
+        if not check_entry("BUY", entry, stop, ceiling)["passed"]:
+            disagreements.append((stop_fraction, ceiling))
+    assert not disagreements, disagreements
+
+
+def test_liquidation_slack_pins_the_sign_of_the_shared_predicate():
+    """`liquidation_slack` is the ONE predicate; pin its sign directly."""
+    from decision.risk.liquidation import (
+        liquidation_slack,
+        safe_leverage_for_stop,
+    )
+
+    stop_fraction = 0.00604
+    ceiling = safe_leverage_for_stop(stop_fraction)
+
+    # At its own ceiling the geometry must be ACCEPTED.
+    assert liquidation_slack(ceiling, stop_fraction) > 0
+    # A hair more leverage must be refused -- the sign is what the veto
+    # reads, so this is the boundary, not a cosmetic check.
+    assert liquidation_slack(ceiling * 1.01, stop_fraction) <= 0
+    # Below 1x, and unparseable input, are None rather than a number.
+    assert liquidation_slack(0, stop_fraction) is None
+    assert liquidation_slack("bad", stop_fraction) is None

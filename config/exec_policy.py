@@ -47,6 +47,30 @@ import os
 # read by tests; the safety gate below enforces it operationally.
 LIVE_ALLOWED = False
 
+# THE REAL-MONEY UNIVERSE (operator decision, 2026-10-14).
+#
+# Initial live farming is XRPUSD + DOGEUSD. The other four symbols in
+# config.constants.DEFAULT_SYMBOLS stay in the scanner's rotation so they
+# keep accruing evidence -- deciding to trade two of them for real is not
+# a reason to stop measuring the rest -- but they are not authorised for
+# real orders. Enforced in execution/risk_gate.py, keyed off LIVE_ALLOWED,
+# so it arms itself when live opens instead of depending on a caller
+# remembering to pass it.
+#
+# A whitelist, not a blacklist: anything not on it, including an empty or
+# unparseable symbol, is refused.
+LIVE_SYMBOL_ALLOWLIST = ("XRPUSD", "DOGEUSD")
+
+
+def live_symbol_allowed(symbol) -> bool:
+    """Whether a REAL order may be placed on `symbol` at all.
+
+    Exact venue product ids only, upper-cased: "XRP" is not "XRPUSD" and
+    is refused. That direction is deliberate -- an unnormalised symbol has
+    to fail closed rather than be guessed into an authorised one.
+    """
+    return str(symbol or "").strip().upper() in LIVE_SYMBOL_ALLOWLIST
+
 
 def requested_env():
     """The AEGIS_EXEC_ENV value, lowercased; None when unset/empty."""
@@ -54,4 +78,9 @@ def requested_env():
     return value or None
 
 
-__all__ = ["LIVE_ALLOWED", "requested_env"]
+__all__ = [
+    "LIVE_ALLOWED",
+    "LIVE_SYMBOL_ALLOWLIST",
+    "live_symbol_allowed",
+    "requested_env",
+]

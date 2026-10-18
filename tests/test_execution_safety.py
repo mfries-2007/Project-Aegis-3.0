@@ -420,7 +420,7 @@ def test_limit_order_generates_client_order_id(audit_dir, monkeypatch):
 def test_bracket_requires_explicit_confirmation(audit_dir, monkeypatch):
     transport = FakeTransport()
     manager = armed_manager(audit_dir, monkeypatch, transport)
-    with pytest.raises(ExecutionError, match="testnet-confirmed"):
+    with pytest.raises(ExecutionError, match="confirm_bracket=True"):
         manager.place_bracket_order(
             "BTCUSD", "BUY", 1, 76000.5, 77000.0, 75000.0
         )
@@ -434,13 +434,46 @@ def test_bracket_payload_when_confirmed(audit_dir, monkeypatch):
         "BTCUSD", "BUY", 1, 76000.5, 77000.0, 75000.0,
         confirm_bracket=True,
     )
-    method, path, body = transport.calls[0]
-    assert (method, path) == ("POST", "/v2/orders/bracket")
-    assert body["take_profit"]["limit_price"] == "77000.0"
-    assert body["stop_loss"]["stop_price"] == "75000.0"
-    # P2.1: the legs name the product too, not just the entry.
-    assert body["take_profit"]["product_id"] == body["product_id"]
-    assert body["stop_loss"]["product_id"] == body["product_id"]
+    # Two REAL reduce-only orders, not one call to /v2/orders/bracket.
+    # Measured 2026-10-17: the bracket endpoint answers success with an
+    # empty result and leaves nothing resting, so a position "bracketed"
+    # through it had no stop at all.
+    assert [c[1] for c in transport.calls] == ["/v2/orders", "/v2/orders"]
+    tp = transport.calls[0][2]
+    sl = transport.calls[1][2]
+    assert tp["order_type"] == "limit_order"
+    assert tp["limit_price"] == "77000.0"
+    assert tp["side"] == "sell" and tp["reduce_only"] is True
+    assert sl["order_type"] == "market_order"
+    assert sl["stop_order_type"] == "stop_loss_order"
+    assert sl["stop_price"] == "75000.0"
+    assert sl["side"] == "sell" and sl["reduce_only"] is True
+    # Both legs name the product.
+    assert {tp["product_id"], sl["product_id"]} == {tp["product_id"]}
+
+
+def test_a_target_without_a_stop_is_cancelled(audit_dir, monkeypatch):
+    """All-or-nothing: if the stop cannot be placed, the resting target is
+    cancelled before the error is raised. A position with a target and no
+    stop is worse than one with no exits -- it looks protected."""
+
+    class StopRefused(FakeTransport):
+        def post(self, path, body=None):
+            self.calls.append(("POST", path, body))
+            if (body or {}).get("stop_order_type"):
+                raise RuntimeError("venue refused the stop")
+            return {"success": True, "result": {"id": 5, "state": "open"}}
+
+    transport = StopRefused()
+    manager = armed_manager(audit_dir, monkeypatch, transport)
+    with pytest.raises((ExecutionError, RuntimeError)):
+        manager.place_bracket_order(
+            "BTCUSD", "BUY", 1, 76000.5, 77000.0, 75000.0,
+            confirm_bracket=True,
+        )
+    cancels = [c for c in transport.calls
+               if c[0] == "DELETE" or "cancel" in str(c[1])]
+    assert cancels, "the take-profit was left resting without its stop"
 
 
 def test_bracket_legs_carry_the_entry_product_id(audit_dir, monkeypatch):
@@ -455,11 +488,70 @@ def test_bracket_legs_carry_the_entry_product_id(audit_dir, monkeypatch):
         "ETHUSD", "BUY", 1, 2672.5, 2700.0, 2640.0,
         confirm_bracket=True,
     )
-    _method, _path, body = transport.calls[0]
     eth = 1699  # testnet ETHUSD perpetual
-    assert body["product_id"] == eth
-    assert body["take_profit"]["product_id"] == eth
-    assert body["stop_loss"]["product_id"] == eth
+    assert [c[2]["product_id"] for c in transport.calls] == [eth, eth]
+
+
+def test_a_bracket_attaches_to_a_position_the_cap_already_counts(
+    audit_dir, monkeypatch
+):
+    """A bracket is an ATTACH, not a new position.
+
+    Measured 2026-10-17: with one 1-lot XRPUSD long open and the default
+    max_open_positions=1, place_bracket_order was refused
+    "risk gate failed: max_open_positions" -- while the venue answers
+    the same call without a position with `no_open_position`. The flow
+    therefore required exactly the state the cap forbade: a position
+    could be opened and then never given its exits. A bracket adds
+    exits to the position that already exists, so it is reduce-only in
+    gate terms (halt guards still apply).
+    """
+    transport = FakeTransport(response={"success": True, "result": {}})
+    manager = armed_manager(audit_dir, monkeypatch, transport)
+
+    from execution.risk_gate import RiskGate
+
+    gate = RiskGate()  # defaults carry max_open_positions=1
+    gate.load_state_from_balance(lambda: 10_000.0)
+    gate.attach_position_source(
+        lambda: [{"symbol": "XRPUSD", "side": "BUY", "quantity": 1.0,
+                  "notional": 1.3, "in_cluster": False}]
+    )
+    manager.attach_risk_gate(gate)
+
+    manager.place_bracket_order(
+        "XRPUSD", "BUY", lots=1, limit_price=1.3,
+        take_profit_price=1.313, stop_loss_price=1.287,
+        confirm_bracket=True,
+    )
+
+    assert [c[1] for c in transport.calls] == ["/v2/orders", "/v2/orders"]
+    assert all(c[2]["product_id"] == manager._product_id("XRPUSD")
+               for c in transport.calls)
+
+
+def test_a_second_open_position_is_still_refused(audit_dir, monkeypatch):
+    """The control for the test above: the same account must still refuse
+    a NEW entry, so "bracket is exempt" did not quietly exempt entries."""
+    transport = FakeTransport()
+    manager = armed_manager(audit_dir, monkeypatch, transport)
+
+    from execution.risk_gate import RiskGate
+
+    gate = RiskGate()
+    gate.load_state_from_balance(lambda: 10_000.0)
+    gate.attach_position_source(
+        lambda: [{"symbol": "XRPUSD", "side": "BUY", "quantity": 1.0,
+                  "notional": 1.3, "in_cluster": False}]
+    )
+    manager.attach_risk_gate(gate)
+
+    with pytest.raises((OrderRejected, ExecutionError), match="max_open_positions"):
+        manager.place_limit_order(
+            "XRPUSD", "BUY", lots=1, limit_price=1.3,
+            entry=1.3, stop_loss=1.28,
+        )
+    assert transport.calls == []
 
 
 def test_bad_tick_size_rejected_before_send(audit_dir, monkeypatch):
@@ -495,13 +587,57 @@ def test_oversized_lots_refused_by_risk_gate(audit_dir, monkeypatch):
     assert transport.calls == []
 
 
-def test_cancel_all_payload(audit_dir, monkeypatch):
-    transport = FakeTransport()
+class _ReadsProgressively(FakeTransport):
+    """A fake venue that reports resting orders, then reports again.
+
+    The second read is the point: the sweep must end by asking the venue
+    what is left, not by trusting the cancel calls it just sent.
+    """
+
+    def __init__(self, surviving=()):
+        super().__init__()
+        self.reads = 0
+        self.surviving = list(surviving)
+
+    def get(self, path, params=None):
+        self.calls.append(("GET", path, params))
+        self.reads += 1
+        result = ([{"id": 11, "state": "open"}, {"id": 12, "state": "pending"}]
+                  if self.reads == 1 else self.surviving)
+        return {"success": True, "result": result}
+
+
+def test_cancel_all_sweeps_by_id_and_verifies_at_the_venue(audit_dir, monkeypatch):
+    """The panic control cancels BY ID and re-reads the venue.
+
+    Measured 2026-10-17: `DELETE /v2/orders/all` answers
+    `{"success": true}` and cancels nothing here -- two reduce-only stops
+    survived it and were still `pending`. A cancel-all built on it looked
+    like it worked while every order stayed in the book.
+    """
+    transport = _ReadsProgressively()
     manager = armed_manager(audit_dir, monkeypatch, transport)
-    manager.cancel_all("ETHUSD")
-    method, path, body = transport.calls[0]
-    assert (method, path) == ("DELETE", "/v2/orders/all")
-    assert body == {"product_id": 1699}
+
+    result = manager.cancel_all("ETHUSD")
+
+    assert transport.calls[0] == ("GET", "/v2/orders", {"product_id": 1699})
+    cancelled_ids = [c[2]["id"] for c in transport.calls if c[0] == "DELETE"]
+    assert cancelled_ids == [11, 12]
+    assert result["cancelled"] == [11, 12]
+    assert result["remaining"] == []
+
+
+def test_cancel_all_reports_what_the_venue_kept(audit_dir, monkeypatch):
+    """A stubborn order is REPORTED, not swallowed: the caller gets the
+    ids that are still open, and the sweep does not raise (it is the
+    control an operator presses when things are already wrong)."""
+    transport = _ReadsProgressively(surviving=[{"id": 11, "state": "open"}])
+    manager = armed_manager(audit_dir, monkeypatch, transport)
+
+    result = manager.cancel_all("ETHUSD")
+
+    assert result["remaining"] == [11]
+    assert result["cancelled"] == [11, 12]
 
 
 # -------------------------------------------------
@@ -730,7 +866,6 @@ def test_valid_bracket_still_passes_the_guard(audit_dir, monkeypatch):
         "BTCUSD", "BUY", 1, 76000.5, 77000.0, 75000.0,
         confirm_bracket=True,
     )
-    method, path, body = transport.calls[0]
-    assert (method, path) == ("POST", "/v2/orders/bracket")
-    assert body["take_profit"]["limit_price"] == "77000.0"
-    assert body["stop_loss"]["stop_price"] == "75000.0"
+    assert [c[1] for c in transport.calls] == ["/v2/orders", "/v2/orders"]
+    assert transport.calls[0][2]["limit_price"] == "77000.0"
+    assert transport.calls[1][2]["stop_price"] == "75000.0"

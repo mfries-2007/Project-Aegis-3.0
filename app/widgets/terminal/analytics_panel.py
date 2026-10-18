@@ -10,7 +10,7 @@ appear here automatically.
 
 from datetime import datetime
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QTimer
 
 from PySide6.QtWidgets import (
     QComboBox,
@@ -270,7 +270,7 @@ class AnalyticsPanel(QWidget):
             )
         else:
             rows.append(
-                f"<tr><td colspan='2' style='color:%s;" % ui_theme.theme().color("text_dim") + "'>"
+                "<tr><td colspan='2' style='color:%s;" % ui_theme.theme().color("text_dim") + "'>"
                 f"{oos.get('note', 'model OOS: insufficient data')}"
                 f"</td></tr>"
             )
@@ -309,7 +309,7 @@ class AnalyticsPanel(QWidget):
             f"<tr><td colspan='2' style='color:{oos_color};font-weight:bold;'>"
             f"{'OOS GATE PASSED' if oos.get('passed') else 'OOS GATE NOT PASSED'}"
             f"</td></tr>",
-            f"<tr><td colspan='2' style='color:%s;" % ui_theme.theme().color("text_dim") + "'>"
+            "<tr><td colspan='2' style='color:%s;" % ui_theme.theme().color("text_dim") + "'>"
             f"{self._escape(oos.get('note', ''))}</td></tr>",
             self._kv_row(
                 "Records",
@@ -337,7 +337,7 @@ class AnalyticsPanel(QWidget):
                 f"{'TRUSTED' if group.get('trusted') else 'not trusted'}"
                 f"</span>"
                 + (
-                    f" <span style='color:%s;" % ui_theme.theme().color("text_dim") + "'>"
+                    " <span style='color:%s;" % ui_theme.theme().color("text_dim") + "'>"
                     f"({sample.get('have', 0)}/{sample.get('required', 0)} "
                     f"sample)</span>"
                     if not sample.get("passed")

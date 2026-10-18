@@ -343,7 +343,7 @@ def render(result):
     lines = [
         f"advisories  {result['advisory_rows']} rows "
         f"({result['advisory_unreadable']} unreadable)",
-        f"  what it SAID: " + ", ".join(
+        "  what it SAID: " + ", ".join(
             f"{name}={count}" for name, count in sorted(
                 result.get("verdict_histogram", {}).items(),
                 key=lambda kv: -kv[1],

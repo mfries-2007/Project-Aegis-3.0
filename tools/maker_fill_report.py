@@ -46,7 +46,7 @@ Usage:
 import argparse
 import json
 import os
-from collections import Counter, defaultdict
+from collections import Counter
 
 # Delta Exchange, incl. 18% GST (config/instruments.py).
 MAKER_RATE = 0.0002 * 1.18

@@ -12,6 +12,7 @@ params.
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -117,12 +118,15 @@ class TestStaleOpenRows:
 
 class TestTradesPerSymbolPerDay:
     def test_today_only(self, store):
-        today = "2026-10-08"
-        yesterday = "2026-10-07"
+        # Derive today/yesterday from the SAME UTC clock the production
+        # helper reads (datetime.now(timezone.utc).date()). Hardcoded
+        # dates made this test pass only on that one calendar day.
+        today = datetime.now(timezone.utc).date()
+        yesterday = today - timedelta(days=1)
         store.save({"id": "a", "symbol": "BTCUSD", "status": "CLOSED",
-                    "realized_pnl": 0.0, "closed_at": f"{today}T12:00:00+00:00"})
+                    "realized_pnl": 0.0, "closed_at": f"{today.isoformat()}T12:00:00+00:00"})
         store.save({"id": "b", "symbol": "BTCUSD", "status": "CLOSED",
-                    "realized_pnl": 0.0, "closed_at": f"{yesterday}T12:00:00+00:00"})
+                    "realized_pnl": 0.0, "closed_at": f"{yesterday.isoformat()}T12:00:00+00:00"})
         result = _check_trades_per_symbol_per_day(paper_store=store)
         assert result["total_closed"] == 1
         assert result["per_symbol"] == {"BTCUSD": 1}

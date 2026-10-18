@@ -19,7 +19,10 @@ class FakeClient:
 
     def post(self, path, body=None, params=None):
         self.calls.append(("POST", path, body))
-        if self.fail_acks and path.endswith("/ack"):
+        # An ack is the heartbeat POST carrying a positive ttl; the
+        # disable call is the same path with ttl=0 and must not be made
+        # to look like a failed ack.
+        if self.fail_acks and path == "/v2/heartbeat" and (body or {}).get("ttl"):
             raise RuntimeError("network blip")
         return {"result": "success", "path": path}
 
@@ -79,16 +82,28 @@ def test_create_and_acknowledge_happy_path(clean_kill_switch, armed_safety):
     assert switch.state == "idle"
     switch.create()
     assert switch.state == "created"
-    assert ("POST", "/v2/heartbeats", {"heartbeat_interval": 30}) in client.calls
+    # The body is the schema the venue accepted on 2026-10-17, not the
+    # guessed one: create is a separate path, impact is "products", the
+    # product list is required, and heartbeat_id is a STRING.
+    assert ("POST", "/v2/heartbeat/create", {
+        "config": [{"action": "cancel_orders", "unhealthy_count": 3}],
+        "default_ttl": 30,
+        "heartbeat_id": switch.heartbeat_id,
+        "impact": "products",
+        "product_symbols": ["BTCUSD", "ETHUSD", "SOLUSD", "DOGEUSD",
+                            "XRPUSD", "PAXGUSD"],
+    }) in client.calls
+    assert isinstance(switch.heartbeat_id, str)
 
     switch.acknowledge()
     assert switch.state == "protected"
     assert switch.last_ack_at is not None
-    assert ("POST", "/v2/heartbeats/ack", {}) in client.calls
+    assert ("POST", "/v2/heartbeat",
+            {"ttl": 30, "heartbeat_id": switch.heartbeat_id}) in client.calls
 
     status = switch.status()
     assert status["heartbeats"] == []
-    assert ("GET", "/v2/heartbeats", None) in client.calls
+    assert ("GET", "/v2/heartbeat", None) in client.calls
 
 
 def test_start_refused_under_kill_switch(clean_kill_switch):
@@ -110,12 +125,17 @@ def test_background_loop_acks_and_clean_stop(clean_kill_switch, armed_safety):
     switch.start()
     assert switch.state == "created"
     time.sleep(2.5)  # ack period = interval/2 = 1s
-    acks = [c for c in client.calls if c[1].endswith("/ack")]
+    acks = [c for c in client.calls
+            if c[1] == "/v2/heartbeat" and (c[2] or {}).get("ttl")]
     assert len(acks) >= 1
     switch.stop(notify_exchange=True)
     assert switch.state == "stopped"
-    deletes = [c for c in client.calls if c[0] == "DELETE"]
-    assert deletes and deletes[0][1] == "/v2/heartbeats"
+    # There is no DELETE route at this venue (measured 2026-10-17: both
+    # /v2/heartbeat and /v2/heartbeat/<id> answer 404), so stopping means
+    # acking with ttl=0.
+    disabled = [c for c in client.calls
+                if c[1] == "/v2/heartbeat" and (c[2] or {}).get("ttl") == 0]
+    assert disabled, "stop() must disable the heartbeat, not just stop acking"
 
 
 def test_transient_ack_failure_degrades_but_keeps_trying(
@@ -129,7 +149,7 @@ def test_transient_ack_failure_degrades_but_keeps_trying(
     switch.stop(notify_exchange=False)
     assert switch.state == "stopped"
     # create still succeeded; the loop kept running through the blips
-    assert any(c[1] == "/v2/heartbeats" for c in client.calls)
+    assert any(c[1] == "/v2/heartbeat/create" for c in client.calls)
 
 
 def test_stop_best_effort_delete_swallows_client_errors(
@@ -171,7 +191,7 @@ class TestDeadmanWiredIntoArmDisarm:
             assert deadman.state in ("created", "protected")
             # The heartbeat config was posted to the exchange.
             assert any(
-                path == "/v2/heartbeats" and method == "POST"
+                path == "/v2/heartbeat/create" and method == "POST"
                 for method, path, _ in client.calls
             )
         finally:

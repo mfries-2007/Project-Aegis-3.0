@@ -140,6 +140,84 @@ def test_enforce_rejects_each_gate_by_name():
         )
 
 
+class TestReduceOnlyIsNotStranded:
+    """A close cannot grow exposure, so the growth caps must not refuse
+    it. Measured 2026-10-16: the demo account's three stale legs against
+    max_open_positions=1 / max_notional=250 refused every close."""
+
+    BOOK = [
+        {"symbol": "ETHUSD", "side": "BUY", "quantity": 1.0,
+         "notional": 2_672.25, "in_cluster": True},
+        {"symbol": "XRPUSD", "side": "BUY", "quantity": 1.0,
+         "notional": 1.409, "in_cluster": False},
+        {"symbol": "PAXGUSD", "side": "BUY", "quantity": 1.0,
+         "notional": 4_144.33, "in_cluster": False},
+    ]
+    CLOSE = {
+        "symbol": "ETHUSD", "risk_per_trade_pct": 0.0,
+        "leverage": 1.0, "notional": 26.72,
+    }
+
+    def test_the_growth_caps_refuse_it_when_they_are_applied(self):
+        """The defect, asserted so the exemption below is understood:
+        with the growth checks on, this close is refused."""
+        with pytest.raises(
+            RiskViolation,
+            match="correlation_exposure|max_open_positions|max_notional",
+        ):
+            enforce_risk_limits(
+                dict(self.CLOSE), _state(open_positions=list(self.BOOK))
+            )
+
+    def test_reduce_only_skips_the_growth_caps(self):
+        assert enforce_risk_limits(
+            dict(self.CLOSE),
+            _state(open_positions=list(self.BOOK)),
+            reduce_only=True,
+        ) is True
+        # Every leg, not only the one that failed on correlation.
+        for symbol in ("XRPUSD", "PAXGUSD"):
+            assert enforce_risk_limits(
+                {**self.CLOSE, "symbol": symbol},
+                _state(open_positions=list(self.BOOK)),
+                reduce_only=True,
+            ) is True
+
+    def test_reduce_only_still_obeys_the_halt_guards(self):
+        """The exemption is narrow: a halted account refuses the close
+        too, so this is not "reduce-only skips the gate"."""
+        with pytest.raises(RiskViolation, match="consecutive_losses"):
+            enforce_risk_limits(
+                dict(self.CLOSE),
+                _state(consecutive_losses=5, open_positions=list(self.BOOK)),
+                reduce_only=True,
+            )
+        with pytest.raises(RiskViolation, match="daily_drawdown"):
+            enforce_risk_limits(
+                dict(self.CLOSE),
+                _state(peak_equity=10_000, current_equity=9_400,
+                       open_positions=list(self.BOOK)),
+                reduce_only=True,
+            )
+
+    def test_the_growth_caps_still_bind_an_open(self):
+        """Positive control: on the same book an OPENING candidate is
+        still refused, so the exemption is the close and not a hole.
+
+        Both firing gates are asserted because they are checked in
+        order: a BTCUSD open trips on the cluster first, and only a
+        candidate outside the cluster reaches the count cap."""
+        with pytest.raises(RiskViolation, match="correlation_exposure"):
+            enforce_risk_limits(
+                CANDIDATE, _state(open_positions=list(self.BOOK))
+            )
+        with pytest.raises(RiskViolation, match="max_open_positions"):
+            enforce_risk_limits(
+                {**CANDIDATE, "symbol": "XRPUSD"},
+                _state(open_positions=list(self.BOOK)),
+            )
+
+
 def test_limits_defaults_match_readiness_doc():
     limits = RiskLimits()
     assert limits.max_risk_per_trade == pytest.approx(0.02)

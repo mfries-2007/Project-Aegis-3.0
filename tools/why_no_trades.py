@@ -9,7 +9,6 @@ engine considered and the reason it gave for rejecting it.
 Run:  python -X utf8 -m tools.why_no_trades
 """
 
-import json
 import os
 import sys
 

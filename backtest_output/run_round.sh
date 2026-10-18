@@ -65,16 +65,21 @@ note "=== round folder: $ROUND_DIR ==="
 
 note "=== round start (4 launchers, sequential, fixed engine) ==="
 
+# Each job is label : module : stdout capture : the export it writes.
+# The export is named here, in the leg's own row, so the gate below
+# cannot drift from the launcher: a leg that renames its export file
+# fails the gate loudly instead of being waved through.
 for job in \
-  "BTC swing  : backtesting.backtest_launcher.launch_btc_swing : backtest_output/btc/newswing1.txt" \
-  "ETH swing  : backtesting.backtest_launcher.launch_eth_swing : backtest_output/eth/newswing1.txt" \
-  "BTC scalp  : backtesting.backtest_launcher.launch_btc_scalp : backtest_output/btc/newscalp1.txt" \
-  "ETH scalp  : backtesting.backtest_launcher.launch_eth_scalp : backtest_output/eth/newscalp1.txt"
+  "BTC swing  : backtesting.backtest_launcher.launch_btc_swing : backtest_output/btc/newswing1.txt : BTCUSD_SWING_latest.json" \
+  "ETH swing  : backtesting.backtest_launcher.launch_eth_swing : backtest_output/eth/newswing1.txt : ETHUSD_SWING_latest.json" \
+  "BTC scalp  : backtesting.backtest_launcher.launch_btc_scalp : backtest_output/btc/newscalp1.txt : BTCUSD_SCALP_latest.json" \
+  "ETH scalp  : backtesting.backtest_launcher.launch_eth_scalp : backtest_output/eth/newscalp1.txt : ETHUSD_SCALP_latest.json"
 do
   label="${job%%:*}:*"
   label="${job%%:*}"
   module="$(echo "$job" | cut -d: -f2 | xargs)"
   outfile="$(echo "$job" | cut -d: -f3 | xargs)"
+  export_json="$(echo "$job" | cut -d: -f4 | xargs)"
 
   # Scalp legs are OFF by default (2026-10-03).
   #
@@ -102,10 +107,63 @@ do
   "$PY" -u -m "$module" > "$outfile" 2>&1
   code=$?
   note "$label exit=$code (see $outfile)"
+
+  # THE EXPORT GATE (2026-10-13).
+  #
+  # Until now a launcher that exited 0 with a self-contradictory export
+  # was indistinguishable from a good leg: the file looked right, the
+  # round reached its marker, and the next reader of *_latest.json had
+  # no way to see that the summary and its own ledger disagreed. On
+  # 2026-09-27 an export carried total_trades=0 with an empty ledger
+  # while the engine had run 9 trades.
+  #
+  # tools.verify_run_export recomputes every headline number from the
+  # ledger the export ships: summary vs ledger, the balance chain, the
+  # ranking blocks, the CI block, the registry entry, the archived
+  # bytes. A leg that fails that is NOT a round result.
+  #
+  # --allow-revision-drift: revision drift is reported below and in the
+  # verify log but is not fatal. Four legs run over hours on a tree
+  # several agents commit to, so demanding code_revision == HEAD at the
+  # end would fail every leg of every round - and a gate that fires on
+  # ordinary drift gets muted, at which point it stops catching the
+  # contradiction it exists for.
+  if [ "$code" -eq 0 ]; then
+    vlog="backtest_output/verify_$(echo "$label" | tr ' -' '__').txt"
+    "$PY" -X utf8 -m tools.verify_run_export "data/backtests/$export_json" \
+      --allow-revision-drift > "$vlog" 2>&1
+    gate_code=$?
+    if [ "$gate_code" -eq 0 ]; then
+      note "=== $label export gate: PASS (self-consistent; $vlog) ==="
+      grep -E "^(DRIFT|REVISION DRIFT)" "$vlog" >> "$LOG"
+    else
+      note "=== $label export gate: FAILED (exit $gate_code) -- $export_json contradicts itself ==="
+      grep "^FAIL" "$vlog" >> "$LOG"
+      note "  full check log: $vlog"
+      ROUND_GATE_FAILED=1
+    fi
+  fi
 done
 
 note "=== round complete ==="
 "$PY" -m backtesting.dated_export end >> "$LOG" 2>&1
+
+# The gate has the last word on whether today's round is RECORDED.
+#
+# Refusing the marker is the only thing here that means "not recorded":
+# data/backtests/output/.round_done_<date> is what catchup_round.ps1
+# checks before re-firing a round, so a leg that contradicts itself
+# leaves the day without a recorded round instead of leaving a plausible
+# wrong number where the next reader expects a measurement.
+#
+# Exiting non-zero deliberately leaves the EXIT trap armed, so the
+# engine lock is released on this path too.
+if [ "${ROUND_GATE_FAILED:-0}" = "1" ]; then
+  note "=== round NOT recorded: a leg's export failed self-consistency ==="
+  note "  no .round_done_$(date +%F); the watchdog catch-up will re-run the round"
+  exit 1
+fi
+
 # Catch-up completion marker (backtest_output/catchup_round.ps1): a
 # round counts as DONE for today only when it reached this line. A
 # round that died mid-run writes no marker, so the watchdog's 5-min

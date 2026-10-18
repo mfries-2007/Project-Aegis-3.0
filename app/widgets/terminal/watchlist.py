@@ -85,7 +85,7 @@ class LeftSidebar(QWidget):
             )
 
         self.list.setCurrentRow(0)
-        
+
         self.service = MarketPulseService()
 
         self.timer = QTimer(self)

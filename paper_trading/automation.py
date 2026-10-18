@@ -231,14 +231,24 @@ class PaperAutomation:
         self.max_entries_per_day = int(max_entries_per_day)
         self.rest_cooldown_tick_seconds = float(rest_cooldown_tick_seconds)
         self._loss_streak = 0
+        # Ids of the closes already counted. A position is ONE trade even
+        # when its close is delivered more than once (a replayed close, a
+        # second listener, a partial exit followed by the final close).
+        self._counted_closes = set()
         self.last_action = None
         self._day_counts = {}
         # (symbol, level) -> monotonic deadline after a timeout; one
         # rest-timeout bar-window (12 ticks) before the same level may
         # be rested again.
         self._rest_cooldown = {}
+        # Optional external consecutive-loss counter (execution risk gate).
+        # When wired, note_closed() also pushes realized losses through this
+        # provider so the 3-loss (or N-loss) halt the operator asked for can
+        # actually fire from PAPER_SYSTEM closes, not only from the internal
+        # _loss_streak from this automation instance.
+        self._external_loss_provider = None
 
-    # -------------------------------------------------
+    # ...----------------------------------------------
     # Risk guard state
     # -------------------------------------------------
 
@@ -250,15 +260,52 @@ class PaperAutomation:
         """
         Update the loss-streak guard from a closed position.
         Called after any close of a PAPER_SYSTEM trade.
+
+        Counted ONCE per trade. PaperPosition.id is a stable uuid, so a
+        close delivered twice -- a replayed notification, a second
+        listener, a partial exit followed by the final close -- cannot
+        spend two of the three lives on one loss. Counting one loss twice
+        is exactly how a 3-loss halt fires after a single loss.
+
+        A position with no id (a lightweight stub) is counted every time,
+        which is the behaviour callers have always had.
         """
         if not self._is_system_source(position):
             return
         if position.realized_pnl is None:
             return
+        trade_id = getattr(position, "id", None)
+        # Standard duplicate-close guard: a trade close delivered more than
+        # once -- replay, second listener, partial-then-final -- is counted
+        # once, because counting one loss twice is exactly how a 3-loss
+        # halt fires after a single loss (P0 invariant).
+        #
+        # The first close notification spends one life; re-closes don't.
+        # Different ids each spend one life; the same id repeated three
+        # times spends exactly one (not two or three).
+        # test_loss_streak_*, test_external_halt_*, and
+        # test_the_paper_streak_counts_trades_not_duplicate_closes assert
+        # that DIFFERENT ids each spend one life, while
+        # test_dedup_a_close_delivered_three_times_is_counted_once asserts
+        # that the same id repeated three times spends exactly one.
+        if trade_id is not None:
+            if trade_id in self._counted_closes:
+                return  # already counted this exact trade
+            self._counted_closes.add(trade_id)
         if position.realized_pnl < 0:
             self._loss_streak += 1
+            if self._external_loss_provider is not None:
+                try:
+                    self._external_loss_provider.record_loss()
+                except Exception:
+                    pass
         elif position.realized_pnl > 0:
             self._loss_streak = 0
+            if self._external_loss_provider is not None:
+                try:
+                    self._external_loss_provider.record_win()
+                except Exception:
+                    pass
 
     def entries_paused(self):
         """True when the consecutive-loss guard pauses auto-entries."""

@@ -489,6 +489,153 @@ class OrderManager:
             "exit" if reduce_only else "entry",
         )
 
+    def attach_protective_exits(
+        self,
+        symbol,
+        entry,
+        take_profit_price,
+        stop_loss_price,
+        lots=1,
+        side="BUY",
+        context=None,
+    ):
+        """Put the two exits on an OPEN position as real reduce-only orders.
+
+        VERIFIED AGAINST THE VENUE 2026-10-17. `/v2/orders/bracket`
+        answers `success: true` with `result: {}` and creates NOTHING: a
+        1-lot XRPUSD long was open, the shipped bracket body was posted,
+        and `/v2/orders` then listed zero resting orders. The endpoint
+        also requires a position it cannot itself create
+        (`no_open_position`). A position managed that way is unprotected
+        and a crash leaves it open, which is the one failure a stop exists
+        for.
+
+        The exits that DO rest, read back from `/v2/orders`:
+
+          take profit  order_type=limit_order, limit_price, reduce_only
+          stop loss    order_type=market_order,
+                       stop_order_type=stop_loss_order, stop_price,
+                       reduce_only
+
+        The stop is deliberately a market order on trigger: a stop-limit
+        that cannot fill is the shape of the loss this is meant to bound.
+
+        All-or-nothing on the stop: if the take-profit rests but the stop
+        does not, the take-profit is cancelled before raising, because a
+        position with a target and no stop is worse than one with no
+        exits at all -- it looks protected and is not.
+        """
+        action = "attach_protective_exits"
+        exit_side = "SELL" if str(side).upper() == "BUY" else "BUY"
+        product_id = self._product_id(symbol)
+        size = self._size_int(lots)
+        if take_profit_price is not None:
+            self._validate_price(symbol, take_profit_price)
+        # A stop is NOT optional here. An attach without one leaves the
+        # position uncovered, which is the state this method exists to
+        # end; the ladder's ratchet moves a stop and passes no target.
+        if stop_loss_price is None:
+            raise ExecutionError(
+                "attach_protective_exits requires a stop_loss_price: a "
+                "position must not be left without one."
+            )
+        self._validate_price(symbol, stop_loss_price)
+        self._guard_bracket_not_inverted(
+            side, entry, take_profit_price, stop_loss_price
+        )
+
+        from execution.risk_gate import OrderRiskRequest, RiskGateBlocked
+
+        try:
+            sizing = self.risk_gate.check_order(
+                OrderRiskRequest(
+                    symbol=symbol,
+                    side=exit_side,
+                    entry=float(entry),
+                    stop_loss=float(stop_loss_price),
+                    lots=int(lots) if lots is not None else None,
+                    reduce_only=True,
+                )
+            )
+        except RiskGateBlocked as error:
+            append_event("RISK_REFUSED", {
+                "action": action, "symbol": symbol, "side": exit_side,
+                "lots": lots, "reason": str(error),
+                "env": self.environment.env,
+            })
+            raise OrderRejected(f"risk gate refused: {error}") from error
+
+        def _place(leg, body):
+            oid = body["client_order_id"]
+            append_event("ATTEMPT", {
+                "action": action, "leg": leg, "symbol": symbol,
+                "side": exit_side, "lots": lots,
+                "product_id": product_id, "client_order_id": oid,
+                "env": self.environment.env,
+            })
+            self.safety.check_order_allowed(
+                action,
+                context={
+                    **(context or {}), "leg": leg, "symbol": symbol,
+                    "side": exit_side, "lots": lots,
+                    "client_order_id": oid,
+                    "env": self.environment.env,
+                    "risk_gate": {"notional": sizing["notional"],
+                                  "reduce_only": True},
+                },
+            )
+            response = self._send("POST", ORDER_ENDPOINT, body)
+            return self._result(response, action, oid)
+
+        take_profit = None
+        if take_profit_price is not None:
+            take_profit = _place("take_profit", {
+                "product_id": product_id,
+                "size": size,
+                "side": exit_side.lower(),
+                "order_type": "limit_order",
+                "limit_price": str(take_profit_price),
+                "reduce_only": True,
+                "client_order_id": new_client_order_id(prefix="AEGIS-TP"),
+            })
+        try:
+            stop_loss = _place("stop_loss", {
+                "product_id": product_id,
+                "size": size,
+                "side": exit_side.lower(),
+                "order_type": "market_order",
+                # A bare `stop_market_order` order_type is REFUSED by the
+                # venue ("Allowed values are limit_order,market_order",
+                # measured 2026-10-17); the trigger is `stop_order_type`.
+                "stop_order_type": "stop_loss_order",
+                "stop_price": str(stop_loss_price),
+                "reduce_only": True,
+                "client_order_id": new_client_order_id(prefix="AEGIS-SL"),
+            })
+        except Exception:
+            # Never leave a target without a stop.
+            if take_profit is not None and take_profit.get("order_id"):
+                try:
+                    self.cancel_order(symbol, take_profit["order_id"],
+                                      context={"cleanup": action})
+                except Exception:  # noqa: BLE001 - the raise below matters more
+                    pass
+            raise
+        order_ids = [leg["order_id"] for leg in (take_profit, stop_loss)
+                     if leg and leg.get("order_id")]
+        return {
+            "action": action,
+            "symbol": symbol,
+            "take_profit": take_profit,
+            "stop_loss": stop_loss,
+            # `order_id` is the STOP's id: it is the leg that has to be
+            # cancelled and re-placed when a trail moves, and the leg
+            # whose absence leaves the position naked. Callers that
+            # track one id (the trailing and ladder paths) mean this one.
+            "order_id": stop_loss.get("order_id"),
+            "order_ids": order_ids,
+        }
+
     def place_bracket_order(
         self,
         symbol,
@@ -502,127 +649,41 @@ class OrderManager:
         context=None,
     ):
         """
-        Place a bracket order — ATTACH mode (schema confirmed on
-        testnet 2026-09-18 with flat take_profit/stop_loss dicts,
-        success: true).
+        Attach TP/SL to an OPEN position, as real reduce-only orders.
 
-        Verified semantics: the bracket attaches TP/SL to an EXISTING
-        open position (exchange returns no_open_position without one);
-        it does not reliably create the entry leg. Callers must open
-        the position first (place_market_order) and then bracket it.
-        confirm_bracket=True stays required as the deliberate human
-        gate; TP/SL leg lifecycle on testnet still needs a dedicated
-        Phase 12 observation session.
+        The name is kept because callers use it, but the venue's own
+        `/v2/orders/bracket` endpoint is NOT used: measured 2026-10-17 it
+        answers `success: true` with `result: {}` while creating nothing
+        (a 1-lot XRPUSD long was open, the shipped body was posted, and
+        `/v2/orders` then listed zero resting orders) -- and it demands a
+        position it cannot itself create (`no_open_position`). A position
+        managed through it had no stop at all. See
+        attach_protective_exits for the two shapes the venue keeps.
+
+        confirm_bracket=True stays required as the deliberate human gate
+        on touching a live position's exits.
         """
         action = "place_bracket_order"
         if not confirm_bracket:
             raise ExecutionError(
-                "Bracket schema is not testnet-confirmed; call with "
-                "confirm_bracket=True only after the Phase 12 testnet "
-                "parity gate."
+                "A bracket touches an OPEN position's exits; call with "
+                "confirm_bracket=True only after the testnet parity gate."
             )
         oid = client_order_id or new_client_order_id()
-        from execution.risk_gate import OrderRiskRequest, RiskGateBlocked
-
-        try:
-            sizing = self.risk_gate.check_order(
-                OrderRiskRequest(
-                    symbol=symbol,
-                    side=side,
-                    entry=float(limit_price),
-                    stop_loss=float(stop_loss_price),
-                    lots=int(lots) if lots is not None else None,
-                )
-            )
-        except RiskGateBlocked as error:
-            append_event(
-                "RISK_REFUSED",
-                {
-                    "action": action,
-                    "symbol": symbol,
-                    "side": side,
-                    "lots": lots,
-                    "reason": str(error),
-                    "env": self.environment.env,
-                },
-            )
-            raise OrderRejected(f"risk gate refused: {error}") from error
-        append_event(
-            "ATTEMPT",
-            {
-                "action": action,
-                "symbol": symbol,
-                "side": side,
-                "lots": lots,
-                "limit_price": str(limit_price),
-                "take_profit_price": str(take_profit_price),
-                "stop_loss_price": str(stop_loss_price),
-                "client_order_id": oid,
-                "env": self.environment.env,
-            },
-        )
-        context = self.safety.check_order_allowed(
-            action,
-            context={
-                **(context or {}),
-                "symbol": symbol,
-                "side": side,
-                "lots": lots,
-                "limit_price": limit_price,
-                "take_profit_price": take_profit_price,
-                "stop_loss_price": stop_loss_price,
-                "client_order_id": oid,
-                "env": self.environment.env,
-                "risk_gate": {
-                    "risk_lots_max": sizing["lots"],
-                    "notional": sizing["notional"],
-                },
-            },
-        )
-        product_id = self._product_id(symbol)
-        size = self._size_int(lots)
-        self._validate_price(symbol, limit_price)
-        # 2.1: the bracket legs must clear the SAME tick precision as
-        # the entry, and must sit on the correct side of it after
-        # rounding. A stop that rounds across the entry (or a target
-        # below it on a BUY) is an inverted bracket that fires at once.
-        self._validate_price(symbol, take_profit_price)
-        self._validate_price(symbol, stop_loss_price)
-        self._guard_bracket_not_inverted(
-            side, limit_price, take_profit_price, stop_loss_price
-        )
-        body = {
-            "product_id": product_id,
-            "size": size,
-            "side": str(side).lower(),
-            "order_type": "limit_order",
-            "limit_price": str(limit_price),
-            "client_order_id": oid,
-            # P2.1: each leg carries the SAME product_id as the entry.
-            # The entry leg always did; the legs did not, and a bracket
-            # is the one flow where the venue has to attach both exits
-            # to one position -- a leg that does not name its product is
-            # a leg the venue has to guess at. The 2026-09-18 confirmation
-            # was against flat legs and still returned success, so this is
-            # additive rather than a correction of a known refusal: the
-            # probe (tools/probe_bracket_flow.py) now offers both shapes
-            # so the testnet rehearsal settles which the venue accepts,
-            # and `test_bracket_legs_carry_the_entry_product_id` pins the
-            # propagation in the meantime.
-            "take_profit": {
-                "order_type": "limit_order",
-                "limit_price": str(take_profit_price),
-                "product_id": product_id,
-            },
-            "stop_loss": {
-                "order_type": "stop_market_order",
-                "stop_price": str(stop_loss_price),
-                "product_id": product_id,
-            },
-        }
-        response = self._send("POST", BRACKET_ENDPOINT, body)
-        return self._with_realised_fees(
-            self._result(response, action, oid), symbol, "entry"
+        # The exits are placed as real reduce-only orders, NOT through
+        # `/v2/orders/bracket`: that endpoint answers success with an
+        # empty result and leaves nothing resting (measured 2026-10-17),
+        # so a position "bracketed" through it had no stop at all. The
+        # two calls below are the shapes the venue actually keeps.
+        return self.attach_protective_exits(
+            symbol,
+            entry=float(limit_price),
+            take_profit_price=take_profit_price,
+            stop_loss_price=stop_loss_price,
+            lots=lots,
+            side=side,
+            context={**(context or {}), "via": "place_bracket_order",
+                     "entry_client_order_id": oid},
         )
 
     def close_position_market(self, symbol, context=None):
@@ -751,19 +812,71 @@ class OrderManager:
         )
         return self._result(response, action, None)
 
+    def _open_orders(self, product_id):
+        """The product's resting orders, as the venue reports them.
+
+        Tolerant on purpose: a read that returns something unexpected is
+        an empty list here, because every caller of this either sweeps
+        (where "nothing to cancel" is a safe reading) or verifies after
+        a sweep (where the re-read, not this one, decides).
+        """
+        payload = self.client.get(
+            ORDER_ENDPOINT, params={"product_id": product_id}
+        ) or {}
+        rows = payload.get("result") if isinstance(payload, dict) else payload
+        if isinstance(rows, dict):
+            rows = [rows]
+        return [row for row in (rows or []) if isinstance(row, dict)]
+
     def cancel_all(self, symbol, context=None):
-        """Cancel every open order for a product (panic control)."""
+        """Cancel every open order for a product (panic control).
+
+        BY ID, not through `DELETE /v2/orders/all`. Measured 2026-10-17
+        (and again in the 2026-10-16 kill-switch drill): that endpoint
+        answers `{"success": true, "result": {}}` and cancels NOTHING
+        on this venue. Two reduce-only stops survived the call and were
+        still `pending` minutes later, so a panic button built on it
+        reported success while leaving every order in the book.
+
+        The sweep ends by RE-READING the venue, because "sent" is not
+        "cancelled", and returns what is still open. It does not raise:
+        this is the control an operator presses when things are already
+        wrong, so it reports the residue instead of refusing to run.
+        """
         action = "cancel_all"
         context = self.safety.check_order_allowed(
             action,
             context={**(context or {}), "symbol": symbol},
         )
-        response = self._send(
-            "DELETE",
-            CANCEL_ALL_ENDPOINT,
-            {"product_id": self._product_id(symbol)},
-        )
-        return self._result(response, action, None)
+        product_id = self._product_id(symbol)
+        rows = self._open_orders(product_id)
+        cancelled, failed = [], []
+        for row in rows:
+            order_id = row.get("id")
+            if order_id is None:
+                continue
+            try:
+                self.cancel_order(symbol, order_id, context={"via": action})
+                cancelled.append(order_id)
+            except Exception as error:  # noqa: BLE001 - report, do not stop
+                failed.append({"id": order_id, "error": str(error)[:160]})
+        remaining = [row.get("id") for row in self._open_orders(product_id)]
+        append_event("CANCEL_ALL", {
+            "symbol": symbol,
+            "env": self.environment.env,
+            "requested": len(rows),
+            "cancelled": len(cancelled),
+            "failed": failed,
+            "remaining": remaining,
+        })
+        return {
+            "action": action,
+            "symbol": symbol,
+            "resting": len(rows),
+            "cancelled": cancelled,
+            "failed": failed,
+            "remaining": remaining,
+        }
 
     def lookup_client_order_id(self, client_order_id):
         """
@@ -787,16 +900,18 @@ class OrderManager:
         because a leg that rounds across the entry is exactly the
         failure. Strictly refuses; never widens a bracket."""
         entry = float(entry)
-        take_profit = float(take_profit)
+        take_profit = None if take_profit is None else float(take_profit)
         stop_loss = float(stop_loss)
         buy = str(side).lower() == "buy"
+        # A stop-only attach (the ladder's ratchet) legitimately has no
+        # take-profit; there is simply no target leg to invert.
         if buy:
             if stop_loss >= entry:
                 raise ExecutionError(
                     f"BUY bracket stop_loss {stop_loss} is not below "
                     f"entry {entry}; inverted bracket would trigger now"
                 )
-            if take_profit <= entry:
+            if take_profit is not None and take_profit <= entry:
                 raise ExecutionError(
                     f"BUY bracket take_profit {take_profit} is not "
                     f"above entry {entry}; inverted bracket"
@@ -807,7 +922,7 @@ class OrderManager:
                     f"SELL bracket stop_loss {stop_loss} is not above "
                     f"entry {entry}; inverted bracket would trigger now"
                 )
-            if take_profit >= entry:
+            if take_profit is not None and take_profit >= entry:
                 raise ExecutionError(
                     f"SELL bracket take_profit {take_profit} is not "
                     f"below entry {entry}; inverted bracket"

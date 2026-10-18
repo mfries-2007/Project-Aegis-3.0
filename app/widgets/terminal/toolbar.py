@@ -42,7 +42,6 @@ from app.services.paper_trading_service import paper_trading_service
 from app.services.funding_goal_service import funding_goal_service
 from app.services.active_wallet_service import active_wallet_service
 from ui import theme as ui_theme
-from config.instruments import quantity_for_lots
 
 
 class TerminalToolbar(QWidget):

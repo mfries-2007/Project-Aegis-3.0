@@ -13,9 +13,15 @@ Two failure modes, both observed while writing it:
    by a tracked module, which breaks CI on a fresh checkout. A tool that
    misses that is worse than no tool, because it certifies safety.
 
-So both directions are pinned here, on synthetic trees rather than on
-the live one -- a test that asserts against the live tree passes today
-and silently stops meaning anything the moment someone tracks a file.
+3. MISSING EDGE -- walking only import nodes misses a file the tracked
+   tree RUNS. CI's gates are `python -X utf8 tools/secret_scan.py` and
+   friends: untracked, they die on a path error with no ImportError, so
+   a pure import graph certifies a build that is already broken.
+
+So all three failure modes are pinned here, on synthetic trees rather
+than on the live one -- a test that asserts against the live tree passes
+today and silently stops meaning anything the moment someone tracks a
+file.
 """
 
 from pathlib import Path
@@ -189,6 +195,141 @@ class TestClassify:
         # strategy.xrp.roster.
         assert by_name["__init__.py"] == "REACHABLE FROM TRACKED CODE"
         assert by_name["roster.py"] == "REACHABLE FROM TRACKED CODE"
+
+
+class TestInvocationEdges:
+    """An import is not the only edge.
+
+    CI *runs* `python -X utf8 tools/x.py`. If x.py is untracked the job
+    dies on a path error, never an ImportError, so a tool that walks
+    only import nodes reports "nothing reachable" over a build that is
+    already broken. Synthetic trees again: the live invocation set moves
+    every session.
+    """
+
+    def _tree(self, tmp_path, files):
+        for relative, body in files.items():
+            path = tmp_path / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(body, encoding="utf-8")
+
+    def _run(self, tmp_path, tracked, untracked):
+        def as_paths(names):
+            return {str(tmp_path / name) for name in names}
+
+        return ur.classify(
+            as_paths(tracked), as_paths(untracked), root=tmp_path
+        )
+
+    def test_a_workflow_invocation_is_a_reachable_edge(self, tmp_path):
+        self._tree(
+            tmp_path,
+            {
+                ".github/workflows/gate.yml": (
+                    "jobs:\n"
+                    "  gate:\n"
+                    "    steps:\n"
+                    "      - run: python -X utf8 tools/secret_scan.py\n"
+                ),
+                "tools/secret_scan.py": "def main():\n    pass\n",
+            },
+        )
+        rows = self._run(
+            tmp_path,
+            tracked=[".github/workflows/gate.yml"],
+            untracked=["tools/secret_scan.py"],
+        )
+        assert rows[0]["category"] == "REACHABLE FROM TRACKED CODE"
+        assert rows[0]["tracked_invokers"] == [".github/workflows/gate.yml"]
+        assert rows[0]["tracked_importers"] == [], (
+            "the entire point: no import statement names this file"
+        )
+
+    def test_python_dash_m_resolves_into_the_tree(self, tmp_path):
+        self._tree(
+            tmp_path,
+            {
+                "ci.yml": "run: python -m core.syntax_verify\n",
+                "core/syntax_verify.py": "pass\n",
+            },
+        )
+        rows = self._run(
+            tmp_path,
+            tracked=["ci.yml"],
+            untracked=["core/syntax_verify.py"],
+        )
+        assert rows[0]["category"] == "REACHABLE FROM TRACKED CODE"
+        assert rows[0]["tracked_invokers"] == ["ci.yml"]
+
+    def test_an_external_dash_m_module_is_not_an_edge(self, tmp_path):
+        """`python -m pytest` runs site-packages code; nothing in this
+        tree can be untracked by it."""
+        self._tree(
+            tmp_path,
+            {
+                "ci.yml": "run: python -m pytest -q\n",
+                "tools/other.py": "pass\n",
+            },
+        )
+        rows = self._run(
+            tmp_path, tracked=["ci.yml"], untracked=["tools/other.py"]
+        )
+        assert rows[0]["category"] == "NOT IMPORTED ANYWHERE"
+        assert rows[0]["tracked_invokers"] == []
+
+    def test_a_comment_is_not_an_invocation(self, tmp_path):
+        self._tree(
+            tmp_path,
+            {
+                ".github/workflows/gate.yml": (
+                    "# reproduce locally with:\n"
+                    "#   python -X utf8 tools/secret_scan.py\n"
+                ),
+                "tools/secret_scan.py": "pass\n",
+            },
+        )
+        rows = self._run(
+            tmp_path,
+            tracked=[".github/workflows/gate.yml"],
+            untracked=["tools/secret_scan.py"],
+        )
+        assert rows[0]["category"] == "NOT IMPORTED ANYWHERE"
+        assert rows[0]["tracked_invokers"] == []
+
+    def test_prose_is_not_a_dependency(self, tmp_path):
+        """Only files that can execute a command are scanned. If a .md
+        mentioning `python tools/x.py` counted, the tool would report on
+        documents CI never runs -- the wolf-crying failure."""
+        self._tree(
+            tmp_path,
+            {
+                "docs/guide.md": "Run it: python tools/secret_scan.py\n",
+                "tools/secret_scan.py": "pass\n",
+            },
+        )
+        rows = self._run(
+            tmp_path,
+            tracked=["docs/guide.md"],
+            untracked=["tools/secret_scan.py"],
+        )
+        assert rows[0]["category"] == "NOT IMPORTED ANYWHERE"
+
+    def test_invoking_a_tracked_script_is_not_a_finding(self, tmp_path):
+        self._tree(
+            tmp_path,
+            {
+                "ci.yml": "run: python tools/tracked_gate.py\n",
+                "tools/tracked_gate.py": "pass\n",
+                "tools/loose.py": "pass\n",
+            },
+        )
+        rows = self._run(
+            tmp_path,
+            tracked=["ci.yml", "tools/tracked_gate.py"],
+            untracked=["tools/loose.py"],
+        )
+        assert rows[0]["tracked_invokers"] == []
+        assert rows[0]["category"] == "NOT IMPORTED ANYWHERE"
 
 
 class TestTheLiveTreeIsNotAlreadyBroken:

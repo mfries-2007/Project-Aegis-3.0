@@ -15,6 +15,7 @@ Read-only by contract: nothing here changes thresholds or decisions.
 import json
 from pathlib import Path
 
+from config.win_rate_policy import PAPER_VALIDATION_WIN_RATE
 from core.paths import DATA_DIR
 
 from paper_trading.metrics import calculate_metrics
@@ -27,7 +28,9 @@ SOURCE_KEYS = {
 }
 
 MINIMUM_SAMPLE = 30
-TARGET_WIN_RATE = 75.0
+# The paper-trading REPORTING target, not the live gate: see
+# config/win_rate_policy.py for why it sits below the gate on purpose.
+TARGET_WIN_RATE = PAPER_VALIDATION_WIN_RATE
 MAX_CONSECUTIVE_LOSSES = 5
 MAX_DAILY_LOSS = None  # optional daily risk limit (absolute currency loss)
 

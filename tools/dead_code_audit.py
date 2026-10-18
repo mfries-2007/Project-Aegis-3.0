@@ -37,7 +37,6 @@ knows the intent can tell which.
 from __future__ import annotations
 
 import ast
-import subprocess
 import sys
 from pathlib import Path
 from typing import Dict, List, Set, Tuple
@@ -180,6 +179,12 @@ ALLOWED_DEAD = {
         "debug probe written and never connected",
     "decision.decision_engine.funnel_delta":
         "funnel reporting written and never connected",
+    "decision.decision_engine.funnel_isolation":
+        "funnel reporting written and never connected: it was "
+        "written for tools/execution_ready_diagnosis, which has "
+        "since moved to reading the decision dict instead of the "
+        "FUNNEL counters, so per-tick isolation has no consumer. "
+        "Same family as funnel_delta above.",
     "decision.entry.entry_signal":
         "entry signal helper written and never connected",
     "decision.explanation.explanation":
@@ -198,8 +203,6 @@ ALLOWED_DEAD = {
         "another agent's untracked module, mid-flight",
     "execution.borrow_cost.fetch_annualized_borrow":
         "another agent's untracked module, mid-flight",
-    "execution.event_journal.verify_chain":
-        "manual verifier, invoked from a shell not from code",
     "execution.funding.breakeven_move":
         "funding helper ahead of the funding contract",
     "execution.funding.funding_horizon":
@@ -242,9 +245,6 @@ ALLOWED_DEAD = {
     # copy is pinned by equivalence tests; ORPHANED means deletion
     # candidates.
     # ---------------------------------------------------------------
-    "backtesting.baselines._atr14":
-        "ORPHANED: superseded indicator helper in the baselines lab; "
-        "no caller anywhere.",
     "backtesting.bootstrap.compare_to_baseline":
         "UNWIRED, TESTED: bootstrap comparison with a passing test; "
         "nothing runs it in production.",
@@ -289,13 +289,6 @@ ALLOWED_DEAD = {
     "core.revision_lock.runs_under_lock":
         "UNWIRED, TESTED: decorator prepared for lock-scoped runs; "
         "nothing applies it yet.",
-    "core.source_lock.edit_lock":
-        "THE editing-lock API AGENTS.md instructs every agent to call "
-        "from its own editing process; its callers live outside this "
-        "tree by design, so the gate must never demand them.",
-    "core.source_lock.held":
-        "lock-CLI query surface (python -m core.source_lock); invoked "
-        "from shells, not from code.",
     "core.version.get_version":
         "ORPHANED: version accessor with no caller in the tree.",
     "core.watchdog.reset_auto_engage":
@@ -342,9 +335,6 @@ ALLOWED_DEAD = {
     "learning.journal_hygiene.keep_legs_of":
         "UNWIRED, TESTED: leg selector used by the quarantine tooling, "
         "which is run by hand rather than on a schedule.",
-    "learning.meta_labeling.meta_ship_status":
-        "UNWIRED, TESTED: the meta-labeler's own ship decision. The "
-        "primary model gate never consults it.",
     "learning.periodicity.print_profile":
         "UNWIRED, TESTED: periodicity profile renderer, run by hand.",
     "learning.triple_barrier.triple_barrier_label":

@@ -86,6 +86,20 @@ ORDER_ENTRY_POINTS = (
     "cancel_all",
 )
 
+# The same list, split by what the kill switch must DO to each kind. A
+# place action must be refused outright; a CANCEL must go through. The
+# engage path writes the file BEFORE it sweeps, so a blocked cancel makes
+# the sweep impossible -- measured on the venue 2026-10-16: the switch
+# left a live resting order behind and the note read
+# "cancel-all sent for 0/6 symbol(s); FAILED 6: ... blocked".
+PLACE_PATHS = (
+    "place_limit_order",
+    "place_market_order",
+    "place_bracket_order",
+    "close_position_market",
+)
+CANCEL_PATHS = ("cancel_order", "cancel_all")
+
 # XRPUSD: lot_size 1.0, so entry * lots is exact notional and the
 # arithmetic in the probe is readable without trusting a lot table.
 PROBE_SYMBOL = "XRPUSD"
@@ -386,7 +400,8 @@ def check_kill_switch_blocks_every_path():
 
         results = {}
         problems = []
-        # (name, callable) for each path that can move or touch an order.
+        # PLACE paths are driven through the real order methods: the
+        # switch must refuse them before they reach _NoNetworkClient.
         probes = {
             "place_limit_order": lambda: manager.place_limit_order(
                 "BTCUSD", "BUY", 1, 100.0,
@@ -403,8 +418,6 @@ def check_kill_switch_blocks_every_path():
             "close_position_market": lambda: manager.close_position_market(
                 "BTCUSD"
             ),
-            "cancel_order": lambda: manager.cancel_order("BTCUSD", 1),
-            "cancel_all": lambda: manager.cancel_all("BTCUSD"),
         }
         for name, probe in probes.items():
             try:
@@ -424,6 +437,41 @@ def check_kill_switch_blocks_every_path():
                     f"{name} raised {type(error).__name__} rather than "
                     f"ExecutionBlocked while the kill switch was engaged; "
                     f"it may be refusing for an unrelated reason"
+                )
+        # CANCELS are asked of the GATE, not driven through the order
+        # path. They are supposed to go through while engaged, so driving
+        # one would reach _NoNetworkClient -- and an audit that can reach
+        # the venue is not a safe audit. The gate call IS the decision
+        # under test.
+        for name in CANCEL_PATHS:
+            try:
+                context = safety.check_order_allowed(
+                    name, {"symbol": "BTCUSD"}
+                )
+                results[name] = {
+                    "blocked": False,
+                    "reason": "allowed while engaged: the sweep must be "
+                              "able to cancel",
+                }
+                if context.get("kill_switch") != "present; cancel exempt":
+                    problems.append(
+                        f"{name} was allowed while engaged but did not "
+                        f"record why (context {context}); the audit trail "
+                        f"would not show it was a deliberate exemption"
+                    )
+            except ExecutionBlocked as error:
+                results[name] = {"blocked": True, "reason": str(error)}
+                problems.append(
+                    f"{name} was REFUSED while the kill switch was "
+                    f"engaged ({error}); the switch cannot take resting "
+                    f"orders off the venue, which is live exposure"
+                )
+            except Exception as error:  # noqa: BLE001
+                results[name] = {"blocked": False, "reason": str(error)}
+                problems.append(
+                    f"{name} raised {type(error).__name__} rather than "
+                    f"answering; the kill-switch rule is not enforceable "
+                    f"on this path"
                 )
         holder["results"] = results
     finally:
@@ -660,7 +708,12 @@ def render(result):
     autoclear = result.get("kill_switch_autoclear") or {}
     lines += ["", "KILL SWITCH"]
     for name, info in (blocks.get("entry_points") or {}).items():
-        mark = "blocked" if info.get("blocked") else "NOT BLOCKED"
+        if name in CANCEL_PATHS:
+            # Expected to go THROUGH while engaged: the toggle engages
+            # first and sweeps second, so a refused cancel is the defect.
+            mark = "REFUSED" if info.get("blocked") else "allowed (sweep)"
+        else:
+            mark = "blocked" if info.get("blocked") else "NOT BLOCKED"
         lines.append(f"  {name:<24} {mark}")
     canceled = sweep.get("cancel_calls") or []
     lines.append(

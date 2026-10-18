@@ -130,6 +130,41 @@ def liquidation_distance_fraction(leverage, mmr=None):
     return move if move > 0 else 0.0
 
 
+def liquidation_slack(leverage, stop_fraction, mmr=None):
+    """Signed room between the liquidation distance and the buffered stop.
+
+    THE ONE PREDICATE. `check_entry` decides `passed` from this, and
+    `safe_leverage_for_stop` solves for the leverage that makes it
+    positive -- so the veto and the ceiling cannot disagree, because they
+    are one expression evaluated twice.
+
+    They used to be two expressions of one inequality. The veto compared
+    PRICES (``|entry - liq| > stop_distance * SAFETY_BUFFER``) while the
+    ceiling solved the same relation algebraically. Cancelling ``entry``
+    from the price form is exact in arithmetic but NOT in floating point,
+    and the two therefore disagreed at the boundary by ~2.6e-15 relative
+    -- about 26 ULP at 60x. The result was that the ceiling
+    `safe_leverage_for_stop` returned was REFUSED by the very guard it
+    was derived from, which `decision/execution/sandbox_leverage.py` was
+    patching around with a step-down loop. Working in fractions removes
+    the ``entry`` factor before it can round.
+
+    Positive  == the stop fires before liquidation (safe).
+    Zero      == the boundary, and NOT safe: the caller's test is strict.
+
+    Returns None for unparseable input or a leverage below 1.
+    """
+    try:
+        leverage = float(leverage)
+        stop_fraction = float(stop_fraction)
+    except (TypeError, ValueError):
+        return None
+    if leverage < 1:
+        return None
+    move = 1.0 / leverage - maintenance_margin_rate(mmr)
+    return move - stop_fraction * SAFETY_BUFFER
+
+
 def safe_leverage_for_stop(stop_fraction, mmr=None):
     """Highest leverage whose liquidation sits outside a given stop.
 
@@ -138,16 +173,41 @@ def safe_leverage_for_stop(stop_fraction, mmr=None):
         1/L > MMR + stop_fraction*buffer
         L   < 1 / (MMR + stop_fraction*buffer)
 
-    Returns None when even 1x is unsafe (stop wider than the
-    maintenance requirement), which is the honest answer rather than a
-    number nobody should trade at.
+    and then LANDS the result on the representable grid by verifying it
+    with `liquidation_slack` -- the same predicate `check_entry` vetoes
+    with. The analytic value is the exact supremum of a STRICT
+    inequality, so it is itself rejected at the boundary; returning it
+    unconverted is what let the veto refuse its own ceiling. The step is
+    1e-9 relative, orders of magnitude wider than the measured rounding
+    gap and no meaningful reduction in leverage.
+
+    Returns None when even 1x is unsafe (stop wider than the maintenance
+    requirement), which is the honest answer rather than a number nobody
+    should trade at.
     """
+    try:
+        stop_fraction = float(stop_fraction)
+    except (TypeError, ValueError):
+        return None
+
     rate = maintenance_margin_rate(mmr)
-    denominator = rate + float(stop_fraction) * SAFETY_BUFFER
+    denominator = rate + stop_fraction * SAFETY_BUFFER
     if denominator <= 0:
         return None
     ceiling = 1.0 / denominator
-    return ceiling if ceiling >= 1.0 else None
+    if ceiling < 1.0:
+        return None
+
+    candidate = ceiling
+    step = 1.0 - 1e-9
+    for _ in range(64):
+        slack = liquidation_slack(candidate, stop_fraction, mmr)
+        if slack is not None and slack > 0:
+            return candidate
+        candidate *= step
+        if candidate < 1.0:
+            return None
+    return None
 
 
 def check_entry(side, entry, stop, leverage, mmr=None):
@@ -191,10 +251,15 @@ def check_entry(side, entry, stop, leverage, mmr=None):
         stop_distance = liq_distance = None
     else:
         stop_distance = abs(entry - stop)
-        # Distance from entry to liquidation, in price.
+        # Distance from entry to liquidation, in price -- reported for the
+        # message and the UI.
         liq_gap = abs(entry - liq)
         required = stop_distance * SAFETY_BUFFER
-        passed = liq_gap > required
+        # The VERDICT, however, comes from the shared predicate rather
+        # than from re-expressing the inequality in price space. Same
+        # arithmetic, one definition: see liquidation_slack().
+        slack = liquidation_slack(leverage, stop_fraction, mmr)
+        passed = slack is not None and slack > 0
         if not passed:
             reasons.append(
                 f"stop {stop_fraction * 100:.2f}% needs "

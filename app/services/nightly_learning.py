@@ -398,7 +398,6 @@ def run_nightly_learning(
 
 
 def _append_log(result, log_path):
-    from core.paths import DATA_DIR
 
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     entry = {

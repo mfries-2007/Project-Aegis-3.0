@@ -472,7 +472,7 @@ class TradeCandidateEngine:
             "bull_score": bull_score,
             "bear_score": bear_score,
 
-            "leverage": required_leverage,
+            "leverage": resolved_leverage,
             "required_leverage": required_leverage,
             "maximum_leverage": maximum_leverage,
 

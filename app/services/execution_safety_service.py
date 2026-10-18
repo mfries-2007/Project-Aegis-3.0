@@ -16,7 +16,6 @@ credentials and arming permit, and recorded either way.
 """
 
 import logging
-import os
 
 from execution.safety import ExecutionBlocked, ExecutionSafety, kill_switch_present
 
@@ -94,6 +93,11 @@ class ExecutionSafetyService:
         Symbols come from resolve_product_ids, the same mapping
         `_product_id` resolves against, so this cannot drift from what
         the order path can actually trade.
+
+        THE SWEEP DOES NOT END HERE. Measured on the venue 2026-10-16:
+        `cancel_all(symbol)` answers {"success": true, "result": {}} and
+        cancels NOTHING, so this first pass is a request that may or may
+        not do anything. `_cancel_remaining_by_id` finishes the job.
         """
         from execution.order_manager import resolve_product_ids
 
@@ -118,6 +122,64 @@ class ExecutionSafetyService:
         note = f"cancel-all sent for {len(sent)}/{len(symbols)} symbol(s)"
         if failed:
             note += f"; FAILED {len(failed)}: " + "; ".join(failed[:5])
+        return note + ". " + self._cancel_remaining_by_id(manager)
+
+    def _cancel_remaining_by_id(self, manager):
+        """Second pass: cancel what the venue STILL reports open, by id.
+
+        MEASURED 2026-10-16, against the venue: `cancel_all(symbol)` --
+        DELETE /v2/orders/all with {"product_id": ...} -- answered
+        {"success": true, "result": {}} and cancelled nothing. A resting
+        XRPUSD order was still open afterwards, while the engage note
+        read as though the sweep had been sent. `cancel_order(symbol,
+        id)` DOES cancel: the venue returned state "cancelled" and its
+        open list was empty after.
+
+        So the sweep enumerates and cancels one by one, then RE-READS.
+        A panic control's evidence is what the venue says afterwards,
+        not what was sent.
+        """
+        client = getattr(manager, "client", None)
+        if client is None:
+            return "could not verify: no venue client on the manager"
+
+        def open_orders():
+            payload = client.get("/v2/orders",
+                                 params={"state": "open"}) or {}
+            return [
+                (order.get("product_symbol") or order.get("symbol"),
+                 order.get("id"))
+                for order in (payload.get("result") or [])
+            ]
+
+        try:
+            remaining = open_orders()
+        except Exception as error:  # noqa: BLE001 - report, never raise
+            return f"could not verify: {error}"
+        if not remaining:
+            return "venue reports 0 open orders"
+
+        cancelled, failed = 0, []
+        for symbol, order_id in remaining:
+            try:
+                manager.cancel_order(symbol, order_id)
+                cancelled += 1
+            except Exception as error:  # noqa: BLE001 - one order must
+                # not stop the rest of the sweep.
+                failed.append(f"{symbol}#{order_id}: {error}")
+
+        try:
+            left = len(open_orders())
+        except Exception as error:  # noqa: BLE001
+            return (f"cancelled {cancelled}/{len(remaining)} still-open "
+                    f"order(s) by id; could not re-read: {error}")
+
+        note = (f"cancelled {cancelled}/{len(remaining)} still-open "
+                f"order(s) by id; venue now reports {left} open")
+        if left:
+            note += "; ORDERS MAY STILL BE LIVE"
+        if failed:
+            note += f"; FAILED {len(failed)}: " + "; ".join(failed[:3])
         return note
 
     @staticmethod
@@ -130,6 +192,30 @@ class ExecutionSafetyService:
             return kill_switch_present()
         except Exception:  # noqa: BLE001
             return False
+
+    @staticmethod
+    def kill_switch_path():
+        """Read-only path of the kill-switch file, for status displays."""
+        import execution.safety as safety_module
+
+        return safety_module.KILL_SWITCH_PATH
+
+    @staticmethod
+    def event_journal_status():
+        """Read-only integrity check of the execution event journal.
+
+        Routes through execution.event_journal so app/ trade-path code
+        (e.g. the Phase-11 status report) never imports the execution
+        layer directly -- keeps the Phase-12 disconnection guard green.
+        Returns {"events", "ok", "first_break", ...}; never raises.
+        """
+        try:
+            from execution.event_journal import verify_chain
+
+            return verify_chain()
+        except Exception as error:  # noqa: BLE001 - status must not raise
+            return {"events": 0, "ok": False, "first_break": None,
+                    "error": str(error)}
 
     def status_note(self):
         if self.is_engaged():

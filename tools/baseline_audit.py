@@ -21,6 +21,14 @@ What it reports
   different-commit  different commits — comparable only within a commit
   unattributed  NO fingerprint block at all — baseline UNKNOWN
 
+and, independently of the code, WHICH INPUT the export read:
+
+  same-data          every attributed export read the same candle set
+  different-data     the candle_hash differs — the money moved with the data
+                     file, not with the code (the 2026-10-13 XRP 30d re-run
+                     moved every figure, +12.6% expectancy, code unchanged)
+  unattributed-data  no dataset_manifest, so the input is UNKNOWN
+
 Usage
 -----
     python -X utf8 -m tools.baseline_audit                    # all exports
@@ -35,6 +43,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
+from backtesting.dataset_manifest import compare_datasets, dataset_identity
 from core.code_fingerprint import compare_fingerprints
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -72,7 +81,10 @@ def main():
     parser.add_argument(
         "--strict",
         action="store_true",
-        help="exit 1 when any export is unattributed or the set is mixed",
+        help=(
+            "exit 1 when any export is unattributed, the code set is "
+            "mixed, or the candle sets differ"
+        ),
     )
     args = parser.parse_args()
 
@@ -110,6 +122,18 @@ def main():
                 compare_fingerprints(reference, data["code_fingerprint"])
             ] += 1
 
+    # The other half of attribution: WHICH INPUT. Two exports can share a
+    # source_hash and still be different experiments, and without this the
+    # money move between them gets blamed on the code.
+    dataset_reference = (
+        dataset_identity(attributed[0][1]) if attributed else None
+    )
+    dataset_verdicts = Counter()
+    for _, data in attributed:
+        dataset_verdicts[
+            compare_datasets(dataset_reference, dataset_identity(data))
+        ] += 1
+
     print("ATTRIBUTED (carry a source_hash)")
     for path, data in attributed:
         fp = data["code_fingerprint"]
@@ -136,8 +160,30 @@ def main():
             print(f"  {verdict:18s} {n}")
         print()
 
+        print("DATASET IDENTITY across attributed exports")
+        for path, data in attributed:
+            identity = dataset_identity(data) or {}
+            candle = (identity.get("candle_hash") or "unrecorded")[:12]
+            count = identity.get("candle_count")
+            print(f"  {candle:12s} n={str(count):>7s} "
+                  f"{_label(data):16s} {path.parent.name}")
+        print()
+        for verdict, n in dataset_verdicts.most_common():
+            print(f"  {verdict:18s} {n}")
+        print()
+
     mixed = len({d["code_fingerprint"].get("source_hash") for _, d in attributed}) > 1
-    bad = bool(unattributed) or mixed or "stale-baseline" in verdicts
+    # A dataset disagreement is fatal on its own: two exports can share a
+    # source_hash and still be different experiments.
+    mixed_data = dataset_verdicts.get("different-data", 0) > 0
+    unknown_data = dataset_verdicts.get("unattributed-data", 0) > 0
+    bad = (
+        bool(unattributed)
+        or mixed
+        or "stale-baseline" in verdicts
+        or mixed_data
+        or unknown_data
+    )
 
     if unattributed:
         print(f"VERDICT: {len(unattributed)} export(s) CANNOT be attributed to a "
@@ -148,6 +194,15 @@ def main():
         print("VERDICT: attributed exports span MORE THAN ONE source_hash.")
         print("         They were produced by different code and must not be "
               "compared to each other.")
+    if mixed_data:
+        print("VERDICT: attributed exports read DIFFERENT CANDLE SETS.")
+        print("         Same code over different data is a different "
+              "experiment: any money move between them belongs to the data "
+              "file, not the code. Re-run the legs against one archive "
+              "before comparing cells.")
+    if unknown_data:
+        print(f"VERDICT: {dataset_verdicts['unattributed-data']} export(s) "
+              "carry no dataset_manifest, so the input they read is UNKNOWN.")
     if not bad:
         print("VERDICT: every export is attributed and the set is consistent.")
 

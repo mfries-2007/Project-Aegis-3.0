@@ -1,6 +1,5 @@
 """Count ready/not-ready executions across the ledger quickly."""
 import json
-import sys
 
 total_rows = ready_cells = rows_with_ready = 0
 for line in open("data/execution/autopilot_runs.jsonl", encoding="utf-8"):

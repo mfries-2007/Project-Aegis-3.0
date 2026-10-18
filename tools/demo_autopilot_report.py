@@ -28,7 +28,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from execution.latency import (  # noqa: E402
     SEGMENTS,
     load_records as load_latency,
-    summarise,
 )
 from core.paths import DATA_DIR  # noqa: E402
 import json  # noqa: E402

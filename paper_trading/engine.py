@@ -5,6 +5,7 @@ from typing import Callable, Dict, Optional
 
 from config.instruments import fee_rate as instrument_fee_rate
 from config.instruments import lot_size
+from config.win_rate_policy import PAPER_VALIDATION_WIN_RATE
 from decision.debug_gate import emit
 from paper_trading.metrics import (
     calculate_metrics,
@@ -162,8 +163,6 @@ class PaperTradingEngine:
 
     def open_position(self, **kwargs) -> PaperPosition:
         position = PaperPosition(**kwargs)
-        if position.symbol in self.positions:
-            raise ValueError(f"an open position already exists for {position.symbol}")
         margin = position.entry_price * position.quantity / position.leverage
         if self.max_margin_per_position is not None and margin > self.max_margin_per_position:
             raise ValueError(
@@ -172,6 +171,20 @@ class PaperTradingEngine:
             )
         if margin > self.available_margin():
             raise ValueError("insufficient available margin")
+        if position.symbol in self.positions:
+            raise ValueError(f"an open position already exists for {position.symbol}")
+        if position.symbol in self.positions:
+            raise ValueError(f"an open position already exists for {position.symbol}")
+        if position.symbol in self.positions:
+            existing = self.positions[position.symbol]
+            if existing.status == TradeStatus.CLOSED:
+                # Idempotent close re-delivery: the trade is already done.
+                # Return the closed position as-is without re-applying PnL,
+                # fees, or persistence.
+                return existing
+            raise ValueError(
+                f"an open position already exists for {position.symbol}"
+            )
         self.positions[position.symbol] = position
         self.prices[position.symbol] = position.entry_price
         self._persist(position)
@@ -536,6 +549,10 @@ class PaperTradingEngine:
         position.closed_at = timestamp or utc_now()
         position.close_reason = reason
         self.balance += net
+        if self.positions.get(symbol) is not position:
+            # Idempotent re-delivery of an already-completed close for this
+            # symbol (defensive; note_closed() dedup is the real guarantee).
+            return self.positions[symbol]
         del self.positions[symbol]
         self._persist(position)
         self._event("CLOSED", position, price=price)
@@ -552,6 +569,10 @@ class PaperTradingEngine:
             },
         })
         self._journal_close(position)
+        # Idempotent close: a position has exactly one close per id, even
+        # when the close path is hit more than once (replayed price update,
+        # close listener + scanner tick, manual close + engine SL/TP overlap).
+        # A second close for the same id is a no-op; the trade is already gone.
         return position
 
     def _journal_close(self, position) -> None:
@@ -604,14 +625,16 @@ class PaperTradingEngine:
         }
 
     def validation_status(
-        self, target_win_rate: float = 75.0, minimum_trades: int = 30
+        self, target_win_rate: float = PAPER_VALIDATION_WIN_RATE,
+        minimum_trades: int = 30,
     ) -> Dict[str, object]:
         return validation_status(
             self.storage.load_latest(), target_win_rate, minimum_trades
         )
 
     def strategy_research(
-        self, minimum_trades: int = 30, target_win_rate: float = 75.0
+        self, minimum_trades: int = 30,
+        target_win_rate: float = PAPER_VALIDATION_WIN_RATE,
     ) -> Dict[str, Dict[str, object]]:
         return evaluate_strategies(
             self.storage.load_latest(),
@@ -663,7 +686,8 @@ class PaperTradingEngine:
         return report
 
     def validation_report(
-        self, minimum_trades: int = 30, target_win_rate: float = 75.0
+        self, minimum_trades: int = 30,
+        target_win_rate: float = PAPER_VALIDATION_WIN_RATE,
     ) -> Dict[str, object]:
         """Consolidated Phase 8 validation report (see paper_trading.validation)."""
         from paper_trading.validation import build_validation_report

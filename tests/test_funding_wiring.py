@@ -38,6 +38,18 @@ def _iso_offset(aware):
 
 @pytest.fixture
 def snapshot(tmp_path, monkeypatch):
+
+    # Point the cache at a path that does NOT exist yet, before any
+    # _write. A funding read before the first _write -- e.g. the
+    # "without a snapshot" baseline in
+    # test_journal_pnl_is_untouched_by_funding -- would otherwise read
+    # the REAL data/execution/funding_rates.json on disk and price a
+    # hold the test meant to leave unpriceable. An absent path makes
+    # _load() return {} and every lookup (None, None): the clean-room
+    # default this fixture promises.
+    absent = tmp_path / "funding_rates.json"
+    monkeypatch.setattr(funding_rates, "FUNDING_RATES_PATH", absent)
+    funding_rates.reset_cache()
     def _write(rates):
         path = tmp_path / "funding_rates.json"
         path.write_text(
@@ -45,7 +57,6 @@ def snapshot(tmp_path, monkeypatch):
                         "rates": rates}),
             encoding="utf-8",
         )
-        monkeypatch.setattr(funding_rates, "FUNDING_RATES_PATH", path)
         funding_rates.reset_cache()
         return path
     yield _write

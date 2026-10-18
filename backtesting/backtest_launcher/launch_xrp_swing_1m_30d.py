@@ -3,10 +3,24 @@
 Wires the same walk-forward OOS evaluation + compact run export the BTC
 launchers use, so the XRP SWING result is a real export artefact and the
 per-fold OOS expectancy is on record — not a single lucky-month headline.
+
+The fee schedule is NOT asserted by this launcher. It resolves from
+the operator's environment, because a backtest that hardcodes the
+Scalper Offer or a maker entry would model an entitlement and a fill
+the account may not actually have -- the one way this leg can fake an
+edge.
+
+    AEGIS_BACKTEST_ENTRY_LEG=maker|taker|rest   (default: taker)
+    AEGIS_SCALPER_OFFER=1                       (only if ENROLLED)
+
+Whatever resolves is printed below and recorded in the export's
+cost_model block, so the file always states the schedule that produced
+it.
 """
 
 import os
 import sys
+
 from app.services.analysis_service import AnalysisService
 from backtesting.backtest_runner import BacktestRunner, run_walk_forward_for_run
 from backtesting.fold_walk_forward import print_walk_forward
@@ -14,6 +28,8 @@ from backtesting.run_export import save_run_export
 from backtesting.launcher_report import print_strategy_report
 from backtesting.launcher_report import print_research_report
 from market_data.candle_service import CandleService
+from backtesting.cost_model import cost_model_for_leg, MAKER, TAKER
+from decision.exit_policy import ExitPolicy
 
 OUT = os.path.join(
     os.path.dirname(__file__), "..", "..", "backtest_output",
@@ -35,9 +51,14 @@ def main():
         print(*args, file=tail, **kwargs)
 
     out("==== XRPUSD SWING 30d (1m resolution) ====")
-
     analysis = AnalysisService()
-    runner = BacktestRunner(analysis)
+    cost_model = cost_model_for_leg(symbol=symbol, mode=mode)
+    out("cost model:", cost_model.label())
+    runner = BacktestRunner(
+        analysis,
+        cost_model=cost_model,
+        exit_policy=ExitPolicy.binary(),
+    )
     candle_service = CandleService()
 
     candles = candle_service.load(symbol=symbol, resolution=resolution)
@@ -169,10 +190,6 @@ def main():
     out()
     out("==== DONE ====")
     tail.close()
-
-
-if __name__ == "__main__":
-    main()
 
 
 if __name__ == "__main__":

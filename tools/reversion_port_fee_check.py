@@ -159,7 +159,6 @@ def test_swing_corpus_cannot_contain_the_reversion_ports():
     """
     import glob
     import json
-    import os
 
     swing_files = sorted(glob.glob("data/research/candidates_*_swing.jsonl"))
     if not swing_files:

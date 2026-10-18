@@ -8,7 +8,6 @@ from core.paths import PROJECT_ROOT
 
 load_dotenv(PROJECT_ROOT / ".env", override=False)
 
-from execution.order_manager import OrderManager  # noqa: E402
 
 ROSTER = ("BTCUSD", "ETHUSD", "SOLUSD", "DOGEUSD", "XRPUSD", "PAXGUSD")
 

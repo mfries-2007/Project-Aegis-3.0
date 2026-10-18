@@ -1,7 +1,5 @@
 from PySide6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout
 
-from app.widgets.market.candlestick_chart import CandlestickChart
-from app.widgets.market.orderbook_widget import OrderBookWidget
 
 
 class MarketWorkspace(QWidget):

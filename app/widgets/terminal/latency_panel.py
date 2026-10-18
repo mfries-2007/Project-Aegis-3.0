@@ -10,7 +10,6 @@ decision->ack. One card, deliberately small: this is a status light,
 not a report. `python -m tools.demo_autopilot_report` is the detail.
 """
 
-from PySide6.QtGui import QColor
 from PySide6.QtCore import Qt
 from ui import theme as ui_theme
 from PySide6.QtWidgets import (

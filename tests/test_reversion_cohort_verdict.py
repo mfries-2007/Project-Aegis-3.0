@@ -166,6 +166,15 @@ def test_the_gate_actually_admits_the_ports_on_scalp():
 
         # The round-7 losers must still be suspended on SCALP. If any of
         # these are live again, the re-enable leaked.
+        #
+        # VWAP Reversion left this set on 2026-10-14, and it is a recorded
+        # narrowing rather than a weakening: the 2026-10-10 "P3 RE-ENABLE"
+        # change (commit ed99add) deliberately put VWAP Reversion and RSI
+        # Reversion live on BTCUSD SCALP. This guard was written six days
+        # earlier (2026-10-04), so it was pinning a state a later decision
+        # had already replaced. The name is dropped from `still_suspended`
+        # AND asserted positively below, so this test still states what the
+        # roster IS rather than only what it is not.
         still_suspended = {
             "MACD Momentum",
             "Donchian Breakout",
@@ -174,11 +183,22 @@ def test_the_gate_actually_admits_the_ports_on_scalp():
             "Breakout",
             "Range",
             "FVG",
-            "VWAP Reversion",
         }
         scalp_off = set(disabled.get("SCALP", []))
         assert still_suspended <= scalp_off, (
             f"{symbol}: round-7 SCALP suspension was weakened — "
             f"{sorted(still_suspended - scalp_off)} are live again"
         )
+
+        if symbol == "BTCUSD":
+            # The 2026-10-10 P3 re-enable, pinned positively: both are
+            # live on BTCUSD SCALP by decision, not by leak. Without
+            # this, dropping them from `still_suspended` would only
+            # remove a claim rather than replace it with the real one.
+            for live_by_decision in ("VWAP Reversion", "RSI Reversion"):
+                assert live_by_decision not in scalp_off, (
+                    f"{live_by_decision} was re-disabled on {symbol} SCALP;"
+                    " the 2026-10-10 decision must be overturned on the"
+                    " record, not by a config edit alone"
+                )
 

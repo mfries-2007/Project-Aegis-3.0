@@ -36,7 +36,7 @@ import json
 import time
 from pathlib import Path
 
-from core.engine_lock import EngineBusy, engine_lock
+from core.engine_lock import engine_lock
 from core.paths import DATA_DIR
 
 LEGS = [

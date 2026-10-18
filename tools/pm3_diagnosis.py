@@ -40,7 +40,7 @@ def main():
     print()
     median = float(np.median(holds))
     print(f"median hold        {median:.0f} min")
-    print(f"PM-3 threshold     240 min  (TIME_RISK_MINUTES)")
+    print("PM-3 threshold     240 min  (TIME_RISK_MINUTES)")
     print()
     if 240.0 < median:
         print("=> THE THRESHOLD IS BELOW THE MEDIAN.")

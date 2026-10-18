@@ -6548,3 +6548,448 @@
 {"at": "2026-10-11T05:51:00+00:00", "component": "app", "event": "ARMED", "reason": "scheduled autostart"}
 {"at": "2026-10-11T06:31:58+00:00", "component": "app", "event": "DISARMED", "reason": "toolbar toggle"}
 {"at": "2026-10-11T06:32:00+00:00", "component": "app", "event": "ARMED", "reason": "toolbar toggle"}
+{"action": "place_limit_order", "at": "2026-10-16T15:10:25+00:00", "component": "drill_p05", "event": "BLOCKED_KILL_SWITCH", "symbol": "XRPUSD"}
+{"action": "place_limit_order", "at": "2026-10-16T15:10:25+00:00", "component": "drill_p05", "event": "BLOCKED_NOT_ARMED", "symbol": "XRPUSD"}
+{"action": "place_limit_order", "at": "2026-10-16T15:10:27+00:00", "component": "drill_p05", "event": "BLOCKED_KILL_SWITCH", "symbol": "XRPUSD"}
+{"at": "2026-10-16T15:40:16+00:00", "balance": 10000.0, "candidate_notional": 0.01, "consecutive_losses": 0, "equity": 10000.0, "event": "RISK_REJECTED", "gate": "correlation_exposure", "symbol": "ETHUSD"}
+{"at": "2026-10-16T15:40:16+00:00", "balance": 10000.0, "candidate_notional": 1.0, "consecutive_losses": 0, "equity": 10000.0, "event": "RISK_REJECTED", "gate": "max_open_positions", "symbol": "XRPUSD"}
+{"at": "2026-10-16T15:40:17+00:00", "balance": 10000.0, "candidate_notional": 0.001, "consecutive_losses": 0, "equity": 10000.0, "event": "RISK_REJECTED", "gate": "max_open_positions", "symbol": "PAXGUSD"}
+{"at": "2026-10-16T15:48:57+00:00", "balance": 10000.0, "candidate_notional": 200.0, "consecutive_losses": 0, "equity": 10000.0, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "XRPUSD"}
+{"at": "2026-10-16T15:48:57+00:00", "candidate_notional": 200.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"at": "2026-10-16T15:48:57+00:00", "balance": 10000.0, "candidate_notional": 200.0, "consecutive_losses": 0, "equity": 10000.0, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "XRPUSD"}
+{"at": "2026-10-16T15:48:57+00:00", "component": "audit", "event": "ARMED", "reason": "kill-switch audit"}
+{"at": "2026-10-16T15:48:57+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_limit_order", "at": "2026-10-16T15:48:57+00:00", "client_order_id": "AEGIS-6ad24769-ab6754", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "limit_price": 100.0, "lots": 1, "risk_gate": {"notional": 10000.0, "risk_lots_max": 100000}, "side": "BUY", "symbol": "BTCUSD"}
+{"at": "2026-10-16T15:48:57+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_market_order", "at": "2026-10-16T15:48:57+00:00", "client_order_id": "AEGIS-6ad24769-05dca6", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 10000.0, "risk_lots_max": 100000}, "side": "BUY", "symbol": "BTCUSD"}
+{"at": "2026-10-16T15:48:57+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_bracket_order", "at": "2026-10-16T15:48:57+00:00", "client_order_id": "AEGIS-6ad24769-bad0a0", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "limit_price": 100.0, "lots": 1, "risk_gate": {"notional": 1000.0, "risk_lots_max": 10000}, "side": "BUY", "stop_loss_price": 90.0, "symbol": "BTCUSD", "take_profit_price": 110.0}
+{"action": "close_position_market", "at": "2026-10-16T15:48:57+00:00", "component": "audit", "event": "BLOCKED_KILL_SWITCH", "symbol": "BTCUSD"}
+{"action": "cancel_order", "at": "2026-10-16T15:48:57+00:00", "component": "audit", "event": "BLOCKED_KILL_SWITCH", "order_id": 1, "symbol": "BTCUSD"}
+{"action": "cancel_all", "at": "2026-10-16T15:48:57+00:00", "component": "audit", "event": "BLOCKED_KILL_SWITCH", "symbol": "BTCUSD"}
+{"at": "2026-10-16T15:48:58+00:00", "component": "app", "event": "ARMED", "reason": "audit"}
+{"at": "2026-10-16T15:49:03+00:00", "balance": 10000.0, "candidate_notional": 200.0, "consecutive_losses": 0, "equity": 10000.0, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "XRPUSD"}
+{"at": "2026-10-16T15:49:03+00:00", "candidate_notional": 200.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"at": "2026-10-16T15:49:03+00:00", "balance": 10000.0, "candidate_notional": 200.0, "consecutive_losses": 0, "equity": 10000.0, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "XRPUSD"}
+{"at": "2026-10-16T15:49:03+00:00", "component": "audit", "event": "ARMED", "reason": "kill-switch audit"}
+{"at": "2026-10-16T15:49:03+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_limit_order", "at": "2026-10-16T15:49:03+00:00", "client_order_id": "AEGIS-6ad2476f-6987f9", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "limit_price": 100.0, "lots": 1, "risk_gate": {"notional": 10000.0, "risk_lots_max": 100000}, "side": "BUY", "symbol": "BTCUSD"}
+{"at": "2026-10-16T15:49:03+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_market_order", "at": "2026-10-16T15:49:03+00:00", "client_order_id": "AEGIS-6ad2476f-b412f9", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 10000.0, "risk_lots_max": 100000}, "side": "BUY", "symbol": "BTCUSD"}
+{"at": "2026-10-16T15:49:03+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_bracket_order", "at": "2026-10-16T15:49:03+00:00", "client_order_id": "AEGIS-6ad2476f-7feb78", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "limit_price": 100.0, "lots": 1, "risk_gate": {"notional": 1000.0, "risk_lots_max": 10000}, "side": "BUY", "stop_loss_price": 90.0, "symbol": "BTCUSD", "take_profit_price": 110.0}
+{"action": "close_position_market", "at": "2026-10-16T15:49:03+00:00", "component": "audit", "event": "BLOCKED_KILL_SWITCH", "symbol": "BTCUSD"}
+{"action": "cancel_order", "at": "2026-10-16T15:49:03+00:00", "component": "audit", "event": "BLOCKED_KILL_SWITCH", "order_id": 1, "symbol": "BTCUSD"}
+{"action": "cancel_all", "at": "2026-10-16T15:49:03+00:00", "component": "audit", "event": "BLOCKED_KILL_SWITCH", "symbol": "BTCUSD"}
+{"at": "2026-10-16T15:49:03+00:00", "component": "app", "event": "ARMED", "reason": "audit"}
+{"at": "2026-10-16T15:52:19+00:00", "balance": 10000.0, "candidate_notional": 200.0, "consecutive_losses": 0, "equity": 10000.0, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "XRPUSD"}
+{"at": "2026-10-16T15:52:19+00:00", "candidate_notional": 200.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"at": "2026-10-16T15:52:19+00:00", "balance": 10000.0, "candidate_notional": 200.0, "consecutive_losses": 0, "equity": 10000.0, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "XRPUSD"}
+{"at": "2026-10-16T15:52:19+00:00", "component": "audit", "event": "ARMED", "reason": "kill-switch audit"}
+{"at": "2026-10-16T15:52:19+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_limit_order", "at": "2026-10-16T15:52:19+00:00", "client_order_id": "AEGIS-6ad24833-b22f56", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "limit_price": 100.0, "lots": 1, "risk_gate": {"notional": 10000.0, "risk_lots_max": 100000}, "side": "BUY", "symbol": "BTCUSD"}
+{"at": "2026-10-16T15:52:19+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_market_order", "at": "2026-10-16T15:52:19+00:00", "client_order_id": "AEGIS-6ad24833-6002bc", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 10000.0, "risk_lots_max": 100000}, "side": "BUY", "symbol": "BTCUSD"}
+{"at": "2026-10-16T15:52:19+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_bracket_order", "at": "2026-10-16T15:52:19+00:00", "client_order_id": "AEGIS-6ad24833-dca6cc", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "limit_price": 100.0, "lots": 1, "risk_gate": {"notional": 1000.0, "risk_lots_max": 10000}, "side": "BUY", "stop_loss_price": 90.0, "symbol": "BTCUSD", "take_profit_price": 110.0}
+{"action": "close_position_market", "at": "2026-10-16T15:52:19+00:00", "component": "audit", "event": "BLOCKED_KILL_SWITCH", "symbol": "BTCUSD"}
+{"action": "cancel_order", "at": "2026-10-16T15:52:19+00:00", "component": "audit", "event": "BLOCKED_KILL_SWITCH", "order_id": 1, "symbol": "BTCUSD"}
+{"action": "cancel_all", "at": "2026-10-16T15:52:19+00:00", "component": "audit", "event": "BLOCKED_KILL_SWITCH", "symbol": "BTCUSD"}
+{"at": "2026-10-16T15:52:19+00:00", "component": "app", "event": "ARMED", "reason": "audit"}
+{"at": "2026-10-16T15:52:23+00:00", "balance": 10000.0, "candidate_notional": 200.0, "consecutive_losses": 0, "equity": 10000.0, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "XRPUSD"}
+{"at": "2026-10-16T15:52:23+00:00", "candidate_notional": 200.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"at": "2026-10-16T15:52:23+00:00", "balance": 10000.0, "candidate_notional": 200.0, "consecutive_losses": 0, "equity": 10000.0, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "XRPUSD"}
+{"at": "2026-10-16T15:52:23+00:00", "component": "audit", "event": "ARMED", "reason": "kill-switch audit"}
+{"at": "2026-10-16T15:52:23+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_limit_order", "at": "2026-10-16T15:52:23+00:00", "client_order_id": "AEGIS-6ad24837-d76375", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "limit_price": 100.0, "lots": 1, "risk_gate": {"notional": 10000.0, "risk_lots_max": 100000}, "side": "BUY", "symbol": "BTCUSD"}
+{"at": "2026-10-16T15:52:23+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_market_order", "at": "2026-10-16T15:52:23+00:00", "client_order_id": "AEGIS-6ad24837-b09134", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 10000.0, "risk_lots_max": 100000}, "side": "BUY", "symbol": "BTCUSD"}
+{"at": "2026-10-16T15:52:23+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_bracket_order", "at": "2026-10-16T15:52:23+00:00", "client_order_id": "AEGIS-6ad24837-3b961d", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "limit_price": 100.0, "lots": 1, "risk_gate": {"notional": 1000.0, "risk_lots_max": 10000}, "side": "BUY", "stop_loss_price": 90.0, "symbol": "BTCUSD", "take_profit_price": 110.0}
+{"action": "close_position_market", "at": "2026-10-16T15:52:23+00:00", "component": "audit", "event": "BLOCKED_KILL_SWITCH", "symbol": "BTCUSD"}
+{"action": "cancel_order", "at": "2026-10-16T15:52:23+00:00", "component": "audit", "event": "BLOCKED_KILL_SWITCH", "order_id": 1, "symbol": "BTCUSD"}
+{"action": "cancel_all", "at": "2026-10-16T15:52:23+00:00", "component": "audit", "event": "BLOCKED_KILL_SWITCH", "symbol": "BTCUSD"}
+{"at": "2026-10-16T15:52:23+00:00", "component": "app", "event": "ARMED", "reason": "audit"}
+{"at": "2026-10-16T15:53:02+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "ETHUSD"}
+{"at": "2026-10-16T15:53:02+00:00", "candidate_notional": 0.01, "event": "RISK_APPROVED", "gate": "all", "symbol": "ETHUSD"}
+{"at": "2026-10-16T15:53:03+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "XRPUSD"}
+{"at": "2026-10-16T15:53:03+00:00", "candidate_notional": 1.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"at": "2026-10-16T15:53:03+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "PAXGUSD"}
+{"at": "2026-10-16T15:53:03+00:00", "candidate_notional": 0.001, "event": "RISK_APPROVED", "gate": "all", "symbol": "PAXGUSD"}
+{"at": "2026-10-16T15:54:40+00:00", "component": "p0-flatten", "event": "ARMED", "reason": "P0 flatten of stale probe legs (demo funds, reduce-only)"}
+{"action": "close_position_market", "at": "2026-10-16T15:54:40+00:00", "component": "p0-flatten", "event": "ALLOWED", "p0_flatten": true, "symbol": "BTCUSD"}
+{"action": "close_position_market", "at": "2026-10-16T15:54:42+00:00", "component": "p0-flatten", "event": "ALLOWED", "p0_flatten": true, "symbol": "ETHUSD"}
+{"at": "2026-10-16T15:54:42+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "ETHUSD"}
+{"at": "2026-10-16T15:54:42+00:00", "candidate_notional": 0.01, "event": "RISK_APPROVED", "gate": "all", "symbol": "ETHUSD"}
+{"action": "place_market_order", "at": "2026-10-16T15:54:42+00:00", "client_order_id": "AEGIS-CLOSE-6ad248c2-6b8305", "closing": true, "component": "p0-flatten", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 0.01, "risk_lots_max": 1}, "side": "buy", "symbol": "ETHUSD"}
+{"at": "2026-10-16T15:54:49+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "ETHUSD"}
+{"at": "2026-10-16T15:54:49+00:00", "candidate_notional": 0.01, "event": "RISK_APPROVED", "gate": "all", "symbol": "ETHUSD"}
+{"action": "place_market_order", "at": "2026-10-16T15:54:49+00:00", "client_order_id": "AEGIS-CLOSE-6ad248c9-c8ec0c", "closing": true, "component": "p0-flatten", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 0.01, "risk_lots_max": 1}, "side": "buy", "symbol": "ETHUSD"}
+{"at": "2026-10-16T15:54:55+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "ETHUSD"}
+{"at": "2026-10-16T15:54:55+00:00", "candidate_notional": 0.01, "event": "RISK_APPROVED", "gate": "all", "symbol": "ETHUSD"}
+{"action": "place_market_order", "at": "2026-10-16T15:54:55+00:00", "client_order_id": "AEGIS-CLOSE-6ad248cf-619c53", "closing": true, "component": "p0-flatten", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 0.01, "risk_lots_max": 1}, "side": "buy", "symbol": "ETHUSD"}
+{"at": "2026-10-16T15:55:02+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "ETHUSD"}
+{"at": "2026-10-16T15:55:02+00:00", "candidate_notional": 0.01, "event": "RISK_APPROVED", "gate": "all", "symbol": "ETHUSD"}
+{"action": "place_market_order", "at": "2026-10-16T15:55:02+00:00", "client_order_id": "AEGIS-CLOSE-6ad248d5-dee09a", "closing": true, "component": "p0-flatten", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 0.01, "risk_lots_max": 1}, "side": "buy", "symbol": "ETHUSD"}
+{"at": "2026-10-16T15:55:08+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "ETHUSD"}
+{"at": "2026-10-16T15:55:08+00:00", "candidate_notional": 0.01, "event": "RISK_APPROVED", "gate": "all", "symbol": "ETHUSD"}
+{"action": "place_market_order", "at": "2026-10-16T15:55:08+00:00", "client_order_id": "AEGIS-CLOSE-6ad248dc-dbc725", "closing": true, "component": "p0-flatten", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 0.01, "risk_lots_max": 1}, "side": "buy", "symbol": "ETHUSD"}
+{"action": "close_position_market", "at": "2026-10-16T15:55:08+00:00", "component": "p0-flatten", "event": "ALLOWED", "p0_flatten": true, "symbol": "SOLUSD"}
+{"action": "close_position_market", "at": "2026-10-16T15:55:08+00:00", "component": "p0-flatten", "event": "ALLOWED", "p0_flatten": true, "symbol": "DOGEUSD"}
+{"action": "close_position_market", "at": "2026-10-16T15:55:09+00:00", "component": "p0-flatten", "event": "ALLOWED", "p0_flatten": true, "symbol": "XRPUSD"}
+{"at": "2026-10-16T15:55:09+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "XRPUSD"}
+{"at": "2026-10-16T15:55:09+00:00", "candidate_notional": 1.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-16T15:55:09+00:00", "client_order_id": "AEGIS-CLOSE-6ad248dd-5cf5b7", "closing": true, "component": "p0-flatten", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 1.0, "risk_lots_max": 1}, "side": "buy", "symbol": "XRPUSD"}
+{"at": "2026-10-16T15:55:16+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "XRPUSD"}
+{"at": "2026-10-16T15:55:16+00:00", "candidate_notional": 1.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-16T15:55:16+00:00", "client_order_id": "AEGIS-CLOSE-6ad248e4-173da4", "closing": true, "component": "p0-flatten", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 1.0, "risk_lots_max": 1}, "side": "buy", "symbol": "XRPUSD"}
+{"at": "2026-10-16T15:55:22+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "XRPUSD"}
+{"at": "2026-10-16T15:55:22+00:00", "candidate_notional": 1.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-16T15:55:22+00:00", "client_order_id": "AEGIS-CLOSE-6ad248ea-764c1a", "closing": true, "component": "p0-flatten", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 1.0, "risk_lots_max": 1}, "side": "buy", "symbol": "XRPUSD"}
+{"at": "2026-10-16T15:55:29+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "XRPUSD"}
+{"at": "2026-10-16T15:55:29+00:00", "candidate_notional": 1.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-16T15:55:29+00:00", "client_order_id": "AEGIS-CLOSE-6ad248f1-1447f1", "closing": true, "component": "p0-flatten", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 1.0, "risk_lots_max": 1}, "side": "buy", "symbol": "XRPUSD"}
+{"at": "2026-10-16T15:55:36+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "XRPUSD"}
+{"at": "2026-10-16T15:55:36+00:00", "candidate_notional": 1.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-16T15:55:36+00:00", "client_order_id": "AEGIS-CLOSE-6ad248f7-a8af6d", "closing": true, "component": "p0-flatten", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 1.0, "risk_lots_max": 1}, "side": "buy", "symbol": "XRPUSD"}
+{"action": "close_position_market", "at": "2026-10-16T15:55:36+00:00", "component": "p0-flatten", "event": "ALLOWED", "p0_flatten": true, "symbol": "PAXGUSD"}
+{"at": "2026-10-16T15:55:36+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "PAXGUSD"}
+{"at": "2026-10-16T15:55:36+00:00", "candidate_notional": 0.001, "event": "RISK_APPROVED", "gate": "all", "symbol": "PAXGUSD"}
+{"action": "place_market_order", "at": "2026-10-16T15:55:36+00:00", "client_order_id": "AEGIS-CLOSE-6ad248f8-7cd41f", "closing": true, "component": "p0-flatten", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 0.001, "risk_lots_max": 1}, "side": "buy", "symbol": "PAXGUSD"}
+{"at": "2026-10-16T15:55:43+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "PAXGUSD"}
+{"at": "2026-10-16T15:55:43+00:00", "candidate_notional": 0.001, "event": "RISK_APPROVED", "gate": "all", "symbol": "PAXGUSD"}
+{"action": "place_market_order", "at": "2026-10-16T15:55:43+00:00", "client_order_id": "AEGIS-CLOSE-6ad248ff-2b21e7", "closing": true, "component": "p0-flatten", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 0.001, "risk_lots_max": 1}, "side": "buy", "symbol": "PAXGUSD"}
+{"at": "2026-10-16T15:55:49+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "PAXGUSD"}
+{"at": "2026-10-16T15:55:49+00:00", "candidate_notional": 0.001, "event": "RISK_APPROVED", "gate": "all", "symbol": "PAXGUSD"}
+{"action": "place_market_order", "at": "2026-10-16T15:55:49+00:00", "client_order_id": "AEGIS-CLOSE-6ad24905-9c5391", "closing": true, "component": "p0-flatten", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 0.001, "risk_lots_max": 1}, "side": "buy", "symbol": "PAXGUSD"}
+{"at": "2026-10-16T15:55:56+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "PAXGUSD"}
+{"at": "2026-10-16T15:55:56+00:00", "candidate_notional": 0.001, "event": "RISK_APPROVED", "gate": "all", "symbol": "PAXGUSD"}
+{"action": "place_market_order", "at": "2026-10-16T15:55:56+00:00", "client_order_id": "AEGIS-CLOSE-6ad2490c-f0e85e", "closing": true, "component": "p0-flatten", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 0.001, "risk_lots_max": 1}, "side": "buy", "symbol": "PAXGUSD"}
+{"at": "2026-10-16T15:56:02+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "PAXGUSD"}
+{"at": "2026-10-16T15:56:02+00:00", "candidate_notional": 0.001, "event": "RISK_APPROVED", "gate": "all", "symbol": "PAXGUSD"}
+{"action": "place_market_order", "at": "2026-10-16T15:56:02+00:00", "client_order_id": "AEGIS-CLOSE-6ad24912-8a616b", "closing": true, "component": "p0-flatten", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 0.001, "risk_lots_max": 1}, "side": "buy", "symbol": "PAXGUSD"}
+{"at": "2026-10-16T16:10:48+00:00", "component": "p0-flatten", "event": "ARMED", "reason": "P0 flatten of stale probe legs (demo funds, reduce-only)"}
+{"action": "close_position_market", "at": "2026-10-16T16:10:48+00:00", "component": "p0-flatten", "event": "ALLOWED", "p0_flatten": true, "symbol": "BTCUSD"}
+{"action": "close_position_market", "at": "2026-10-16T16:10:49+00:00", "component": "p0-flatten", "event": "ALLOWED", "p0_flatten": true, "symbol": "ETHUSD"}
+{"at": "2026-10-16T16:10:50+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "ETHUSD"}
+{"at": "2026-10-16T16:10:50+00:00", "candidate_notional": 0.01, "event": "RISK_APPROVED", "gate": "all", "symbol": "ETHUSD"}
+{"action": "place_market_order", "at": "2026-10-16T16:10:50+00:00", "client_order_id": "AEGIS-CLOSE-6ad24c89-48167f", "closing": true, "component": "p0-flatten", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 0.01, "risk_lots_max": 1}, "side": "sell", "symbol": "ETHUSD"}
+{"action": "close_position_market", "at": "2026-10-16T16:10:50+00:00", "component": "p0-flatten", "event": "ALLOWED", "p0_flatten": true, "symbol": "SOLUSD"}
+{"action": "close_position_market", "at": "2026-10-16T16:10:50+00:00", "component": "p0-flatten", "event": "ALLOWED", "p0_flatten": true, "symbol": "DOGEUSD"}
+{"action": "close_position_market", "at": "2026-10-16T16:10:50+00:00", "component": "p0-flatten", "event": "ALLOWED", "p0_flatten": true, "symbol": "XRPUSD"}
+{"at": "2026-10-16T16:10:51+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "XRPUSD"}
+{"at": "2026-10-16T16:10:51+00:00", "candidate_notional": 1.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-16T16:10:51+00:00", "client_order_id": "AEGIS-CLOSE-6ad24c8a-cb798d", "closing": true, "component": "p0-flatten", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 1.0, "risk_lots_max": 1}, "side": "sell", "symbol": "XRPUSD"}
+{"action": "close_position_market", "at": "2026-10-16T16:10:51+00:00", "component": "p0-flatten", "event": "ALLOWED", "p0_flatten": true, "symbol": "PAXGUSD"}
+{"at": "2026-10-16T16:10:51+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "PAXGUSD"}
+{"at": "2026-10-16T16:10:51+00:00", "candidate_notional": 0.001, "event": "RISK_APPROVED", "gate": "all", "symbol": "PAXGUSD"}
+{"action": "place_market_order", "at": "2026-10-16T16:10:51+00:00", "client_order_id": "AEGIS-CLOSE-6ad24c8b-503ae3", "closing": true, "component": "p0-flatten", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 0.001, "risk_lots_max": 1}, "side": "sell", "symbol": "PAXGUSD"}
+{"at": "2026-10-16T16:13:23+00:00", "component": "app", "event": "ARMED", "reason": "P0.5 venue-side drill"}
+{"at": "2026-10-16T16:13:24+00:00", "candidate_notional": 1.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_limit_order", "at": "2026-10-16T16:13:24+00:00", "client_order_id": "AEGIS-6ad24d24-4ff55f", "component": "app", "drill": "p0.5-venue-side", "env": "testnet", "event": "ALLOWED", "limit_price": 1.1, "lots": 1, "risk_gate": {"notional": 4999.5, "risk_lots_max": 4545}, "side": "BUY", "symbol": "XRPUSD"}
+{"action": "cancel_all", "at": "2026-10-16T16:13:25+00:00", "component": "app", "event": "BLOCKED_KILL_SWITCH", "symbol": "BTCUSD"}
+{"action": "cancel_all", "at": "2026-10-16T16:13:25+00:00", "component": "app", "event": "BLOCKED_KILL_SWITCH", "symbol": "DOGEUSD"}
+{"action": "cancel_all", "at": "2026-10-16T16:13:25+00:00", "component": "app", "event": "BLOCKED_KILL_SWITCH", "symbol": "ETHUSD"}
+{"action": "cancel_all", "at": "2026-10-16T16:13:25+00:00", "component": "app", "event": "BLOCKED_KILL_SWITCH", "symbol": "PAXGUSD"}
+{"action": "cancel_all", "at": "2026-10-16T16:13:25+00:00", "component": "app", "event": "BLOCKED_KILL_SWITCH", "symbol": "SOLUSD"}
+{"action": "cancel_all", "at": "2026-10-16T16:13:25+00:00", "component": "app", "event": "BLOCKED_KILL_SWITCH", "symbol": "XRPUSD"}
+{"at": "2026-10-16T16:13:29+00:00", "candidate_notional": 1.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_limit_order", "at": "2026-10-16T16:13:29+00:00", "client_order_id": "AEGIS-6ad24d29-1671f9", "component": "app", "drill": "p0.5-new-entry", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "limit_price": 1.1, "lots": 1, "risk_gate": {"notional": 4999.5, "risk_lots_max": 4545}, "side": "BUY", "symbol": "XRPUSD"}
+{"action": "cancel_all", "at": "2026-10-16T16:13:29+00:00", "component": "app", "event": "ALLOWED", "symbol": "XRPUSD"}
+{"action": "probe_after_release", "at": "2026-10-16T16:13:29+00:00", "component": "app", "drill": "post-release", "event": "ALLOWED"}
+{"at": "2026-10-16T16:13:29+00:00", "component": "app", "event": "DISARMED", "reason": "P0.5 venue-side drill complete"}
+{"at": "2026-10-16T16:14:04+00:00", "component": "cancel-probe", "event": "ARMED", "reason": "cancel probe"}
+{"action": "cancel_all", "at": "2026-10-16T16:14:05+00:00", "component": "cancel-probe", "event": "ALLOWED", "symbol": "XRPUSD"}
+{"action": "cancel_order", "at": "2026-10-16T16:14:09+00:00", "component": "cancel-probe", "event": "ALLOWED", "order_id": 2175540201, "symbol": "XRPUSD"}
+{"at": "2026-10-16T16:14:12+00:00", "component": "cancel-probe", "event": "DISARMED", "reason": "cancel probe done"}
+{"at": "2026-10-16T16:16:53+00:00", "component": "app", "event": "ARMED", "reason": "P0.5 venue-side drill"}
+{"at": "2026-10-16T16:16:54+00:00", "candidate_notional": 1.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_limit_order", "at": "2026-10-16T16:16:54+00:00", "client_order_id": "AEGIS-6ad24df6-a01927", "component": "app", "drill": "p0.5-venue-side", "env": "testnet", "event": "ALLOWED", "limit_price": 1.1, "lots": 1, "risk_gate": {"notional": 4999.5, "risk_lots_max": 4545}, "side": "BUY", "symbol": "XRPUSD"}
+{"action": "cancel_all", "at": "2026-10-16T16:16:58+00:00", "component": "app", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "symbol": "BTCUSD"}
+{"action": "cancel_all", "at": "2026-10-16T16:16:58+00:00", "component": "app", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "symbol": "DOGEUSD"}
+{"action": "cancel_all", "at": "2026-10-16T16:16:58+00:00", "component": "app", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "symbol": "ETHUSD"}
+{"action": "cancel_all", "at": "2026-10-16T16:16:59+00:00", "component": "app", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "symbol": "PAXGUSD"}
+{"action": "cancel_all", "at": "2026-10-16T16:16:59+00:00", "component": "app", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "symbol": "SOLUSD"}
+{"action": "cancel_all", "at": "2026-10-16T16:17:00+00:00", "component": "app", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "symbol": "XRPUSD"}
+{"action": "cancel_order", "at": "2026-10-16T16:17:00+00:00", "component": "app", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "order_id": 2175540725, "symbol": "XRPUSD"}
+{"at": "2026-10-16T16:17:05+00:00", "candidate_notional": 1.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_limit_order", "at": "2026-10-16T16:17:05+00:00", "client_order_id": "AEGIS-6ad24e00-7a3cf4", "component": "app", "drill": "p0.5-new-entry", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "limit_price": 1.1, "lots": 1, "risk_gate": {"notional": 4999.5, "risk_lots_max": 4545}, "side": "BUY", "symbol": "XRPUSD"}
+{"at": "2026-10-16T16:17:05+00:00", "component": "app", "event": "DISARMED", "reason": "P0.5 venue-side drill complete"}
+{"at": "2026-10-16T16:17:40+00:00", "component": "app", "event": "ARMED", "reason": "P0.5 GUI drill"}
+{"at": "2026-10-16T16:17:44+00:00", "candidate_notional": 1.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_limit_order", "at": "2026-10-16T16:17:44+00:00", "client_order_id": "AEGIS-6ad24e28-01fe75", "component": "app", "drill": "p0.5-gui", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "limit_price": 1.1, "lots": 1, "risk_gate": {"notional": 4999.5, "risk_lots_max": 4545}, "side": "BUY", "symbol": "XRPUSD"}
+{"at": "2026-10-16T16:18:04+00:00", "component": "app", "event": "ARMED", "reason": "P0.5 GUI drill"}
+{"at": "2026-10-16T16:18:05+00:00", "candidate_notional": 1.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_limit_order", "at": "2026-10-16T16:18:05+00:00", "client_order_id": "AEGIS-6ad24e3d-ccea08", "component": "app", "drill": "p0.5-gui", "env": "testnet", "event": "ALLOWED", "limit_price": 1.1, "lots": 1, "risk_gate": {"notional": 4999.5, "risk_lots_max": 4545}, "side": "BUY", "symbol": "XRPUSD"}
+{"action": "cancel_all", "at": "2026-10-16T16:18:09+00:00", "component": "app", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "symbol": "BTCUSD"}
+{"action": "cancel_all", "at": "2026-10-16T16:18:09+00:00", "component": "app", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "symbol": "DOGEUSD"}
+{"action": "cancel_all", "at": "2026-10-16T16:18:10+00:00", "component": "app", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "symbol": "ETHUSD"}
+{"action": "cancel_all", "at": "2026-10-16T16:18:10+00:00", "component": "app", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "symbol": "PAXGUSD"}
+{"action": "cancel_all", "at": "2026-10-16T16:18:10+00:00", "component": "app", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "symbol": "SOLUSD"}
+{"action": "cancel_all", "at": "2026-10-16T16:18:11+00:00", "component": "app", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "symbol": "XRPUSD"}
+{"action": "cancel_order", "at": "2026-10-16T16:18:11+00:00", "component": "app", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "order_id": 2175540844, "symbol": "XRPUSD"}
+{"at": "2026-10-16T16:18:15+00:00", "component": "app", "event": "DISARMED", "reason": "P0.5 GUI drill complete"}
+{"at": "2026-10-16T16:18:27+00:00", "component": "p05-freshproc", "event": "ARMED", "reason": "fresh process check"}
+{"at": "2026-10-16T16:18:27+00:00", "candidate_notional": 1.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_limit_order", "at": "2026-10-16T16:18:27+00:00", "client_order_id": "AEGIS-6ad24e53-4f601d", "component": "p05-freshproc", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "limit_price": 1.1, "lots": 1, "risk_gate": {"notional": 2200.0, "risk_lots_max": 2000}, "side": "BUY", "symbol": "XRPUSD"}
+{"action": "cancel_all", "at": "2026-10-16T16:18:27+00:00", "component": "p05-freshproc", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "symbol": "XRPUSD"}
+{"at": "2026-10-16T16:24:06+00:00", "balance": 10000.0, "candidate_notional": 200.0, "consecutive_losses": 0, "equity": 10000.0, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "XRPUSD"}
+{"at": "2026-10-16T16:24:06+00:00", "candidate_notional": 200.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"at": "2026-10-16T16:24:06+00:00", "balance": 10000.0, "candidate_notional": 200.0, "consecutive_losses": 0, "equity": 10000.0, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "XRPUSD"}
+{"at": "2026-10-16T16:24:06+00:00", "component": "audit", "event": "ARMED", "reason": "kill-switch audit"}
+{"at": "2026-10-16T16:24:06+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_limit_order", "at": "2026-10-16T16:24:06+00:00", "client_order_id": "AEGIS-6ad24fa6-78cb23", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "limit_price": 100.0, "lots": 1, "risk_gate": {"notional": 10000.0, "risk_lots_max": 100000}, "side": "BUY", "symbol": "BTCUSD"}
+{"at": "2026-10-16T16:24:06+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_market_order", "at": "2026-10-16T16:24:06+00:00", "client_order_id": "AEGIS-6ad24fa6-b259d5", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 10000.0, "risk_lots_max": 100000}, "side": "BUY", "symbol": "BTCUSD"}
+{"at": "2026-10-16T16:24:06+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_bracket_order", "at": "2026-10-16T16:24:06+00:00", "client_order_id": "AEGIS-6ad24fa6-ea8739", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "limit_price": 100.0, "lots": 1, "risk_gate": {"notional": 1000.0, "risk_lots_max": 10000}, "side": "BUY", "stop_loss_price": 90.0, "symbol": "BTCUSD", "take_profit_price": 110.0}
+{"action": "close_position_market", "at": "2026-10-16T16:24:06+00:00", "component": "audit", "event": "BLOCKED_KILL_SWITCH", "symbol": "BTCUSD"}
+{"action": "cancel_order", "at": "2026-10-16T16:24:07+00:00", "component": "audit", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "order_id": 1, "symbol": "BTCUSD"}
+{"action": "cancel_all", "at": "2026-10-16T16:24:07+00:00", "component": "audit", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "symbol": "BTCUSD"}
+{"at": "2026-10-16T16:24:08+00:00", "component": "app", "event": "ARMED", "reason": "audit"}
+{"at": "2026-10-16T16:24:10+00:00", "balance": 10000.0, "candidate_notional": 200.0, "consecutive_losses": 0, "equity": 10000.0, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "XRPUSD"}
+{"at": "2026-10-16T16:24:10+00:00", "candidate_notional": 200.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"at": "2026-10-16T16:24:10+00:00", "balance": 10000.0, "candidate_notional": 200.0, "consecutive_losses": 0, "equity": 10000.0, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "XRPUSD"}
+{"at": "2026-10-16T16:24:10+00:00", "component": "audit", "event": "ARMED", "reason": "kill-switch audit"}
+{"at": "2026-10-16T16:24:10+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_limit_order", "at": "2026-10-16T16:24:10+00:00", "client_order_id": "AEGIS-6ad24faa-8bd2cc", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "limit_price": 100.0, "lots": 1, "risk_gate": {"notional": 10000.0, "risk_lots_max": 100000}, "side": "BUY", "symbol": "BTCUSD"}
+{"at": "2026-10-16T16:24:10+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_market_order", "at": "2026-10-16T16:24:10+00:00", "client_order_id": "AEGIS-6ad24faa-d37900", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 10000.0, "risk_lots_max": 100000}, "side": "BUY", "symbol": "BTCUSD"}
+{"at": "2026-10-16T16:24:10+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_bracket_order", "at": "2026-10-16T16:24:10+00:00", "client_order_id": "AEGIS-6ad24faa-795c28", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "limit_price": 100.0, "lots": 1, "risk_gate": {"notional": 1000.0, "risk_lots_max": 10000}, "side": "BUY", "stop_loss_price": 90.0, "symbol": "BTCUSD", "take_profit_price": 110.0}
+{"action": "close_position_market", "at": "2026-10-16T16:24:10+00:00", "component": "audit", "event": "BLOCKED_KILL_SWITCH", "symbol": "BTCUSD"}
+{"action": "cancel_order", "at": "2026-10-16T16:24:10+00:00", "component": "audit", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "order_id": 1, "symbol": "BTCUSD"}
+{"action": "cancel_all", "at": "2026-10-16T16:24:11+00:00", "component": "audit", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "symbol": "BTCUSD"}
+{"at": "2026-10-16T16:24:11+00:00", "component": "app", "event": "ARMED", "reason": "audit"}
+{"at": "2026-10-16T16:26:42+00:00", "balance": 10000.0, "candidate_notional": 200.0, "consecutive_losses": 0, "equity": 10000.0, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "XRPUSD"}
+{"at": "2026-10-16T16:26:42+00:00", "candidate_notional": 200.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"at": "2026-10-16T16:26:42+00:00", "balance": 10000.0, "candidate_notional": 200.0, "consecutive_losses": 0, "equity": 10000.0, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "XRPUSD"}
+{"at": "2026-10-16T16:26:42+00:00", "component": "audit", "event": "ARMED", "reason": "kill-switch audit"}
+{"at": "2026-10-16T16:26:42+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_limit_order", "at": "2026-10-16T16:26:42+00:00", "client_order_id": "AEGIS-6ad25042-57fa62", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "limit_price": 100.0, "lots": 1, "risk_gate": {"notional": 10000.0, "risk_lots_max": 100000}, "side": "BUY", "symbol": "BTCUSD"}
+{"at": "2026-10-16T16:26:42+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_market_order", "at": "2026-10-16T16:26:42+00:00", "client_order_id": "AEGIS-6ad25042-009936", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 10000.0, "risk_lots_max": 100000}, "side": "BUY", "symbol": "BTCUSD"}
+{"at": "2026-10-16T16:26:42+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_bracket_order", "at": "2026-10-16T16:26:42+00:00", "client_order_id": "AEGIS-6ad25042-af0708", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "limit_price": 100.0, "lots": 1, "risk_gate": {"notional": 1000.0, "risk_lots_max": 10000}, "side": "BUY", "stop_loss_price": 90.0, "symbol": "BTCUSD", "take_profit_price": 110.0}
+{"action": "close_position_market", "at": "2026-10-16T16:26:42+00:00", "component": "audit", "event": "BLOCKED_KILL_SWITCH", "symbol": "BTCUSD"}
+{"action": "cancel_order", "at": "2026-10-16T16:26:42+00:00", "component": "audit", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "symbol": "BTCUSD"}
+{"action": "cancel_all", "at": "2026-10-16T16:26:42+00:00", "component": "audit", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "symbol": "BTCUSD"}
+{"at": "2026-10-16T16:26:42+00:00", "component": "app", "event": "ARMED", "reason": "audit"}
+{"at": "2026-10-16T16:26:47+00:00", "balance": 10000.0, "candidate_notional": 200.0, "consecutive_losses": 0, "equity": 10000.0, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "XRPUSD"}
+{"at": "2026-10-16T16:26:47+00:00", "candidate_notional": 200.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"at": "2026-10-16T16:26:47+00:00", "balance": 10000.0, "candidate_notional": 200.0, "consecutive_losses": 0, "equity": 10000.0, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "XRPUSD"}
+{"at": "2026-10-16T16:26:47+00:00", "component": "audit", "event": "ARMED", "reason": "kill-switch audit"}
+{"at": "2026-10-16T16:26:47+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_limit_order", "at": "2026-10-16T16:26:47+00:00", "client_order_id": "AEGIS-6ad25047-05fc6f", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "limit_price": 100.0, "lots": 1, "risk_gate": {"notional": 10000.0, "risk_lots_max": 100000}, "side": "BUY", "symbol": "BTCUSD"}
+{"at": "2026-10-16T16:26:47+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_market_order", "at": "2026-10-16T16:26:47+00:00", "client_order_id": "AEGIS-6ad25047-10332c", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 10000.0, "risk_lots_max": 100000}, "side": "BUY", "symbol": "BTCUSD"}
+{"at": "2026-10-16T16:26:47+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_bracket_order", "at": "2026-10-16T16:26:47+00:00", "client_order_id": "AEGIS-6ad25047-59a88e", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "limit_price": 100.0, "lots": 1, "risk_gate": {"notional": 1000.0, "risk_lots_max": 10000}, "side": "BUY", "stop_loss_price": 90.0, "symbol": "BTCUSD", "take_profit_price": 110.0}
+{"action": "close_position_market", "at": "2026-10-16T16:26:47+00:00", "component": "audit", "event": "BLOCKED_KILL_SWITCH", "symbol": "BTCUSD"}
+{"action": "cancel_order", "at": "2026-10-16T16:26:47+00:00", "component": "audit", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "symbol": "BTCUSD"}
+{"action": "cancel_all", "at": "2026-10-16T16:26:47+00:00", "component": "audit", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "symbol": "BTCUSD"}
+{"at": "2026-10-16T16:26:47+00:00", "component": "app", "event": "ARMED", "reason": "audit"}
+{"at": "2026-10-16T16:56:27+00:00", "component": "app", "event": "ARMED", "reason": "scheduled autostart"}
+{"at": "2026-10-16T16:57:16+00:00", "candidate_notional": 1.3071, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-16T16:57:16+00:00", "automation": "demo", "client_order_id": "AEGIS-6ad2576c-259035", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 211.75019999999998, "risk_lots_max": 162}, "side": "SELL", "strategy": "XRP Order Block", "symbol": "XRPUSD"}
+{"at": "2026-10-16T16:57:18+00:00", "candidate_notional": 1.3071, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_bracket_order", "at": "2026-10-16T16:57:18+00:00", "automation": "demo_bracket", "client_order_id": "AEGIS-6ad2576e-8aad7f", "component": "app", "env": "testnet", "event": "ALLOWED", "limit_price": 1.3071, "lots": 1, "risk_gate": {"notional": 211.75019999999998, "risk_lots_max": 162}, "side": "BUY", "stop_loss_price": 1.3152242857142855, "symbol": "XRPUSD", "take_profit_price": 1.2827271428571432}
+{"at": "2026-10-16T17:09:24+00:00", "balance": 10000.0, "candidate_notional": 200.0, "consecutive_losses": 0, "equity": 10000.0, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "XRPUSD"}
+{"at": "2026-10-16T17:09:24+00:00", "candidate_notional": 200.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"at": "2026-10-16T17:09:24+00:00", "balance": 10000.0, "candidate_notional": 200.0, "consecutive_losses": 0, "equity": 10000.0, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "XRPUSD"}
+{"at": "2026-10-16T17:09:24+00:00", "component": "audit", "event": "ARMED", "reason": "kill-switch audit"}
+{"at": "2026-10-16T17:09:24+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_limit_order", "at": "2026-10-16T17:09:24+00:00", "client_order_id": "AEGIS-6ad25a44-c2daa0", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "limit_price": 100.0, "lots": 1, "risk_gate": {"notional": 10000.0, "risk_lots_max": 100000}, "side": "BUY", "symbol": "BTCUSD"}
+{"at": "2026-10-16T17:09:24+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_market_order", "at": "2026-10-16T17:09:24+00:00", "client_order_id": "AEGIS-6ad25a44-a24391", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 10000.0, "risk_lots_max": 100000}, "side": "BUY", "symbol": "BTCUSD"}
+{"at": "2026-10-16T17:09:24+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_bracket_order", "at": "2026-10-16T17:09:24+00:00", "client_order_id": "AEGIS-6ad25a44-ff7381", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "limit_price": 100.0, "lots": 1, "risk_gate": {"notional": 1000.0, "risk_lots_max": 10000}, "side": "BUY", "stop_loss_price": 90.0, "symbol": "BTCUSD", "take_profit_price": 110.0}
+{"action": "close_position_market", "at": "2026-10-16T17:09:24+00:00", "component": "audit", "event": "BLOCKED_KILL_SWITCH", "symbol": "BTCUSD"}
+{"action": "cancel_order", "at": "2026-10-16T17:09:24+00:00", "component": "audit", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "symbol": "BTCUSD"}
+{"action": "cancel_all", "at": "2026-10-16T17:09:24+00:00", "component": "audit", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "symbol": "BTCUSD"}
+{"at": "2026-10-16T17:09:24+00:00", "component": "app", "event": "ARMED", "reason": "audit"}
+{"at": "2026-10-16T17:22:40+00:00", "component": "p0-verify-flat", "event": "ARM_REJECTED", "reason": "AEGIS_EXEC_ARMED != 1"}
+{"at": "2026-10-16T17:24:04+00:00", "component": "p0-verify-flat", "event": "ARMED", "reason": "read-only venue verification of open legs"}
+{"at": "2026-10-17T08:08:06+00:00", "component": "app", "event": "ARMED", "reason": "scheduled autostart"}
+{"at": "2026-10-17T08:35:18+00:00", "component": "app", "event": "ARMED", "reason": "scheduled autostart"}
+{"at": "2026-10-17T12:46:51+00:00", "candidate_notional": 1.3011, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T12:46:51+00:00", "automation": "demo", "client_order_id": "AEGIS-6ad36e37-3c111e", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 274.53209999999996, "risk_lots_max": 211}, "side": "SELL", "strategy": "XRP Order Block", "symbol": "XRPUSD"}
+{"at": "2026-10-17T12:47:20+00:00", "candidate_notional": 1.3011, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T12:47:20+00:00", "automation": "demo", "client_order_id": "AEGIS-6ad36e54-2b544a", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 274.53209999999996, "risk_lots_max": 211}, "side": "SELL", "strategy": "XRP Order Block", "symbol": "XRPUSD"}
+{"at": "2026-10-17T12:54:55+00:00", "balance": 10000.0, "candidate_notional": 200.0, "consecutive_losses": 0, "equity": 10000.0, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "XRPUSD"}
+{"at": "2026-10-17T12:54:55+00:00", "candidate_notional": 200.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"at": "2026-10-17T12:54:55+00:00", "balance": 10000.0, "candidate_notional": 200.0, "consecutive_losses": 0, "equity": 10000.0, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "XRPUSD"}
+{"at": "2026-10-17T12:54:55+00:00", "component": "audit", "event": "ARMED", "reason": "kill-switch audit"}
+{"at": "2026-10-17T12:54:55+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_limit_order", "at": "2026-10-17T12:54:55+00:00", "client_order_id": "AEGIS-6ad3701f-f19063", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "limit_price": 100.0, "lots": 1, "risk_gate": {"notional": 10000.0, "risk_lots_max": 100000}, "side": "BUY", "symbol": "BTCUSD"}
+{"at": "2026-10-17T12:54:56+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_market_order", "at": "2026-10-17T12:54:56+00:00", "client_order_id": "AEGIS-6ad37020-a849bb", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 10000.0, "risk_lots_max": 100000}, "side": "BUY", "symbol": "BTCUSD"}
+{"at": "2026-10-17T12:54:56+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_bracket_order", "at": "2026-10-17T12:54:56+00:00", "client_order_id": "AEGIS-6ad37020-ddfb3f", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "limit_price": 100.0, "lots": 1, "risk_gate": {"notional": 1000.0, "risk_lots_max": 10000}, "side": "BUY", "stop_loss_price": 90.0, "symbol": "BTCUSD", "take_profit_price": 110.0}
+{"action": "close_position_market", "at": "2026-10-17T12:54:56+00:00", "component": "audit", "event": "BLOCKED_KILL_SWITCH", "symbol": "BTCUSD"}
+{"action": "cancel_order", "at": "2026-10-17T12:54:56+00:00", "component": "audit", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "symbol": "BTCUSD"}
+{"action": "cancel_all", "at": "2026-10-17T12:54:56+00:00", "component": "audit", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "symbol": "BTCUSD"}
+{"at": "2026-10-17T12:54:56+00:00", "component": "app", "event": "ARMED", "reason": "audit"}
+{"at": "2026-10-17T12:54:59+00:00", "balance": 10000.0, "candidate_notional": 200.0, "consecutive_losses": 0, "equity": 10000.0, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "XRPUSD"}
+{"at": "2026-10-17T12:54:59+00:00", "candidate_notional": 200.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"at": "2026-10-17T12:54:59+00:00", "balance": 10000.0, "candidate_notional": 200.0, "consecutive_losses": 0, "equity": 10000.0, "event": "RISK_REJECTED", "gate": "max_notional", "symbol": "XRPUSD"}
+{"at": "2026-10-17T12:54:59+00:00", "component": "audit", "event": "ARMED", "reason": "kill-switch audit"}
+{"at": "2026-10-17T12:54:59+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_limit_order", "at": "2026-10-17T12:54:59+00:00", "client_order_id": "AEGIS-6ad37023-4d0dfd", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "limit_price": 100.0, "lots": 1, "risk_gate": {"notional": 10000.0, "risk_lots_max": 100000}, "side": "BUY", "symbol": "BTCUSD"}
+{"at": "2026-10-17T12:54:59+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_market_order", "at": "2026-10-17T12:54:59+00:00", "client_order_id": "AEGIS-6ad37023-cd6148", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 10000.0, "risk_lots_max": 100000}, "side": "BUY", "symbol": "BTCUSD"}
+{"at": "2026-10-17T12:54:59+00:00", "candidate_notional": 0.1, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_bracket_order", "at": "2026-10-17T12:54:59+00:00", "client_order_id": "AEGIS-6ad37023-c3b7ca", "component": "audit", "env": "testnet", "event": "BLOCKED_KILL_SWITCH", "limit_price": 100.0, "lots": 1, "risk_gate": {"notional": 1000.0, "risk_lots_max": 10000}, "side": "BUY", "stop_loss_price": 90.0, "symbol": "BTCUSD", "take_profit_price": 110.0}
+{"action": "close_position_market", "at": "2026-10-17T12:54:59+00:00", "component": "audit", "event": "BLOCKED_KILL_SWITCH", "symbol": "BTCUSD"}
+{"action": "cancel_order", "at": "2026-10-17T12:54:59+00:00", "component": "audit", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "symbol": "BTCUSD"}
+{"action": "cancel_all", "at": "2026-10-17T12:54:59+00:00", "component": "audit", "event": "ALLOWED", "kill_switch": "present; cancel exempt", "symbol": "BTCUSD"}
+{"at": "2026-10-17T12:54:59+00:00", "component": "app", "event": "ARMED", "reason": "audit"}
+{"at": "2026-10-17T13:39:45+00:00", "component": "p0-flatten", "event": "ARMED", "reason": "P0 flatten of stale probe legs (demo funds, reduce-only)"}
+{"action": "close_position_market", "at": "2026-10-17T13:39:46+00:00", "component": "p0-flatten", "event": "ALLOWED", "p0_flatten": true, "symbol": "BTCUSD"}
+{"action": "close_position_market", "at": "2026-10-17T13:39:51+00:00", "component": "p0-flatten", "event": "ALLOWED", "p0_flatten": true, "symbol": "ETHUSD"}
+{"action": "close_position_market", "at": "2026-10-17T13:39:55+00:00", "component": "p0-flatten", "event": "ALLOWED", "p0_flatten": true, "symbol": "SOLUSD"}
+{"action": "close_position_market", "at": "2026-10-17T13:39:59+00:00", "component": "p0-flatten", "event": "ALLOWED", "p0_flatten": true, "symbol": "DOGEUSD"}
+{"action": "close_position_market", "at": "2026-10-17T13:40:03+00:00", "component": "p0-flatten", "event": "ALLOWED", "p0_flatten": true, "symbol": "XRPUSD"}
+{"action": "close_position_market", "at": "2026-10-17T13:40:07+00:00", "component": "p0-flatten", "event": "ALLOWED", "p0_flatten": true, "symbol": "PAXGUSD"}
+{"at": "2026-10-17T13:49:50+00:00", "component": "p0-flatten", "event": "ARMED", "reason": "P0 flatten of stale probe legs (demo funds, reduce-only)"}
+{"action": "close_position_market", "at": "2026-10-17T13:49:51+00:00", "component": "p0-flatten", "event": "ALLOWED", "p0_flatten": true, "symbol": "BTCUSD"}
+{"action": "close_position_market", "at": "2026-10-17T13:49:52+00:00", "component": "p0-flatten", "event": "ALLOWED", "p0_flatten": true, "symbol": "ETHUSD"}
+{"action": "close_position_market", "at": "2026-10-17T13:49:52+00:00", "component": "p0-flatten", "event": "ALLOWED", "p0_flatten": true, "symbol": "SOLUSD"}
+{"action": "close_position_market", "at": "2026-10-17T13:49:52+00:00", "component": "p0-flatten", "event": "ALLOWED", "p0_flatten": true, "symbol": "DOGEUSD"}
+{"action": "close_position_market", "at": "2026-10-17T13:49:53+00:00", "component": "p0-flatten", "event": "ALLOWED", "p0_flatten": true, "symbol": "XRPUSD"}
+{"at": "2026-10-17T13:49:53+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "XRPUSD"}
+{"at": "2026-10-17T13:49:53+00:00", "candidate_notional": 1.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T13:49:53+00:00", "client_order_id": "AEGIS-CLOSE-6ad37d01-246238", "closing": true, "component": "p0-flatten", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 1.0, "risk_lots_max": 1}, "side": "buy", "symbol": "XRPUSD"}
+{"action": "close_position_market", "at": "2026-10-17T13:49:53+00:00", "component": "p0-flatten", "event": "ALLOWED", "p0_flatten": true, "symbol": "PAXGUSD"}
+{"at": "2026-10-17T13:56:28+00:00", "component": "rehearsal", "event": "ARMED", "reason": "Step A testnet rehearsal"}
+{"at": "2026-10-17T13:56:29+00:00", "candidate_notional": 40.7485, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_limit_order", "at": "2026-10-17T13:56:29+00:00", "client_order_id": "AEGIS-REHEAR-6ad37e8d-0ecc50", "component": "rehearsal", "env": "testnet", "event": "ALLOWED", "limit_price": 40748.5, "lots": 1, "rehearsal": "step_a", "risk_gate": {"notional": 81.497, "risk_lots_max": 2}, "side": "BUY", "symbol": "BTCUSD", "unfillable": true}
+{"action": "cancel_order", "at": "2026-10-17T13:56:30+00:00", "component": "rehearsal", "event": "ALLOWED", "order_id": 2175601495, "symbol": "BTCUSD"}
+{"at": "2026-10-17T13:56:31+00:00", "candidate_notional": 40.7485, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_bracket_order", "at": "2026-10-17T13:56:31+00:00", "client_order_id": "AEGIS-REHEAR-6ad37e8f-587177", "component": "rehearsal", "env": "testnet", "event": "ALLOWED", "limit_price": 40748.5, "lots": 1, "rehearsal": "step_a_bracket", "risk_gate": {"notional": 81.497, "risk_lots_max": 2}, "side": "BUY", "stop_loss_price": 36673.65, "symbol": "BTCUSD", "take_profit_price": 41155.985}
+{"action": "deadman_create", "at": "2026-10-17T13:56:31+00:00", "component": "rehearsal", "event": "ALLOWED", "interval_seconds": 30}
+{"at": "2026-10-17T14:01:30+00:00", "component": "deadman-drill", "event": "ARM_REJECTED", "reason": "AEGIS_EXEC_ARMED != 1"}
+{"at": "2026-10-17T14:01:43+00:00", "component": "deadman-drill", "event": "ARMED", "reason": "deadman end-to-end drill"}
+{"at": "2026-10-17T14:01:44+00:00", "candidate_notional": 40.742, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_limit_order", "at": "2026-10-17T14:01:44+00:00", "client_order_id": "AEGIS-DM-6ad37fc8-c8d28e", "component": "deadman-drill", "deadman_drill": true, "env": "testnet", "event": "ALLOWED", "limit_price": 40742.0, "lots": 1, "risk_gate": {"notional": 81.484, "risk_lots_max": 2}, "side": "BUY", "symbol": "BTCUSD"}
+{"at": "2026-10-17T14:03:42+00:00", "component": "deadman-drill2", "event": "ARMED", "reason": "deadman cancel drill"}
+{"at": "2026-10-17T14:03:43+00:00", "candidate_notional": 40.742, "event": "RISK_APPROVED", "gate": "all", "symbol": "BTCUSD"}
+{"action": "place_limit_order", "at": "2026-10-17T14:03:43+00:00", "client_order_id": "AEGIS-DMX-6ad3803e-43b42b", "component": "deadman-drill2", "deadman_drill": 2, "env": "testnet", "event": "ALLOWED", "limit_price": 40742.0, "lots": 1, "risk_gate": {"notional": 81.484, "risk_lots_max": 2}, "side": "BUY", "symbol": "BTCUSD"}
+{"at": "2026-10-17T14:09:43+00:00", "component": "bracket-probe", "event": "ARMED", "reason": "bracket-attach probe (demo funds)"}
+{"at": "2026-10-17T14:09:45+00:00", "candidate_notional": 1.3, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T14:09:45+00:00", "client_order_id": "AEGIS-6ad381a8-23231b", "component": "bracket-probe", "env": "testnet", "event": "ALLOWED", "lots": 1, "probe": "bracket_attach_entry", "reduce_only": false, "risk_gate": {"notional": 1999.4, "risk_lots_max": 1538}, "side": "BUY", "symbol": "XRPUSD"}
+{"action": "close_position_market", "at": "2026-10-17T14:09:49+00:00", "component": "bracket-probe", "event": "ALLOWED", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:09:49+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:09:49+00:00", "candidate_notional": 1.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T14:09:49+00:00", "client_order_id": "AEGIS-CLOSE-6ad381ad-8e11e4", "closing": true, "component": "bracket-probe", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 1.0, "risk_lots_max": 1}, "side": "sell", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:10:06+00:00", "component": "rehearsal", "event": "ARMED", "reason": "Step A testnet rehearsal"}
+{"at": "2026-10-17T14:10:07+00:00", "candidate_notional": 0.6498, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_limit_order", "at": "2026-10-17T14:10:07+00:00", "client_order_id": "AEGIS-REHEAR-6ad381be-e53135", "component": "rehearsal", "env": "testnet", "event": "ALLOWED", "limit_price": 0.6498, "lots": 1, "rehearsal": "step_a", "risk_gate": {"notional": 99.41940000000001, "risk_lots_max": 153}, "side": "BUY", "symbol": "XRPUSD", "unfillable": true}
+{"action": "cancel_order", "at": "2026-10-17T14:10:08+00:00", "component": "rehearsal", "event": "ALLOWED", "order_id": 2175602178, "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:10:08+00:00", "candidate_notional": 0.6498, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_bracket_order", "at": "2026-10-17T14:10:08+00:00", "client_order_id": "AEGIS-REHEAR-6ad381c0-bb4716", "component": "rehearsal", "env": "testnet", "event": "ALLOWED", "limit_price": 0.6498, "lots": 1, "rehearsal": "step_a_bracket", "risk_gate": {"notional": 99.41940000000001, "risk_lots_max": 153}, "side": "BUY", "stop_loss_price": 0.5848, "symbol": "XRPUSD", "take_profit_price": 0.6563}
+{"action": "deadman_create", "at": "2026-10-17T14:10:09+00:00", "component": "rehearsal", "event": "ALLOWED", "heartbeat_id": "aegis-11316-30", "interval_seconds": 30}
+{"action": "deadman_ack", "at": "2026-10-17T14:10:09+00:00", "component": "rehearsal", "event": "ALLOWED"}
+{"at": "2026-10-17T14:10:29+00:00", "component": "bracket-shipped", "event": "ARMED", "reason": "bracket shipped-shape drill"}
+{"at": "2026-10-17T14:10:30+00:00", "candidate_notional": 1.301, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T14:10:30+00:00", "bracket_drill": "entry", "client_order_id": "AEGIS-6ad381d6-873e25", "component": "bracket-shipped", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 199.053, "risk_lots_max": 153}, "side": "BUY", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:10:35+00:00", "balance": 1000.0, "candidate_notional": 0.6505, "consecutive_losses": 0, "equity": 1000.0, "event": "RISK_REJECTED", "gate": "max_open_positions", "symbol": "XRPUSD"}
+{"action": "close_position_market", "at": "2026-10-17T14:10:35+00:00", "component": "bracket-shipped", "event": "ALLOWED", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:10:36+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:10:36+00:00", "candidate_notional": 1.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T14:10:36+00:00", "client_order_id": "AEGIS-CLOSE-6ad381db-ab1ac0", "closing": true, "component": "bracket-shipped", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 1.0, "risk_lots_max": 1}, "side": "sell", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:12:49+00:00", "component": "bracket-shipped2", "event": "ARMED", "reason": "bracket shipped-shape drill 2"}
+{"at": "2026-10-17T14:12:50+00:00", "candidate_notional": 1.3005, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T14:12:50+00:00", "bracket_drill": "entry", "client_order_id": "AEGIS-6ad38262-ca82fd", "component": "bracket-shipped2", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 198.9765, "risk_lots_max": 153}, "side": "BUY", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:12:55+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:12:55+00:00", "candidate_notional": 0.6502, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_bracket_order", "at": "2026-10-17T14:12:55+00:00", "bracket_drill": "shipped_shape", "client_order_id": "AEGIS-6ad38267-50d5ae", "component": "bracket-shipped2", "env": "testnet", "event": "ALLOWED", "limit_price": 0.6502, "lots": 1, "risk_gate": {"notional": 0.6502, "risk_lots_max": 1}, "side": "BUY", "stop_loss_price": 1.2355, "symbol": "XRPUSD", "take_profit_price": 1.3135}
+{"action": "close_position_market", "at": "2026-10-17T14:12:58+00:00", "component": "bracket-shipped2", "event": "ALLOWED", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:12:58+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:12:58+00:00", "candidate_notional": 1.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T14:12:58+00:00", "client_order_id": "AEGIS-CLOSE-6ad3826a-45623d", "closing": true, "component": "bracket-shipped2", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 1.0, "risk_lots_max": 1}, "side": "sell", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:13:16+00:00", "component": "bracket-shipped3", "event": "ARMED", "reason": "bracket attach, shipped shape"}
+{"at": "2026-10-17T14:13:17+00:00", "candidate_notional": 1.2995, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T14:13:17+00:00", "bracket_drill": "entry", "client_order_id": "AEGIS-6ad3827d-4063fd", "component": "bracket-shipped3", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 198.82350000000002, "risk_lots_max": 153}, "side": "BUY", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:13:22+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:13:22+00:00", "candidate_notional": 1.2995, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_bracket_order", "at": "2026-10-17T14:13:22+00:00", "bracket_drill": "shipped_shape", "client_order_id": "AEGIS-6ad38281-69f429", "component": "bracket-shipped3", "env": "testnet", "event": "ALLOWED", "limit_price": 1.2995, "lots": 1, "risk_gate": {"notional": 1.2995, "risk_lots_max": 1}, "side": "BUY", "stop_loss_price": 1.2865, "symbol": "XRPUSD", "take_profit_price": 1.3125}
+{"action": "close_position_market", "at": "2026-10-17T14:13:24+00:00", "component": "bracket-shipped3", "event": "ALLOWED", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:13:24+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:13:24+00:00", "candidate_notional": 1.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T14:13:24+00:00", "client_order_id": "AEGIS-CLOSE-6ad38284-263a3c", "closing": true, "component": "bracket-shipped3", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 1.0, "risk_lots_max": 1}, "side": "sell", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:14:02+00:00", "component": "protective-exit", "event": "ARMED", "reason": "reduce-only exit drill"}
+{"at": "2026-10-17T14:14:05+00:00", "candidate_notional": 1.299, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T14:14:05+00:00", "client_order_id": "AEGIS-6ad382ac-0bda57", "component": "protective-exit", "env": "testnet", "event": "ALLOWED", "lots": 1, "protective": "entry", "reduce_only": false, "risk_gate": {"notional": 198.74699999999999, "risk_lots_max": 153}, "side": "BUY", "symbol": "XRPUSD"}
+{"action": "close_position_market", "at": "2026-10-17T14:14:11+00:00", "component": "protective-exit", "event": "ALLOWED", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:14:11+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:14:11+00:00", "candidate_notional": 1.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T14:14:11+00:00", "client_order_id": "AEGIS-CLOSE-6ad382b3-cb85ab", "closing": true, "component": "protective-exit", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 1.0, "risk_lots_max": 1}, "side": "sell", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:14:33+00:00", "component": "stop-probe", "event": "ARMED", "reason": "reduce-only stop schema probe"}
+{"at": "2026-10-17T14:14:35+00:00", "candidate_notional": 1.2995, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T14:14:35+00:00", "client_order_id": "AEGIS-6ad382ca-11e2e2", "component": "stop-probe", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 198.82350000000002, "risk_lots_max": 153}, "side": "BUY", "stop_probe": "entry", "symbol": "XRPUSD"}
+{"action": "close_position_market", "at": "2026-10-17T14:14:41+00:00", "component": "stop-probe", "event": "ALLOWED", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:14:42+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:14:42+00:00", "candidate_notional": 1.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T14:14:42+00:00", "client_order_id": "AEGIS-CLOSE-6ad382d1-ad5957", "closing": true, "component": "stop-probe", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 1.0, "risk_lots_max": 1}, "side": "sell", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:21:28+00:00", "component": "attach-exits", "event": "ARMED", "reason": "attach protective exits drill"}
+{"at": "2026-10-17T14:21:31+00:00", "candidate_notional": 1.3005, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T14:21:31+00:00", "attach": "entry", "client_order_id": "AEGIS-6ad3846a-020a0e", "component": "attach-exits", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 198.9765, "risk_lots_max": 153}, "side": "BUY", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:21:35+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:21:35+00:00", "candidate_notional": 1.3005, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "attach_protective_exits", "at": "2026-10-17T14:21:35+00:00", "client_order_id": "AEGIS-TP-6ad3846f-d7156b", "component": "attach-exits", "entry_client_order_id": "AEGIS-6ad3846f-65f091", "env": "testnet", "event": "ALLOWED", "leg": "take_profit", "lots": 1, "risk_gate": {"notional": 1.3005, "reduce_only": true}, "side": "SELL", "symbol": "XRPUSD", "via": "place_bracket_order"}
+{"action": "attach_protective_exits", "at": "2026-10-17T14:21:35+00:00", "client_order_id": "AEGIS-SL-6ad3846f-c92663", "component": "attach-exits", "entry_client_order_id": "AEGIS-6ad3846f-65f091", "env": "testnet", "event": "ALLOWED", "leg": "stop_loss", "lots": 1, "risk_gate": {"notional": 1.3005, "reduce_only": true}, "side": "SELL", "symbol": "XRPUSD", "via": "place_bracket_order"}
+{"action": "close_position_market", "at": "2026-10-17T14:21:38+00:00", "component": "attach-exits", "event": "ALLOWED", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:21:38+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:21:38+00:00", "candidate_notional": 1.0, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T14:21:38+00:00", "client_order_id": "AEGIS-CLOSE-6ad38472-c64a91", "closing": true, "component": "attach-exits", "env": "testnet", "event": "ALLOWED", "lots": 1, "position_size": 1, "reduce_only": true, "risk_gate": {"notional": 1.0, "risk_lots_max": 1}, "side": "sell", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:45:16+00:00", "component": "rehearsal", "event": "ARMED", "reason": "Step A testnet rehearsal"}
+{"at": "2026-10-17T14:45:37+00:00", "checks": ["correlation_exposure", "max_notional", "max_open_positions"], "event": "RISK_EXEMPT_REDUCE_ONLY", "symbol": "XRPUSD"}
+{"at": "2026-10-17T14:45:37+00:00", "candidate_notional": 1.3015, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "attach_protective_exits", "at": "2026-10-17T14:45:37+00:00", "client_order_id": "AEGIS-TP-6ad38a11-bdd1b9", "component": "rehearsal", "entry_client_order_id": "AEGIS-6ad38a0c-8e3b1c", "env": "testnet", "event": "ALLOWED", "leg": "take_profit", "lots": 1, "rehearsal": "attach_exits", "risk_gate": {"notional": 1.3015, "reduce_only": true}, "side": "SELL", "symbol": "XRPUSD", "via": "place_bracket_order"}
+{"action": "cancel_all", "at": "2026-10-17T14:45:41+00:00", "component": "rehearsal", "event": "ALLOWED", "symbol": "XRPUSD"}
+{"action": "deadman_create", "at": "2026-10-17T14:45:45+00:00", "component": "rehearsal", "event": "ALLOWED", "heartbeat_id": "aegis-5052-30", "interval_seconds": 30}
+{"at": "2026-10-17T15:09:54+00:00", "candidate_notional": 1.2999, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T15:09:54+00:00", "automation": "demo", "client_order_id": "AEGIS-6ad38fbe-757124", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 224.8827, "risk_lots_max": 173}, "side": "SELL", "strategy": "XRP Order Block", "symbol": "XRPUSD"}
+{"at": "2026-10-17T15:10:29+00:00", "candidate_notional": 1.2999, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T15:10:29+00:00", "automation": "demo", "client_order_id": "AEGIS-6ad38fe1-396ee7", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 274.2789, "risk_lots_max": 211}, "side": "SELL", "strategy": "XRP Order Block", "symbol": "XRPUSD"}
+{"at": "2026-10-17T15:10:57+00:00", "candidate_notional": 1.3002, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T15:10:57+00:00", "automation": "demo", "client_order_id": "AEGIS-6ad38ffd-d8426d", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 224.93460000000002, "risk_lots_max": 173}, "side": "SELL", "strategy": "XRP Order Block", "symbol": "XRPUSD"}
+{"at": "2026-10-17T15:11:27+00:00", "candidate_notional": 1.3002, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T15:11:27+00:00", "automation": "demo", "client_order_id": "AEGIS-6ad3901b-5e6a12", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 274.3422, "risk_lots_max": 211}, "side": "SELL", "strategy": "XRP Order Block", "symbol": "XRPUSD"}
+{"at": "2026-10-17T15:11:55+00:00", "candidate_notional": 1.3, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T15:11:55+00:00", "automation": "demo", "client_order_id": "AEGIS-6ad39037-06e194", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 224.9, "risk_lots_max": 173}, "side": "SELL", "strategy": "XRP Order Block", "symbol": "XRPUSD"}
+{"at": "2026-10-17T15:12:23+00:00", "candidate_notional": 1.3, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T15:12:23+00:00", "automation": "demo", "client_order_id": "AEGIS-6ad39053-d37b61", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 274.3, "risk_lots_max": 211}, "side": "SELL", "strategy": "XRP Order Block", "symbol": "XRPUSD"}
+{"at": "2026-10-17T15:17:18+00:00", "candidate_notional": 1.3006, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T15:17:18+00:00", "automation": "demo", "client_order_id": "AEGIS-6ad39172-d789d7", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 225.00379999999998, "risk_lots_max": 173}, "side": "SELL", "strategy": "XRP Order Block", "symbol": "XRPUSD"}
+{"at": "2026-10-17T15:17:52+00:00", "candidate_notional": 1.3009, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T15:17:52+00:00", "automation": "demo", "client_order_id": "AEGIS-6ad3919c-99f54a", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 274.4899, "risk_lots_max": 211}, "side": "SELL", "strategy": "XRP Order Block", "symbol": "XRPUSD"}
+{"at": "2026-10-17T15:18:38+00:00", "candidate_notional": 1.3025, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T15:18:38+00:00", "automation": "demo", "client_order_id": "AEGIS-6ad391ca-c04ba7", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 274.8275, "risk_lots_max": 211}, "side": "SELL", "strategy": "XRP Order Block", "symbol": "XRPUSD"}
+{"at": "2026-10-17T15:19:06+00:00", "candidate_notional": 1.3004, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T15:19:06+00:00", "automation": "demo", "client_order_id": "AEGIS-6ad391e6-0c1c7f", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 228.8704, "risk_lots_max": 176}, "side": "SELL", "strategy": "XRP Order Block", "symbol": "XRPUSD"}
+{"at": "2026-10-17T15:19:36+00:00", "candidate_notional": 1.3025, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T15:19:36+00:00", "automation": "demo", "client_order_id": "AEGIS-6ad39204-eb1f36", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 274.8275, "risk_lots_max": 211}, "side": "SELL", "strategy": "XRP Order Block", "symbol": "XRPUSD"}
+{"at": "2026-10-17T15:20:02+00:00", "candidate_notional": 1.3006, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T15:20:02+00:00", "automation": "demo", "client_order_id": "AEGIS-6ad3921e-4e43c0", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 222.4026, "risk_lots_max": 171}, "side": "SELL", "strategy": "XRP Order Block", "symbol": "XRPUSD"}
+{"at": "2026-10-17T15:20:30+00:00", "candidate_notional": 1.3006, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T15:20:30+00:00", "automation": "demo", "client_order_id": "AEGIS-6ad3923a-58d66b", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 274.4266, "risk_lots_max": 211}, "side": "SELL", "strategy": "XRP Order Block", "symbol": "XRPUSD"}
+{"at": "2026-10-17T15:20:59+00:00", "candidate_notional": 1.2988, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T15:20:59+00:00", "automation": "demo", "client_order_id": "AEGIS-6ad39257-211226", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 211.7044, "risk_lots_max": 163}, "side": "SELL", "strategy": "XRP Order Block", "symbol": "XRPUSD"}
+{"at": "2026-10-17T15:21:32+00:00", "candidate_notional": 1.2988, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T15:21:32+00:00", "automation": "demo", "client_order_id": "AEGIS-6ad39278-a14901", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 274.04679999999996, "risk_lots_max": 211}, "side": "SELL", "strategy": "XRP Order Block", "symbol": "XRPUSD"}
+{"at": "2026-10-17T15:22:01+00:00", "candidate_notional": 1.2977, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T15:22:01+00:00", "automation": "demo", "client_order_id": "AEGIS-6ad39295-e8a72a", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 203.7389, "risk_lots_max": 157}, "side": "SELL", "strategy": "XRP Order Block", "symbol": "XRPUSD"}
+{"at": "2026-10-17T15:22:30+00:00", "candidate_notional": 1.2977, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T15:22:30+00:00", "automation": "demo", "client_order_id": "AEGIS-6ad392b2-b3423b", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 273.8147, "risk_lots_max": 211}, "side": "SELL", "strategy": "XRP Order Block", "symbol": "XRPUSD"}
+{"at": "2026-10-17T15:52:44+00:00", "candidate_notional": 1.2942, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T15:52:44+00:00", "automation": "demo", "client_order_id": "AEGIS-6ad399c8-7994ae", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 210.9546, "risk_lots_max": 163}, "side": "SELL", "strategy": "XRP Order Block", "symbol": "XRPUSD"}
+{"at": "2026-10-17T15:53:13+00:00", "candidate_notional": 1.2942, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T15:53:13+00:00", "automation": "demo", "client_order_id": "AEGIS-6ad399e5-63997c", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 207.072, "risk_lots_max": 160}, "side": "SELL", "strategy": "XRP Order Block", "symbol": "XRPUSD"}
+{"at": "2026-10-17T15:53:46+00:00", "candidate_notional": 1.2939, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T15:53:46+00:00", "automation": "demo", "client_order_id": "AEGIS-6ad39a07-7006af", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 208.3179, "risk_lots_max": 161}, "side": "SELL", "strategy": "XRP Order Block", "symbol": "XRPUSD"}
+{"at": "2026-10-17T15:54:17+00:00", "candidate_notional": 1.2939, "event": "RISK_APPROVED", "gate": "all", "symbol": "XRPUSD"}
+{"action": "place_market_order", "at": "2026-10-17T15:54:17+00:00", "automation": "demo", "client_order_id": "AEGIS-6ad39a25-5208d5", "component": "app", "env": "testnet", "event": "ALLOWED", "lots": 1, "reduce_only": false, "risk_gate": {"notional": 199.2606, "risk_lots_max": 154}, "side": "SELL", "strategy": "XRP Order Block", "symbol": "XRPUSD"}
+{"at": "2026-10-17T16:46:18+00:00", "component": "app", "event": "ARMED", "reason": "scheduled autostart"}
+{"at": "2026-10-18T04:28:06+00:00", "component": "app", "event": "ARMED", "reason": "scheduled autostart"}

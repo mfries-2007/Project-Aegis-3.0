@@ -29,6 +29,23 @@ def exit_side_of(side):
     return "SELL" if str(side).upper() == "BUY" else "BUY"
 
 
+def _cancel_exit_legs(manager, symbol, state, context):
+    """Cancel every recorded exit leg of one position.
+
+    Since the attach places TWO real orders (a reduce-only target and a
+    reduce-only stop), cancelling one and re-placing would leave the
+    other resting and stack a second exit set on the same position --
+    two stops for one lot, which the venue will happily accept and which
+    turns a ratchet into a double-exit. Falls back to the single id for
+    state written before the two-leg attach landed.
+    """
+    ids = [order_id for order_id in (state.get("bracket_order_ids") or [])]
+    if not ids and state.get("bracket_order_id"):
+        ids = [state["bracket_order_id"]]
+    for order_id in ids:
+        manager.cancel_order(symbol, order_id, context=context)
+    return ids
+
 def _lots_from_quantity(symbol, quantity):
     """Base-currency quantity -> whole tradable lots (min 1)."""
     from config.instruments import lots_for_quantity
@@ -456,6 +473,7 @@ class DemoTradingService:
                         "take_profit": take_profit,
                         "stop_loss": stop_loss,
                         "order_id": bracket_result.get("order_id"),
+                        "order_ids": bracket_result.get("order_ids"),
                     }
                 )
                 self._notify(
@@ -473,6 +491,7 @@ class DemoTradingService:
                     "stop_loss": stop_loss,
                     "take_profit": take_profit,
                     "bracket_order_id": bracket_result.get("order_id"),
+                    "bracket_order_ids": bracket_result.get("order_ids") or [],
                     "leverage": leverage,
                 }
             except Exception as error:  # noqa: BLE001
@@ -653,11 +672,13 @@ class DemoTradingService:
         # size. cancel_order raises on venue/transport errors
         # (order_manager), which leaves the live bracket untouched — we
         # never stack a second exit set on top of one we failed to remove.
-        old_bracket = state.get("bracket_order_id")
+        old_bracket = state.get("bracket_order_id") or state.get(
+            "bracket_order_ids"
+        )
         if old_bracket:
             try:
-                manager.cancel_order(
-                    symbol, old_bracket,
+                _cancel_exit_legs(
+                    manager, symbol, state,
                     context={"automation": "demo_trailing"},
                 )
             except Exception as error:  # noqa: BLE001
@@ -668,6 +689,7 @@ class DemoTradingService:
             # goes straight to placement instead of re-cancelling an id
             # the venue has already forgotten.
             state["bracket_order_id"] = None
+            state["bracket_order_ids"] = []
         try:
             replacement = manager.place_bracket_order(
                 symbol,
@@ -699,6 +721,7 @@ class DemoTradingService:
             "stop_loss": target_stop,
             "take_profit": target_tp,
             "bracket_order_id": replacement.get("order_id"),
+            "bracket_order_ids": replacement.get("order_ids") or [],
         })
         self._trails[symbol] = state
         self._record({
@@ -907,10 +930,12 @@ class DemoTradingService:
             # re-place is the correct route. cancel_all is NOT used: it
             # would take the ladder's own take-profit legs with it.
             remaining_lots = _lots_from_quantity(symbol, size)
-            old_bracket = ladder.get("bracket_order_id")
+            old_bracket = ladder.get("bracket_order_id") or ladder.get(
+                "bracket_order_ids"
+            )
             if old_bracket:
-                manager.cancel_order(
-                    symbol, old_bracket,
+                _cancel_exit_legs(
+                    manager, symbol, ladder,
                     context={"automation": "demo_ladder_ratchet"},
                 )
             replacement = manager.place_bracket_order(
@@ -925,6 +950,7 @@ class DemoTradingService:
             )
             ladder["current_stop"] = target
             ladder["bracket_order_id"] = replacement.get("order_id")
+            ladder["bracket_order_ids"] = replacement.get("order_ids") or []
             self._record({
                 "event": "LADDER_STOP_RATCHET",
                 "symbol": symbol,

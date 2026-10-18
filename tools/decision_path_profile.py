@@ -140,7 +140,7 @@ def main():
     wall = time.perf_counter() - started
     per_call_ms = (wall / calls * 1000.0) if calls else 0.0
 
-    print(f"\n1. WALL CLOCK - LIVE-EQUIVALENT (AEGIS_QUIET=1, no profiler)")
+    print("\n1. WALL CLOCK - LIVE-EQUIVALENT (AEGIS_QUIET=1, no profiler)")
     print(f"   window        : {args.window} bars, sliding 1 at a time")
     print(f"   calls         : {calls}")
     print(f"   total         : {wall:.3f} s")
@@ -158,7 +158,7 @@ def main():
     profiled = time.perf_counter() - started
 
     overhead = ((profiled - wall) / wall * 100.0) if wall else 0.0
-    print(f"\n2. cProfile ATTRIBUTION")
+    print("\n2. cProfile ATTRIBUTION")
     print(f"   profiled wall : {profiled:.3f} s "
           f"({overhead:+.0f}% vs unprofiled)")
     print("   -> the unprofiled figure above is the achievable one.")

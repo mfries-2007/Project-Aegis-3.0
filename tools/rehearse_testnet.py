@@ -70,13 +70,27 @@ def _reference_price(symbol):
     raise ExecutionError(f"no reference price field in ticker: {list(result)}")
 
 
+def _at_tick(value, tick):
+    """Snap a price to the instrument's tick grid.
+
+    The venue refuses a limit that is not a multiple of the tick
+    (measured 2026-10-17: the bracket step failed with
+    "41155.985 is not a multiple of tick size 0.5") -- and it is the
+    rehearsal, not the venue, that was wrong: it derived take-profit and
+    stop from an unfillable price without snapping either.
+    """
+    return round(round(value / tick) * tick, 8)
+
+
 def _unfillable_buy_price(symbol, reference, tick):
     """A buy at ~50% of market can rest but never fill."""
-    from config.instruments import get_spec
 
-    price = reference * 0.5
-    steps = round(price / tick)
-    return steps * tick
+    return _at_tick(reference * 0.5, tick)
+
+
+def _bracket_prices(price, tick):
+    """Take-profit and stop for the rehearsal bracket, both on-tick."""
+    return _at_tick(price * 1.01, tick), _at_tick(price * 0.9, tick)
 
 
 def _record(results, name, function):
@@ -208,26 +222,78 @@ def main():
     _record(results, "cancel_order", step_cancel)
 
     if args.with_bracket:
-        def step_bracket():
-            result = manager.place_bracket_order(
-                args.symbol, "BUY", lots=1,
-                limit_price=price,
-                take_profit_price=price * 1.01,
-                stop_loss_price=price * 0.9,
-                client_order_id=new_client_order_id(prefix="AEGIS-REHEARSE-BR"),
-                confirm_bracket=True,
-                context={"rehearsal": "step_a_bracket"},
+        # The full P2.7 sequence, in the order the venue demands:
+        # open a position, prove the venue reports it, attach the exits,
+        # prove they REST, then sweep and flatten and prove the book is
+        # empty. Measured 2026-10-17: `/v2/orders/bracket` answers
+        # success and creates nothing, and it needs a position that must
+        # already exist, so "bracket" without these steps tested neither
+        # the stop nor the target.
+        def step_open_position():
+            entry = manager.place_market_order(
+                args.symbol, "BUY", 1,
+                entry=reference, stop_loss=reference * 0.95,
+                context={"rehearsal": "position_entry"},
             )
-            detail = f"order_id={result.get('order_id')} state={result.get('state')}"
-            try:
-                if result.get("order_id"):
-                    manager.cancel_order(args.symbol, result["order_id"])
-                    detail += " (cancelled)"
-            except Exception:  # noqa: BLE001
-                detail += " (cleanup cancel failed - cancel manually on the demo account)"
-            return detail
+            return f"order_id={entry.get('order_id')} state={entry.get('state')}"
 
-        _record(results, "place_bracket_order (schema confirmation)", step_bracket)
+        _record(results, "place_market_order (the position to bracket)",
+                step_open_position)
+
+        def step_position_visible():
+            from execution.live_state import open_positions_reader
+
+            legs = open_positions_reader(manager.client)() or []
+            match = [leg for leg in legs if leg.get("symbol") == args.symbol]
+            if not match:
+                raise ExecutionError(
+                    "the venue does not report the position just opened"
+                )
+            return f"{match[0]['side']} {match[0]['quantity']} lot(s)"
+
+        _record(results, "venue reports the open position", step_position_visible)
+
+        def step_attach():
+            take_profit, stop_loss = _bracket_prices(reference, tick)
+            out = manager.place_bracket_order(
+                args.symbol, "BUY", 1, reference,
+                take_profit_price=take_profit,
+                stop_loss_price=stop_loss,
+                confirm_bracket=True,
+                context={"rehearsal": "attach_exits"},
+            )
+            wanted = [str(i) for i in (out.get("order_ids") or [])]
+            if len(wanted) != 2:
+                raise ExecutionError(f"expected two exits, got {wanted}")
+            resting = {str(row.get("id")) for row in manager._open_orders(
+                manager._product_id(args.symbol))}
+            missing = [i for i in wanted if i not in resting]
+            if missing:
+                raise ExecutionError(
+                    f"attached order(s) {missing} are NOT resting at the venue"
+                )
+            return f"take_profit={wanted[0]} stop_loss={wanted[1]} both resting"
+
+        _record(results, "attach protective exits and see them rest", step_attach)
+
+        def step_flatten():
+            from execution.live_state import open_positions_reader
+
+            swept = manager.cancel_all(args.symbol)
+            if swept.get("remaining"):
+                raise ExecutionError(
+                    f"orders still open after the sweep: {swept['remaining']}"
+                )
+            closed = manager.close_position_market(args.symbol)
+            legs = open_positions_reader(manager.client)() or []
+            stragglers = [leg for leg in legs if leg.get("symbol") == args.symbol]
+            if stragglers:
+                raise ExecutionError(f"position still open: {stragglers}")
+            return (f"close order_id={closed.get('order_id')}; "
+                    f"venue reports no position and no resting order")
+
+        _record(results, "sweep exits, close reduce-only, verify flat",
+                step_flatten)
 
     if args.with_deadman:
         def step_deadman():

@@ -57,6 +57,18 @@ def _gate(open_positions=(), limits=None, balance=10_000.0):
     return gate
 
 
+def _measured_book():
+    """The demo account's book on 2026-10-16, read from the venue."""
+    return [
+        {"symbol": "ETHUSD", "side": "BUY", "quantity": 1.0,
+         "notional": 2_672.25, "in_cluster": True},
+        {"symbol": "XRPUSD", "side": "BUY", "quantity": 1.0,
+         "notional": 1.409, "in_cluster": False},
+        {"symbol": "PAXGUSD", "side": "BUY", "quantity": 1.0,
+         "notional": 4_144.33, "in_cluster": False},
+    ]
+
+
 def _request(lots, symbol=None, entry=None, stop=None, **kw):
     return OrderRiskRequest(
         symbol=symbol or XRP["symbol"],
@@ -116,23 +128,48 @@ class TestTheCapHolds:
 class TestEveryOrderPathIsCovered:
     def test_all_three_place_methods_call_the_gate(self):
         """The four entry points. `close_position_market` delegates to
-        `place_market_order`, so three are the whole surface; a new
+        `place_market_order` and `place_bracket_order` delegates to
+        `attach_protective_exits`, so three are the whole surface; a new
         order method that skips check_order would be the way this
-        protection is lost again."""
+        protection is lost again.
+
+        The delegation is followed rather than assumed: a method is
+        covered only if it calls the gate ITSELF or calls the gate
+        through the one method named here. A rename cannot leave a
+        silent hole.
+        """
         import inspect
 
         from execution.order_manager import OrderManager
 
+        delegates = {"place_bracket_order": "self.attach_protective_exits("}
         for name in ("place_limit_order", "place_market_order",
-                     "place_bracket_order"):
+                     "place_bracket_order", "attach_protective_exits"):
             source = inspect.getsource(getattr(OrderManager, name))
-            assert "self.risk_gate.check_order(" in source, (
-                f"{name} submits without the risk gate; the aggregate "
-                f"caps do not apply to it"
+            if "self.risk_gate.check_order(" in source:
+                continue
+            target = delegates.get(name)
+            assert target and target in source, (
+                f"{name} submits without the risk gate and does not "
+                f"delegate to a gated method; the aggregate caps do not "
+                f"apply to it"
             )
         # And the close path routes through the gated market method.
         close = inspect.getsource(OrderManager.close_position_market)
         assert "self.place_market_order(" in close
+
+    def test_attach_protective_exits_is_delegated_to_and_validates(self):
+        """A bracket's exits go through attach_protective_exits, and the
+        gate call inside it is reduce-only: the position being bracketed
+        is already open, so the growth caps must not refuse its stop."""
+        import inspect
+
+        from execution.order_manager import OrderManager
+
+        source = inspect.getsource(OrderManager.attach_protective_exits)
+        assert "reduce_only=True" in source
+        bracket = inspect.getsource(OrderManager.place_bracket_order)
+        assert "self.attach_protective_exits(" in bracket
 
     def test_the_gate_property_refuses_to_be_absent(self):
         """Fail-closed: no gate means no orders, not unguarded orders."""
@@ -197,16 +234,37 @@ class TestFailsClosedOnBadReads:
 
     def test_a_reduce_only_close_is_never_refused(self):
         """A close shrinks exposure. Refusing it would strand a position
-        exactly when the system is least able to reduce it."""
-        gate = RiskGate(limits=replace(RiskLimits(), max_open_positions=99))
-        gate.load_state_from_balance(lambda: 10_000.0)
-        from execution.risk_gate import OrderRiskRequest
+        exactly when the system is least able to reduce it.
 
-        close = OrderRiskRequest(
-            symbol=XRP["symbol"], side="SELL", lots=1,
-            entry=XRP["entry"], stop_loss=XRP["stop"], reduce_only=True,
+        The first version of this test passed a FLAT book and
+        max_open_positions=99, so it never met the case it names. On
+        2026-10-16 the demo account held three legs against the default
+        micro-live caps and EVERY close came back "risk gate failed:
+        max_open_positions" (XRPUSD, PAXGUSD) or "correlation_exposure"
+        (ETHUSD). The book below is that measurement, read from the
+        venue.
+        """
+        gate = RiskGate()  # default limits: count 1, notional 250
+        gate.load_state_from_balance(lambda: 10_000.0)
+        gate.attach_position_source(_measured_book)
+
+        closes = (
+            ("ETHUSD", 2_672.25, "correlation_exposure"),
+            ("XRPUSD", 1.409, "max_open_positions"),
+            ("PAXGUSD", 4_144.33, "max_open_positions"),
         )
-        assert gate.check_order(close)["reduce_only"] is True
+        for symbol, entry, _refusal in closes:
+            sizing = gate.check_order(
+                OrderRiskRequest(
+                    symbol=symbol, side="SELL", lots=1, entry=entry,
+                    stop_loss=entry, reduce_only=True,
+                )
+            )
+            assert sizing["reduce_only"] is True, symbol
+        # Positive control: an OPENING order on the same over-cap book is
+        # still refused, so this is a close exemption, not a cap hole.
+        with pytest.raises(Exception, match="max_open_positions"):
+            gate.check_order(_request(lots=1))
 
     def test_refresh_before_state_is_a_no_op_not_a_crash(self):
         gate = RiskGate(limits=replace(RiskLimits(), max_open_positions=99))

@@ -49,10 +49,8 @@ Usage: python -X utf8 -m tools.fee_sensitivity
 """
 
 import argparse
-from collections import defaultdict
 
 from backtesting.geometry_sweep import _Series, sweep
-from config.instruments import fee_rate
 from market_data.candle_service import CandleService
 
 import tools.short_geometry_sweep as sgs

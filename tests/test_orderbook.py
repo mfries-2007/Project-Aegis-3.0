@@ -1,7 +1,13 @@
 from exchange.market import MarketService
 
-market = MarketService()
 
-book = market.orderbook(27)
+def main():
+    market = MarketService()
 
-print(book)
+    book = market.orderbook(27)
+
+    print(book)
+
+
+if __name__ == "__main__":
+    main()

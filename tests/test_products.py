@@ -1,19 +1,25 @@
 from exchange.market import MarketService
 import time
 
-market = MarketService()
 
-end = int(time.time())
-start = end - 3600
+def main():
+    market = MarketService()
 
-candles = market.candles(
-    "BTCUSD",
-    "1m",
-    start,
-    end,
-)
+    end = int(time.time())
+    start = end - 3600
 
-print(type(candles))
-print(len(candles))
+    candles = market.candles(
+        "BTCUSD",
+        "1m",
+        start,
+        end,
+    )
 
-print(candles[:5])
+    print(type(candles))
+    print(len(candles))
+
+    print(candles[:5])
+
+
+if __name__ == "__main__":
+    main()

@@ -12,10 +12,17 @@ how many round trips one order makes. The other half -- how many
 milliseconds Delta takes to answer them -- needs a live testnet run and
 is not something a unit test may assert.
 
-Measured baseline (2026-10-05), counting a stubbed client:
-  opening order ....... 1 call  (/v2/positions)
-  reduce-only close ... 1 call  (/v2/positions)
+Measured baseline (2026-10-05), counting a stubbed client, and
+re-measured 2026-10-16 after the reader was repaired:
+  opening order ....... 1 call  (POSITION_READ_PATH)
+  reduce-only close ... 1 call  (POSITION_READ_PATH)
   entry + exit cycle .. 2 calls
+
+The 2026-10-05 run labelled the read `/v2/positions` because that is what
+the reader asked for -- and Delta REFUSES that path (`400 bad_schema`), so
+the number was measured on a stub answering a call production could never
+make. The count is unchanged; the path is now the one the venue returns
+positions from.
 
 One round trip per order is the budget, and an entry/exit cycle
 therefore costs two. It is set HERE rather than derived, because the
@@ -45,6 +52,15 @@ from execution.risk_gate import OrderRiskRequest, RiskGate
 # second call has to be argued for here rather than inherited.
 MAX_ROUND_TRIPS_PER_ORDER = 1
 
+# The one endpoint the budget may be spent on. It is the MARGINED read,
+# not the bare `/v2/positions`: the bare path is refused by Delta with
+# `400 bad_schema ("one out of product_id or underlying_asset_symbol is
+# required")`, measured on testnet 2026-10-16, so a refresh against it
+# raised instead of returning a position list. Naming the path here makes
+# reverting it a test failure rather than a silent return to a read that
+# never answered.
+POSITION_READ_PATH = "/v2/positions/margined"
+
 
 class CountingClient:
     """A signed-client stand-in that counts `get` and answers both reads.
@@ -61,6 +77,11 @@ class CountingClient:
     def get(self, path, **_kwargs):
         self.calls.append(path)
         if path == "/v2/positions":
+            # Mirror the venue: the bare path answers 400 bad_schema, so
+            # a revert to it fails here loudly instead of passing against
+            # a stub that answered a call production could never make.
+            raise RuntimeError("Delta Exchange HTTP 400: bad_schema")
+        if path == POSITION_READ_PATH:
             return {"result": []}
         if path == "/v2/wallet/balances":
             return {"result": [{"balance": 10_000.0,
@@ -115,14 +136,15 @@ class TestOrderPathBudget:
         gate = _gate(client)
         for _ in range(2):
             gate.check_order(_order())
-        position_calls = [c for c in client.calls if c == "/v2/positions"]
+        position_calls = [c for c in client.calls
+                          if c == POSITION_READ_PATH]
         assert len(position_calls) == 2, (
-            f"two orders made {len(position_calls)} /v2/positions calls "
+            f"two orders made {len(position_calls)} position reads "
             f"({client.calls}); expected exactly one per order"
         )
 
     def test_no_other_endpoint_is_read_on_the_order_path(self):
-        """Only /v2/positions may be fetched per order.
+        """Only POSITION_READ_PATH may be fetched per order.
 
         A wallet read per order would double the tax and re-introduce
         the latency the position source already costs.
@@ -130,7 +152,7 @@ class TestOrderPathBudget:
         client = CountingClient()
         gate = _gate(client)
         gate.check_order(_order())
-        unexpected = sorted(set(client.calls) - {"/v2/positions"})
+        unexpected = sorted(set(client.calls) - {POSITION_READ_PATH})
         assert not unexpected, (
             f"the order path also reads {unexpected}; each is an extra "
             f"round trip on the hot path"

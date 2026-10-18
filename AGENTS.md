@@ -38,6 +38,31 @@ process that is doing the editing, which is what `edit_lock` is for.
 Reading is never blocked. A file another agent holds is still readable
 — deliberately, so one agent thinking does not freeze everyone else.
 
+### Editing without splicing: prefer `tools/atomic_edit.py`
+
+A hand-rolled edit is the other half of the same hazard. On 2026-10-14 a
+temp script wrote new text over an old file and had its `truncate()`
+refused, so the old tail stayed spliced onto the new content — in a file
+that still imported, and that `core.syntax_verify` passed, because the
+splice was syntactically valid. A lint pass reading an undefined name is
+what caught it.
+
+```bash
+python -m tools.atomic_edit spec.json --check   # verify, write nothing
+python -m tools.atomic_edit spec.json           # apply
+```
+
+The spec is `{"path": [["old", "new"], ...]}`. Every `old` must match
+exactly once in its file, and the tool verifies **every** file before it
+writes **any** of them, so a bad pattern in the second file leaves the
+first untouched. Each write goes to a sibling `.staged` file and is
+`os.replace()`d in, so a file is never a join of old and new bytes.
+
+Its limits, for the same reason this file states its own: it is atomic
+per FILE, not across the spec — a refused replace on the third file
+leaves the first two applied, and it prints which. And it cannot tell a
+good edit from a bad one; that is still `core.syntax_verify`'s half.
+
 ## Why this exists
 
 `docs/REMAINING_WORK_2026_10_03.txt` I-3, measured on 2026-10-03:

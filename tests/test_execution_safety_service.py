@@ -166,6 +166,51 @@ def test_no_resolved_ids_says_resting_orders_may_survive(
     assert service.is_engaged() is True
 
 
+def test_the_sweep_finishes_by_cancelling_what_is_still_open_by_id(
+    isolated, monkeypatch
+):
+    """MEASURED 2026-10-16 on the venue: `cancel_all(symbol)` answers
+    success and cancels NOTHING, so a sweep that stops there reports
+    success while the operator's orders are still live. This drives the
+    second pass -- one order reported open, cancelled by id -- and
+    asserts the note carries the venue's own re-read."""
+    monkeypatch.setenv("AEGIS_EXEC_ARMED", "1")
+    service = service_module.execution_safety_service
+    service.try_arm("test")
+
+    class FakeClient:
+        def __init__(self):
+            self.open = [{"id": 2175540201, "product_symbol": "XRPUSD"}]
+
+        def get(self, path, params=None):
+            return {"success": True, "result": list(self.open)}
+
+    class Manager:
+        environment = type("E", (), {"env": "testnet"})()
+
+        def __init__(self):
+            self.cancel_all_calls = []
+            self.cancelled = []
+            self.client = FakeClient()
+
+        def cancel_all(self, symbol, context=None):
+            self.cancel_all_calls.append(symbol)
+
+        def cancel_order(self, symbol, order_id):
+            self.cancelled.append((symbol, order_id))
+            self.client.open = []  # the venue drops it
+
+    manager = Manager()
+    service.set_manager(manager)
+    note = service.engage_kill_switch(reason="test")
+
+    assert manager.cancel_all_calls, "the symbol sweep still runs first"
+    assert manager.cancelled == [("XRPUSD", 2175540201)]
+    assert "still-open order(s) by id" in note
+    assert "venue now reports 0 open" in note
+    assert "FAILED" not in note
+
+
 def test_arm_refused_without_env(isolated, monkeypatch):
     monkeypatch.delenv("AEGIS_EXEC_ARMED", raising=False)
     service = service_module.execution_safety_service

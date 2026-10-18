@@ -1,11 +1,17 @@
 from exchange.client import ExchangeClient
 from exchange.endpoints import BALANCES
 
-client = ExchangeClient()
 
-try:
-    data = client.get(BALANCES)
-    print(data)
+def main():
+    client = ExchangeClient()
 
-except Exception as e:
-    print(e)
+    try:
+        data = client.get(BALANCES)
+        print(data)
+
+    except Exception as e:
+        print(e)
+
+
+if __name__ == "__main__":
+    main()

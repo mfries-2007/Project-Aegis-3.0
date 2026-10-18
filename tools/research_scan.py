@@ -17,7 +17,6 @@ Usage:
 """
 
 import argparse
-import json
 
 from app.services.analysis_service import AnalysisService
 from backtesting.backtest_runner import BacktestRunner

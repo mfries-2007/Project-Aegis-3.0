@@ -151,7 +151,9 @@ per-strategy groups reach minimum sample (Trend Following|TRENDING_BULL
 is closest at 26/30), then confirm evidence out-of-sample (Phase 10
 entrance).
 
-## Future phases (not started)
+## In-flight and future phases
+
+(Header corrected 2026-10-12: it previously read "Future phases (not started)" while holding Phase 10 — started 2026-09-17 — and Phase 11, whose exit items are closed. The analytics panel's registry is the live view; this file is the plan behind it.)
 
 ### Phase 10 — Statistical strategy validation
 
@@ -253,6 +255,7 @@ audit log. Combined with the demo smoke test's market entry,
 reduce-only close, and error-mapping verification, every order wrapper
 is now exercised live on testnet.
 
+**In the GUI (2026-10-12):** registered in the analytics panel as "Phase 11 - Live Decision Support (ACTIVE)" with a live report of the execution env, arming state, kill switch and the hash-chained order-event journal. Until this date the panel showed it as "(PLANNED)" with the placeholder "Report opens once this phase's work begins" — wrong for a phase whose exit items had already closed.
 ### Phase 12 — Optional sandbox automation (explicit approval required)
 
 **Goal:** only if separately and explicitly approved, test isolated execution

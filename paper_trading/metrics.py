@@ -3,6 +3,8 @@
 from collections import defaultdict
 from typing import Dict, Iterable
 
+from config.win_rate_policy import LEGACY_METRICS_WIN_RATE
+
 
 def calculate_metrics(trades: Iterable[Dict], initial_balance: float) -> Dict[str, float]:
     closed = [trade for trade in trades if trade.get("status") == "CLOSED"]
@@ -58,7 +60,9 @@ def group_by(trades: Iterable[Dict], key: str) -> Dict[str, Dict[str, float]]:
 
 def validation_status(
     trades: Iterable[Dict],
-    target_win_rate: float = 65.0,
+    # The historical default, named in config/win_rate_policy.py rather
+    # than silently raised: callers pass it explicitly.
+    target_win_rate: float = LEGACY_METRICS_WIN_RATE,
     minimum_trades: int = 30,
 ) -> Dict[str, object]:
     """Report whether a sample is large enough and meets its target."""

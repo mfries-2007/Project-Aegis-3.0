@@ -79,3 +79,26 @@ dist/
 # is the actual record and belongs in the audit trail.
 *.db-wal
 *.db-shm
+
+# Database backups and restore points (added 2026-10-15). The .db itself
+# stays tracked -- it is the record. A *backup* is a 70-80 MB copy taken
+# before a risky repair; committing one bloats the repo and adds no audit
+# value, and `*.db` does not match it because the name ends in a stamp,
+# not in `.db`. Kept on disk, never committed.
+data/aegis.db.bak_*
+data/aegis.db.prerestore_*
+data/trades/*.pre_dedupe
+
+# Ad-hoc scratch written into the repo root by agent sessions: captured
+# output, one-off edit specs, temp redirects and helper scripts. Not
+# source. Ignoring them stops a 5 MB `_diag.out` or a stray `%TEMP%`
+# redirect landing in a commit by accident.
+/_diag.*
+/_fullsuite.*
+/_g[0-9]_*.txt
+/_run*.bat
+/_run_batch.py
+/_stale_evidence.py
+/_spec_*.json
+/captured_test.jsonl
+/%TEMP%*

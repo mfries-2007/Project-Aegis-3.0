@@ -161,6 +161,15 @@ def test_the_config_enables_it_by_the_shared_base_name():
     from config.strategy_config import get_min_confidence, is_strategy_enabled
 
     assert is_strategy_enabled("XRPUSD", "Donchian Breakout", "SWING") is True
+    # 2026-10-12 (funding-push iteration 3): a SCALP retirement was tried
+    # here and REVERTED -- the re-run measured it and the surviving
+    # strategy got worse (cell -1.26 -> -8.33). So SCALP is enabled again,
+    # and the assertion stays `is True`. The base-name keying this test
+    # exists for is still pinned in BOTH directions by the ENABLEMENT on
+    # SWING and by the per-symbol-name assertion below.
     assert is_strategy_enabled("XRPUSD", "Donchian Breakout", "SCALP") is True
     # The per-symbol name would never match a gate lookup.
     assert get_min_confidence("XRPUSD", "Donchian Breakout") == 75
+    assert is_strategy_enabled(
+        "XRPUSD", "XRP Donchian Breakout", "SWING"
+    ) is False

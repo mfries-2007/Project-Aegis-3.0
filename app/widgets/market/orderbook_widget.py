@@ -4,14 +4,13 @@ Professional Order Book
 
 from ui import theme as ui_theme
 from PySide6.QtCore import Qt
-from PySide6.QtCore import QTimer
 
 from PySide6.QtWidgets import QWidget
 from PySide6.QtWidgets import QLabel
 from PySide6.QtWidgets import QVBoxLayout
 from PySide6.QtWidgets import QHBoxLayout
 from PySide6.QtWidgets import QScrollArea
-from PySide6.QtWidgets import ( 
+from PySide6.QtWidgets import (
     QPushButton,
     QComboBox,
 )
@@ -53,7 +52,7 @@ class OrderBookWidget(QWidget):
 
         title.setFont(font)
 
-        root.addWidget(title) 
+        root.addWidget(title)
 
         # ======================================
         # VIEW MODE BUTTONS

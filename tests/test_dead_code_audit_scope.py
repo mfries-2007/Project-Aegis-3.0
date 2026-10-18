@@ -149,16 +149,18 @@ class TestTheAllowlistIsReviewed:
             qual: reason for qual, reason in dead_code_audit.ALLOWED_DEAD.items()
             if qual.startswith("learning.")
         }
-        # 14, not 16: the widened scan found 16; `bayesian_tracker.
-        # _normalizer` was pure duplicated cruft and was DELETED rather
-        # than allowlisted (own test class below), and
-        # `statistical_validation.save_validation` left the list the
-        # honest way -- a caller was wired (phase_analytics_service
-        # persists the report now) and the entry was deleted rather
-        # than kept as a vestige. An allowlist entry for a function
-        # that no longer exists hides the next death under a name
-        # that is already gone.
-        assert len(entries) == 14, (
+        # 13, not 16: the widened scan found 16. Three left the list.
+        # `bayesian_tracker._normalizer` was pure duplicated cruft and
+        # was DELETED rather than allowlisted (own test class below);
+        # `statistical_validation.save_validation` left the honest way
+        # -- a caller was wired (phase_analytics_service persists the
+        # report now) -- and so did `meta_labeling.meta_ship_status` on
+        # 2026-10-13, when learning/model_trainer.py started consulting
+        # it. In each case the entry was deleted rather than kept as a
+        # vestige: an allowlist entry for a function that no longer
+        # exists (or is called again) hides the next death under a name
+        # that is already spoken for.
+        assert len(entries) == 13, (
             f"expected the reviewed learning/ set, found {len(entries)}"
         )
         orphaned = [
@@ -173,7 +175,8 @@ class TestTheAllowlistIsReviewed:
             "the orphaned set is the one an owner may delete; keep it "
             "identifiable so it does not quietly become the other kind"
         )
-        assert len(unwired) == 10
+        # 9: meta_ship_status was the tenth, wired on 2026-10-13.
+        assert len(unwired) == 9
         assert not set(orphaned) & set(unwired)
         assert (
             "learning.statistical_validation.save_validation"

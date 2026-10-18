@@ -3,7 +3,6 @@ from PySide6.QtWidgets import QHBoxLayout
 from PySide6.QtWidgets import QVBoxLayout
 
 from app.widgets.market.chart_widget import ChartWidget
-from app.widgets.market.orderbook_widget import OrderBookWidget
 from app.widgets.market.watchlist_widget import WatchlistWidget
 from app.widgets.market.trades_widget import TradesWidget
 

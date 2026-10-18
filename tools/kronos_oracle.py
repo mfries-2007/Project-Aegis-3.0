@@ -156,7 +156,7 @@ def run_oracle(
                     verbose=False,
                 )
                 close_paths.append(pred["close"].astype(float))
-        except Exception as error:  # noqa: BLE001 - record, keep walking
+        except Exception:  # noqa: BLE001 - record, keep walking
             return None
         path_df = pd.concat(close_paths, axis=1)
         realized_close = [float(c["close"]) for c in realized]

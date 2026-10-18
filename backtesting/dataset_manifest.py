@@ -69,3 +69,57 @@ def build_dataset_manifest(
     }
     manifest["manifest_hash"] = _json_hash(manifest)
     return manifest
+
+
+def dataset_identity(data) -> dict | None:
+    """The candle set recorded in an export, or None when it was not recorded.
+
+    `code_fingerprint` answers "which code produced this number?". This is
+    the other half of the same question -- WHICH INPUT -- and it is the half
+    that moves money silently: the 2026-10-13 XRP 30d re-run moved every
+    figure (+12.6% expectancy) with the candle file while the code stood
+    still, so a comparison that pins only the source hash blames the wrong
+    cause.
+
+    Returns None -- not an empty identity -- for an export that carries no
+    `dataset_manifest`, because "no input recorded" and "an input whose hash
+    is unknown" are the same failure and neither may read as comparable.
+    """
+    if not isinstance(data, dict):
+        return None
+    manifest = data.get("dataset_manifest")
+    if not isinstance(manifest, dict):
+        return None
+    candle_hash = manifest.get("candle_hash")
+    if not candle_hash:
+        return None
+    return {
+        "candle_hash": candle_hash,
+        "source_hash": manifest.get("source_hash"),
+        "source_path": manifest.get("source_path"),
+        "candle_count": manifest.get("candle_count"),
+        "manifest_hash": manifest.get("manifest_hash"),
+    }
+
+
+def compare_datasets(reference, other) -> str:
+    """Compare two dataset identities, the way compare_fingerprints does code.
+
+    Returns one of:
+      same-data          both read the same candles, so any difference
+                         between the exports belongs to the code
+      different-data     the candle hashes differ -- a different experiment,
+                         not a code change, and not comparable
+      unattributed-data  at least one side has no recorded input, so the
+                         comparison is UNKNOWN rather than equal
+
+    A differing `source_hash` with an equal `candle_hash` stays `same-data`:
+    the parsed candles are identical, which is what the numbers were
+    computed from, so the re-exported file bytes are not a different
+    experiment.
+    """
+    if not reference or not other:
+        return "unattributed-data"
+    if reference.get("candle_hash") != other.get("candle_hash"):
+        return "different-data"
+    return "same-data"

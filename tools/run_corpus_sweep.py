@@ -37,7 +37,7 @@ import sys
 import time
 
 RESEARCH_DIR = os.path.join("data", "research")
-SYMBOLS = ("BTCUSD", "ETHUSD", "SOLUSD", "DOGEUSD")
+SYMBOLS = ("BTCUSD", "ETHUSD", "SOLUSD", "DOGEUSD", "XRPUSD")
 MODES = ("SWING", "SCALP")
 
 # Existing corpora must not be destroyed by this sweep.

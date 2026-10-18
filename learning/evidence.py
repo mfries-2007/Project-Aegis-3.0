@@ -18,13 +18,14 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+from config.win_rate_policy import VALIDATION_GATE_WIN_RATE
 from core.paths import DATA_DIR
 from learning import trial_accounting
 
 EVIDENCE_PATH = DATA_DIR / "learning" / "evidence.json"
 
 MINIMUM_TRADES = 50
-TARGET_WIN_RATE = 80.0
+TARGET_WIN_RATE = VALIDATION_GATE_WIN_RATE
 
 # Kept explicit and named because TARGET_WIN_RATE is NOT the bar any
 # longer. It is the raw win rate a group must clear; on top of that the

@@ -126,7 +126,7 @@ class ActiveWalletService:
     # Configuration
     # ------------------------------------------------------------------
 
-    def set_allocation(self, fraction=None, amount=None, label=None, 
+    def set_allocation(self, fraction=None, amount=None, label=None,
                        reconfirm_tolerance=None, loss_threshold=None):
         """Set the allocation. At least one of fraction/amount is required.
 
@@ -278,9 +278,6 @@ class ActiveWalletService:
         self._baseline = baseline
         self._save_baseline()
         return baseline
-
-    def config(self):
-        return self._config
 
     # ------------------------------------------------------------------
     # Baseline persistence (staleness model)

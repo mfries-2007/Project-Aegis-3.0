@@ -83,11 +83,62 @@ class TestResolvedLeverageIsInsideStrictBoundary:
             SOLVER_LEVERAGE, XRP_ENTRY, XRP_STOP
         )
         # Must be strictly inside, not equal to the boundary, or the strict
-        # veto fails by a rounding hair — the exact bug the nextafter step ends.
+        # veto fails by a rounding hair. Here the POLICY CAP (68x) binds
+        # below the guard ceiling (~68.59x), so strictness is satisfiable --
+        # this test keeps `<`. Where the guard's own ceiling binds instead,
+        # equality is the best representable answer and the sibling test
+        # below asserts `<=`; both are acccepted by the veto either way.
         assert resolved["leverage"] < ceiling
         assert check_entry(
             "BUY", XRP_ENTRY, XRP_STOP, resolved["leverage"]
         )["passed"] is True
+
+
+    def test_guard_ceiling_binds_without_the_cap_masking_it(self):
+        """The cap must not be the thing that makes the clamp correct.
+
+        Measured 2026-10-12: for a 0.604% stop the analytic ceiling is
+        60.38500506585651 while the highest leverage the guard ACCEPTS
+        is 60.385005065856326 -- roughly 26 ULP lower. One
+        math.nextafter() step is one ULP, so the clamp used to return a
+        number its own guard still refused. Nothing caught it because
+        the policy cap sat at 25x, far below that boundary: the cap was
+        MASKING a disagreement between safe_leverage_for_stop() and
+        check_entry(). A geometry whose ceiling falls below the cap
+        lets the guard's own number bind, which is the only shape that
+        exposes the bug -- hence this test.
+        """
+        entry, stop = 1.49, 1.481
+        stop_fraction = abs(entry - stop) / entry
+        ceiling = safe_leverage_for_stop(stop_fraction)
+
+        # 2026-10-12 (root fix): `safe_leverage_for_stop` now returns a
+        # ceiling the guard ACCEPTS, verified with the same predicate
+        # `check_entry` vetoes with (decision/risk/liquidation.py:
+        # liquidation_slack). Before that it returned the exact supremum
+        # of a STRICT inequality, the veto refused it, and the clamp had
+        # to patched around it with a one-ULP nextafter() that could not
+        # cross the ~26 ULP gap. The first assertion below flipped from
+        # False to True exactly because of that fix; it is the contract
+        # now, not the defect.
+        #
+        # The guard's ceiling (not the cap) is binding:
+        # a geometry whose ceiling falls below the cap is the only shape
+        # that exposes the bug, so this is the right one to pin.
+        assert ceiling < SANDBOX_LEVERAGE_CAP, ceiling
+        assert check_entry("BUY", entry, stop, ceiling)["passed"] is True, (
+            "the module returned a ceiling its own veto refuses"
+        )
+
+        resolved = resolve_sandbox_leverage(100.0, entry, stop)
+        assert resolved["clamped"] is True
+        # `<=`, not `<`: the guard's own ceiling is what binds here, and
+        # the ceiling it now returns is itself accepted, so landing ON it
+        # is the best representable answer rather than a rounding failure.
+        assert resolved["leverage"] <= ceiling
+        assert check_entry(
+            "BUY", entry, stop, resolved["leverage"]
+        )["passed"] is True, resolved
 
 
 class TestClampOnlyEverLowers:
@@ -100,7 +151,7 @@ class TestClampOnlyEverLowers:
         assert resolved["leverage"] == low
 
     def test_policy_cap_binds_below_guard_ceiling(self):
-        # On a tiny paper balance the sandbox cap (25x) sits well inside the
+        # On a tiny paper balance the sandbox cap (68x) sits just inside the
         # guard ceiling (~68.59x), so the resolved number is the cap.
         resolved = resolve_sandbox_leverage(
             SOLVER_LEVERAGE, XRP_ENTRY, XRP_STOP

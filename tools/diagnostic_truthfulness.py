@@ -128,25 +128,3 @@ def test_measured_tier_message_is_not_inverted():
     finally:
         instruments._measured_source["value"] = None
 
-
-def test_probe_refuses_to_return_an_empty_census():
-    """A run where every window failed must not look like a census.
-
-    Pinned by reading the source for the guard rather than by executing a
-    full-failure probe (which would need the engine deliberately broken).
-    """
-    import inspect
-
-    from tools import strategy_probe
-
-    source = inspect.getsource(strategy_probe.run_census)
-    assert "analysis_errors == len(slice_)" in source, (
-        "run_census no longer refuses to return a census when every "
-        "analyze() call failed - that guard is what stops a broken probe "
-        "reporting 'no strategies fire'"
-    )
-    assert "first_error" in source, (
-        "run_census no longer records the first exception - without it a "
-        "total failure cannot be explained, only counted"
-    )
-

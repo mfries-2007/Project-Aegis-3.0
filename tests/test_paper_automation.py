@@ -182,6 +182,66 @@ def test_loss_streak_guard_pauses_and_resets(tmp_path):
     assert not automation.entries_paused()
 
 
+def test_three_loss_halt_counts_unique_trades_only(tmp_path):
+    """One loss delivered three times is still ONE of the three lives.
+
+    2026-10-12: a single XRPUSD position was journaled twice (store ids
+    128/129, one signal id, one opened_at) and twice in the TradeLogger
+    feed. Counted per delivery, one loss trips a 3-loss stop.
+    """
+    service = make_service(tmp_path)
+    automation = PaperAutomation(service, max_consecutive_losses=3)
+
+    class TrackedPosition:
+        def __init__(self, pnl, position_id):
+            self.realized_pnl = pnl
+            self.metadata = {"source": "PAPER_SYSTEM"}
+            self.id = position_id
+
+    for _ in range(3):
+        automation.note_closed(TrackedPosition(-5, "a4f1c9"))
+    assert not automation.entries_paused()
+
+    # Two more REAL losses do trip it.
+    automation.note_closed(TrackedPosition(-5, "bb02e1"))
+    automation.note_closed(TrackedPosition(-5, "cc71d0"))
+    assert automation.entries_paused()
+
+
+def test_the_paper_streak_counts_trades_not_duplicate_closes(tmp_path):
+    """Duplicates interleaved with real losses must not short-circuit."""
+    service = make_service(tmp_path)
+    automation = PaperAutomation(service, max_consecutive_losses=3)
+
+    class TrackedPosition:
+        def __init__(self, pnl, position_id):
+            self.realized_pnl = pnl
+            self.metadata = {"source": "PAPER_SYSTEM"}
+            self.id = position_id
+
+    automation.note_closed(TrackedPosition(-5, "t1"))
+    automation.note_closed(TrackedPosition(-5, "t1"))
+    automation.note_closed(TrackedPosition(-5, "t2"))
+    assert not automation.entries_paused()
+    automation.note_closed(TrackedPosition(-5, "t3"))
+    assert automation.entries_paused()
+
+
+def test_an_untracked_close_is_still_counted_every_time(tmp_path):
+    """A stub with no id keeps the previous behaviour."""
+    service = make_service(tmp_path)
+    automation = PaperAutomation(service, max_consecutive_losses=3)
+
+    class StubPosition:
+        def __init__(self, pnl):
+            self.realized_pnl = pnl
+            self.metadata = {"source": "PAPER_SYSTEM"}
+
+    for _ in range(3):
+        automation.note_closed(StubPosition(-5))
+    assert automation.entries_paused()
+
+
 def test_manage_applies_break_even_and_partial(tmp_path):
     service = make_service(tmp_path)
     automation = PaperAutomation(service)

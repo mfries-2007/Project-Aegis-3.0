@@ -188,14 +188,24 @@ class PaperTradingService:
             except Exception as error:  # never break trading on a listener
                 print("[PAPER CLOSE LISTENER]", error)
 
-    def set_automation(self, enabled: bool) -> None:
-        """Enable/disable deterministic paper automation (default off)."""
+    def set_automation(self, enabled: bool, loss_provider=None) -> None:
+        """Enable/disable deterministic paper automation (default off).
+
+        loss_provider: optional object with record_loss()/record_win() shape
+        (e.g. a RiskGate AccountStateProvider or a demo-side loss tracker).
+        When wired, PAPER_SYSTEM close outcomes are reflected into this
+        external loss counter, so the 3-loss halt the operator asked for can
+        fire from the demo close path rather than only from the internal paper
+        automation streak.
+        """
         from paper_trading.automation import PaperAutomation
 
         if enabled and self._automation is None:
             self._automation = PaperAutomation(self)
             self.add_close_listener(self._automation.note_closed)
         self._automation_enabled = bool(enabled)
+        if loss_provider is not None and self._automation is not None:
+            self._automation._external_loss_provider = loss_provider
 
     def automation_enabled(self) -> bool:
         return self._automation_enabled

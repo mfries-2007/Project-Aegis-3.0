@@ -2,7 +2,7 @@
 Feed historical backtest trades through the validation pipeline.
 
     python tools/feed_backtests_to_validation.py
-    python tools/feed_backtests_to_validation.py --min-win-rate 80
+    python tools/feed_backtests_to_validation.py --min-win-rate 70
     python tools/feed_backtests_to_validation.py --json
 
 REAL-MONEY-READINESS STEP 1
@@ -41,11 +41,14 @@ capital is Step 3/4: PROOF THAT A SETUP WORKS OUT OF SAMPLE. This tool
 produces that proof, or its honest absence.
 
 And it will report that absence. The roadmap's success criterion -- "at
-least one setup achieves >=80% win rate out of sample" -- is a target,
-not a result. On the corpus as it stands the strategies run roughly 30%
-win rate, so this prints that plainly instead of hunting for a framing
-that makes it look close. A validation pipeline that could only ever
-say yes is not a validation pipeline.
+least one setup achieves >=80% win rate out of sample" -- was a target,
+not a result, and P0-2 has since replaced it: the approval bar is now a
+composite (nominal win rate, 95% Wilson lower bound, net expectancy,
+profit factor, drawdown as a percentage of notional), because a headline
+win rate over a short sample is not evidence. On the corpus as it stands
+the strategies run roughly 30% win rate, so this prints that plainly
+instead of hunting for a framing that makes it look close. A validation
+pipeline that could only ever say yes is not a validation pipeline.
 """
 
 from __future__ import annotations
@@ -121,7 +124,7 @@ def collect_records(directory=None, include_empty=True):
     return records, empty, problems
 
 
-def _oos_scorecard(report):
+def _oos_scorecard(report, nominal_win_rate=None):
     """Scorecard built from each group's OUT-OF-SAMPLE half.
 
     `generate_strategy_scorecard` reads `report["groups"][k]["metrics"]`,
@@ -137,6 +140,18 @@ def _oos_scorecard(report):
     scores. `validated` means the OOS half actually produced trades --
     a group whose OOS slice is empty is NOT validated, it is unmeasured.
     """
+    # Imported here, like the pipeline below: a missing optional
+    # dependency must surface as this tool's own error, not an import
+    # crash at module load.
+    from backtesting.strategy_validator import effective_win_rate_bar
+    from backtesting.validation_pipeline import P0_2_NOMINAL_WIN_RATE
+
+    nominal = (
+        P0_2_NOMINAL_WIN_RATE
+        if nominal_win_rate is None
+        else float(nominal_win_rate)
+    )
+
     scorecard = []
     for key, halves in (report or {}).items():
         if not isinstance(halves, dict):
@@ -153,10 +168,17 @@ def _oos_scorecard(report):
                 .get("trades") or 0
             ),
             "win_rate": win_rate,
+            # The bar for THIS n, not the flat nominal: the nominal floor
+            # is the lower of the two terms for any sample under ~100
+            # trades, so printing it alone understates the requirement.
+            "win_rate_bar": effective_win_rate_bar(trades, nominal),
             "avg_r_multiple": float(metrics.get("avg_r_multiple") or 0.0),
             "profit_factor": float(metrics.get("profit_factor") or 0.0),
             "expectancy": float(metrics.get("expectancy") or 0.0),
             "max_drawdown": float(metrics.get("max_drawdown") or 0.0),
+            "max_drawdown_pct": float(
+                metrics.get("max_drawdown_pct") or 0.0
+            ),
             "validated": bool(trades > 0),
             "consistent": bool(halves.get("consistent")),
         })
@@ -166,6 +188,10 @@ def _oos_scorecard(report):
     return scorecard
 
 
+# P0-2: the nominal term of the approval bar. 80 is the gate's own
+# number, which P0_2_NOMINAL_WIN_RATE and build_aegis_thresholds now
+# derive from rather than repeat; test_tool_default_matches_the_policy
+# fails if this default ever drifts from it.
 def run_validation(records, min_win_rate=80.0, train_ratio=0.7):
     """The pipeline proper.
 
@@ -193,7 +219,7 @@ def run_validation(records, min_win_rate=80.0, train_ratio=0.7):
             "filtered out before scoring. This is a mapping fault, not "
             "a result; check that records carry exit_price > 0."
         )
-    scorecard = _oos_scorecard(report)
+    scorecard = _oos_scorecard(report, nominal_win_rate=min_win_rate)
     approved = filter_approved_setups(
         scorecard, min_win_rate=min_win_rate,
     )
@@ -216,14 +242,28 @@ def render(records, empty, problems, report, scorecard, approved,
     lines.append("OUT-OF-SAMPLE RESULT BY SETUP (the half not fitted on)")
     lines.append("-" * 74)
     lines.append(
-        f"  {'setup':30s} {'OOS n':>6s} {'IS n':>6s} {'win%':>7s} {'exp':>8s}"
+        f"  {'setup':30s} {'OOS n':>6s} {'IS n':>6s} {'win%':>7s}"
+        f" {'bar%':>6s} {'binds':>7s} {'exp':>8s}"
     )
     for entry in (scorecard or [])[:18]:
+        bar = entry.get("win_rate_bar") or {}
+        bar_pct = bar.get("binding_pct")
+        bar_text = f"{bar_pct:>6.1f}" if bar_pct is not None else "     -"
+        binds_text = str(bar.get("binding") or "-")
         lines.append(
             f"  {str(entry['setup'])[:30]:30s} "
             f"{entry['trades']:>6d} {entry['in_sample_trades']:>6d} "
-            f"{entry['win_rate']:>6.1f}% {entry['expectancy']:>8.4f}"
+            f"{entry['win_rate']:>6.1f}% {bar_text} {binds_text:>7s} "
+            f"{entry['expectancy']:>8.4f}"
         )
+    lines.append(
+        f"  bar% is the win-rate term for THAT sample: the higher of"
+        f" the {min_win_rate:.0f}% nominal"
+    )
+    lines.append(
+        "  floor and the rate the 95% Wilson floor needs at that n;"
+        " 'binds' names which one."
+    )
     measured = [e for e in (scorecard or []) if e["validated"]]
     lines.append("")
     lines.append(
@@ -233,7 +273,16 @@ def render(records, empty, problems, report, scorecard, approved,
     lines.append("")
 
     approved_list = approved or []
-    lines.append(f"APPROVED SETUPS (>= {min_win_rate:.0f}% out-of-sample win rate)")
+    lines.append(
+        "APPROVED SETUPS (P0-2: the bar% each setup must beat, plus"
+    )
+    lines.append(
+        "                 positive expectancy and profit factor >= 1.5, "
+        "drawdown <= 10%"
+    )
+    lines.append(
+        "                 of notional, and the group already validated)"
+    )
     lines.append("-" * 74)
     if approved_list:
         for item in approved_list:
@@ -255,7 +304,11 @@ def main(argv=None):
     parser.add_argument("--dir", help="directory of backtest exports")
     parser.add_argument(
         "--min-win-rate", type=float, default=80.0,
-        help="out-of-sample win rate needed to approve a setup",
+        help=(
+            "nominal out-of-sample win rate for the P0-2 bar; raising it "
+            "tightens the bar, it cannot relax the Wilson/expectancy/"
+            "profit-factor/drawdown terms"
+        ),
     )
     parser.add_argument("--train-ratio", type=float, default=0.7)
     parser.add_argument("--json", action="store_true")

@@ -23,7 +23,7 @@ class MarketStateService:
         print("=" * 60)
         print("MARKET STATE SYMBOL :", symbol)
         print("=" * 60)
-        
+
         candles = self.candles.history(
             symbol,
             "1m",
@@ -31,9 +31,9 @@ class MarketStateService:
             end,
         )
 
-       
 
-        
+
+
 
         if not candles:
 

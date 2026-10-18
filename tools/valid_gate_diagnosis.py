@@ -48,6 +48,7 @@ from config.strategy_config import (
     normalize_symbol,
 )
 from strategy.strategy_engine import StrategyEngine
+from tools import diagnosis_context
 
 
 BUCKETS = (
@@ -114,6 +115,12 @@ def main():
     candles = candles[-args.candles:]
 
     analysis_service = AnalysisService()
+
+    # PRODUCTION PARITY (2026-10-17): the real callers pass
+    # higher_timeframes and this tool did not, which pinned MTF
+    # false on every tick and dropped the composite's 5% MTF
+    # weight. tools/diagnosis_context.py carries the measurement.
+    archives = diagnosis_context.load_archives(CandleService(), symbol)
     strategy_engine = StrategyEngine()
     config = get_symbol_config(symbol)
     enabled = list(config.get("enabled") or [])
@@ -135,6 +142,10 @@ def main():
         window = candles[max(0, index + 1 - 1500) : index + 1]
         if len(window) < 100:
             continue
+        higher = diagnosis_context.summaries(
+            analysis_service, symbol, archives,
+            int(window[-1].get("time") or 0),
+        )
         try:
             bundle = analysis_service.analyze(
                 window,
@@ -143,6 +154,7 @@ def main():
                 trade_mode=args.mode,
                 backtest=True,
                 timeframe="1m",
+                higher_timeframes=higher,
             )
         except Exception as error:  # noqa: BLE001 - diagnosis, not trading
             counts["analysis_error"] += 1
@@ -214,7 +226,7 @@ def main():
     print("ROSTER STATE")
     print(f"  enabled           {len(enabled)}")
     print(f"  {args.mode}-disabled {len(mode_disabled)}")
-    print(f"  surviving         {len(enabled) - len(mode_disabled)}")
+    print(f"  surviving         {len(set(enabled) - mode_disabled)}")
     if not (enabled and set(enabled) - mode_disabled):
         print("  *** THE MODE IS FULLY DISABLED — every strategy is "
               "mode-disabled. ***")

@@ -281,18 +281,66 @@ jobs:
       - name: No module-level function is dead outside tests
         run: python -X utf8 tools/dead_code_audit.py
 
+      # Static quality gates.
+      #
+      # Ruff runs twice on purpose. The BLOCKING selection is the class that
+      # is a bug rather than a style opinion: a file that will not parse (E9),
+      # an undefined name (F821 -- a NameError waiting for its first caller),
+      # a redefinition that silently shadows the first definition (F811), and
+      # an unused import (F401). Measured 2026-10-14, app/ and tools/ held 7 of
+      # those and every one was real: a stray `it(main())` tail in
+      # tools/run_corpus_sweep.py that made the driver unimportable on import,
+      # an undefined `reasons` and an undefined `tag` on the two error paths
+      # that reported them, and a duplicated test definition that meant the
+      # first copy never ran. Fixed here; this step keeps them fixed.
+      #
+      # The E/F/W BACKLOG is its own non-blocking step because it currently
+      # holds ~250 findings, almost all E501 line length across a 2.5k-file
+      # tree. Making that blocking on day one is how a gate gets muted, and a
+      # muted gate is worse than no gate. Clearing it is separate work with
+      # its own diff.
+      - name: "Run ruff (correctness: parse, undefined, shadow, unused)"
+        run: |
+          python -X utf8 -m ruff check \
+            --select=E9,F821,F811,F401 \
+            app/ tools/
+
+      - name: Run ruff (style backlog, non-blocking)
+        continue-on-error: true
+        run: |
+          python -X utf8 -m ruff check --select=E,F,W app/ tools/ || true
+          python -X utf8 -m ruff check --select=E,F,W \
+            --statistics app/ tools/
+
+      - name: Run secret scan (tools/secret_scan.py)
+        # Was an inline `python -c` that printed ::warning for any line
+        # containing both "key" and "secret" and then exited 0 whatever it
+        # found -- 80 matches, 79 of them in vendored code that is not ours,
+        # and no way to fail. A check that cannot fail is not a gate.
+        # tools/secret_scan.py exits 1 on a credential-shaped literal, and a
+        # fixture that genuinely needs one says `# pragma: allowlist secret`
+        # on the line itself.
+        run: python -X utf8 tools/secret_scan.py
+
+      - name: Dependencies are pinned to the environment
+        # requirements.txt used `>=` minimums, so two installs of one commit
+        # could resolve to different libraries and nothing in the diff said
+        # so. Fails on any line that stops being an exact pin, and on a pin
+        # the running environment does not match.
+        run: python -X utf8 tools/requirements_pinned.py
+
       # A human-triggered halt is the backstop for everything the machine
       # cannot detect. It must never re-arm itself, so a green build here
       # also means "no code deletes the kill-switch file".
       #
       # Deliberately NOT a heredoc with a command substitution and a
-      # backslash continuation. That shape needs the line endings to be
-      # LF to parse, and this repo has no .gitattributes: on a CRLF
-      # checkout the continuation is not a continuation, the loop reads a
-      # stray line, and the step reports an error against an EMPTY
-      # filename. A safety gate that cries wolf on a clean tree gets
-      # muted, and a muted gate is worse than no gate. Capture, test,
-      # print -- no continuations, nothing to misparse.
+      # backslash continuation. That shape needs the line endings to be LF
+      # to parse, and this repo has no .gitattributes: on a CRLF checkout
+      # the continuation is not a continuation, the loop reads a stray line,
+      # and the step reports an error against an EMPTY filename. A safety
+      # gate that cries wolf on a clean tree gets muted, and a muted gate is
+      # worse than no gate. Capture, test, print -- no continuations,
+      # nothing to misparse.
       - name: No code auto-clears the kill switch
         run: |
           offenders=$(grep -rn "KILL_SWITCH" --include=*.py . | grep -E "unlink|os\.remove|rmtree" || true)

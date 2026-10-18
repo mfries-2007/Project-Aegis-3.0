@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import sys
 import time
 from datetime import datetime, timezone
@@ -152,7 +151,6 @@ def _span_loss(logits, targets, span_from: int):
     training on them would adapt the model to denoising history, not
     to forecasting, which is what the oracle measures.
     """
-    import torch
     import torch.nn.functional as F
 
     per_pos = F.cross_entropy(
@@ -195,8 +193,7 @@ def main(argv=None):
 
     threads = args.threads or max(2, (os.cpu_count() or 4) - 1)
     torch.set_num_threads(threads)
-    import pandas as pd
-    from model import Kronos, KronosPredictor, KronosTokenizer
+    from model import Kronos, KronosTokenizer
 
     t0 = time.time()
     tokenizer = KronosTokenizer.from_pretrained(str(HF_TOKENIZER))
@@ -225,7 +222,6 @@ def main(argv=None):
         opt, T_max=args.epochs * max(1, len(train_pairs) // args.batch)
     )
 
-    import torch.nn.functional as F
 
     model.train()
     step = 0

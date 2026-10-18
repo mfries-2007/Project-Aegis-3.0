@@ -176,7 +176,7 @@ def report_conformal(rows):
     print(f"conformal q = {result['q']:.4f}")
     print(f"empirical coverage (after):  {measured['coverage']:.3f} "
           f"+/- {measured['stderr']:.3f} on n={measured['n']}")
-    print(f"target: 0.900")
+    print("target: 0.900")
 
 
 def diagnose_threshold(rows):

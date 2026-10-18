@@ -85,7 +85,7 @@ def main():
         print(f"{symbol:9s} {size:10.4f} {price:12.6f} "
               f"{notional:16,.2f} {max_leverage:11.1f}x")
 
-    print(f"\nACCOUNT SIZE NEEDED FOR EXACTLY ONE LOT, BY LEVERAGE")
+    print("\nACCOUNT SIZE NEEDED FOR EXACTLY ONE LOT, BY LEVERAGE")
     print("-" * 78)
     print("This is the number that decides feasibility. It is the account")
     print("balance needed so that one lot sits inside balance x leverage.")
@@ -137,7 +137,7 @@ def main():
         # Demonstrate the actual function rather than asserting it.
         quantity = round(ACCOUNT_USD * 10 / price, 8)
         rounded = round_quantity_to_lots("BTCUSD", quantity)
-        print(f"\n  verified against the real function:")
+        print("\n  verified against the real function:")
         print(f"    raw quantity ${ACCOUNT_USD:.2f} x 10 / ${price:,.2f} "
               f"= {quantity:.8f} BTC")
         print(f"    round_quantity_to_lots -> {rounded:.8f} BTC")

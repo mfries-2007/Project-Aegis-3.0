@@ -3,7 +3,7 @@
 Reads closed trade records from the JournalEngine or PaperTradeStorage,
 normalizes them into the format expected by strategy_validator, computes
 R-multiple / MFE / MAE enriched metrics, and produces a consolidated
-validation report with an 80% win-rate gate.
+validation report under the P0-2 risk-adjusted approval policy.
 
 No GUI interaction. Research-only, read-only operations.
 """
@@ -12,10 +12,58 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
 from backtesting.strategy_validator import (
+    WILSON_TARGET_LOWER_BOUND,
     ValidationThresholds,
+    effective_win_rate_bar,
     generate_validation_report,
     validate_with_oos,
+    wilson_lower_bound,
 )
+
+
+# ------------------------------------------------------------------
+# The approval bar, in one place
+# ------------------------------------------------------------------
+#
+# `build_aegis_thresholds()` holds the validity gate's numbers. These
+# are the approval bar's copy of the SAME policy, and the two are
+# kept equal on purpose: before P0-2 the gate asked for 80% while the
+# approval bar asked for something else, and a setup could be
+# 'validated' and 'not approved' at once with no way to read which
+# question was being answered. A change to either is a policy change
+# and belongs in one review, not two.
+# Borrowed from the gate's dataclass, not repeated: these two were
+# separate literals through the 65 -> 80 change, and the only thing
+# holding them together was the comment above. Now a change to either
+# is a change to both.
+P0_2_NOMINAL_WIN_RATE = ValidationThresholds.target_win_rate
+P0_2_MIN_TRADES = 30
+P0_2_MIN_PROFIT_FACTOR = 1.5
+P0_2_MAX_DRAWDOWN_PCT = 10.0
+
+
+def meets_p0_2_bar(entry: Dict[str, Any]) -> bool:
+    """The P0-2 risk-adjusted approval bar for one scorecard entry.
+
+    A nominal win rate alone approves nothing: the 95% Wilson lower
+    bound (from the same helper the validity gate calls), positive
+    net-of-cost expectancy, profit factor and drawdown percentage
+    must all hold, and the group must already be `validated`.
+    """
+    win_rate = float(entry.get("win_rate") or 0.0)
+    trades = int(entry.get("trades") or 0)
+    return (
+        win_rate >= P0_2_NOMINAL_WIN_RATE
+        and trades >= P0_2_MIN_TRADES
+        and wilson_lower_bound(win_rate, trades)
+        >= WILSON_TARGET_LOWER_BOUND
+        and float(entry.get("expectancy") or 0.0) > 0
+        and float(entry.get("profit_factor") or 0.0)
+        >= P0_2_MIN_PROFIT_FACTOR
+        and float(entry.get("max_drawdown_pct") or 0.0)
+        <= P0_2_MAX_DRAWDOWN_PCT
+        and bool(entry.get("validated", False))
+    )
 
 
 # ------------------------------------------------------------------
@@ -96,22 +144,28 @@ def _first_tp(record: Dict[str, Any]) -> float:
 # ------------------------------------------------------------------
 
 def build_aegis_thresholds(
-    target_win_rate: float = 80.0,
     **overrides: Any,
 ) -> ValidationThresholds:
-    """Create ValidationThresholds tuned for AEGIS 80% win-rate goal.
+    """Create P0-2 risk-adjusted ValidationThresholds.
+
+    Keeps the 80% win-rate rule as the NOMINAL floor and refuses to let
+    it be the whole bar: minimum sample size, Wilson/Agresti-Coull
+    confidence bounds on win rate, net-of-cost expectancy, profit factor
+    and maximum drawdown must hold as well. The disjoint-window
+    requirement from Gate 3 is enforced too.
 
     Args:
-        target_win_rate: Minimum acceptable win rate (default 80%).
         **overrides: Any ValidationThresholds field to override.
     """
     defaults = {
         "minimum_trades": 30,
-        "target_win_rate": target_win_rate,
-        "minimum_expectancy": 0.0,
-        "minimum_profit_factor": 1.5,
-        "max_consecutive_losses": 5,
-        "max_daily_risk_pct": 3.0,
+        "target_win_rate": P0_2_NOMINAL_WIN_RATE,  # the gate's own number
+        "minimum_n": 30,  # minimum trades for statistical significance
+        "wilson_z": 1.96,  # z-score for Wilson score interval (95% conf)
+        "minimum_expectancy_net": 0.0,  # expectancy net of fees/slippage
+        "minimum_profit_factor_net": 1.5,  # profit factor net of costs
+        "max_drawdown_pct": 10.0,  # max drawdown percentage tolerated
+        "disjoint_window_years": 1,  # minimum chronological span
         "fee_rate": 0.0005,
         "slippage_rate": 0.0002,
     }
@@ -224,7 +278,8 @@ def generate_strategy_scorecard(
     """Produce a ranked scorecard from a validation report.
 
     Each entry contains the group key, win rate, R-multiple, MFE/MAE ratio,
-    profit factor, and whether it passes the 80% win-rate gate.
+    profit factor, and whether it clears the P0-2 risk-adjusted bar
+    (`meets_p0_2_bar`). The nominal win rate on its own approves nothing.
 
     Args:
         report: Output from generate_validation_report.
@@ -237,10 +292,11 @@ def generate_strategy_scorecard(
 
     for key, result in groups.items():
         metrics = result.get("metrics", {})
-        scorecard.append({
+        win_rate = metrics.get("win_rate", 0.0)
+        entry = {
             "setup": key,
             "trades": metrics.get("trades", 0),
-            "win_rate": metrics.get("win_rate", 0.0),
+            "win_rate": win_rate,
             "avg_r_multiple": metrics.get("avg_r_multiple", 0.0),
             "avg_mfe": metrics.get("avg_mfe", 0.0),
             "avg_mae": metrics.get("avg_mae", 0.0),
@@ -248,9 +304,20 @@ def generate_strategy_scorecard(
             "profit_factor": metrics.get("profit_factor", 0.0),
             "expectancy": metrics.get("expectancy", 0.0),
             "max_drawdown": metrics.get("max_drawdown", 0.0),
+            "max_drawdown_pct": metrics.get("max_drawdown_pct", 0.0),
             "validated": result.get("validated", False),
-            "meets_80pct_winrate": metrics.get("win_rate", 0.0) >= 80.0,
-        })
+        }
+        # What the win-rate term actually demands for THIS sample size.
+        # Disclosure, not a new constraint: meets_p0_2_bar already applies
+        # both the nominal floor and the Wilson bound, which together are
+        # this number -- it was simply not visible in the report.
+        entry["effective_win_rate_bar"] = effective_win_rate_bar(
+            entry["trades"], P0_2_NOMINAL_WIN_RATE
+        )
+        # The bar is evaluated from the entry itself, so the scorecard
+        # and the filter cannot drift apart: one predicate, one answer.
+        entry["meets_p0_2_bar"] = meets_p0_2_bar(entry)
+        scorecard.append(entry)
 
     scorecard.sort(key=lambda x: (x["win_rate"], x["avg_r_multiple"]), reverse=True)
     return scorecard
@@ -258,17 +325,21 @@ def generate_strategy_scorecard(
 
 def filter_approved_setups(
     scorecard: List[Dict[str, Any]],
-    min_win_rate: float = 80.0,
-    min_trades: int = 30,
+    min_win_rate: float = P0_2_NOMINAL_WIN_RATE,
+    min_trades: int = P0_2_MIN_TRADES,
 ) -> List[Dict[str, Any]]:
-    """Return only setups meeting the AEGIS quality bar.
+    """Return only setups meeting the P0-2 risk-adjusted quality bar.
 
-    Filters for minimum 80% win rate and sufficient sample size.
-    These are the setups safe to trade live.
+    Delegates to `meets_p0_2_bar`, so this cannot disagree with the
+    scorecard's own verdict. The two arguments RAISE the nominal win
+    rate and the sample-size floor for a stricter caller; they do not
+    remove the Wilson bound, expectancy, profit-factor or drawdown
+    terms, because those are the terms that stop a small sample of
+    lucky wins from clearing the bar.
 
     Args:
         scorecard: Output from generate_strategy_scorecard.
-        min_win_rate: Minimum win rate threshold.
+        min_win_rate: Minimum nominal win rate threshold (raise only).
         min_trades: Minimum trade count for statistical significance.
 
     Returns:
@@ -276,7 +347,7 @@ def filter_approved_setups(
     """
     return [
         entry for entry in scorecard
-        if entry["win_rate"] >= min_win_rate
-        and entry["trades"] >= min_trades
-        and entry["validated"]
+        if float(entry.get("win_rate") or 0.0) >= min_win_rate
+        and int(entry.get("trades") or 0) >= min_trades
+        and meets_p0_2_bar(entry)
     ]

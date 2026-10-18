@@ -31,7 +31,7 @@ from decision.structure.liquidity_sweep import LiquiditySweep
 from decision.structure.premium_discount import PremiumDiscount
 from decision.structure.supply_demand import SupplyDemand
 
-from decision.structure.breakout_detector import BreakoutDetector 
+from decision.structure.breakout_detector import BreakoutDetector
 from app.services.symbol_service import symbol_service
 from decision.structure.range_detector import RangeDetector
 from operator import itemgetter

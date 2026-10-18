@@ -17,11 +17,13 @@ from dataclasses import dataclass
 
 from exchange.endpoints import BASE_URL as LIVE_BASE_URL
 
-TESTNET_BASE_URL = "https://cdn-ind.testnet.deltaex.org"
+# Policy lives in config.exec_policy so non-executing layers (decision,
+# health reports) can ask "is live allowed?" without importing the order
+# layer. Re-exported here so the live gate keeps ONE definition and every
+# existing `from execution.config import LIVE_ALLOWED` caller is unchanged.
+from config.exec_policy import LIVE_ALLOWED, requested_env
 
-# Phases.md gate: testnet first. This constant documents intent and
-# is read by tests; the safety gate below enforces it operationally.
-LIVE_ALLOWED = False
+TESTNET_BASE_URL = "https://cdn-ind.testnet.deltaex.org"
 
 ENV_VARS = {
     "testnet": ("DELTA_TESTNET_API_KEY", "DELTA_TESTNET_API_SECRET"),
@@ -49,10 +51,10 @@ class ExecutionConfigError(RuntimeError):
     """Raised when the execution environment cannot be resolved."""
 
 
-def requested_env():
-    """The AEGIS_EXEC_ENV value, lowercased; None when unset/empty."""
-    value = os.environ.get("AEGIS_EXEC_ENV", "").strip().lower()
-    return value or None
+# requested_env() is imported from config.exec_policy at the top of this
+# module and deliberately NOT redefined here. Two definitions of the live
+# gate is the failure mode this repo documents repeatedly ("two copies of
+# the buffer"): they agree until someone edits one.
 
 
 def resolve_environment(env=None):

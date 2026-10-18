@@ -483,6 +483,7 @@ class AutopilotRun:
         risk_state_path=None,
         feed_health=None,
         feed_health_path=None,
+        feed_collector=None,
     ):
         if mode not in MODES:
             raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
@@ -531,6 +532,22 @@ class AutopilotRun:
             from execution.feed_health import FeedHealth
 
             self._feed_health = FeedHealth(path=feed_health_path)
+
+        # The COLLECTION half of gate 0.7 (2026-10-15). The guard refuses
+        # a bar older than its budget, and the archive for a symbol
+        # nothing is continuously scanning only advanced on the hourly
+        # backfill -- so an allowlisted symbol was tradeable for about
+        # five minutes in sixty. This fetches it at the cadence the guard
+        # demands instead. See market_data/feed_collection.py.
+        #
+        # An injected collector wins, so a test can drive collection
+        # without a network or an archive.
+        if feed_collector is not None:
+            self._collector = feed_collector
+        else:
+            from market_data.feed_collection import FeedCollector
+
+            self._collector = FeedCollector()
 
     # -- policy ------------------------------------------------------
 
@@ -816,6 +833,15 @@ class AutopilotRun:
         except Exception:  # noqa: BLE001 - health never breaks a run
             pass
 
+        # Before any pair is analysed, close the gap between what the
+        # entry guard demands and where the archive actually is. A
+        # refusal below is then a verdict on real data rather than a side
+        # effect of which symbol the scanner happens to rotate.
+        try:
+            self._collect_for_decisions()
+        except Exception:  # noqa: BLE001 - collection never breaks a run
+            pass
+
         self.check_halt(balance=self._balance())
         if self._halted_reason:
             return {
@@ -959,8 +985,68 @@ class AutopilotRun:
             record["skipped"] = f"{self.mode} mode: no order placed"
         return record
 
+    def _collect_for_decisions(self):
+        """Fetch the roster's bars when the guard's budget requires it.
+
+        The budget is READ FROM THE GUARD rather than restated here, and
+        that is the whole coupling: the staleness contract and the
+        collection cadence are one fact seen twice, so a future change to
+        `max_stale_seconds` moves the collection with it, in the same
+        direction, with no second constant to forget. Two numbers in two
+        files is how the mismatch happened.
+        """
+        report = self._collector.refresh(
+            self.symbols,
+            max_age_seconds=self._feed_health.max_stale_seconds,
+        )
+        failed = sorted(
+            symbol for symbol, row in report.items()
+            if row.get("state") == "failed"
+        )
+        if failed:
+            # Not fatal, and deliberately not silent: the guard is about
+            # to refuse these on staleness, and an operator reading a
+            # refusal needs to know whether the feed or the collector
+            # failed to deliver.
+            print(
+                "[autopilot] candle collection failed for "
+                + ", ".join(failed)
+                + " -- entries will be refused on staleness if the "
+                "archive is also behind"
+            )
+        not_archived = sorted(
+            f"{symbol}:{resolution}"
+            for symbol, row in report.items()
+            for resolution, landed in (row.get("archived") or {}).items()
+            if not landed
+        )
+        if not_archived:
+            # "fetched" and "archived" are different facts (2026-10-16:
+            # PAXGUSD 1m returned 999 rows while the writer died on
+            # `database is locked`, and the archive stayed 3716 s old).
+            # The guard reads the returned rows, but every OTHER consumer
+            # reads the archive, so a fetch that never landed is as bad as
+            # a fetch that never happened and must be as visible here.
+            print(
+                "[autopilot] fetched but NOT archived: "
+                + ", ".join(not_archived)
+                + " -- archive did not advance; every other reader "
+                "still sees it stale"
+            )
+        return report
+
+    def _candles(self, symbol, resolution):
+        """The series to decide on: the archive plus this cycle's fetch.
+
+        Not the fetch alone -- the archive carries the deep history the
+        indicators warm up on. Not the archive alone -- that is the stale
+        series the guard refuses, and the reason the fetch happens.
+        """
+        archive = self._archive_candles(symbol, resolution)
+        return self._collector.rows_for(symbol, resolution, archive)
+
     @staticmethod
-    def _candles(symbol, resolution):
+    def _archive_candles(symbol, resolution):
         from market_data.candle_service import CandleService
 
         return CandleService().load(symbol=symbol, resolution=resolution) or []

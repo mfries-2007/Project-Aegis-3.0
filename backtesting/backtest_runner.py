@@ -56,10 +56,14 @@ class BacktestRunner:
     def __init__(
         self,
         analysis_service,
+        cost_model=None,
+        exit_policy=None,
     ):
 
         self.engine = BacktestEngine(
-            analysis_service
+            analysis_service,
+            cost_model=cost_model,
+            exit_policy=exit_policy,
         )
 
         self.strategy_performance = StrategyPerformance()

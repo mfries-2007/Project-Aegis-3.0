@@ -3,6 +3,7 @@
 from collections import defaultdict
 from typing import Dict, Iterable
 
+from config.win_rate_policy import PAPER_VALIDATION_WIN_RATE
 from paper_trading.metrics import calculate_metrics
 
 
@@ -10,7 +11,7 @@ def evaluate_strategies(
     trades: Iterable[Dict],
     contexts: Iterable[Dict],
     minimum_trades: int = 30,
-    target_win_rate: float = 75.0,
+    target_win_rate: float = PAPER_VALIDATION_WIN_RATE,
 ) -> Dict[str, Dict[str, object]]:
     """Evaluate closed trades by strategy and recorded market regime.
 

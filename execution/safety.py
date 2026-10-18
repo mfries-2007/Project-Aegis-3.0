@@ -22,6 +22,10 @@ EXECUTION_DIR = DATA_DIR / "execution"
 AUDIT_PATH = EXECUTION_DIR / "audit.jsonl"
 KILL_SWITCH_PATH = EXECUTION_DIR / "KILL_SWITCH"
 
+# Actions that take exposure OFF the book. The kill switch stops new risk
+# and must never stop these -- see check_order_allowed.
+CANCEL_ACTIONS = frozenset({"cancel_order", "cancel_all"})
+
 
 class ExecutionBlocked(RuntimeError):
     """Raised when an order attempt fails a safety gate."""
@@ -147,9 +151,21 @@ class ExecutionSafety:
         """
         Raise ExecutionBlocked unless an order action may proceed.
         Returns the audit context dict on success.
+
+        CANCELS are the one exemption from the kill-switch check. The
+        switch stops new risk; pulling an order off the venue is the
+        opposite, and the kill path itself needs it: the engage path
+        touches the file BEFORE it sweeps
+        (app/services/execution_safety_service._cancel_all_open_orders),
+        so gating cancels on that file made the sweep structurally
+        impossible. Measured 2026-10-16: engaging the switch left a live
+        resting order on the venue while the engage note read "cancel-all
+        sent for 0/6 symbol(s); FAILED 6: ... blocked (Kill switch
+        present)". The layer must still be ARMED: this exempts the
+        switch, not the arming rule.
         """
         context = dict(context or {})
-        if kill_switch_present():
+        if kill_switch_present() and str(action) not in CANCEL_ACTIONS:
             _audit(
                 {
                     "event": "BLOCKED_KILL_SWITCH",
@@ -162,6 +178,11 @@ class ExecutionSafety:
                 f"Kill switch present ({KILL_SWITCH_PATH}); "
                 f"{action} blocked."
             )
+        if kill_switch_present():
+            # Allowed on purpose, and recorded as such: the audit trail
+            # should say which action was let through while engaged and
+            # why, not look like an ordinary ALLOWED.
+            context["kill_switch"] = "present; cancel exempt"
         if not self._armed:
             _audit(
                 {

@@ -13,14 +13,15 @@ class TradeLogger:
 
     def __init__(self):
         self.manager = DataManager()
-        self._saved_signal_ids = self._load_saved_signal_ids()
+        self._saved_signal_ids = set()
+        self._signal_ids_stamp = None
 
     def save(self, trade):
         signal_id = trade.get("signal_id")
 
         if (
             not signal_id
-            or signal_id in self._saved_signal_ids
+            or signal_id in self._known_signal_ids()
             or trade.get("state") != "CLOSED"
             or trade.get("exit") is None
         ):
@@ -141,7 +142,38 @@ class TradeLogger:
             file.write(json.dumps(record) + "\n")
 
         self._saved_signal_ids.add(signal_id)
+        # Force a re-read next time: our own append changed the file.
+        self._signal_ids_stamp = None
         return record
+
+    def _known_signal_ids(self):
+        """Signal ids already on disk, refreshed when the file changes.
+
+        This replaces a construction-time snapshot, which was correct
+        only for one logger in one process: a trade closed once was
+        journaled twice because the second writer had never seen the
+        first writer's row. See the module note for the measured case.
+
+        mtime AND size key the cache, so a save that does not change
+        the file costs a stat() rather than a re-read, while an append
+        from any process invalidates it immediately.
+        """
+        path = self.manager.trade_file
+        try:
+            stat = path.stat()
+            stamp = (stat.st_mtime_ns, stat.st_size)
+        except OSError:
+            # No file yet: nothing has been written, so nothing can be a
+            # duplicate. The previous snapshot did the same.
+            self._saved_signal_ids = set()
+            self._signal_ids_stamp = None
+            return self._saved_signal_ids
+
+        if self._signal_ids_stamp != stamp:
+            self._saved_signal_ids = self._load_saved_signal_ids()
+            self._signal_ids_stamp = stamp
+
+        return self._saved_signal_ids
 
     def _load_saved_signal_ids(self):
         if not self.manager.trade_file.exists():

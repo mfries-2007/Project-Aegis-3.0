@@ -40,7 +40,6 @@ import argparse
 import glob
 import json
 import math
-import os
 from collections import defaultdict
 
 
@@ -310,11 +309,11 @@ def main(argv=None):
             # never do.
             hl, hs = geo.get("LONG", {}).get("hold_min"), geo.get("SHORT", {}).get("hold_min")
             ratio = f"{hs / hl:.2f}x ({hs / hl * 100 - 100:+.0f}%)" if hl else "n/a"
-            print(f"   VERDICT: shorts reach their target less than half as often as")
+            print("   VERDICT: shorts reach their target less than half as often as")
             print(f"            longs ({tp_s / ts * 100:.1f}% vs {tp_l / tl * 100:.1f}%) while")
             print(f"            holding {ratio} longer. The short target is placed")
-            print(f"            beyond where price actually goes -- a REACHABILITY problem,")
-            print(f"            not a sign inversion.")
+            print("            beyond where price actually goes -- a REACHABILITY problem,")
+            print("            not a sign inversion.")
 
     # ---------- 3c. SIDE-SIGN CORRECTNESS ------------------------------
     #

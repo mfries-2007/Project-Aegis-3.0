@@ -30,12 +30,13 @@ import math
 from datetime import datetime, timezone
 from pathlib import Path
 
+from config.win_rate_policy import PAPER_VALIDATION_WIN_RATE
 from core.paths import DATA_DIR
 
 EVIDENCE_PATH = DATA_DIR / "learning" / "statistical_validation.json"
 
 MINIMUM_SAMPLE = 30
-TARGET_WIN_RATE = 75.0
+TARGET_WIN_RATE = PAPER_VALIDATION_WIN_RATE
 CONFIDENCE_Z = 1.96          # 95% two-sided normal quantile
 CHANCE_FLOOR = 55.0          # OOS accuracy must clear this to count
 MIN_OOS_FOLDS = 2

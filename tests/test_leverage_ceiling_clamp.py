@@ -205,7 +205,7 @@ def test_the_clamped_leverage_equals_the_modules_own_ceiling():
     The assertion is on the ENGINE's output (spied at the candidate
     call), not on the candidate's final liquidation_leverage: on the
     sandbox path the candidate layer applies its own documented
-    policy cap (decision/execution/sandbox_leverage.py, 25x) on top,
+    policy cap (decision/execution/sandbox_leverage.py, 68x) on top,
     which only ever lowers further.
     """
     engine = DecisionEngine()

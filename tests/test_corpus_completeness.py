@@ -59,6 +59,14 @@ def _audit(directory, **kwargs):
     return cc.audit(directory, **kwargs)
 
 
+def _thin_strategies(result, symbol, mode):
+    cell = next(
+        c for c in result["cells"]
+        if c["symbol"] == symbol and c["mode"] == mode
+    )
+    return cell["thin_strategies"]
+
+
 # -------------------------------------------------
 # Healthy
 # -------------------------------------------------
@@ -129,35 +137,47 @@ def MISSING_OK(cell):
 # -------------------------------------------------
 
 class TestThinStrategies:
-    def test_healthy_cell_with_one_thin_strategy_is_not_healthy(
-        self, corpus
-    ):
-        """THE point of the sub-cell view. 400 rows in the cell, and one
-        strategy has one of them. Aggregate row count hides this
-        completely, and the aggregate is what a model is starved by."""
+    def test_healthy_cell_with_one_thin_strategy_is_reported(self, corpus):
+        """THE point of the sub-cell view. 600 rows in the cell and one
+        strategy has one of them: the aggregate hides it completely, and
+        the aggregate is what a model is starved by.
+
+        Reported, not gate-failing. The gate answers one question -- did
+        the sweep cover the grid? -- and a thin strategy inside a covered
+        cell is a different claim: that this cell cannot yet train a
+        model on that strategy. Folding the two together made a fully
+        swept grid exit 1.
+        """
         rows = _rows(600, "S1") + _rows(1, "S2")
         _write(corpus, "AAAUSD", "SWING", rows)
         result = _audit(corpus)
 
-        cell = next(
-            c for c in result["cells"]
-            if c["symbol"] == "AAAUSD" and c["mode"] == "SWING"
-        )
-        assert cell["rows"] == 601, "the cell total looks perfectly healthy"
-        assert [t["strategy"] for t in cell["thin_strategies"]] == ["S2"]
-        assert cell["thin_strategies"][0]["rows"] == 1
-        assert result["clean"] is False
-        assert any("THIN STRATEGY" in p for p in result["problems"])
+        assert _thin_strategies(result, "AAAUSD", "SWING") == [
+            {"strategy": "S2", "rows": 1}
+        ]
+        # Visible without reading the JSON: named in the text report, in
+        # its own section, with the reason it is not a failure.
+        text = cc.render(result)
+        assert "THIN STRATEGY SUB-CELLS (1)" in text
+        assert "S2" in text
+        # Coverage is complete, so the gate passes.
+        assert result["clean"] is True
+        assert result["problems"] == []
 
-    def test_min_rows_per_strategy_is_configurable(self, corpus):
+    def test_min_rows_per_strategy_moves_only_the_sub_cell_report(self, corpus):
         rows = _rows(600, "S1") + _rows(10, "S2")
         _write(corpus, "AAAUSD", "SWING", rows)
-        assert _audit(corpus)["clean"] is False
-        # Lower the bar below 10 and it passes: the threshold is policy,
-        # and a tool whose thresholds cannot be moved reports the
-        # tool's opinion rather than the corpus's state.
+        strict = _audit(corpus, min_rows_per_strategy=30)
+        assert [
+            t["rows"]
+            for t in _thin_strategies(strict, "AAAUSD", "SWING")
+        ] == [10]
+        assert strict["clean"] is True
+        # Lower the bar below 10 and the sub-cell stops being thin: the
+        # threshold is policy, and a tool whose thresholds cannot be moved
+        # reports the tool's opinion rather than the corpus's state.
         relaxed = _audit(corpus, min_rows_per_strategy=5)
-        assert not any("THIN STRATEGY" in p for p in relaxed["problems"])
+        assert _thin_strategies(relaxed, "AAAUSD", "SWING") == []
 
     def test_two_strategies_at_the_boundary_pass(self, corpus):
         rows = _rows(600, "S1") + _rows(30, "S2")

@@ -95,7 +95,6 @@ def main():
     # ---------------- arming + manager (the real demo path) ---------
 
     from execution.order_manager import OrderManager
-    from execution.safety import ExecutionSafety
     from app.services.execution_safety_service import execution_safety_service
 
     if not os.environ.get("AEGIS_EXEC_ARMED") == "1":

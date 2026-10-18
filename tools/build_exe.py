@@ -57,7 +57,6 @@ def build() -> int:
 def deploy_to_root() -> int:
     """Copy AEGIS.exe and the _internal folder into the project root."""
 
-    import os
 
     internal_src = APP_DIR / "_internal"
     exe_target = ROOT / "AEGIS.exe"

@@ -25,7 +25,6 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from config.instruments import get_spec
 from decision.risk.fee_wall import min_stop_fraction
 from strategy.registry import classes_for_symbol
 
@@ -49,7 +48,6 @@ def wall_clears(entry: float, stop: float) -> bool:
 # Analysis + evaluate pipeline (shared helpers, same path the engine uses).
 # ---------------------------------------------------------------------------
 
-from strategy.helpers import safe_dict
 
 
 # ---------------------------------------------------------------------------
@@ -527,7 +525,6 @@ def print_multi_candle_report(
     strategies fire oftern AND clear the wall, which only fire in narrow
     conditions, and which never fire.
     """
-    from collections import defaultdict
 
     print("=" * 110)
     print(title)

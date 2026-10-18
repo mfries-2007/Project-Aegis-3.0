@@ -439,16 +439,26 @@ class TestInARealSubprocess:
         assert "max_notional" in proc.stdout
 
 class TestKillSwitchChecks:
-    def test_every_order_path_is_blocked_while_engaged(self):
+    def test_every_place_path_is_blocked_and_the_sweep_survives(self):
+        """The switch stops NEW risk; cancelling REMOVES it, and the
+        sweep has to be able to run. Measured on the venue 2026-10-16:
+        the engage path writes the file before it sweeps, so a blocked
+        cancel made the sweep impossible and left a resting order live
+        while the note claimed the sweep had been sent."""
         result = audit_mod.check_kill_switch_blocks_every_path()
         assert result["problems"] == []
         for name in ("place_limit_order", "place_market_order",
-                     "place_bracket_order", "close_position_market",
-                     "cancel_order", "cancel_all"):
+                     "place_bracket_order", "close_position_market"):
             info = result["entry_points"][name]
             assert info["blocked"] is True, (
                 f"{name} was not blocked by the kill switch: "
                 f"{info['reason'][:80]}"
+            )
+        for name in ("cancel_order", "cancel_all"):
+            info = result["entry_points"][name]
+            assert info["blocked"] is False, (
+                f"{name} was refused by the kill switch, so the sweep "
+                f"cannot run: {info['reason'][:120]}"
             )
 
     def test_the_probes_never_reach_the_network(self):

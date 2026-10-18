@@ -1417,13 +1417,30 @@ class BacktestEngine:
                     # ---------------------------------------------
 
                     if research is not None:
-                        research.record(
+                        research.capture(
                             symbol=symbol,
                             trade_mode=trade_mode,
-                            candle_time=current_candle["time"],
-                            decision=decision,
-                            lots=lots,
-                            lot_size=lot_size,
+                            price=entry,
+                            side=side,
+                            strategy=decision.get("strategy"),
+                            confidence=decision.get("confidence"),
+                            structural_sl=stop_loss,
+                            structural_tp=take_profit,
+                            stop_fraction=(
+                                abs(entry - float(stop_loss)) / entry
+                                if entry
+                                else 0.0
+                            ),
+                            tp_fraction=(
+                                abs(float(take_profit) - float(stop_loss))
+                                / float(stop_loss)
+                                if stop_loss
+                                else 0.0
+                            ),
+                            fee_wall_ok=True,
+                            tp_floor_ok=True,
+                            structural_ok=True,
+                            time=current_candle["time"],
                         )
                         continue
 

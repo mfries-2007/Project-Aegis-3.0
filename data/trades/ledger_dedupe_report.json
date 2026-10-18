@@ -1,0 +1,9 @@
+{
+  "generated_at": "2026-10-13T08:37:36.706747+00:00",
+  "ledger": "E:\\Project-Aegis 3.0 - Copy\\data\\trades\\completed_trades.jsonl",
+  "removed": [],
+  "repeat_closes_removed": 0,
+  "rows_after": 48,
+  "rows_before": 48,
+  "verdict": "clean: no signal id closed more than once"
+}

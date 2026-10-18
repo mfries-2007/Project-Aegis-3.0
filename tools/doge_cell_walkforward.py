@@ -226,7 +226,7 @@ def main(argv=None):
         print(f"  folds with positive OOS net      : {pos}/{len(adequate)}")
     print()
     print(f"  GATE: PASS requires mean OOS net >= {MIN_MATERIAL_NET_R}R on")
-    print(f"        adequately-powered folds, a majority positive, and OOS WR")
+    print("        adequately-powered folds, a majority positive, and OOS WR")
     print(f"        above the {BREAKEVEN_WR * 100:.0f}% break-even for a 3:1 payoff.")
     print()
 

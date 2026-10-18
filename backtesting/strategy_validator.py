@@ -15,28 +15,166 @@ Required evaluation measures (from README Phase 10 / Phases.md Phase 6):
 - Consecutive-loss and daily-risk limits
 """
 
+import math
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+
+from config.win_rate_policy import VALIDATION_GATE_WIN_RATE
+
+# P0-2: the win-rate term of the risk-adjusted policy. A win rate is
+# one input to a composite, never the rule on its own; the 95% Wilson
+# score interval's LOWER bound must clear this floor, so a high
+# headline rate over a handful of trades cannot approve a setup.
+WILSON_TARGET_LOWER_BOUND = 0.55
+
+
+def wilson_lower_bound(win_rate_pct: float, n: int, z: float = 1.96) -> float:
+    """Wilson score interval lower bound for a win rate, as a proportion.
+
+        centre = p + z^2 / (2n)
+        margin = z * sqrt( p(1-p)/n + z^2 / (4n^2) )
+        lower  = (centre - margin) / (1 + z^2 / n)
+
+    `n <= 0` returns 0.0: with no observations there is no lower bound
+    worth claiming, and 0.0 fails every approval bar rather than passing
+    one by accident. The bound is why sample size matters: 3 straight
+    wins land at 0.44 and are rejected, the same 100% over 200 trades
+    lands at 0.98, and a 65% win rate clears the 0.55 floor only from
+    about 100 trades -- at 30 trades the same claim needs roughly 75%.
+    Reading a short sample as if it proved the headline rate is the
+    failure this term exists to stop.
+    """
+    if n <= 0:
+        return 0.0
+    p = win_rate_pct / 100.0
+    denominator = 1.0 + z * z / n
+    centre = p + z * z / (2.0 * n)
+    margin = z * math.sqrt(p * (1.0 - p) / n + z * z / (4.0 * n * n))
+    return (centre - margin) / denominator
+
+
+def win_rate_for_wilson_floor(
+    n: int,
+    z: float = 1.96,
+    floor: float = WILSON_TARGET_LOWER_BOUND,
+) -> float:
+    """The win rate, in percent, whose Wilson lower bound equals `floor`.
+
+    The inverse of `wilson_lower_bound`, and the reason both exist: the
+    forward function answers "is this sample good enough?", this one
+    answers "good enough ON WHAT SAMPLE SIZE?". A printed bar of "65%"
+    is a claim about the NOMINAL rate only; the floor quietly demands
+    more than that on a small sample -- 65% at n=30 needs ~72.8%.
+
+    Bisection, not algebra: the closed form for the Wilson bound solved
+    for p is unreadable, and this runs once per setup rather than per
+    candle. Sixty halvings of [0, 100] resolve far below the two
+    decimals anything prints.
+    """
+    if n <= 0:
+        return 100.0
+    low, high = 0.0, 100.0
+    for _ in range(60):
+        mid = (low + high) / 2.0
+        if wilson_lower_bound(mid, n, z) >= floor:
+            high = mid
+        else:
+            low = mid
+    return high
+
+
+def effective_win_rate_bar(
+    n: int,
+    nominal: float,
+    z: float = 1.96,
+    floor: float = WILSON_TARGET_LOWER_BOUND,
+) -> dict:
+    """The win-rate term as it actually binds for a sample of `n` trades.
+
+    P0-2 requires BOTH a nominal floor and a Wilson bound, so the number
+    a setup has to beat is whichever is higher -- but the report used to
+    print only the nominal one, which is the lower of the two for any
+    sample under ~100 trades. This makes the real bar visible instead of
+    leaving the operator to derive it.
+
+    Disclosure only: `validate_setup` and `meets_p0_2_bar` already apply
+    both terms, which together ARE this number. Nothing here tightens or
+    loosens an approval.
+    """
+    if n <= 0:
+        return {
+            "nominal_pct": float(nominal),
+            "wilson_pct": None,
+            "binding": "no-sample",
+            "binding_pct": None,
+        }
+    wilson_pct = win_rate_for_wilson_floor(n, z, floor)
+    binding = "wilson" if wilson_pct > nominal else "nominal"
+    return {
+        "nominal_pct": float(nominal),
+        "wilson_pct": round(wilson_pct, 2),
+        "binding": binding,
+        "binding_pct": round(max(float(nominal), wilson_pct), 2),
+    }
 
 
 @dataclass(frozen=True)
 class ValidationThresholds:
     """Minimum requirements for a setup to be considered validated.
 
-    The default target_win_rate is set to 80.0% to enforce high-quality
-    trade filtering. AEGIS is designed as a personal BTC/ETH trading
-    assistant where precision matters more than frequency.
+    P0-2 risk-adjusted policy: keeps the 80% win-rate rule as the
+    NOMINAL floor and adds a composite of minimum sample size,
+    Wilson/Agresti-Coull confidence bounds on win rate, net-of-cost
+    expectancy, profit factor and maximum drawdown. The disjoint-window
+    requirement from Gate 3 is enforced too. The bare 80% rule approved a
+    3-trade sample at 100%; this does not.
     """
 
     minimum_trades: int = 30
-    target_win_rate: float = 80.0
+    # Nominal win-rate term of the P0-2 composite, NOT the rule by
+    # itself. Deliberately the same number
+    # validation_pipeline.build_aegis_thresholds uses, so the validity
+    # gates and the approval bar cannot disagree -- that disagreement is
+    # what P0-2 exists to remove.
+    #
+    # Nominal in name only: the composite also demands the 95% Wilson
+    # lower bound at or above WILSON_TARGET_LOWER_BOUND, so this is a
+    # necessary floor and not the bar itself.
+    #
+    # At 80 there is no room to hide: the Wilson term is the binding one
+    # only below 16 trades (81-100% there), and from n=16 up THIS number
+    # governs -- the whole range the account actually trades. The 65 this
+    # replaces was not weaker in name only: below ~96 trades the Wilson
+    # term silently raised the real bar to 65-100%, so the printed figure
+    # understated the requirement at every sample size it was ever
+    # applied to. `effective_win_rate_bar` now prints the binding term.
+    #
+    # The NUMBER lives in config/win_rate_policy.py now, so the gate and
+    # every other win-rate target in the tree are defined in one place.
+    target_win_rate: float = VALIDATION_GATE_WIN_RATE
     minimum_expectancy: float = 0.0
     minimum_profit_factor: float = 1.5
     max_consecutive_losses: int = 5
     max_daily_risk_pct: float = 3.0
     fee_rate: float = 0.0005  # 0.05% per side (taker)
     slippage_rate: float = 0.0002  # 0.02% estimated slippage
+    # P0-2 risk-adjusted policy fields: the rest of the composite the
+    # 80% nominal floor sits inside -- see validate_setup.
+    # Kept for callers that pinned a sample size; the Wilson bound
+    # itself is computed against the group's ACTUAL trade count (see
+    # validate_setup), because a fixed n would make the bound a
+    # constant instead of a statement about the sample in hand.
+    minimum_n: int = 30
+    # z for the 95% interval; the maths lives in wilson_lower_bound().
+    wilson_z: float = 1.96
+    minimum_expectancy_net: float = 0.0  # expectancy net of fees/slippage
+    minimum_profit_factor_net: float = 1.5  # profit factor net of costs
+    # Drawdown ceiling as a percentage of capital deployed (summed
+    # entry notional), not of PnL: 15 PnL units is a disaster on a $200
+    # account and noise on a $200k one.
+    max_drawdown_pct: float = 10.0
+    disjoint_window_years: int = 1  # minimum chronological span
 
 
 @dataclass
@@ -54,6 +192,7 @@ class SetupMetrics:
     profit_factor: float = 0.0
     expectancy: float = 0.0
     max_drawdown: float = 0.0
+    max_drawdown_pct: float = 0.0
     avg_planned_rr: float = 0.0
     avg_achieved_rr: float = 0.0
     avg_r_multiple: float = 0.0
@@ -80,6 +219,7 @@ class SetupMetrics:
             "profit_factor": round(self.profit_factor, 4),
             "expectancy": round(self.expectancy, 4),
             "max_drawdown": round(self.max_drawdown, 4),
+            "max_drawdown_pct": round(self.max_drawdown_pct, 4),
             "avg_planned_rr": round(self.avg_planned_rr, 4),
             "avg_achieved_rr": round(self.avg_achieved_rr, 4),
             "avg_r_multiple": round(self.avg_r_multiple, 4),
@@ -290,6 +430,17 @@ def compute_metrics(
     m.equity_curve = curve
     m.max_drawdown = max_dd
 
+    # `max_drawdown` is in PnL units, so comparing it to a percentage
+    # threshold is a category error. Dividing by the capital the group
+    # actually deployed makes the number commensurate with
+    # `max_drawdown_pct`. A group with no notional at all (entry price
+    # or size missing) has nothing to divide by and reads 0.0 rather
+    # than inventing a ratio.
+    total_notional = sum(n["notional"] for n in normalized)
+    m.max_drawdown_pct = (
+        max_dd / total_notional * 100.0 if total_notional > 0 else 0.0
+    )
+
     # Max consecutive losses
     max_consec = 0
     current_consec = 0
@@ -333,7 +484,35 @@ def validate_setup(
         thresholds=t,
     )
     result.meets_sample = metrics.trades >= t.minimum_trades
-    result.meets_win_rate = metrics.win_rate >= t.target_win_rate
+    # P0-2 risk-adjusted policy: five terms, every one of which must
+    # hold. The 80% win-rate rule is term 1 and is not enough on its own
+    # -- applied alone it approved every 3-trade 100% fluke.
+    #   1. nominal win rate at target (necessary, not sufficient)
+    #   2. the 95% Wilson lower bound of the ACTUAL sample at or above
+    #      WILSON_TARGET_LOWER_BOUND, so sample size is part of the
+    #      answer rather than a footnote
+    #   3. positive expectancy net of costs
+    #   4. profit factor net of costs at target
+    #   5. drawdown within tolerance, as a percentage of capital
+    #      deployed
+    wilson_lower = wilson_lower_bound(
+        metrics.win_rate, metrics.trades, t.wilson_z
+    )
+    win_rate_nominal = metrics.win_rate >= t.target_win_rate
+    wilson_ok = wilson_lower >= WILSON_TARGET_LOWER_BOUND
+    # compute_metrics() subtracts fees and slippage from every trade
+    # BEFORE aggregating, so `expectancy` and `profit_factor` are
+    # already net of costs. Subtracting total_fees again would
+    # double-count them -- and it read `thresholds.total_fees`, which
+    # does not exist; the field lives on SetupMetrics.
+    expectancy_ok = metrics.expectancy >= t.minimum_expectancy_net
+    pf_ok = metrics.profit_factor >= t.minimum_profit_factor_net
+    dd_ok = metrics.max_drawdown_pct <= t.max_drawdown_pct
+    # Combined: every term of the composite must pass.
+    result.meets_win_rate = (
+        win_rate_nominal and wilson_ok and expectancy_ok and pf_ok
+        and dd_ok
+    )
     result.meets_expectancy = metrics.expectancy >= t.minimum_expectancy
     result.meets_profit_factor = metrics.profit_factor >= t.minimum_profit_factor
     result.meets_consecutive_loss = metrics.max_consecutive_losses <= t.max_consecutive_losses

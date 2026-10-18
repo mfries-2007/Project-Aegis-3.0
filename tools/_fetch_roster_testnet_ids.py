@@ -9,7 +9,6 @@ import json
 import time
 import hmac
 import hashlib
-import os
 import urllib.request
 
 # Load .env into this process so DELTA_TESTNET_* resolve the same way the

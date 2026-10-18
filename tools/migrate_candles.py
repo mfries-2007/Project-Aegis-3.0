@@ -3,7 +3,6 @@ JSON Candle Migration Tool
 """
 
 import json
-from pathlib import Path
 
 from core.paths import DATA_DIR
 

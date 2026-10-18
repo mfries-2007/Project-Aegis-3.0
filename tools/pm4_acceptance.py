@@ -253,7 +253,7 @@ def diagnose():
     """Why does the EM still collapse? Measure instead of guessing."""
     from learning.hmm_regime import (
         build_regime_observations, thin_series, fit_hmm,
-        _observations_from_candles, _kmeans_plus_plus, state_probabilities,
+        _kmeans_plus_plus, state_probabilities,
     )
     import numpy as np
 

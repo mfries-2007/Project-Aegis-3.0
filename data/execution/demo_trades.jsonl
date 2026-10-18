@@ -13,3 +13,4 @@
 {"at": "2026-10-02T16:13:12+00:00", "event": "BRACKET", "stop_loss": 84669.0142857143, "symbol": "BTCUSD", "take_profit": 86396.95714285712}
 {"at": "2026-10-10T14:47:47+00:00", "decided_at_epoch_ms": 1791643664313.9177, "entry": 1.4116, "event": "ENTRY", "order_id": 2175033963, "side": "BUY", "state": "closed", "stop_loss": 1.40482432, "strategy": "XRP Order Block", "symbol": "XRPUSD", "take_profit": 1.4319270400000002}
 {"at": "2026-10-10T14:47:49+00:00", "event": "BRACKET", "stop_loss": 1.40482432, "symbol": "XRPUSD", "take_profit": 1.4319270400000002}
+{"at": "2026-10-16T16:57:17+00:00", "decided_at_epoch_ms": 1792169821991.5164, "entry": 1.3071, "event": "ENTRY", "order_id": 2175544179, "side": "SELL", "state": "closed", "stop_loss": 1.3152242857142855, "strategy": "XRP Order Block", "symbol": "XRPUSD", "take_profit": 1.2827271428571432}

@@ -143,7 +143,13 @@ def test_force_env_bypasses_pause_but_not_static_config(
 
     monkeypatch.delenv(FORCE_ALL_STRATEGIES_ENV)
     # Unknown symbol still falls back to the default enabled list.
-    assert "Breakout" in strategy_config.get_symbol_config("XRPUSD")[
+    #
+    # This used to read "XRPUSD", which is no longer an unknown symbol:
+    # XRP has its own config and its own roster (Breakout is deliberately
+    # mode_disabled there), so the assertion was exercising the fallback
+    # path on a symbol that does not use it. A symbol with no entry keeps
+    # the intent, and keeps it for the next symbol someone configures.
+    assert "Breakout" in strategy_config.get_symbol_config("ZZZUSD")[
         "enabled"
     ]
 

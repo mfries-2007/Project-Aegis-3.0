@@ -56,3 +56,36 @@
 {"event": "OPENED", "symbol": "PAXGUSD", "timestamp": "2026-10-09T18:07:56.384290+00:00", "trade_id": "cdd5009741104aa585b09b4c897e6fd7"}
 {"event": "TRAILING_STOP", "price": 4190.03, "symbol": "PAXGUSD", "timestamp": "2026-10-09T18:08:22.188135+00:00", "trade_id": "cdd5009741104aa585b09b4c897e6fd7"}
 {"event": "CLOSED", "price": 4190.03, "symbol": "PAXGUSD", "timestamp": "2026-10-09T18:17:22.561738+00:00", "trade_id": "cdd5009741104aa585b09b4c897e6fd7"}
+{"event": "OPENED", "symbol": "XRPUSD", "timestamp": "2026-10-16T17:02:03.301648+00:00", "trade_id": "6d02262fc5c24d0792913372cfd18bf1"}
+{"event": "TRAILING_STOP", "price": 1.3105, "symbol": "XRPUSD", "timestamp": "2026-10-16T17:02:04.189171+00:00", "trade_id": "6d02262fc5c24d0792913372cfd18bf1"}
+{"event": "TRAILING_STOP", "price": 1.3098, "symbol": "XRPUSD", "timestamp": "2026-10-16T17:03:02.784333+00:00", "trade_id": "6d02262fc5c24d0792913372cfd18bf1"}
+{"event": "TRAILING_TARGET", "price": 1.2849482142857143, "symbol": "XRPUSD", "timestamp": "2026-10-16T17:03:02.797291+00:00", "trade_id": "6d02262fc5c24d0792913372cfd18bf1"}
+{"event": "TRAILING_STOP", "price": 1.3092, "symbol": "XRPUSD", "timestamp": "2026-10-16T17:04:02.396387+00:00", "trade_id": "6d02262fc5c24d0792913372cfd18bf1"}
+{"event": "TRAILING_TARGET", "price": 1.282542857142857, "symbol": "XRPUSD", "timestamp": "2026-10-16T17:04:02.396846+00:00", "trade_id": "6d02262fc5c24d0792913372cfd18bf1"}
+{"event": "TRAILING_STOP", "price": 1.3087, "symbol": "XRPUSD", "timestamp": "2026-10-16T17:05:06.154518+00:00", "trade_id": "6d02262fc5c24d0792913372cfd18bf1"}
+{"event": "TRAILING_TARGET", "price": 1.2805696428571425, "symbol": "XRPUSD", "timestamp": "2026-10-16T17:05:11.098328+00:00", "trade_id": "6d02262fc5c24d0792913372cfd18bf1"}
+{"event": "TRAILING_TARGET", "price": 1.2793696428571426, "symbol": "XRPUSD", "timestamp": "2026-10-16T17:06:09.198229+00:00", "trade_id": "6d02262fc5c24d0792913372cfd18bf1"}
+{"event": "TRAILING_STOP", "price": 1.306, "symbol": "XRPUSD", "timestamp": "2026-10-16T17:07:01.305964+00:00", "trade_id": "6d02262fc5c24d0792913372cfd18bf1"}
+{"event": "TRAILING_TARGET", "price": 1.2697321428571429, "symbol": "XRPUSD", "timestamp": "2026-10-16T17:07:01.338102+00:00", "trade_id": "6d02262fc5c24d0792913372cfd18bf1"}
+{"event": "TRAILING_STOP", "price": 1.3059, "symbol": "XRPUSD", "timestamp": "2026-10-16T17:13:01.950426+00:00", "trade_id": "6d02262fc5c24d0792913372cfd18bf1"}
+{"event": "TRAILING_TARGET", "price": 1.2693428571428576, "symbol": "XRPUSD", "timestamp": "2026-10-16T17:13:01.965772+00:00", "trade_id": "6d02262fc5c24d0792913372cfd18bf1"}
+{"event": "TRAILING_TARGET", "price": 1.2640946428571427, "symbol": "XRPUSD", "timestamp": "2026-10-16T17:14:03.010488+00:00", "trade_id": "6d02262fc5c24d0792913372cfd18bf1"}
+{"event": "TRAILING_STOP", "price": 1.3028, "symbol": "XRPUSD", "timestamp": "2026-10-16T17:16:04.892608+00:00", "trade_id": "6d02262fc5c24d0792913372cfd18bf1"}
+{"event": "TRAILING_TARGET", "price": 1.2567660714285709, "symbol": "XRPUSD", "timestamp": "2026-10-16T17:16:04.921405+00:00", "trade_id": "6d02262fc5c24d0792913372cfd18bf1"}
+{"event": "TRAILING_STOP", "price": 1.3024, "symbol": "XRPUSD", "timestamp": "2026-10-16T17:17:02.344180+00:00", "trade_id": "6d02262fc5c24d0792913372cfd18bf1"}
+{"event": "TRAILING_TARGET", "price": 1.2551178571428572, "symbol": "XRPUSD", "timestamp": "2026-10-16T17:17:02.373190+00:00", "trade_id": "6d02262fc5c24d0792913372cfd18bf1"}
+{"event": "TRAILING_STOP", "price": 1.3013, "symbol": "XRPUSD", "timestamp": "2026-10-16T17:18:01.386668+00:00", "trade_id": "6d02262fc5c24d0792913372cfd18bf1"}
+{"event": "TRAILING_TARGET", "price": 1.2506910714285717, "symbol": "XRPUSD", "timestamp": "2026-10-16T17:18:01.404676+00:00", "trade_id": "6d02262fc5c24d0792913372cfd18bf1"}
+{"event": "CLOSED", "price": 1.3013, "symbol": "XRPUSD", "timestamp": "2026-10-17T08:08:16.497831+00:00", "trade_id": "6d02262fc5c24d0792913372cfd18bf1"}
+{"event": "OPENED", "symbol": "XRPUSD", "timestamp": "2026-10-17T15:19:46.109096+00:00", "trade_id": "5937688b34bb4f4192a77fafb38aa4e0"}
+{"event": "TRAILING_TARGET", "price": 1.2813142857142856, "symbol": "XRPUSD", "timestamp": "2026-10-17T15:20:07.203767+00:00", "trade_id": "5937688b34bb4f4192a77fafb38aa4e0"}
+{"event": "TRAILING_STOP", "price": 1.3027, "symbol": "XRPUSD", "timestamp": "2026-10-17T15:20:13.949510+00:00", "trade_id": "5937688b34bb4f4192a77fafb38aa4e0"}
+{"event": "TRAILING_TARGET", "price": 1.2786571428571425, "symbol": "XRPUSD", "timestamp": "2026-10-17T15:20:13.966798+00:00", "trade_id": "5937688b34bb4f4192a77fafb38aa4e0"}
+{"event": "TRAILING_STOP", "price": 1.3016, "symbol": "XRPUSD", "timestamp": "2026-10-17T15:21:14.213311+00:00", "trade_id": "5937688b34bb4f4192a77fafb38aa4e0"}
+{"event": "TRAILING_TARGET", "price": 1.2768071428571428, "symbol": "XRPUSD", "timestamp": "2026-10-17T15:21:14.231575+00:00", "trade_id": "5937688b34bb4f4192a77fafb38aa4e0"}
+{"event": "BREAK_EVEN", "price": 1.3006, "symbol": "XRPUSD", "timestamp": "2026-10-17T15:52:10.862779+00:00", "trade_id": "5937688b34bb4f4192a77fafb38aa4e0"}
+{"event": "TRAILING_TARGET", "price": 1.2739500000000001, "symbol": "XRPUSD", "timestamp": "2026-10-17T15:52:10.880651+00:00", "trade_id": "5937688b34bb4f4192a77fafb38aa4e0"}
+{"event": "TRAILING_TARGET", "price": 1.2694499999999997, "symbol": "XRPUSD", "timestamp": "2026-10-17T15:52:20.634063+00:00", "trade_id": "5937688b34bb4f4192a77fafb38aa4e0"}
+{"event": "TRAILING_STOP", "price": 1.2978, "symbol": "XRPUSD", "timestamp": "2026-10-17T15:53:23.647112+00:00", "trade_id": "5937688b34bb4f4192a77fafb38aa4e0"}
+{"event": "TRAILING_TARGET", "price": 1.2683035714285718, "symbol": "XRPUSD", "timestamp": "2026-10-17T15:53:23.662454+00:00", "trade_id": "5937688b34bb4f4192a77fafb38aa4e0"}
+{"event": "CLOSED", "price": 1.2978, "symbol": "XRPUSD", "timestamp": "2026-10-18T04:28:08.375902+00:00", "trade_id": "5937688b34bb4f4192a77fafb38aa4e0"}

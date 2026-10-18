@@ -3,6 +3,7 @@
 import pytest
 
 from backtesting.validation_pipeline import (
+    P0_2_NOMINAL_WIN_RATE,
     build_aegis_thresholds,
     normalize_journal_record,
     normalize_paper_trade,
@@ -97,9 +98,15 @@ def sample_paper_trades():
 
 
 class TestBuildAegisThresholds:
-    def test_default_80_percent(self):
+    def test_default_p0_2_policy(self):
         t = build_aegis_thresholds()
+        # P0-2: the nominal win rate is one term of the composite, and it
+        # is the SAME number the validity gate uses (ValidationThresholds),
+        # so the gate and the approval bar cannot disagree.
         assert t.target_win_rate == 80.0
+        assert ValidationThresholds().target_win_rate == 80.0
+        # One number, two readers: the approval bar borrows it.
+        assert P0_2_NOMINAL_WIN_RATE == t.target_win_rate
         assert t.minimum_profit_factor == 1.5
         assert t.max_consecutive_losses == 5
 
@@ -200,18 +207,37 @@ class TestScorecardAndFiltering:
         assert "win_rate" in entry
         assert "avg_r_multiple" in entry
         assert "mfe_mae_ratio" in entry
-        assert "meets_80pct_winrate" in entry
+        assert "meets_p0_2_bar" in entry
 
     def test_filter_approved_setups(self, sample_journal_records):
         report = validate_from_journal(sample_journal_records)
         scorecard = generate_strategy_scorecard(report)
-        # 35/40 = 87.5% win rate, should pass 80% gate
-        approved = filter_approved_setups(scorecard, min_win_rate=80.0, min_trades=30)
+        # 35/40 = 87.5% net win rate and a ~9.8 profit factor, so it
+        # clears the P0-2 composite.
+        approved = filter_approved_setups(scorecard)
         assert len(approved) >= 1
         for entry in approved:
-            assert entry["win_rate"] >= 80.0
+            assert entry["meets_p0_2_bar"] is True
+            assert entry["win_rate"] >= 65.0
             assert entry["trades"] >= 30
             assert entry["validated"] is True
+        # The filter and the scorecard's own verdict must agree -- their
+        # disagreement is the defect P0-2 removes.
+        assert [e["setup"] for e in approved] == [
+            e["setup"] for e in scorecard if e["meets_p0_2_bar"]
+        ]
+
+    def test_scorecard_reports_the_bar_that_binds(
+        self, sample_journal_records
+    ):
+        report = validate_from_journal(sample_journal_records)
+        scorecard = generate_strategy_scorecard(report)
+        assert len(scorecard) > 0
+        for entry in scorecard:
+            bar = entry["effective_win_rate_bar"]
+            assert bar["binding"] in ("nominal", "wilson")
+            # The reported bar is never BELOW the configured nominal floor.
+            assert bar["binding_pct"] >= bar["nominal_pct"]
 
     def test_filter_rejects_low_winrate(self):
         scorecard = [{
@@ -226,7 +252,43 @@ class TestScorecardAndFiltering:
             "expectancy": 1.0,
             "max_drawdown": 5.0,
             "validated": False,
-            "meets_80pct_winrate": False,
+            "meets_p0_2_bar": False,
         }]
         approved = filter_approved_setups(scorecard)
         assert len(approved) == 0
+
+    def test_small_sample_of_wins_is_not_approved(self):
+        """P0-2: a perfect win rate over 3 trades is not evidence.
+
+        The stale `meets_p0_2_bar` flag is deliberately True: the filter
+        recomputes the bar from the numbers rather than trusting the flag,
+        so the entry is rejected anyway.
+        """
+        scorecard = [{
+            "setup": "thin|BTCUSD",
+            "trades": 3,
+            "win_rate": 100.0,
+            "avg_r_multiple": 2.0,
+            "profit_factor": 5.0,
+            "expectancy": 10.0,
+            "max_drawdown": 0.0,
+            "max_drawdown_pct": 0.0,
+            "validated": True,
+            "meets_p0_2_bar": True,
+        }]
+        assert filter_approved_setups(scorecard) == []
+
+    def test_low_winrate_with_a_real_sample_is_not_approved(self):
+        """P0-2: 60% over 120 trades is under the nominal floor."""
+        scorecard = [{
+            "setup": "soft|ETHUSD",
+            "trades": 120,
+            "win_rate": 60.0,
+            "avg_r_multiple": 1.0,
+            "profit_factor": 1.8,
+            "expectancy": 2.0,
+            "max_drawdown": 5.0,
+            "max_drawdown_pct": 1.0,
+            "validated": True,
+        }]
+        assert filter_approved_setups(scorecard) == []

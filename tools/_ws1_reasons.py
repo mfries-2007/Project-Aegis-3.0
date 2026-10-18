@@ -22,6 +22,7 @@ import time
 os.environ["AEGIS_QUIET"] = "1"
 
 from config.strategy_config import normalize_symbol  # noqa: E402
+from tools import diagnosis_context
 
 
 def main():
@@ -45,6 +46,12 @@ def main():
     candles = candles[-args.candles:]
 
     analysis_service = AnalysisService()
+
+    # PRODUCTION PARITY (2026-10-17): the real callers pass
+    # higher_timeframes and this tool did not, which pinned MTF
+    # false on every tick. tools/diagnosis_context.py carries
+    # the measurement that exposed it.
+    archives = diagnosis_context.load_archives(CandleService(), symbol)
     geometry_reasons = collections.Counter()
     nodir_reasons = collections.Counter()
     sides = collections.Counter()
@@ -57,6 +64,10 @@ def main():
         window = candles[max(0, index + 1 - 1500): index + 1]
         if len(window) < 100:
             continue
+        higher = diagnosis_context.summaries(
+            analysis_service, symbol, archives,
+            int(window[-1].get("time") or 0),
+        )
         with contextlib.redirect_stdout(io.StringIO()):
             bundle = analysis_service.analyze(
                 window,
@@ -65,13 +76,18 @@ def main():
                 trade_mode=args.mode,
                 backtest=True,  # never reaches the order path
                 timeframe="1m",
+                higher_timeframes=higher,
             )
         candidate = (
             (bundle.get("decision") or {}).get("trade_candidate") or {}
         )
         ticks += 1
         if not candidate:
-            reasons["<no candidate dict at all>"] += 1
+            # No candidate dict at all means no strategy direction, so it
+            # belongs with the other direction-less ticks. `reasons` does
+            # not exist here -- the two populations this tool reports are
+            # geometry_reasons and nodir_reasons, and this is the second.
+            nodir_reasons["<no candidate dict at all>"] += 1
             continue
         if candidate.get("valid"):
             valid_count += 1

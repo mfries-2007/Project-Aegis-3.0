@@ -39,41 +39,93 @@ WHAT IT IS NOT
   It only de-conflicts leverage vs. the guard on the sandbox path.
 - Live behaviour is untouched: this is used by the demo/testnet path and
   by any caller that opts in. Nothing here can reach a live order, and
-  ``execution.config.LIVE_ALLOWED`` remains the independent live gate.
+  ``config.exec_policy.LIVE_ALLOWED`` remains the independent live gate
+  (one definition, re-exported by the execution config layer).
 """
 
 from __future__ import annotations
 
-import math
 
-# Policy cap for the sandbox rehearsal path (decision/sandbox_leverage.py
-# documents the rationale): the guard's ceiling is a hard survival
-# boundary (~68.59x for the XRP fee-wall stop), but a tiny paper balance
-# under an unsupervised autopilot does not want to sit on that boundary.
-# 25x keeps a wide margin inside liquidation while still making the trade
-# real. It is combined with the guard's own ceiling inside
-# resolve_sandbox_leverage, so the two numbers are resolved in ONE place.
-SANDBOX_LEVERAGE_CAP = 25.0
+# Policy cap for the sandbox rehearsal path. The guard's ceiling is a
+# hard survival boundary -- 68.59x for the XRP fee-wall stop, per
+# decision/sandbox_leverage.py's own arithmetic -- and the cap used to
+# sit at 25x so an unsupervised paper autopilot kept a wide margin
+# inside liquidation.
+#
+# 2026-10-12: the operator raised it to 68.0x. At 25x the rehearsal was
+# too conservative to be informative -- it did not exercise anything
+# like the geometry the live path will use. 68.0x sits just inside the
+# 68.59x boundary, so for the XRP fee-wall stop the GUARD'S OWN ceiling
+# now binds instead of this policy number, while the cap still bounds
+# geometries whose ceiling is far higher (a tight stop solves to 200x+).
+#
+# Safety is unchanged, and that is the point: resolve_sandbox_leverage
+# still returns the LOWER of the two numbers, and check_entry still
+# refuses any candidate whose stop sits outside its liquidation price.
+# Raising this cap cannot put a stop outside its liquidation price --
+# it only stops the policy number from being the binding constraint
+# before the guard's own ceiling is reached.
+SANDBOX_LEVERAGE_CAP = 68.0
 
 
 def sandbox_active():
     """True on any non-live path; the clamp must never touch a live order.
 
     A live order requires BOTH ``AEGIS_EXEC_ENV=live`` and
-    ``execution.config.LIVE_ALLOWED`` (currently False -- the testnet-first
+    the execution config layer's LIVE_ALLOWED (currently False -- the testnet-first
     rollout gate). So today every path is a sandbox path and the clamp is
     active by construction. When LIVE_ALLOWED later flips to True, a live
     request is excluded here automatically, so the clamp stays scoped to
     the demo/testnet rehearsal and can never reach a live order.
     """
     try:
-        from execution.config import LIVE_ALLOWED, requested_env
+        # config.exec_policy, not the execution config layer: this is a policy read
+        # ("is this a live path?") and importing the order layer from the
+        # decision package is what the Phase 12 disconnection guard exists
+        # to prevent. The live gate is unchanged -- one definition, in
+        # config/exec_policy.py, re-exported by the execution config layer.
+        from config.exec_policy import LIVE_ALLOWED, requested_env
 
         if not LIVE_ALLOWED:
             return True
         return requested_env() != "live"
     except Exception:  # noqa: BLE001 - fail safe: assume sandbox
         return True
+
+
+def _highest_accepted(desired, entry, stop, mmr=None):
+    """The highest leverage at or below ``desired`` that the guard ACCEPTS.
+
+    ``check_entry`` is the authority here, not an algebraic proxy: the
+    analytic ceiling is the exact boundary of a STRICT inequality, so the
+    only way to know a leverage is accepted is to ask the same function
+    that will veto it. The candidate is walked down in 1e-9 relative
+    steps (see the caller for the measurement that fixes that scale) and
+    the FIRST accepted value is returned -- the highest safe leverage
+    rather than an arbitrarily conservative one.
+
+    Side-independent by construction: ``check_entry`` compares
+    ``|entry - liq|`` against ``stop_distance * SAFETY_BUFFER``, and
+    ``|entry - liq|`` is ``entry * move`` for a BUY and a SELL alike, so
+    the probe uses BUY and the answer holds for either direction.
+
+    Returns None when even 1x is refused -- the honest answer, never a
+    fabricated number.
+    """
+    from decision.risk.liquidation import check_entry
+
+    candidate = float(desired)
+    step = 1.0 - 1e-9
+    for _ in range(64):
+        if candidate < 1.0:
+            return None
+        if check_entry("BUY", entry, stop, candidate, mmr).get("passed"):
+            return candidate
+        candidate *= step
+    return candidate
+
+
+
 
 
 def resolve_sandbox_leverage(desired_leverage, entry, stop_loss, mmr=None):
@@ -157,31 +209,49 @@ def resolve_sandbox_leverage(desired_leverage, entry, stop_loss, mmr=None):
     # The sandbox number is the LOWER of the guard's hard ceiling and the
     # policy cap -- resolved in ONE place, so the decision engine, the
     # candidate engine and the demo order path cannot each pick a
-    # different number for the same trade.
+    # different number for the same trade -- and then landed INSIDE the
+    # guard's actual acceptance rather than on its boundary.
     cap_limited = min(float(ceiling), SANDBOX_LEVERAGE_CAP)
+    resolved = min(desired, cap_limited)
 
-    if desired <= cap_limited and desired < ceiling:
-        # The solver's leverage already sits strictly inside the guard's
-        # boundary and under the cap; leave it untouched.
+    # ---------------------------------------------------------------
+    # LAND INSIDE THE GUARD'S ACCEPTANCE, NOT ON ITS BOUNDARY.
+    #
+    # `safe_leverage_for_stop` returns the EXACT supremum of
+    # `liq_gap > required`, and check_entry evaluates that inequality in
+    # floating point after two roundings (entry - entry*(1 - move), and
+    # stop_distance * SAFETY_BUFFER). The analytic ceiling therefore sits
+    # ~2.6e-15 (relative) ABOVE the highest leverage the guard actually
+    # accepts. Measured 2026-10-12 on a 0.604% stop:
+    #
+    #     analytic ceiling      60.38500506585651
+    #     highest accepted      60.385005065856326   (~26 ULP lower)
+    #
+    # One math.nextafter() step is ONE ULP, so the old code returned a
+    # number its own guard still refused. Nothing noticed because the
+    # sandbox cap sat at 25x, far below the boundary; raising the cap
+    # toward the guard's ceiling is what exposed it.
+    #
+    # Rather than hand-tune a margin, ask the guard. The step is 1e-9
+    # relative -- orders of magnitude wider than the measured gap, and
+    # no meaningful reduction in leverage -- bounded so a pathological
+    # geometry cannot loop, and failing toward the guard's refusal
+    # rather than inventing a number it would accept.
+    # ---------------------------------------------------------------
+    accepted = _highest_accepted(resolved, entry_f, stop_f, mmr)
+    if accepted is None:
+        # Even 1x is refused for this geometry: hand back a number the
+        # guard will refuse instead of fabricating one it would accept.
         return {
-            "leverage": desired,
+            "leverage": float(resolved),
             "requested_leverage": desired,
             "safe_ceiling": float(ceiling),
             "clamped": False,
         }
 
-    # Step just INSIDE the boundary. check_entry's veto is strict
-    # (liq_gap > required), so returning the exact ceiling fails by a
-    # rounding hair and the candidate is vetoed anyway -- the very bug
-    # this module exists to end. nextafter() keeps the resolved leverage
-    # as high as representable while staying strictly below the ceiling,
-    # using the same floats check_entry will use, so the two agree.
-    resolved = min(desired, cap_limited)
-    if resolved >= ceiling:
-        resolved = math.nextafter(float(ceiling), 0.0)
     return {
-        "leverage": float(resolved),
+        "leverage": float(accepted),
         "requested_leverage": desired,
         "safe_ceiling": float(ceiling),
-        "clamped": True,
+        "clamped": accepted != desired,
     }

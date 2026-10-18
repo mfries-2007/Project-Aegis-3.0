@@ -2,7 +2,6 @@
 AEGIS Professional Candlestick Chart
 """
 
-from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QWidget, QVBoxLayout
 
 import pyqtgraph as pg
@@ -65,4 +64,3 @@ class CandlestickChart(QWidget):
             self.plot.enableAutoRange()
         except Exception as e:
             print("Chart:", e)
-   

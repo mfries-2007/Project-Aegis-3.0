@@ -58,9 +58,6 @@ os.environ.setdefault("AEGIS_QUIET", "1")
 
 from tools.confidence_calibration import (  # noqa: E402
     MAX_INFORMATIVE_FIRE_RATE,
-    MIN_CELLS_FOR_VERDICT,
-    _forward_r,
-    _resolve_levels,
     _spearman,
     collect,
 )
