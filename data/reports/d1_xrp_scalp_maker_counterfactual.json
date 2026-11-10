@@ -1,0 +1,44 @@
+{
+  "round": "XRPSCALP D1",
+  "knob": "entry=rest p=1.0, tp=maker, sl=maker (fee rates x0.4)",
+  "checkpoint": "data\\reports\\xrp_scalp_dev_last_run.json",
+  "n0": 210,
+  "n_predicted": 210,
+  "n_band": [
+    210,
+    255
+  ],
+  "n_band_mechanism": "equity path improves -> fewer open_refused_daily_cap (D0 fired 45) -> admission can only release trades, never remove them; n may NOT fall",
+  "span_days": 91.33680555555556,
+  "predict": {
+    "fee_share_pct": 212.04,
+    "fee_share_band_pct": [
+      210.04,
+      214.04
+    ],
+    "fees_total": 14.4851,
+    "net_total": -7.3328,
+    "net_r": -0.0221,
+    "PF": 0.9461,
+    "P_exp_le_0": 0.6475,
+    "ci_lower": -0.2202,
+    "DD_pct_closed_chain": 35.75,
+    "DD_band_pct": [
+      32.75,
+      38.75
+    ],
+    "win_rate_pct": 30.0,
+    "freq_per_day": 2.3
+  },
+  "bars_predicted": {
+    "1_expectancy_gt0": false,
+    "1_P_le0_le_0.20": false,
+    "2_PF_ge_1.15": false,
+    "3_share_le_25pct": false,
+    "5_DD_le_20pct": false,
+    "freq_printed_not_scored": 2.299182664892606,
+    "void_rolling8h": "carried from D0 (12, ok <= 12)"
+  },
+  "n_trades_flipped": 0,
+  "gross_invariant_note": "gross move does not depend on fee rates; only fees and the equity path move"
+}

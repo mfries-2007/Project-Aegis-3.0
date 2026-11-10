@@ -127,6 +127,23 @@ def test_execution_layer_is_disconnected_from_trade_paths():
         "app/services/execution_safety_service.py",
         "app/services/demo_trading_service.py",
         "app/services/maker_rest_service.py",
+        # The unattended live autopilot (operator amendment 5b,
+        # 2026-10-29) is the fourth sanctioned bridge, and for the same
+        # reason as the demo service: it is the USER-GATED path from
+        # decisions to orders. Its gate is the in-process toggle plus
+        # arm() plus kill switch, and it deliberately re-implements no
+        # safety check - every one of them lives in
+        # place_manual_live_order, which it calls rather than bypasses.
+        "app/services/live_autopilot_service.py",
+        # The real-money trailing maintainer (operator order,
+        # 2026-10-29) is the fifth, and the narrowest of them: it never
+        # OPENS anything. It moves two resting exit legs on a position
+        # that already exists, only on trades live_journal reports as
+        # open, only when requested_env() == "live" and never while the
+        # kill switch is engaged. Like live_autopilot it re-implements
+        # no check - both calls go through OrderManager, so the risk
+        # gate, the arming state and the audit trail apply unchanged.
+        "app/services/live_trailing_service.py",
     }
     # Match the execution PACKAGE precisely (word boundaries), so
     # unrelated identifiers like `execution_mode_service` never trip it.
@@ -287,6 +304,11 @@ def test_live_blocked_pending_rollout_gates(audit_dir, monkeypatch):
     monkeypatch.setenv("AEGIS_EXEC_ENV", "live")
     monkeypatch.setenv("DELTA_API_KEY", "k")
     monkeypatch.setenv("DELTA_API_SECRET", "s")
+    # Pin BOTH states explicitly. The shipped default flipped to True on
+    # 2026-10-18 (operator §J signature, docs/Phases.md deviation note),
+    # so this test no longer derives either half from the default: the
+    # closed-gate half pins False, the confirmation half pins True.
+    monkeypatch.setattr(exec_config, "LIVE_ALLOWED", False)
     with pytest.raises(ExecutionConfigError, match="not permitted"):
         resolve_environment()
     # Even with LIVE_ALLOWED flipped, confirmation is still required.
@@ -557,7 +579,11 @@ def test_a_second_open_position_is_still_refused(audit_dir, monkeypatch):
 def test_bad_tick_size_rejected_before_send(audit_dir, monkeypatch):
     transport = FakeTransport()
     manager = armed_manager(audit_dir, monkeypatch, transport)
-    with pytest.raises(ExecutionError, match="tick size"):
+    # The refusal comes from whichever layer sees the off-grid price
+    # first: the risk gate ("tick grid", armed when LIVE_ALLOWED is on)
+    # or the manager's own _validate_price ("tick size"). Both are
+    # ExecutionError and both fire BEFORE send — that is the property.
+    with pytest.raises(ExecutionError, match="tick"):
         manager.place_limit_order(
             "BTCUSD", "BUY", 1, 76000.33,
             entry=76000.33, stop_loss=75000.33,

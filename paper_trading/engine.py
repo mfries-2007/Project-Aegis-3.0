@@ -6,6 +6,7 @@ from typing import Callable, Dict, Optional
 from config.instruments import fee_rate as instrument_fee_rate
 from config.instruments import lot_size
 from config.win_rate_policy import PAPER_VALIDATION_WIN_RATE
+from decision.risk.fee_wall import fee_covered_stop_price
 from decision.debug_gate import emit
 from paper_trading.metrics import (
     calculate_metrics,
@@ -469,15 +470,45 @@ class PaperTradingEngine:
 
     def move_break_even(self, symbol: str) -> PaperPosition:
         position = self._require_position(symbol)
+        if self.fee_rate is not None:
+            entry_rate = exit_rate = self.fee_rate
+        else:
+            entry_type = str(
+                position.metadata.get("entry_order_type", "taker")
+            ).lower()
+            if entry_type == "maker" and self.maker_fee_rate is not None:
+                entry_rate = self.maker_fee_rate
+            else:
+                entry_rate = instrument_fee_rate(
+                    position.symbol, entry_type, leg="entry"
+                )
+            exit_rate = _exit_leg_rate(position.symbol)
+
+        stop = fee_covered_stop_price(
+            position.entry_price,
+            position.side.value,
+            entry_rate,
+            exit_rate,
+            symbol=position.symbol,
+        )
+        if (
+            position.side == TradeDirection.BUY
+            and stop >= position.take_profit
+        ) or (
+            position.side == TradeDirection.SELL
+            and stop <= position.take_profit
+        ):
+            return position
+
         improves = (
-            position.entry_price > position.stop_loss
+            stop > position.stop_loss
             if position.side == TradeDirection.BUY
-            else position.entry_price < position.stop_loss
+            else stop < position.stop_loss
         )
         if improves:
-            position.stop_loss = position.entry_price
+            position.stop_loss = stop
             self._persist(position)
-            self._event("BREAK_EVEN", position, price=position.entry_price)
+            self._event("BREAK_EVEN", position, price=stop)
         return position
 
     def trail_stop(self, symbol: str, new_stop: float) -> PaperPosition:

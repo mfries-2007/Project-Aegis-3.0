@@ -1,0 +1,44 @@
+{
+ "docs/ETH_SWING_PROCEDURE_2026_10_22.md": [
+  [
+   "freq and DD are D7's problem, not TP's. |",
+   "freq and DD are D7's problem, not TP's. |\n| D6a | 2026-10-23 | **ETH mould TP_R 2.5 -> 3.5 (the pre-registered payoff lever) -- PROVEN INERT on this tree, by a free falsification.** After D5 emptied `SWING_STRUCTURAL_STRATEGIES`, SWING ignores the strategy's structural TP entirely; the executing target is `SWING_TP_R` in decision/risk/swing_geometry.py. The D6 run came back **byte-identical to D5** -- n=75, +0.0136R net, PF 0.9926, fees 4.5188, DD 17.8432, streak 16, every figure equal -- which proves the mould edits the scalp/structural path only. | Mould edit **reverted** (strategy/eth/adx_pullback.py back to TP_R = 2.5; test pins restored). | no-op measured | Next: **D6b** -- per-symbol override `SWING_TP_R_BY_SYMBOL = {\"ETHUSD\": 3.5}` in swing_geometry, threaded through swing_levels(symbol=...) from decision_engine; every symbol not listed keeps SWING_TP_R = 2.5 byte for byte (operator rule: ETH swing only, rest aside). Pre-registered unchanged: bars 1-3 pass iff post-change WR >= 27.6% (gross = WR*4.5 - 1 >= 0.24R clears fee share 25% at fee_r 0.06); freq 0.88/day and DD 35.7% are expected to remain D7's problem. |"
+  ]
+ ],
+ "strategy/eth/adx_pullback.py": [
+  [
+   "    # D6 (2026-10-23): 2.5 -> 3.5. D5's 15m re-anchor fixed admission\n    # (net -0.164 -> +0.014R, fee_r 0.190 -> 0.061) but every winner\n    # still pins at the target (avg win exactly +2.500R), capping gross\n    # at +0.073R. A 3.5R target makes fee-share <=25% and PF >=1.15\n    # reachable at fee_r 0.06 iff post-change WR >= 27.6% (29% measured\n    # at 2.5R). Supply-neutral: signals unchanged, only the exit moves.\n    TP_R = 3.5",
+   "    TP_R = 2.5"
+  ]
+ ],
+ "tests/test_adx_symbol_mould.py": [
+  [
+   "    \"\"\"ETH declares TP_R 3.5 (D6, 2026-10-23); inert moulding emitted 2.0.\"\"\"\n    stop, target = _geometry(ETHADXPullback(), \"ETHUSD\")\n    assert target / stop == pytest.approx(3.5)",
+   "    \"\"\"ETH declares TP_R 2.5; inert moulding emitted 2.0.\"\"\"\n    stop, target = _geometry(ETHADXPullback(), \"ETHUSD\")\n    assert target / stop == pytest.approx(2.5)"
+  ],
+  [
+   "    assert adx[0].TP_R == pytest.approx(3.5)",
+   "    assert adx[0].TP_R == pytest.approx(2.5)"
+  ]
+ ],
+ "decision/risk/swing_geometry.py": [
+  [
+   "SWING_STOP_ATR_MULT = 2.0\nSWING_TP_R = 2.5",
+   "SWING_STOP_ATR_MULT = 2.0\nSWING_TP_R = 2.5\n\n# D6b (2026-10-23, ETH swing procedure): per-symbol TP overrides for\n# the mode-default path. After D5 emptied SWING_STRUCTURAL_STRATEGIES,\n# ETH ADX's mould is inert on SWING -- TP comes from SWING_TP_R -- so\n# D6a (mould TP_R 2.5 -> 3.5) produced a byte-identical run. ETH's\n# pre-registered target moves HERE instead. Dev evidence for 3.5R:\n# gross = WR*4.5 - 1 clears the 0.24R fee-share hurdle iff post-change\n# WR >= 27.6% (29% measured at 2.5R, avg win pinned exactly at the\n# target, so the tail beyond 2.5R is currently truncated for free).\n# Symbols not listed keep SWING_TP_R byte for byte -- other cells are\n# untouched (operator: ETH swing only, keep the rest aside).\nSWING_TP_R_BY_SYMBOL = {\n    \"ETHUSD\": 3.5,\n}"
+  ],
+  [
+   "def swing_take_profit(side, entry, stop):\n    \"\"\"TP = SWING_TP_R x risk, matching the existing 2.5R swing target.\"\"\"\n    if stop is None:\n        return None\n    risk = abs(entry - stop)\n    if side == \"BUY\":\n        return entry + risk * SWING_TP_R\n    return entry - risk * SWING_TP_R\n\n\ndef swing_levels(side, entry, candles, precomputed_15m=None,\n                 min_stop_fraction=None):",
+   "def swing_take_profit(side, entry, stop, tp_r=None):\n    \"\"\"TP = tp_r x risk; None uses SWING_TP_R (unlisted symbols unchanged).\n\n    ``tp_r`` is how a per-symbol override (SWING_TP_R_BY_SYMBOL)\n    reaches the target; the None default keeps every legacy call\n    byte-identical.\n    \"\"\"\n    if stop is None:\n        return None\n    risk = abs(entry - stop)\n    mult = SWING_TP_R if tp_r is None else float(tp_r)\n    if side == \"BUY\":\n        return entry + risk * mult\n    return entry - risk * mult\n\n\ndef swing_levels(side, entry, candles, precomputed_15m=None,\n                 min_stop_fraction=None, symbol=None):"
+  ],
+  [
+   "    stop = swing_stop_loss(\n        side, entry, value, min_stop_fraction=min_stop_fraction\n    )\n    target = swing_take_profit(side, entry, stop)",
+   "    stop = swing_stop_loss(\n        side, entry, value, min_stop_fraction=min_stop_fraction\n    )\n    target = swing_take_profit(\n        side, entry, stop,\n        tp_r=SWING_TP_R_BY_SYMBOL.get(symbol),\n    )"
+  ]
+ ],
+ "decision/decision_engine.py": [
+  [
+   "                    sl, tp, _atr_15m = swing_levels(\n                        side,\n                        current_price,\n                        candles,\n                        precomputed_15m=precomputed_15m,\n                        min_stop_fraction=_maker_floor,\n                    )",
+   "                    sl, tp, _atr_15m = swing_levels(\n                        side,\n                        current_price,\n                        candles,\n                        precomputed_15m=precomputed_15m,\n                        min_stop_fraction=_maker_floor,\n                        symbol=analysis.get(\"symbol\"),\n                    )"
+  ]
+ ]
+}

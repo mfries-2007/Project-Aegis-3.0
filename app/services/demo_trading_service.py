@@ -62,6 +62,13 @@ from core.paths import DATA_DIR
 DEMO_TRADES_PATH = DATA_DIR / "execution" / "demo_trades.jsonl"
 MAX_TRADES_PER_SESSION = 5
 
+# Order states that mean the venue executed nothing. A return value in
+# one of these is a refusal, not a fill: it must not consume the session
+# trade cap, must not mark the symbol as tracked, must not register a
+# position, and must not stamp an acknowledgement (a refusal that never
+# reached the wire is how sub-millisecond "round trips" got measured).
+_FAILED_ORDER_STATES = ("rejected", "cancelled", "canceled", "expired")
+
 
 class DemoTradingService:
     """Demo-mode automation: decisions -> testnet orders (virtual funds)."""
@@ -118,17 +125,16 @@ class DemoTradingService:
 
     def _get_manager(self):
         if self._manager is None:
-            # Demo automation IS the testnet rehearsal: pin the
-            # environment here so the always-on boot path works without
-            # the operator remembering AEGIS_EXEC_ENV (2026-09-28 canary:
-            # OrderManager raised ExecutionConfigError at the first
-            # qualifying tick because nothing set the env var).
-            os.environ.setdefault("AEGIS_EXEC_ENV", "testnet")
+            # Demo automation must stay on testnet even if another part
+            # of the process selected live execution. Do not mutate the
+            # process-wide environment; pin this manager's environment.
             from execution.order_manager import OrderManager
 
             from execution.risk_gate import RiskGate
 
-            manager = OrderManager(execution_safety_service._safety)
+            manager = OrderManager(
+                execution_safety_service._safety, env="testnet"
+            )
             gate = RiskGate()
             # Demo-rehearsal floor: on the ~$10 testnet wallet, 1% risk
             # ($0.10) can never fund one BTC/ETH lot at realistic stop
@@ -400,6 +406,34 @@ class DemoTradingService:
             risk_per_trade_pct=0.01,
             context={"automation": "demo", "strategy": decision.get("strategy")},
         )
+        # A REFUSED ORDER IS NOT A TRADE (2026-11-05). This block used to
+        # count every return value as an entry: it incremented the
+        # session cap, set _tracked_symbol (blocking every later tick
+        # with "managing open demo position"), registered a position
+        # with the recorder that does not exist, and stamped mark_ack()
+        # on an order the venue never saw -- which is where the 0.010ms
+        # "submit round-trip" rows in data/execution/demo_latency.jsonl
+        # come from. A market IOC that comes back rejected/cancelled/
+        # expired executed nothing, so nothing may be recorded as if it
+        # did. Explicit failure states only: an unknown or empty state
+        # keeps the old behaviour rather than refusing a real fill.
+        entry_state = str(entry_result.get("state") or "").lower()
+        if entry_state in _FAILED_ORDER_STATES:
+            self._record(
+                {
+                    "event": "ENTRY_REFUSED",
+                    "symbol": symbol,
+                    "side": side,
+                    "order_id": entry_result.get("order_id"),
+                    "state": entry_state,
+                    "strategy": decision.get("strategy"),
+                }
+            )
+            self._notify(
+                f"DEMO ENTRY REFUSED {symbol} {side} ({entry_state})"
+            )
+            return {"status": "rejected", "reason": entry_state}
+
         self._trades_today += 1
         if trace is not None:
             trace.mark_ack(order_id=entry_result.get("order_id"))

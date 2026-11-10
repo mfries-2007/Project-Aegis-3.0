@@ -1,0 +1,87 @@
+{
+  "window_dev": {
+    "label": "DEV",
+    "candles": 123131,
+    "days": 85.5,
+    "from": "2026-06-22",
+    "to": "2026-09-15",
+    "daily_ret_mean": -5e-05,
+    "daily_ret_sd": 0.02987,
+    "daily_range_mean": 0.04625,
+    "worst_days": [
+      -0.0528,
+      -0.0498,
+      -0.0436,
+      -0.0427,
+      -0.0419
+    ],
+    "best_days": [
+      0.0722,
+      0.0745,
+      0.1388
+    ],
+    "days_down_gt_5pct": 1,
+    "days_abs_gt_5pct": 6
+  },
+  "window_holdout": {
+    "label": "HOLDOUT",
+    "candles": 58225,
+    "days": 40.4,
+    "from": "2026-09-16",
+    "to": "2026-10-26",
+    "daily_ret_mean": -0.00026,
+    "daily_ret_sd": 0.03514,
+    "daily_range_mean": 0.05249,
+    "worst_days": [
+      -0.0762,
+      -0.056,
+      -0.0523,
+      -0.0492,
+      -0.0385
+    ],
+    "best_days": [
+      0.0332,
+      0.0715,
+      0.1448
+    ],
+    "days_down_gt_5pct": 3,
+    "days_abs_gt_5pct": 5
+  },
+  "holdout_ledger": {
+    "label": "HOLDOUT",
+    "n": 41,
+    "win_rate": 29.3,
+    "netR_mean": -0.0366,
+    "r_mean": 0.0244,
+    "avg_winR": 2.5,
+    "avg_lossR": -1.0,
+    "n_wins": 12,
+    "n_losses": 29,
+    "gross": 0.2201,
+    "fees": 0.5757,
+    "exit_reasons": {
+      "STOP LOSS": 29,
+      "TAKE PROFIT": 12
+    },
+    "sessions": {
+      "LONDON": 12,
+      "ASIA": 11,
+      "LONDON_NEWYORK": 8,
+      "AFTER_HOURS": 6,
+      "NEWYORK": 4
+    },
+    "sides": {
+      "BUY": 21,
+      "SELL": 20
+    },
+    "strategies": {
+      "Order Block": 39,
+      "Squeeze Breakout": 2
+    },
+    "regimes": {
+      "EXPANSION": 41
+    },
+    "avg_duration_h": 3.2,
+    "p_le0_note": "bootstrap in run logs"
+  }
+}

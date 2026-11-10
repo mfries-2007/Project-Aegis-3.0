@@ -15,7 +15,10 @@ exchange contract (config/instruments.py), so every plan is executable
 on the live exchange without dust.
 """
 
+import os
+
 from config.instruments import round_quantity_to_lots
+from config.symbol_env import symbol_env
 
 # Per-trade margin cap, as a fraction of account balance. MUST equal
 # app/services/boot_health_gate.py:MARGIN_CAP_FRACTION -- the boot gate
@@ -77,6 +80,33 @@ class PositionSize:
 
         if risk_percent <= 0:
             return 0
+
+        # D13 hard per-trade risk cap (2026-10-24, ETH swing
+        # procedure). AEGIS_MAX_RISK_PER_TRADE clamps the risk
+        # fraction; registered at 0.004 after D12's measured equity
+        # walk (0.005 cap -> 20.7% DD at streak 28, still FAIL;
+        # 0.004 -> 15.9%, 4pp margin against lot-rounding drift).
+        # Default 0 = disabled = legacy for every path that has not
+        # exported it; the ETH dev harness sets it. The SAME env
+        # exported live reproduces exactly what the backtest
+        # measured -- ONE definition of risk for backtest and live,
+        # which is the correction to D9's display-only
+        # PER_TRADE_RISK_CAP mistake.
+        #
+        # Per-symbol override (2026-10-27, three frozen cells in one
+        # process): AEGIS_MAX_RISK_PER_TRADE_<SYMBOL> wins when it
+        # exists -- ETH registered 0.004, DOGE registered 0 (legacy,
+        # uncapped) -- so one process sizes every cell under its own
+        # registered cap. Absent key = this same global read, unchanged.
+        try:
+            _cap_raw = symbol_env(
+                "AEGIS_MAX_RISK_PER_TRADE", symbol, default=""
+            ).strip()
+            _cap = float(_cap_raw) if _cap_raw else 0.0
+        except ValueError:
+            _cap = 0.0
+        if _cap > 0:
+            risk_percent = min(risk_percent, _cap)
 
         if leverage <= 0:
             leverage = 1

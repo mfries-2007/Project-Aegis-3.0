@@ -1,0 +1,17 @@
+{
+  "cell": "doge",
+  "boundary_utc": "2026-10-26T16:00:00+00:00",
+  "frozen": "D8 (D6 env + AEGIS_MIN_ENTRY_CONFIDENCE=85)",
+  "env": {
+    "AEGIS_BACKTEST_ENTRY_LEG": "rest",
+    "AEGIS_MAKER_FILL_PROBABILITY": "1.0",
+    "AEGIS_MIN_ENTRY_CONFIDENCE": "85",
+    "AEGIS_SL_EXIT_LEG": "maker",
+    "AEGIS_TP_EXIT_LEG": "maker"
+  },
+  "last_pass_utc": "2026-11-09T05:19:11+00:00",
+  "window_candles": 19514,
+  "window_days": 13.550694444444444,
+  "closed_outcomes": 0,
+  "ledger": "data\\reports\\forward_doge_trades.jsonl"
+}

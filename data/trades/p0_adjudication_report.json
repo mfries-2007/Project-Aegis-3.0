@@ -1,0 +1,21 @@
+{
+  "archived_ids": [
+    106,
+    107,
+    108,
+    110
+  ],
+  "backup": "E:\\Project-Aegis 3.0 - Copy\\data\\aegis.db.pre_p0_adjudication",
+  "decision": "operator approved 'Apply recommended' 2026-10-18",
+  "generated_at": "2026-10-18T08:58:16.558533+00:00",
+  "kept_ids": [
+    105,
+    105,
+    109,
+    111
+  ],
+  "rows_archived": 4,
+  "sheet": "docs/P0_2_ADJUDICATION_SHEET_2026_10_18.md",
+  "store_closed_after": 72,
+  "store_rows_after": 72
+}

@@ -1,0 +1,52 @@
+{
+  "at": "2026-11-05T17:25:11+00:00",
+  "steps": [
+    {
+      "number": 1,
+      "name": "three-key activation state",
+      "status": "FAIL",
+      "notes": [
+        "LIVE_ALLOWED = True (config/exec_policy.py; must be True \u2014 flipped only after the operator signs \u00a7J)",
+        "requested env = live (must be 'live')",
+        "AEGIS_LIVE_CONFIRM = set",
+        "AEGIS_EXEC_ARMED = UNSET (the app must ALSO call arm() in-process \u2014 verified when the app starts)",
+        "DELTA_API_KEY present, DELTA_API_SECRET present (values never printed)",
+        "live symbol allowlist = ('XRPUSD', 'DOGEUSD', 'ETHUSD')",
+        "=> FAIL: fix every item marked must/MISSING above. The app would refuse the same keys at exactly these layers."
+      ]
+    },
+    {
+      "number": 2,
+      "name": "live-key allowlist check (signed read + products probe)",
+      "status": "PASS",
+      "notes": [
+        "signed authenticated read OK (561 ms round trip) \u2014 the venue accepts this key from this IP",
+        "live wallet available balance (USD preference): 0.00",
+        "products probe: 6 roster products, 2185.2 ms latency",
+        "every roster id + spec matches production"
+      ]
+    },
+    {
+      "number": 3,
+      "name": "book-flat re-check (venue's own answer, settled)",
+      "status": "PASS",
+      "notes": [
+        "positions: venue reports 0 open legs (read 1 of 3)",
+        "resting orders: 0 []",
+        "=> PASS: the venue reports a settled flat book with zero resting orders."
+      ]
+    },
+    {
+      "number": 4,
+      "name": "kill-switch readiness (resting state + operator commands)",
+      "status": "PASS",
+      "notes": [
+        "E:\\Project-Aegis 3.0 - Copy\\data\\execution\\KILL_SWITCH: absent (resting/go-live state)",
+        "audit trail dir writable: True (audit at E:\\Project-Aegis 3.0 - Copy\\data\\execution\\audit.jsonl)",
+        "engage (operator, any time): `touch data/execution/KILL_SWITCH` or GUI Ctrl+Alt+K / toolbar button. While engaged, cancels stay possible (cancel exemption, drill 2026-10-16) and the always-on scanner also stops \u2014 paper accrual pauses too.",
+        "drill record: docs/KILL_SWITCH_DRILL_2026_10_16.md \u2014 14 checks PASS, venue-proven. One pass from the running desktop app (physical keypress with a resting order) remains the operator's before first funds."
+      ]
+    }
+  ],
+  "wallet_usd": 0.0
+}

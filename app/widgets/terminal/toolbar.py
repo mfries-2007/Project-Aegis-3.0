@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.services.demo_trading_service import demo_trading_service
+from app.services.live_autopilot_service import live_autopilot_service
 from app.services.execution_safety_service import execution_safety_service
 from app.services.symbol_service import symbol_service
 from app.services.trade_mode_service import (
@@ -47,6 +48,7 @@ from ui import theme as ui_theme
 class TerminalToolbar(QWidget):
 
     paper_entry_requested = Signal()
+    live_order_requested = Signal()
     paper_close_requested = Signal()
     paper_partial_requested = Signal()
     paper_breakeven_requested = Signal()
@@ -64,6 +66,7 @@ class TerminalToolbar(QWidget):
         # sanctioned owner of execution-layer reads; the widget layer
         # must not import execution.* directly.
         self.demo_trading_service = demo_trading_service
+        self.execution_safety_service = execution_safety_service
         self.funding_goal_service = funding_goal_service
         self.active_wallet_service = active_wallet_service
 
@@ -301,6 +304,38 @@ class TerminalToolbar(QWidget):
 
         # -- Tools ---------------------------------------
 
+        self.action_live_order = QAction("Review one live order...", menu)
+        self.action_live_order.setToolTip(
+            "Review and explicitly confirm one real-money order; ANALYSIS mode only."
+        )
+        self.action_live_order.triggered.connect(
+            self.live_order_requested.emit
+        )
+        menu.addAction(self.action_live_order)
+
+        # Unattended real-money autopilot (operator amendment 5b,
+        # 2026-10-29). OFF in every fresh session by design - there is
+        # deliberately no file that restores it - so this action is how
+        # the operator turns it on after arming, and how they see that
+        # it is on.
+        self.action_live_autopilot = QAction(
+            "LIVE AUTOPILOT (real money)…", menu
+        )
+        self.action_live_autopilot.setCheckable(True)
+        self.action_live_autopilot.setChecked(
+            live_autopilot_service.is_enabled()
+        )
+        self.action_live_autopilot.setToolTip(
+            "Place real-money orders unattended on the approved live "
+            "cells. Requires ARM + AEGIS_EXEC_ENV=live; off again on "
+            "restart. Stops itself after 3 consecutive losses or a 5% "
+            "daily loss."
+        )
+        self.action_live_autopilot.triggered.connect(
+            self.toggle_live_autopilot
+        )
+        menu.addAction(self.action_live_autopilot)
+
         self.action_funding = QAction("Funding goal…", menu)
         self.action_funding.triggered.connect(self.configure_funding_goal)
         menu.addAction(self.action_funding)
@@ -320,6 +355,15 @@ class TerminalToolbar(QWidget):
     def _sync_menu(self):
         """Reflect execution mode + position state on the menu actions."""
         in_paper = self.execution_mode.currentText() == "PAPER"
+        self.action_live_order.setEnabled(
+            self.execution_mode.currentText() == "ANALYSIS"
+        )
+        self.action_live_autopilot.setEnabled(
+            self.execution_mode.currentText() == "ANALYSIS"
+        )
+        self.action_live_autopilot.setChecked(
+            live_autopilot_service.is_enabled()
+        )
         self.action_paper_entry.setVisible(in_paper)
         self.action_paper_close.setVisible(in_paper)
         self.action_paper_partial.setVisible(in_paper)
@@ -438,6 +482,11 @@ class TerminalToolbar(QWidget):
         # ARM button + AEGIS_EXEC_ARMED by the demo service itself.
         if mode != "DEMO" and demo_trading_service.is_enabled():
             demo_trading_service.set_enabled(False)
+        # The live autopilot is tied to ANALYSIS, the same mode the
+        # manual review dialog needs: leaving it must stop real-money
+        # automation, not leave it running behind a mode switch.
+        if mode != "ANALYSIS" and live_autopilot_service.is_enabled():
+            live_autopilot_service.set_enabled(False)
         print()
         print("=" * 60)
         print("EXECUTION MODE:", mode)
@@ -449,6 +498,22 @@ class TerminalToolbar(QWidget):
             note = demo_trading_service.set_enabled(False)
         else:
             note = demo_trading_service.set_enabled(True)
+        self.refresh_safety_indicators()
+
+    def toggle_live_autopilot(self):
+        """Arm or drop unattended real-money orders.
+
+        The check state is set by the action BEFORE this runs, so it is
+        read back off the service rather than trusted - a refused enable
+        must leave the box unticked, not showing a lie.
+        """
+        if live_autopilot_service.is_enabled():
+            live_autopilot_service.set_enabled(False)
+        else:
+            live_autopilot_service.set_enabled(True)
+        self.action_live_autopilot.setChecked(
+            live_autopilot_service.is_enabled()
+        )
         self.refresh_safety_indicators()
 
     def toggle_arm(self):

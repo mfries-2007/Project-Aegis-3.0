@@ -1,0 +1,102 @@
+{
+  "config/instruments.py": [
+    [
+      "#     Taker 0.05% | Maker 0.02%\n#\n# The code previously hardcoded 150x in three places. 150x is not offered",
+      "#     Taker 0.05% | Maker 0.02%\n#\n# RE-VERIFIED 2026-10-27 from BOTH sources the operator asked for --\n# the official contract guides AND the live products endpoint, which\n# exposes initial_margin (a contract's max leverage = 1/initial_margin):\n#\n#     ETHUSD   guide \"Max. Leverage 200x\"   live im 0.5%  -> 200x\n#     DOGEUSD  guide \"Max. Leverage 100x\"   live im 1.0%  -> 100x\n#     XRPUSD   guide \"Max. Leverage 100x\"   live im 1.0%  -> 100x\n#\n# Delta's support pages announced DOGE 100x -> 50x effective\n# 2026-08-23, but the LIVE endpoint still returned im=1% (100x) on\n# 2026-10-27 -- the endpoint is what an order is actually judged\n# against, so DOGE is registered at the live 100x here and this pair\n# MUST be re-read before the first live order goes out.\n#\n# The code previously hardcoded 150x in three places. 150x is not offered"
+    ],
+    [
+      "    \"ETHUSD\": InstrumentSpec(\n        symbol=\"ETHUSD\",\n        contract_unit_currency=\"ETH\",\n        lot_size=0.01,\n        tick_size=0.05,\n    ),",
+      "    \"ETHUSD\": InstrumentSpec(\n        symbol=\"ETHUSD\",\n        contract_unit_currency=\"ETH\",\n        lot_size=0.01,\n        tick_size=0.05,\n        # Venue cap 200x (official guide + live im 0.5%, 2026-10-27).\n        # Stated explicitly because THIS contract exceeds the platform\n        # page's \"as high as 100x\" line; the default below stays at the\n        # level true for every other symbol.\n        max_leverage=200.0,\n    ),"
+    ],
+    [
+      "    \"DOGEUSD\": InstrumentSpec(\n        symbol=\"DOGEUSD\",\n        contract_unit_currency=\"DOGE\",\n        lot_size=100.0,\n        tick_size=0.000001,\n    ),",
+      "    \"DOGEUSD\": InstrumentSpec(\n        symbol=\"DOGEUSD\",\n        contract_unit_currency=\"DOGE\",\n        lot_size=100.0,\n        tick_size=0.000001,\n        # Venue cap 100x (official guide + live im 1.0%, 2026-10-27).\n        # Explicit rather than inherited, so the announced-but-not-live\n        # 50x reduction has exactly one place to land when the endpoint\n        # confirms it.\n        max_leverage=100.0,\n    ),"
+    ]
+  ],
+  "decision/decision_engine.py": [
+    [
+      "from decision.risk.position_size import PositionSize\nfrom decision.risk.account_projection import AccountProjection",
+      "from decision.risk.position_size import PositionSize\nfrom decision.risk.account_projection import AccountProjection\nfrom config.symbol_env import symbol_env"
+    ],
+    [
+      "        _session_allowlist = os.environ.get(\"AEGIS_SESSION_ALLOWLIST\")",
+      "        # Per-symbol override (2026-10-27 -- three frozen cells scanned\n        # by ONE process): AEGIS_SESSION_ALLOWLIST_<SYMBOL> wins when\n        # that key exists, so each side-by-side cell carries its own\n        # registered gate (XRP keeps NEWYORK+AFTER_HOURS, ETH swaps in\n        # ASIA, DOGE registers all five sessions = no filtering). The\n        # global still gates every symbol with no per-symbol key -- i.e.\n        # every pre-existing run is byte-identical to before this line\n        # (config/symbol_env.py).\n        _session_allowlist = symbol_env(\n            \"AEGIS_SESSION_ALLOWLIST\",\n            analysis.get(\"symbol\"),\n        )"
+    ]
+  ],
+  "decision/automation_payload.py": [
+    [
+      "import os\n\n# The SAME variable backtesting/backtest_engine.py gates on",
+      "import os\n\nfrom config.symbol_env import symbol_env\n\n# The SAME variable backtesting/backtest_engine.py gates on"
+    ],
+    [
+      "def min_entry_confidence():\n    \"\"\"The global admission floor, or 0.0 when unset (legacy behaviour).\n\n    Pipeline parity, operator-approved 2026-10-26 after step 8's STOP:",
+      "def min_entry_confidence(symbol=None):\n    \"\"\"The admission floor for `symbol`, or 0.0 when unset (legacy).\n\n    Per-symbol override (2026-10-27, three frozen cells in one\n    process): AEGIS_MIN_ENTRY_CONFIDENCE_<SYMBOL> wins when that key\n    exists, so DOGE's registered 85 coexists with the global 80 that\n    XRP and ETH are frozen at. No per-symbol key = the old global\n    read, byte for byte (config/symbol_env.py).\n\n    Pipeline parity, operator-approved 2026-10-26 after step 8's STOP:"
+    ],
+    [
+      "    raw = os.environ.get(_MIN_ENTRY_CONFIDENCE_ENV, \"\").strip()",
+      "    raw = symbol_env(_MIN_ENTRY_CONFIDENCE_ENV, symbol).strip()"
+    ],
+    [
+      "    floor = min_entry_confidence()",
+      "    floor = min_entry_confidence(analysis.get(\"symbol\"))"
+    ]
+  ],
+  "decision/risk/position_size.py": [
+    [
+      "from config.instruments import round_quantity_to_lots",
+      "from config.instruments import round_quantity_to_lots\nfrom config.symbol_env import symbol_env"
+    ],
+    [
+      "        # PER_TRADE_RISK_CAP mistake.\n        try:\n            _cap_raw = os.environ.get(\n                \"AEGIS_MAX_RISK_PER_TRADE\", \"\"\n            ).strip()",
+      "        # PER_TRADE_RISK_CAP mistake.\n        #\n        # Per-symbol override (2026-10-27, three frozen cells in one\n        # process): AEGIS_MAX_RISK_PER_TRADE_<SYMBOL> wins when it\n        # exists -- ETH registered 0.004, DOGE registered 0 (legacy,\n        # uncapped) -- so one process sizes every cell under its own\n        # registered cap. Absent key = this same global read, unchanged.\n        try:\n            _cap_raw = symbol_env(\n                \"AEGIS_MAX_RISK_PER_TRADE\", symbol, default=\"\"\n            ).strip()"
+    ]
+  ],
+  "decision/execution/dynamic_leverage.py": [
+    [
+      "Confidence, market state, risk score, stop-loss distance,\nand trade quality do NOT determine leverage.\n\"\"\"",
+      "Confidence, market state, risk score, stop-loss distance,\nand trade quality do NOT determine leverage.\n\nEXCEPTION, operator order 2026-10-27 (funding phase): with\nAEGIS_LEVERAGE_AT_MAX=1 the balance ladder below is skipped and the\nper-symbol VENUE cap (config.instruments.max_leverage -- ETH 200x,\nDOGE 100x, XRP 100x; official guides + live products endpoint,\nverified 2026-10-27) is taken directly. The liquidation ceiling\nclamp in decision_engine.decide() still lowers the result to whatever\nTHIS stop can survive, so \"max leverage\" can never put liquidation\nahead of the stop -- the env only removes the ladder as an ADDITIONAL,\nlower ceiling while the account is being farmed. Any value other than\n1/true/yes/on leaves the ladder in force (a typo must never yield\nMORE leverage).\n\"\"\""
+    ],
+    [
+      "        # BALANCE BASED LEVERAGE",
+      "        # -------------------------------------------------\n        # OPERATOR MAX-LEVERAGE MODE (2026-10-27, funding phase)\n        # \"trade always on max leverage for each symbol\" until the\n        # funding goal is reached. See the module docstring: the\n        # per-symbol venue cap directly, stop-geometry clamp intact.\n        # -------------------------------------------------\n        if os.environ.get(\n            \"AEGIS_LEVERAGE_AT_MAX\", \"\"\n        ).strip().lower() in (\"1\", \"true\", \"yes\", \"on\"):\n            return round(float(maximum_leverage), 2)\n\n        # BALANCE BASED LEVERAGE"
+    ],
+    [
+      "\"\"\"\n\n\nclass DynamicLeverage:",
+      "\"\"\"\n\nimport os\n\n\nclass DynamicLeverage:"
+    ]
+  ],
+  "app/services/always_on_scanner.py": [
+    [
+      "        parity = int(now // 86400) % 2\n        _pairs_cache = [\n            (s, ROTATION_MODES[(OPPOSITE_MODES.get(s.upper(), i) + parity) % 2])\n            for i, s in enumerate(active)\n        ]\n        _pairs_cache_at = now",
+      "        # MODE PIN (operator order 2026-10-27 -- all three frozen\n        # cells side by side). Every focused cell is a SWING cell; the\n        # daily parity below would flip each symbol to SCALP every other\n        # day, scoring a frozen SWING config through the engine's SCALP\n        # branch. AEGIS_ROTATION_MODE pins every pair to that mode;\n        # unset or unknown = the parity behaviour, byte for byte.\n        _pin = (os.environ.get(\"AEGIS_ROTATION_MODE\") or \"\").strip().upper()\n        if _pin in ROTATION_MODES:\n            _pairs_cache = [(s, _pin) for s in active]\n        else:\n            parity = int(now // 86400) % 2\n            _pairs_cache = [\n                (s, ROTATION_MODES[(OPPOSITE_MODES.get(s.upper(), i) + parity) % 2])\n                for i, s in enumerate(active)\n            ]\n        _pairs_cache_at = now"
+    ]
+  ],
+  "backtest_output/uptime_start.bat": [
+    [
+      "set AEGIS_SESSION_ALLOWLIST=LONDON,LONDON_NEWYORK,NEWYORK,AFTER_HOURS\nstart \"AEGIS\" /b \".venv\\Scripts\\pythonw.exe\" main.py >> \"backtest_output\\uptime_start.log\" 2>&1",
+      "set AEGIS_SESSION_ALLOWLIST=LONDON,LONDON_NEWYORK,NEWYORK,AFTER_HOURS\nrem --- THREE SYMBOLS SIDE BY SIDE (operator order 2026-10-27) ----------\nrem The globals above stay byte-identical to the XRP D8 frozen config;\nrem each cell's OWN registered config rides on a per-symbol override\nrem (config/symbol_env.py -- AEGIS_X_<SYMBOL> wins when present).\nset AEGIS_FOCUS_SYMBOLS=XRPUSD,DOGEUSD,ETHUSD\nset AEGIS_ROTATION_MODE=SWING\nrem ETH D15 frozen (docs/ETH_SWING_PROCEDURE_2026_10_22.md):\nrem gate NEWYORK+AFTER_HOURS out, keep ASIA; risk cap 0.004.\nset AEGIS_SESSION_ALLOWLIST_ETHUSD=LONDON,LONDON_NEWYORK,ASIA\nset AEGIS_MAX_RISK_PER_TRADE_ETHUSD=0.004\nrem DOGE D8 frozen (docs/DOGE_SWING_PROCEDURE_2026_10_24.md):\nrem conf 85, all five sessions listed (= no session gate),\nrem risk cap 0 (= legacy uncapped, the registered default).\nset AEGIS_MIN_ENTRY_CONFIDENCE_DOGEUSD=85\nset AEGIS_SESSION_ALLOWLIST_DOGEUSD=ASIA,LONDON,LONDON_NEWYORK,NEWYORK,AFTER_HOURS\nset AEGIS_MAX_RISK_PER_TRADE_DOGEUSD=0\nrem Max-leverage-per-symbol mode (official caps ETH 200x / DOGE 100x /\nrem XRP 100x -- guides + live products endpoint, 2026-10-27). The\nrem liquidation ceiling clamp still bounds leverage by stop geometry;\nrem this only removes the balance ladder as a lower ceiling.\nset AEGIS_LEVERAGE_AT_MAX=1\nstart \"AEGIS\" /b \".venv\\Scripts\\pythonw.exe\" main.py >> \"backtest_output\\uptime_start.log\" 2>&1"
+    ]
+  ],
+  "backtest_output/watchdog.ps1": [
+    [
+      "        $env:AEGIS_SESSION_ALLOWLIST      = 'LONDON,LONDON_NEWYORK,NEWYORK,AFTER_HOURS'\n        Start-Process -FilePath (Join-Path $root '.venv\\Scripts\\pythonw.exe') `",
+      "        $env:AEGIS_SESSION_ALLOWLIST      = 'LONDON,LONDON_NEWYORK,NEWYORK,AFTER_HOURS'\n        # THREE SYMBOLS SIDE BY SIDE (operator order 2026-10-27): the\n        # globals above stay byte-identical to the XRP D8 frozen config;\n        # each cell's OWN registered config rides on a per-symbol\n        # override (config/symbol_env.py -- AEGIS_X_<SYMBOL> wins).\n        $env:AEGIS_FOCUS_SYMBOLS                = 'XRPUSD,DOGEUSD,ETHUSD'\n        $env:AEGIS_ROTATION_MODE                = 'SWING'\n        # ETH D15 frozen (docs/ETH_SWING_PROCEDURE_2026_10_22.md)\n        $env:AEGIS_SESSION_ALLOWLIST_ETHUSD     = 'LONDON,LONDON_NEWYORK,ASIA'\n        $env:AEGIS_MAX_RISK_PER_TRADE_ETHUSD    = '0.004'\n        # DOGE D8 frozen (docs/DOGE_SWING_PROCEDURE_2026_10_24.md):\n        # conf 85, all five sessions (= no gate), cap 0 (= legacy)\n        $env:AEGIS_MIN_ENTRY_CONFIDENCE_DOGEUSD = '85'\n        $env:AEGIS_SESSION_ALLOWLIST_DOGEUSD    = 'ASIA,LONDON,LONDON_NEWYORK,NEWYORK,AFTER_HOURS'\n        $env:AEGIS_MAX_RISK_PER_TRADE_DOGEUSD   = '0'\n        # Max-leverage-per-symbol mode: venue caps ETH 200x / DOGE 100x /\n        # XRP 100x (guides + live endpoint, 2026-10-27); the liquidation\n        # ceiling clamp still bounds leverage by stop geometry.\n        $env:AEGIS_LEVERAGE_AT_MAX               = '1'\n        Start-Process -FilePath (Join-Path $root '.venv\\Scripts\\pythonw.exe') `"
+    ]
+  ],
+  "tools/forward_accrual.py": [
+    [
+      "    for key in cell[\"unset\"]:\n        os.environ.pop(key, None)",
+      "    for key in cell[\"unset\"]:\n        os.environ.pop(key, None)\n    # Evidence hygiene (2026-10-27): per-symbol overrides exist ONLY for\n    # the side-by-side paper process. A single-cell replay must run its\n    # registered GLOBALS untouched, so strip this cell's own\n    # AEGIS_*_<SYMBOL> keys plus the max-leverage mode -- neither was\n    # part of any registered config, and a leak would silently change\n    # what the window is scored under.\n    _suffix = \"_\" + str(cell[\"symbol\"])\n    for _key in [k for k in list(os.environ) if k.endswith(_suffix)]:\n        os.environ.pop(_key, None)\n    os.environ.pop(\"AEGIS_LEVERAGE_AT_MAX\", None)"
+    ]
+  ],
+  "docs/CAMPAIGN_STATUS_2026_10_25.md": [
+    [
+      "## 2. The live-activation gate (unchanged, all keys closed)",
+      "## 2. The live-activation gate (2026-10-27 re-read: key 1 open, 4/6 criteria evidenced)"
+    ],
+    [
+      "- **`LIVE_ALLOWED=False`** plus the two companion keys\n  (`AEGIS_LIVE_CONFIRM=I_UNDERSTAND`, `AEGIS_EXEC_ARMED=1`) and the\n  in-process `arm()` — **none present**; activation is fail-closed and\n  cannot be bypassed by a file (by design, recorded 2026-10-15).\n- **GO_LIVE 2026-10-31 Go/No-Go criteria — currently 0/6 met:**\n  execution_ready candidates on ≥3 days (0 cells), final-config\n  testnet rehearsal (bracket product_id, deadman gap, six stale\n  testnet legs), live product-ID verification, kill-switch drill,\n  operator signature pack, honest evidence report.",
+      "- **Key 1 has been OPEN since the operator override: `LIVE_ALLOWED=True`\n  (`config/exec_policy.py`, 2026-10-18, amended 2026-10-20).** The\n  companion keys are still closed: `AEGIS_LIVE_CONFIRM=I_UNDERSTAND`\n  is in no launch path, and `arm()` runs only from an explicit action;\n  the launch paths do carry `AEGIS_EXEC_ARMED=1`. Activation therefore\n  still fails closed and cannot be bypassed by a file (by design,\n  recorded 2026-10-15).\n- **GO_LIVE 2026-10-31 Go/No-Go criteria — re-read 2026-10-27:\n  4/6 evidenced, 2/6 are operator actions.** (1) execution_ready on\n  ≥3 separate days — **MET** (XRP 4 days, recorded 2026-10-18 in\n  docs/WORK_PROGRESS_TRACKER.md); (2) final-config testnet rehearsal —\n  **PASS 11/11, 2026-10-18** (place→bracket→manage→cancel, deadman,\n  risk-gate refusals exercised); (3) live product-ID verification +\n  latency probe — **DONE, re-run 2026-10-18, 6/6 ids match prod**;\n  (4) kill-switch drill + 3-loss stop + daily cap — **PASS 2026-10-16,\n  14 checks, venue-confirmed** (docs/KILL_SWITCH_DRILL_2026_10_16.md),\n  with criterion 4's \"confirmed by the operator\" half outstanding;\n  (5) **operator signature** — (a) approve going live before the 80%\n  WR gate, (b) automation vs manual-confirm, (c) seed USD amount:\n  **OPEN, these three answers are the whole remaining gate**;\n  (6) honest WS2 evidence report — **this document plus the per-cell\n  procedure docs.** Note the live *scope* (`execution/live_scope.py`)\n  still permits only DOGEUSD/ETHUSD with Order Block as the opening\n  strategy — the three frozen SWING cells are NOT in the live-opening\n  scope yet; widening it is an operator decision recorded in policy,\n  not a code gap.\n- **2026-10-27 — three symbols now scan SIDE BY SIDE under their own\n  registered configs.** The paper launch paths (uptime_start.bat,\n  watchdog.ps1) focus XRPUSD+DOGEUSD+ETHUSD, pin the rotation to\n  SWING, and carry per-symbol overrides (confidence floor, session\n  allowlist, risk cap) via `config/symbol_env.py`; the process\n  globals remain byte-identical to XRP's frozen D8 values.\n  Max-leverage mode (`AEGIS_LEVERAGE_AT_MAX=1`) takes each symbol's\n  official venue cap — **ETH 200x, DOGE 100x, XRP 100x**, from the\n  contract guides AND the live products endpoint's initial_margin\n  (verified 2026-10-27; a DOGE→50x support notice is not yet live\n  endpoint behaviour) — while the liquidation ceiling clamp still\n  bounds leverage by stop geometry."
+    ]
+  ]
+}

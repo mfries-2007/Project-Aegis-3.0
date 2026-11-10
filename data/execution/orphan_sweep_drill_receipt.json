@@ -1,0 +1,37 @@
+{
+  "verdict": "PASS",
+  "reason": "dead process left a resting order; the next armed process cancelled it before managing anything",
+  "timeline": [
+    {
+      "at": "2026-10-29T05:35:30+00:00",
+      "stage": "child_spawned",
+      "detail": "pid=19928"
+    },
+    {
+      "at": "2026-10-29T05:35:35+00:00",
+      "stage": "child_exited",
+      "detail": "exit=0; order 2176690538 is an orphan"
+    },
+    {
+      "at": "2026-10-29T05:35:37+00:00",
+      "stage": "orphan_resting",
+      "detail": "order 2176690538 open; no process of ours manages it"
+    },
+    {
+      "at": "2026-10-29T05:35:38+00:00",
+      "stage": "sweep_ran",
+      "detail": "{\"status\": \"ok\", \"reason\": null, \"cancelled\": [\"2176690538\"], \"still_open\": [], \"venue_open_count\": 0, \"dry_run\": false}"
+    },
+    {
+      "at": "2026-10-29T05:35:38+00:00",
+      "stage": "sweep_skipped",
+      "detail": "[]"
+    },
+    {
+      "at": "2026-10-29T05:35:38+00:00",
+      "stage": "venue_confirmed",
+      "detail": "order 2176690538 gone 0.73s after the relaunched process armed (venue re-read, not the send)"
+    }
+  ],
+  "written_at": "2026-10-29T05:35:38+00:00"
+}

@@ -125,6 +125,20 @@ MAKER_FEE_WITH_GST = MAKER_FEE_RATE * FEE_GST_MULTIPLIER
 #     XRPUSD (Ripple Perpetual) | Max. Leverage 100x
 #     Taker 0.05% | Maker 0.02%
 #
+# RE-VERIFIED 2026-10-27 from BOTH sources the operator asked for --
+# the official contract guides AND the live products endpoint, which
+# exposes initial_margin (a contract's max leverage = 1/initial_margin):
+#
+#     ETHUSD   guide "Max. Leverage 200x"   live im 0.5%  -> 200x
+#     DOGEUSD  guide "Max. Leverage 100x"   live im 1.0%  -> 100x
+#     XRPUSD   guide "Max. Leverage 100x"   live im 1.0%  -> 100x
+#
+# Delta's support pages announced DOGE 100x -> 50x effective
+# 2026-08-23, but the LIVE endpoint still returned im=1% (100x) on
+# 2026-10-27 -- the endpoint is what an order is actually judged
+# against, so DOGE is registered at the live 100x here and this pair
+# MUST be re-read before the first live order goes out.
+#
 # The code previously hardcoded 150x in three places. 150x is not offered
 # on XRPUSD, so a solver that recommended it would have been rejected by
 # the exchange the moment it was sent live -- a paper/backtest number that
@@ -165,6 +179,11 @@ INSTRUMENTS = {
         contract_unit_currency="ETH",
         lot_size=0.01,
         tick_size=0.05,
+        # Venue cap 200x (official guide + live im 0.5%, 2026-10-27).
+        # Stated explicitly because THIS contract exceeds the platform
+        # page's "as high as 100x" line; the default below stays at the
+        # level true for every other symbol.
+        max_leverage=200.0,
     ),
     "SOLUSD": InstrumentSpec(
         symbol="SOLUSD",
@@ -177,6 +196,11 @@ INSTRUMENTS = {
         contract_unit_currency="DOGE",
         lot_size=100.0,
         tick_size=0.000001,
+        # Venue cap 100x (official guide + live im 1.0%, 2026-10-27).
+        # Explicit rather than inherited, so the announced-but-not-live
+        # 50x reduction has exactly one place to land when the endpoint
+        # confirms it.
+        max_leverage=100.0,
     ),
     # Added 2026-10-03. Lot size and tick size are NOT guesses: both were
     # read from Delta's public product endpoint

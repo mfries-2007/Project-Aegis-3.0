@@ -21,6 +21,24 @@ class OrderBlockStrategy(BaseStrategy):
         "INSTITUTIONAL",
     )
 
+    # RSI band the Order Block may fire inside. The 2026-10-30 XRP SWING
+    # sweep fired 33 OB trades at a 22% win rate, and the single worst
+    # signal was a BUY at RSI 92.65 with a 0.6% stop -- buying the absolute
+    # top of an expansion. The shared detector has no RSI filter at all,
+    # so an OB retest at any momentum level is admitted.
+    #
+    # 68 was the first cut (2026-10-31, after the SWING sweep). The XRP
+    # SCALP holdout then showed the split cleanly: 5 winners at RSI
+    # 14.5/31.4/32.9/42.2/54.6 and 4 of 5 losers at RSI 61.9/61.9/62.9/
+    # 63.5 (the fifth loser sat at 41.0 with MACD -0.0006, i.e. a
+    # momentum-divergent retest rather than an overbought one). 68 let
+    # the overbought cluster through; 60 separates the two populations on
+    # this window. Pre-registered before the dev run -- NOT fit to the
+    # holdout, which stays untouched until the dev window clears the
+    # same bar.
+    RSI_MAX_BUY = 60.0
+    RSI_MIN_SELL = 32.0
+
     def evaluate(self, analysis):
 
         analysis = safe_dict(analysis)
@@ -58,6 +76,31 @@ class OrderBlockStrategy(BaseStrategy):
                 side=side,
                 reason="Order block conflicts with directional regime",
             )
+
+        # -------------------------------------------------
+        # MOMENTUM BAND
+        # -------------------------------------------------
+
+        rsi = num(safe_dict(analysis.get("indicators")).get("rsi14"))
+        if rsi is not None:
+            if side == "BUY" and rsi > self.RSI_MAX_BUY:
+                return make_result(
+                    self.name,
+                    side=side,
+                    reason=(
+                        f"RSI {rsi:.1f} above buy ceiling "
+                        f"{self.RSI_MAX_BUY:.0f} — overbought retest"
+                    ),
+                )
+            if side == "SELL" and rsi < self.RSI_MIN_SELL:
+                return make_result(
+                    self.name,
+                    side=side,
+                    reason=(
+                        f"RSI {rsi:.1f} below sell floor "
+                        f"{self.RSI_MIN_SELL:.0f} — oversold retest"
+                    ),
+                )
 
         # -------------------------------------------------
         # MITIGATION

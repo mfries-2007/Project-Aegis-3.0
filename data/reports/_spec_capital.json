@@ -1,0 +1,14 @@
+{
+  "tools/scalp_dev_harness.py": [
+    [
+      "    cell = CELLS[key]\n    symbol, balance = cell[\"symbol\"], cell[\"balance\"]\n",
+      "    cell = CELLS[key]\n    symbol, balance = cell[\"symbol\"], cell[\"balance\"]\n    # OPERATIVE CAPITAL OVERRIDE (operator 2026-10-27: approved 0.80 +\n    # max deposit 2.00 = $2.80 total). The cell default above is the\n    # launcher's registered balance, kept as the EDGE reference; the\n    # go/no-go condition is whatever this override sets, registered in\n    # docs/SCALP_PROCEDURES_2026_10_27.md section 1a.\n    raw_bal = os.environ.get(\"AEGIS_DEV_BALANCE\", \"\").strip()\n    if raw_bal:\n        try:\n            balance = float(raw_bal)\n        except ValueError:\n            print(f\"[warn] bad AEGIS_DEV_BALANCE={raw_bal!r}; using ${cell['balance']}\")\n"
+    ]
+  ],
+  "docs/SCALP_PROCEDURES_2026_10_27.md": [
+    [
+      "## §2 Data and split (locked now)",
+      "## §1a Capital — OPERATIVE condition (operator, 2026-10-27): **$2.80**\n\nThe operator's ceiling is **$0.80 already approved + $2.00 maximum\nfurther deposit = $2.80**, so $2.80 is the balance every bar in §5 is\njudged against. The launcher capitals in §1 stay as the **edge\nreference** (does the strategy have an edge at a normal stake?) — they\nare not the go-live stake. Measured with the real sizing engine\n(`decision/risk/position_size.py`, venue max leverage, the registered\nper-cell risk caps) on each cell's own median geometry:\n\n| cell | qty at $2.80 | lots | opens? | balance needed for 1 lot | 1-lot risk |\n|---|---|---|---|---|---|\n| **XRP SCALP** | 1.00 | **1** | **YES** | $1.41 | $0.0071 (0.25% of balance) |\n| **XRP SWING** (frozen D8) | 1.00 | **1** | **YES** | $1.41 | $0.0096 (0.34%) |\n| DOGE SCALP | 0.00 | 0 | **NO** | **$6.53** | — |\n| DOGE SWING (frozen D8) | 0.00 | 0 | NO | $6.53 | — |\n| ETH SCALP | 0.00 | 0 | **NO** | **$61.09** | — |\n| ETH SWING (frozen D15) | 0.00 | 0 | NO | $61.09 | — |\n\nConsequences registered NOW, before any round:\n\n1. **At $2.80 only XRP can open a position**, and it sizes to exactly\n   **1 lot** — which is also `LIVE_MAX_OPEN_LOTS = 1` and the manual\n   ticket's exactly-one-lot rule, so the capital and the live cap\n   agree for the first time.\n2. **DOGE and ETH are structurally untradeable at this capital**, not\n   weak: the lot grid floors them. Their loops continue as **edge\n   reference only**; a DOGE/ETH live order at $2.80 is impossible, so\n   no bar, however green, can make them live at this balance.\n3. The go-live stake for XRP is **1 lot, ~$1.41 notional, $0.007-0.010\n   risk per trade (0.25-0.34% of the account)** — that IS the\n   micro-pilot, and it is sized by the same code that will size it\n   live.\n4. Runs at the operative capital use\n   `AEGIS_DEV_BALANCE=2.80 python -X utf8 -m tools.scalp_dev_harness <cell>`.\n\n## §2 Data and split (locked now)"
+    ]
+  ]
+}

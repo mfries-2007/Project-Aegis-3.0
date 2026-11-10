@@ -1,0 +1,16 @@
+{
+ "tests/test_backtest_multislot.py": [
+  [
+   "    def __init__(self, emit_at, stop=90.0, tp=110.0):\n        self.emit_at = set(emit_at)\n        self.stop = stop\n        self.tp = tp",
+   "    def __init__(self, emit_at, stop=90.0, tp=110.0, lots=1):\n        self.emit_at = set(emit_at)\n        self.stop = stop\n        self.tp = tp\n        self.lots = lots"
+  ],
+  [
+   "                \"lots\": 1,\n                \"position_size\": 1,",
+   "                \"lots\": self.lots,\n                \"position_size\": self.lots,"
+  ],
+  [
+   "    assert result[\"open_position\"][\"signal_id\"].endswith(\n        str(BASE_TIME + 1560 * 60)\n    )",
+   "    assert result[\"open_position\"][\"signal_id\"].endswith(\n        str(BASE_TIME + 1560 * 60)\n    )\n\n\ndef test_per_slot_split_halves_quantity(\n    _clean_funnel, monkeypatch\n):\n    \"\"\"D10: each slot carries decision_lots / MAX_OPEN_POSITIONS, so\n    enabling slot 2 does NOT raise per-signal risk. Control run at\n    one slot pins the full quantity; the split run must halve it\n    (lot floor 1 -- the fixture's lots=20 splits cleanly, matching\n    D9's measured lots min=2 cell).\"\"\"\n    crash = dict(\n        {\n            \"time\": BASE_TIME + 950 * 60,\n            \"open\": 100.0,\n            \"high\": 101.0,\n            \"low\": 80.0,\n            \"close\": 82.0,\n            \"volume\": 1.0,\n        }\n    )\n\n    def _run(max_positions):\n        monkeypatch.setattr(engine_module, \"MAX_OPEN_POSITIONS\", max_positions)\n        candles = _candles(1700)\n        candles[950] = crash\n        engine = BacktestEngine(_EmittingAnalysis(emit_at=(905,), lots=20))\n        result = engine.run(\n            candles,\n            balance=50.0,\n            symbol=\"ETHUSD\",\n            trade_mode=\"SWING\",\n        )\n        trades = result[\"completed_trades\"]\n        assert len(trades) == 1  # the crash closed the only slot\n        return trades[0][\"quantity\"]\n\n    control_qty = _run(1)          # one slot: full decision quantity\n    split_qty = _run(2)            # one slot of two: half quantity\n\n    assert abs(split_qty - control_qty / 2.0) < 1e-9\n    # ETHUSD lot floor is 0.01: 20 lots -> 10, exact here.\n    assert abs(control_qty - 20 * 0.01) < 1e-9"
+  ]
+ ]
+}

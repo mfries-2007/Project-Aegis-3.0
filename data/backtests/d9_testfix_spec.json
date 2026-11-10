@@ -1,0 +1,8 @@
+{
+ "tests/test_backtest_multislot.py": [
+  [
+   "    def __init__(self, emit_at, stop=90.0, tp=110.0):\n        self.calls = 0\n        self.emit_at = set(emit_at)\n        self.stop = stop\n        self.tp = tp\n",
+   "    def __init__(self, emit_at, stop=90.0, tp=110.0):\n        self.calls = 0\n        self.emit_at = set(emit_at)\n        self.stop = stop\n        self.tp = tp\n        # The engine run loop resets live trade-manager state and\n        # builds HTF summaries; the fake must satisfy both, matching\n        # tests/test_backtest_progress._FakeAnalysis.\n        self.decision = type(\n            \"Decision\",\n            (),\n            {\"trade_manager\": type(\"TM\", (), {\"active_trade\": None})()},\n        )()\n\n    def timeframe_summary(\n        self, candles_arg, timeframe, symbol=None, indicator_data=None\n    ):\n        return {\"trend\": \"FLAT\"}\n"
+  ]
+ ]
+}

@@ -34,6 +34,53 @@ _KILL_SWITCH_NOTE = (
 # "exchange".
 PAPER_PROVENANCE = "paper_engine"
 
+# THE PER-TRADE RISK THE LIVE ORDER PATH SIZES WITH. One definition for
+# both callers of place_manual_live_order - the human in the review
+# dialog and the unattended autopilot (operator amendment 5b,
+# 2026-10-29) - because a second literal in the autopilot would let its
+# ticket and the gate disagree about how many lots were approved.
+# 2% of the approved allocation; the risk engine refuses anything above
+# 5% outright, and the aggregate caps and daily/loss-streak halts in
+# risk/risk_engine.py are what bound the equity path.
+LIVE_RISK_PER_TRADE_PCT = 0.02
+
+# SMALL-ACCOUNT BAND (operator executive order 2026-10-30: "$2.80 is
+# more than enough to open positions in all symbols at once with proper
+# maximum required leverage").
+#
+# At the flat 2% the approved $2.80 funds a budget of $0.056, and one
+# ETHUSD lot (0.01 ETH) risks $0.067 at a 0.30% stop and $0.30 at a
+# 1.35% stop -- so sizing floored to 0 lots and the live path could
+# never open ETH (or DOGE SWING at wide stops) however good the signal
+# was. Leverage is what makes the MARGIN affordable (measured
+# 2026-10-30: 4-21% of balance at the liquidation-clamped leverage);
+# the RISK budget is a separate wall, and this band closes it.
+#
+# 5% is the risk engine's own hard ceiling -- calculate_position_size
+# refuses anything above it as "not a defensible per-trade risk" -- so
+# this widens live sizing to exactly the limit that engine already
+# defends: $0.14 per trade at the approved $2.80, still bounded by the
+# daily-drawdown and loss-streak halts in risk/risk_engine.py.
+LIVE_RISK_PER_TRADE_PCT_SMALL_ACCOUNT = 0.05
+SMALL_ACCOUNT_BALANCE_CEILING = 10.0
+
+
+def live_risk_per_trade_pct(balance) -> float:
+    """The risk percent this order path sizes with, for this balance.
+
+    ONE definition, read by both callers of place_manual_live_order (the
+    human review dialog and the unattended autopilot) and by the gate
+    ceiling below, so the ticket, the sizing estimate and the gate's own
+    max_risk_per_trade check can never disagree about the band.
+    """
+    try:
+        balance = float(balance)
+    except (TypeError, ValueError):
+        return LIVE_RISK_PER_TRADE_PCT
+    if 0 < balance < SMALL_ACCOUNT_BALANCE_CEILING:
+        return LIVE_RISK_PER_TRADE_PCT_SMALL_ACCOUNT
+    return LIVE_RISK_PER_TRADE_PCT
+
 
 class ExecutionSafetyService:
     """Owns the app's view of the execution layer's safety controls."""
@@ -226,13 +273,69 @@ class ExecutionSafetyService:
     # Arming (in-process arm state only)
     # -------------------------------------------------
 
-    def try_arm(self, reason="user action"):
-        """Arm in-process. Requires AEGIS_EXEC_ARMED=1 set by the user."""
+    def try_arm(self, reason="user action", *, startup_sweep=False):
+        """Arm in-process. Requires AEGIS_EXEC_ARMED=1 set by the user.
+
+        ``startup_sweep=True`` (the autostart/relaunch path) additionally
+        runs the Phase-12 Step-C recovery sweep: remove resting orders a
+        DEAD process left behind, before this one starts managing orders.
+        The exchange deadman is the redundant layer -- measured 2026-10-28
+        to NOT fire within 2h of ack starvation (see execution/deadman.py),
+        so this sweep is the control that carries the gate's property on
+        the unattended relaunch path. Off by default: tests and a manual
+        toolbar arm must not touch venue orders as a side effect.
+        """
         try:
             self._safety.arm(reason)
-            return True, "Execution layer ARMED in-process."
         except ExecutionBlocked as error:
             return False, str(error)
+        note = "Execution layer ARMED in-process."
+        if startup_sweep:
+            note += self._startup_recovery_sweep()
+        return True, note
+
+    def _startup_recovery_sweep(self):
+        """Cancel resting orders no live process here manages.
+
+        Returns a note fragment; never raises -- a failed sweep must be
+        SEEN (the note says so) without preventing the arm itself, because
+        refusing to arm would leave the orphans exactly as open while also
+        blocking the session. Journaled/undated/foreign orders are never
+        touched (execution/recovery_sweep.py documents the guards).
+        """
+        try:
+            from execution.recovery_sweep import sweep_startup_orphans
+        except Exception as error:  # noqa: BLE001
+            return f" Startup sweep unavailable: {error}."
+        try:
+            manager = self._get_manager()
+            report = sweep_startup_orphans(manager.client, self._safety)
+        except ExecutionBlocked as error:
+            return f" Startup sweep blocked: {error}."
+        except Exception as error:  # noqa: BLE001 - arm must not die here
+            return (
+                " Startup sweep FAILED -- resting orphans may still be "
+                f"live: {error}."
+            )
+        status = report.get("status")
+        if status == "ok":
+            parts = [
+                f" Startup sweep: {len(report.get('cancelled') or [])} "
+                "orphan order(s) cancelled"
+            ]
+            still = report.get("still_open") or []
+            if still:
+                parts.append(
+                    f"{len(still)} STILL OPEN -- investigate before "
+                    "trading"
+                )
+            return "; ".join(parts) + "."
+        if status == "not_established":
+            return (
+                " Startup sweep NOT ESTABLISHED (orphans may remain): "
+                f"{report.get('reason')}."
+            )
+        return f" Startup sweep: {status}."
 
     def disarm(self, reason="user action"):
         self._safety.disarm(reason)
@@ -355,6 +458,361 @@ class ExecutionSafetyService:
 
             self._manager = OrderManager(self._safety)
         return self._manager
+
+    def live_order_scope(self, symbol, trade_mode, strategy):
+        """Read whether a candidate belongs to the current live pilot scope."""
+        from execution.live_scope import scope_permits
+
+        return scope_permits(symbol, trade_mode, strategy)
+
+    def live_order_phrase(self, ticket):
+        """Build the per-order confirmation phrase for a displayed ticket."""
+        from execution.live_scope import ticket_phrase
+
+        return ticket_phrase(
+            ticket["symbol"], ticket["side"], ticket["lots"],
+            ticket["entry"], ticket["stop_loss"], ticket["take_profit"],
+        )
+
+    def live_order_price_precision(self, symbol):
+        """Venue precision for a live ticket, exposed outside execution/."""
+        from execution.live_scope import price_precision
+
+        return price_precision(symbol)
+
+    def live_order_lots(self, symbol, entry, stop_loss):
+        """Risk-derived lots for a ticket, using the SAME arithmetic
+        ``place_manual_live_order`` will enforce.
+
+        The autopilot has to know the lot count BEFORE it builds the
+        ticket, because the confirmation phrase embeds it. Duplicating
+        the balance read here would let the two drift, so this asks
+        ``risk.risk_engine.calculate_position_size`` -- the exact
+        function the risk gate calls -- with the same balance the gate
+        is given (the approved allocation) and the same 2% risk the
+        order path passes.
+
+        Returns 0 when nothing sizes. The gate still refuses an
+        oversize request afterwards, so an estimate that is too HIGH
+        is caught and one that is too LOW just trades smaller: this is
+        fail-closed in both directions.
+        """
+        import math
+
+        from execution.live_state import _wallet_available_balance
+        from exchange.client import ExchangeClient
+        from risk.risk_engine import RiskViolation, calculate_position_size
+
+        try:
+            entry = float(entry)
+            stop_loss = float(stop_loss)
+        except (TypeError, ValueError):
+            return 0
+        if not (math.isfinite(entry) and math.isfinite(stop_loss)):
+            return 0
+        if entry <= 0 or stop_loss <= 0 or entry == stop_loss:
+            return 0
+
+        payload = ExchangeClient().get_balances() or {}
+        rows = (
+            payload.get("result")
+            if isinstance(payload, dict)
+            else payload
+        )
+        balance = _wallet_available_balance(rows or [])
+        if balance <= 0:
+            return 0
+        from app.services.active_wallet_service import active_wallet_service
+
+        approved = float(active_wallet_service.effective_balance(balance))
+        if not math.isfinite(approved) or approved <= 0:
+            return 0
+
+        # RISK_PER_TRADE_PCT is the number place_manual_live_order
+        # passes to the gate. One definition, one place: a second
+        # literal here is how the ticket and the gate start disagreeing
+        # about how many lots the operator just approved.
+        try:
+            size = calculate_position_size(
+                approved, live_risk_per_trade_pct(approved), entry, stop_loss, symbol
+            )
+        except RiskViolation:
+            return 0
+        lots = int(size.get("lots") or 0)
+        from config.exec_policy import LIVE_MAX_OPEN_LOTS
+
+        return max(0, min(lots, LIVE_MAX_OPEN_LOTS))
+
+    def place_manual_live_order(
+        self,
+        ticket,
+        confirmation,
+        *,
+        quote_reader=None,
+        via="terminal_manual_live_order",
+    ):
+        """Submit one explicitly confirmed live order with verified exits.
+
+        The quote must remain within one venue tick of the reviewed entry.
+        A market fill can still move after this preflight, so protective
+        exits are attached immediately and a failed attachment triggers a
+        reduce-only flatten attempt.
+        """
+        from decimal import Decimal
+        import math
+
+        from config.instruments import get_spec
+        from execution.live_scope import LiveOpeningAuthorization
+        from execution.live_state import (
+            _wallet_available_balance,
+            open_positions_reader,
+        )
+        from execution.risk_gate import RiskGate, RiskLimits
+        from exchange.ticker_service import TickerService
+
+        symbol = str(ticket.get("symbol") or "").strip().upper()
+        side = str(ticket.get("side") or "").strip().upper()
+        try:
+            lots = int(ticket.get("lots") or 0)
+            entry = float(ticket.get("entry") or 0)
+            stop_loss = float(ticket.get("stop_loss") or 0)
+            take_profit = float(ticket.get("take_profit") or 0)
+        except (TypeError, ValueError) as error:
+            raise ValueError("ticket contains invalid numeric fields") from error
+        mode = str(ticket.get("trade_mode") or "").strip().upper()
+        strategy = str(ticket.get("strategy") or "")
+
+        # Opening-size ceiling (operator executive order 2026-10-29:
+        # "10 lots at 100x is the cap"). This used to hard-require
+        # exactly 1 lot, which made LIVE_MAX_OPEN_LOTS unreachable for
+        # the manual path. The same constant now bounds it, so the risk
+        # gate and this path cannot disagree about the cap.
+        from config.exec_policy import LIVE_MAX_OPEN_LOTS
+
+        if lots < 1 or lots > LIVE_MAX_OPEN_LOTS:
+            raise ValueError(
+                f"manual live orders accept 1..{LIVE_MAX_OPEN_LOTS} "
+                f"lots; ticket asked for {lots}"
+            )
+        if (
+            side not in ("BUY", "SELL")
+            or not all(math.isfinite(value) and value > 0 for value in
+                       (entry, stop_loss, take_profit))
+        ):
+            raise ValueError("ticket requires a valid side, entry, stop and target")
+        if side == "BUY" and not stop_loss < entry < take_profit:
+            raise ValueError("BUY ticket must satisfy stop < entry < target")
+        if side == "SELL" and not take_profit < entry < stop_loss:
+            raise ValueError("SELL ticket must satisfy target < entry < stop")
+        authorization = LiveOpeningAuthorization.from_ticket(
+            symbol=symbol,
+            side=side,
+            lots=lots,
+            entry=entry,
+            stop_loss=stop_loss,
+            take_profit=take_profit,
+            trade_mode=mode,
+            strategy=strategy,
+            confirmation=confirmation,
+        )
+        if not self.is_armed():
+            raise ExecutionBlocked("Execution is not armed in this app session.")
+        if self.is_engaged():
+            raise ExecutionBlocked("The kill switch is engaged; live order refused.")
+
+        manager = self._get_manager()
+        if not manager.environment.is_live:
+            raise ExecutionBlocked(
+                "The app execution environment is not live; no real order was sent."
+            )
+
+        spec = get_spec(symbol)
+        read_quote = quote_reader or TickerService().price
+        quote = read_quote(symbol)
+        try:
+            quote = float(quote)
+        except (TypeError, ValueError) as error:
+            raise RuntimeError("Live quote unavailable; no order was sent.") from error
+        if not math.isfinite(quote) or quote <= 0:
+            raise RuntimeError("Live quote unavailable; no order was sent.")
+        places = max(
+            0,
+            -Decimal(str(spec.tick_size)).normalize().as_tuple().exponent,
+        )
+        if abs(Decimal(str(quote)) - Decimal(str(entry))) > Decimal(
+            str(spec.tick_size)
+        ):
+            raise ValueError(
+                f"Live quote {quote:.{places}f} is more than one venue tick "
+                f"from reviewed entry {entry:.{places}f}; review a fresh ticket."
+            )
+
+        client = manager.client
+        wallet_payload = client.get_balances() or {}
+        wallet_rows = (
+            wallet_payload.get("result")
+            if isinstance(wallet_payload, dict)
+            else wallet_payload
+        )
+        balance = _wallet_available_balance(wallet_rows or [])
+        if balance <= 0:
+            raise RuntimeError("Live available balance is unavailable or zero.")
+        from app.services.active_wallet_service import active_wallet_service
+
+        approved_balance = float(active_wallet_service.effective_balance(balance))
+        if (
+            not math.isfinite(approved_balance)
+            or approved_balance <= 0
+            or approved_balance > balance
+        ):
+            raise RuntimeError(
+                "Approved trading allocation is unavailable or invalid; "
+                "no order was sent."
+            )
+        # Limits the micro-pilot actually runs under. The dataclass
+        # defaults keep max_open_positions=1 (the demo/testnet rehearsal
+        # cap, and what the unit tests pin); REAL money runs one position
+        # per live symbol so XRP, DOGE and ETH can stand side by side on
+        # the one approved allocation (operator order 2026-10-30), with
+        # the small-account risk band above as the per-trade ceiling.
+        from config.exec_policy import LIVE_SYMBOL_ALLOWLIST
+
+        gate = RiskGate()
+        # Assigned rather than passed to the constructor: the test seam
+        # FakeGate() takes no arguments, and limits are a per-call fact
+        # here (they depend on this order's balance) in any case.
+        gate.limits = RiskLimits(
+            max_risk_per_trade=live_risk_per_trade_pct(approved_balance),
+            max_open_positions=len(LIVE_SYMBOL_ALLOWLIST),
+        )
+        gate.load_state_from_balance(lambda: approved_balance)
+        gate.attach_position_source(open_positions_reader(client))
+        if not gate.refresh_positions():
+            raise RuntimeError(
+                "Live positions could not be verified; no order was sent."
+            )
+        manager.attach_risk_gate(gate)
+
+        entry_result = manager.place_market_order(
+            symbol,
+            side,
+            lots,
+            entry=entry,
+            stop_loss=stop_loss,
+            risk_per_trade_pct=live_risk_per_trade_pct(approved_balance),
+            live_opening=authorization,
+            context={"via": via, "strategy": strategy},
+        )
+        try:
+            bracket = manager.attach_protective_exits(
+                symbol,
+                entry=entry,
+                take_profit_price=take_profit,
+                stop_loss_price=stop_loss,
+                lots=lots,
+                side=side,
+                context={"via": via},
+            )
+            if not bracket.get("take_profit", {}).get("order_id") or not bracket.get(
+                "stop_loss", {}
+            ).get("order_id"):
+                raise RuntimeError(
+                    "Venue did not confirm both protective exit order IDs."
+                )
+        except Exception as bracket_error:
+            try:
+                flattened = manager.close_position_market(
+                    symbol,
+                    context={"via": via + "_bracket_failure"},
+                )
+            except Exception as flatten_error:
+                raise RuntimeError(
+                    "Protective exits failed and the flatten attempt also failed; "
+                    f"close {symbol} immediately by hand. Bracket: {bracket_error}; "
+                    f"flatten: {flatten_error}"
+                ) from bracket_error
+            raise RuntimeError(
+                "Protective exits were not confirmed; a reduce-only flatten was "
+                f"sent: {flattened}"
+            ) from bracket_error
+
+        from execution.event_journal import append_event
+
+        audit_error = None
+        try:
+            append_event(
+                "LIVE_MANUAL_ORDER_CONFIRMED",
+                {
+                    "via": via,
+                    "symbol": symbol,
+                    "side": side,
+                    "lots": lots,
+                    "entry": entry,
+                    "stop_loss": stop_loss,
+                    "take_profit": take_profit,
+                    "strategy": strategy,
+                    "trade_mode": mode,
+                    "quote_at_submit": float(quote),
+                    "approved_balance": approved_balance,
+                    "entry_order_id": entry_result.get("order_id"),
+                    "stop_order_id": bracket["stop_loss"].get("order_id"),
+                    "take_profit_order_id": bracket["take_profit"].get("order_id"),
+                },
+            )
+        except Exception as error:
+            audit_error = str(error)
+            logger.error(
+                "live order succeeded but confirmation audit failed: %s",
+                error,
+                exc_info=True,
+            )
+
+        # The trade record (operator executive order 2026-10-29:
+        # "note every trade properly and save it in a folder").
+        # Attempted AFTER the order is already safe, and it never
+        # raises: a journal problem must not undo or obscure a filled
+        # order, and live_journal leaves its own trace in errors.log.
+        journal_trade_id = None
+        try:
+            from execution.live_journal import record_open
+
+            journal_trade_id = record_open(
+                {
+                    "symbol": symbol,
+                    "side": side,
+                    "lots": lots,
+                    "entry": entry,
+                    "stop_loss": stop_loss,
+                    "take_profit": take_profit,
+                    "trade_mode": mode,
+                    "strategy": strategy,
+                    "confirmation": confirmation,
+                },
+                {
+                    "entry": entry_result,
+                    "bracket": bracket,
+                    "quote_at_submit": float(quote),
+                    "balance_before": balance,
+                    "approved_balance": approved_balance,
+                },
+            )
+        except Exception as error:  # noqa: BLE001 - record, never raise
+            logger.error(
+                "live order succeeded but trade journal write failed: %s",
+                error,
+                exc_info=True,
+            )
+            audit_error = audit_error or f"journal: {error}"
+
+        return {
+            "entry": entry_result,
+            "bracket": bracket,
+            "quote_at_submit": float(quote),
+            "balance_before": balance,
+            "approved_balance": approved_balance,
+            "audit_error": audit_error,
+            "journal_trade_id": journal_trade_id,
+        }
 
     def set_manager(self, manager):
         """Test seam."""

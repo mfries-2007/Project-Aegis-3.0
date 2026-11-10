@@ -283,6 +283,32 @@ class ADXPullbackStrategy(BaseStrategy):
 
     name = "ADX Pullback"
 
+    # -------------------------------------------------------------
+    # MOULDABLE SIGNAL PARAMETERS (2026-10-22, D3)
+    # -------------------------------------------------------------
+    # strategy/eth/adx_pullback.py declares 1.6x ATR / 2.5R as ETH's
+    # pre-registered tuning — and those declarations have been INERT:
+    # evaluate() read the module constants, so every symbol ran
+    # 1.25x / 2.0R. Proof in the 2026-10-22 dev export: every ADX
+    # winner is exactly +2.000000R, never 2.5.
+    #
+    # Declaring them as class attributes is what makes
+    # StrategyEngine.apply_params (config get_symbol_params) able to
+    # override them — the same pattern strategy/rsi_reversion.py and
+    # the Keltner mould already use. The defaults ARE the module
+    # constants, so BTC (which declares 1.25/2.0) is bit-identical to
+    # before; ETH moves to the geometry its own file has claimed since
+    # 2026-09-29.
+    #
+    # ADX_TREND_BAR is deliberately NOT listed: nothing reads it. The
+    # ETH file's "25 -> 28" comment therefore still has no effect, and
+    # wiring a real trend gate is a separate change, with its own
+    # measurement, not a side effect of this one.
+    ADX_FRESH_BAR = ADX_FRESH_BAR
+    MIN_STOP_FRACTION = MIN_STOP_FRACTION
+    STOP_ATR_MULT = STOP_ATR_MULT
+    TP_R = TP_R
+
     MIN_SCORE = 60
 
     def evaluate(self, analysis):
@@ -311,10 +337,12 @@ class ADXPullbackStrategy(BaseStrategy):
             return make_result(self.name, reason="Missing ATR")
         if adx is None:
             return make_result(self.name, reason="Need more candles for ADX")
-        if adx < ADX_FRESH_BAR:
+        if adx < self.ADX_FRESH_BAR:
             return make_result(
                 self.name,
-                reason=f"No trend: ADX {adx:.1f} < {ADX_FRESH_BAR}",
+                reason=(
+                    f"No trend: ADX {adx:.1f} < {self.ADX_FRESH_BAR}"
+                ),
             )
 
         # -------------------------------------------------
@@ -389,24 +417,24 @@ class ADXPullbackStrategy(BaseStrategy):
         # -------------------------------------------------
         # FEE WALL — same floor as the rest of the roster
         # -------------------------------------------------
-        stop_distance = STOP_ATR_MULT * atr
-        if stop_distance < MIN_STOP_FRACTION * close:
+        stop_distance = self.STOP_ATR_MULT * atr
+        if stop_distance < self.MIN_STOP_FRACTION * close:
             return make_result(
                 self.name,
                 side=side,
                 reason=(
                     f"Stop {stop_distance:.4f} below the fee-wall floor "
-                    f"({MIN_STOP_FRACTION * close:.4f})"
+                    f"({self.MIN_STOP_FRACTION * close:.4f})"
                 ),
             )
 
         confidence = clamp(score.total)
         if side == "BUY":
             structural_sl = close - stop_distance
-            structural_tp = close + TP_R * stop_distance
+            structural_tp = close + self.TP_R * stop_distance
         else:
             structural_sl = close + stop_distance
-            structural_tp = close - TP_R * stop_distance
+            structural_tp = close - self.TP_R * stop_distance
 
         return self._valid(
             side,

@@ -1,1 +1,0 @@
-resolved testnet map: {'SOLUSD': 92572, 'BTCUSD': 84, 'DOGEUSD': 101555, 'PAXGUSD': 169532, 'ETHUSD': 1699, 'XRPUSD': 93723}

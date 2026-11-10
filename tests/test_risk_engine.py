@@ -122,9 +122,21 @@ def test_enforce_rejects_each_gate_by_name():
         enforce_risk_limits(
             {**CANDIDATE, "risk_per_trade_pct": 0.03}, _state()
         )
-    # leverage cap
+    # leverage cap — the CAP is pinned explicitly, not via the
+    # default: the shipped default is 100.0 as of the operator
+    # instruction 2026-10-18 (docs/LEVERAGE_DEVIATION_100X_2026_10_18),
+    # so a test that relied on the default would silently stop testing
+    # the refusal at all.
     with pytest.raises(RiskViolation, match="max_leverage"):
-        enforce_risk_limits({**CANDIDATE, "leverage": 5.0}, _state())
+        enforce_risk_limits(
+            {**CANDIDATE, "leverage": 5.0}, _state(),
+            RiskLimits(max_leverage=1.0),
+        )
+    # and the shipped default is exactly the operator-signed ceiling
+    assert RiskLimits().max_leverage == 100.0
+    with pytest.raises(RiskViolation, match="max_leverage"):
+        enforce_risk_limits(
+            {**CANDIDATE, "leverage": 100.1}, _state())
     # notional cap (78 + 200 > 250; count cap raised so notional fires)
     with pytest.raises(RiskViolation, match="max_notional"):
         enforce_risk_limits(

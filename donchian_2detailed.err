@@ -1,0 +1,9 @@
+[timing] candle 10000/86401: chunk 11.7 ms/candle, cpu 78s/116s (68% cpu)  STARVED, cumulative 116s, trades 6
+[contention] candle 10000: only 68% of wall time was CPU. 37s of this chunk went to something else on the machine. Another engine, the desktop app or a rebuild is competing; running two engines is ~3x slower for both.
+[timing] candle 20000/86401: chunk 7.9 ms/candle, cpu 76s/79s (96% cpu), cumulative 195s, trades 13
+[timing] candle 30000/86401: chunk 8.2 ms/candle, cpu 77s/82s (94% cpu), cumulative 277s, trades 30
+[timing] candle 40000/86401: chunk 8.6 ms/candle, cpu 78s/86s (90% cpu), cumulative 363s, trades 38
+[timing] candle 50000/86401: chunk 8.3 ms/candle, cpu 76s/83s (92% cpu), cumulative 446s, trades 42
+[timing] candle 60000/86401: chunk 7.7 ms/candle, cpu 74s/77s (96% cpu), cumulative 523s, trades 48
+[timing] candle 70000/86401: chunk 8.0 ms/candle, cpu 76s/80s (95% cpu), cumulative 603s, trades 54
+[timing] candle 80000/86401: chunk 7.7 ms/candle, cpu 75s/77s (97% cpu), cumulative 680s, trades 58

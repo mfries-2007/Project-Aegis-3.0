@@ -1,0 +1,8 @@
+{
+  "tests/test_manual_live_order_service.py": [
+    [
+      "def test_xrp_live_opening_is_refused_at_service_boundary(monkeypatch):\n    manager = FakeManager()\n    service = _service(monkeypatch, manager)\n    ticket, phrase = _ticket(\"XRPUSD\")\n\n    with pytest.raises(LiveScopeRefused, match=\"scope\"):\n        service.place_manual_live_order(\n            ticket, phrase, quote_reader=lambda _symbol: 0.13006\n        )\n    assert manager.entry_calls == []",
+      "def test_an_out_of_scope_opening_is_refused_at_service_boundary(monkeypatch):\n    \"\"\"The service boundary refuses exactly what the scope refuses.\n\n    2026-10-27 sign-off 5d opened XRPUSD's FROZEN SWING cell, so XRP in\n    SWING no longer reaches here. The refusal is pinned on cells that\n    stay out: BTCUSD (never in scope) and XRPUSD in SCALP (its SCALP\n    cell was never frozen). See docs/GO_LIVE_2026_10_31.md.\n    \"\"\"\n    manager = FakeManager()\n    service = _service(monkeypatch, manager)\n\n    for symbol, mode in ((\"BTCUSD\", \"SWING\"), (\"XRPUSD\", \"SCALP\")):\n        ticket, phrase = _ticket(symbol)\n        ticket[\"trade_mode\"] = mode\n        with pytest.raises(LiveScopeRefused, match=\"scope\"):\n            service.place_manual_live_order(\n                ticket, phrase, quote_reader=lambda _symbol: 0.13006\n            )\n        assert manager.entry_calls == [], (symbol, mode)"
+    ]
+  ]
+}

@@ -208,7 +208,21 @@ def main(argv=None):
         check("net_pnl == ending - starting",
               close(s.get("net_pnl"), s.get("ending_balance", 0) - s.get("starting_balance", 0), 1e-9))
         opens = [t.get("opened_at") for t in ts]
-        check("ledger is chronological", opens == sorted(opens))
+        closes = [t.get("closed_at") for t in ts]
+        # Multi-slot (MAX_OPEN_POSITIONS >= 2, the default since D9
+        # 2026-10-23) closes positions in CLOSE order, so while two
+        # positions overlap closed_at is non-decreasing but opened_at
+        # legitimately is not. The 2026-10-24 BTC export had 17 such
+        # inversions and every one was an overlapping pair (closed_at
+        # perfectly sorted, no trade closing before it opened) -- correct
+        # multi-slot bookkeeping failing an assertion written for the
+        # single-slot assumption. The invariants that actually hold, and
+        # that still catch a spliced or re-ordered ledger, are
+        # close-time ordering and close >= open.
+        check("ledger is ordered by close time", closes == sorted(closes))
+        check("no trade closes before it opens",
+              all(o is not None and c is not None and c >= o
+                  for o, c in zip(opens, closes)))
 
         # --- ranking blocks must be derived from the same ledger ----
         by_strat = {}

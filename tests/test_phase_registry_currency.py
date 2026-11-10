@@ -86,8 +86,14 @@ def test_phase_11_reports_live_execution_evidence():
     assert "LIVE_ALLOWED" in text
     assert "kill switch" in text
     assert "hash chain" in text
-    # Never claims live is open when the policy says otherwise.
-    assert "LIVE PATH OPEN" not in text
+    # The report must AGREE with the policy in EITHER direction: it
+    # says LIVE PATH OPEN if and only if the flag is open. (The flag
+    # flipped to True on 2026-10-18 with the operator §J signature, so
+    # a bare "not in" would now fail on a CORRECT report; the property
+    # being pinned is agreement, not a fixed polarity.)
+    from config.exec_policy import LIVE_ALLOWED
+
+    assert ("LIVE PATH OPEN" in text) == bool(LIVE_ALLOWED)
 
 
 def test_phase_11_report_never_raises_on_a_broken_journal(monkeypatch):

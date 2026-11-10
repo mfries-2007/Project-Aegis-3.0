@@ -21,6 +21,10 @@ from decision.exit_policy import (
     current_model,
     normalize_model,
 )
+from decision.risk.fee_wall import (
+    fee_covered_stop_price,
+    round_trip_composition,
+)
 
 
 # -------------------------------------------------------------
@@ -251,7 +255,9 @@ def test_managed_break_even_uses_initial_risk_not_the_trailed_stop():
         side="BUY", entry=entry, close=close,
         current_stop=trailing_stop, atr=None,
     )
-    assert naive == entry  # fires immediately on the shrunken R
+    assert naive == fee_covered_stop_price(
+        entry, "BUY", *round_trip_composition()
+    )
 
     correct = policy.managed_stop(
         side="BUY", entry=entry, close=close,
@@ -269,11 +275,13 @@ def test_managed_break_even_fires_at_a_full_r_of_initial_risk():
         side="BUY",
         entry=100.0,
         close=102.0,  # exactly +1R on a 2.0R trade
-        current_stop=99.0,  # still below entry, so entry is an improvement
+        current_stop=99.0,  # still below entry, so a fee stop improves
         atr=None,
         initial_risk=2.0,
     )
-    assert stop == 100.0
+    assert stop == fee_covered_stop_price(
+        100.0, "BUY", *round_trip_composition()
+    )
 
 
 def test_break_even_never_loosens_a_stop_already_in_profit():
@@ -310,11 +318,13 @@ def test_managed_stop_holds_for_a_sell_symmetrically():
         side="SELL",
         entry=100.0,
         close=98.0,  # -1R on a 2.0R trade
-        current_stop=101.0,  # above entry, so entry is an improvement
+        current_stop=101.0,  # above entry, so a fee stop improves
         atr=None,
         initial_risk=2.0,
     )
-    assert stop == 100.0
+    assert stop == fee_covered_stop_price(
+        100.0, "SELL", *round_trip_composition()
+    )
 
 
 def test_managed_partial_targets_sit_on_the_live_path_ladder():
@@ -553,19 +563,15 @@ def test_the_fee_floor_can_only_widen_never_shorten():
 
 
 def test_the_floor_never_moves_the_break_even_rule():
-    """Break-even is a level, not a distance: a wide trail that sits
-    BELOW entry must not drag the break-even stop down with it — the
-    floor changes trail DISTANCES only, never the break-even level."""
+    """The fee-covered stop stays separate from the trailing distance."""
     policy = ExitPolicy.managed(trail_atr_mult=1.2)
     stop = policy.managed_stop(
         side="BUY", entry=100.0, close=103.0,
         current_stop=99.0, atr=5.0, initial_risk=1.0,
     )
-    # Trail distance would be 6.0 -> trailed 97.0 (below entry).
-    # Break-even (+1R of the 1.0 risk) fired at close 103 and puts
-    # the stop ON entry; the looser trailed 97.0 must not win.
-    assert stop == pytest.approx(100.0)
-
+    assert stop == pytest.approx(
+        fee_covered_stop_price(100.0, "BUY", *round_trip_composition())
+    )
 
 def test_describe_records_the_fee_floor_for_managed_runs():
     block = ExitPolicy.managed().describe()

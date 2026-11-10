@@ -1,0 +1,62 @@
+{
+  "tool": "tools.stress_42",
+  "version": 1,
+  "created_at": "2026-10-21T16:33:19.001560+00:00",
+  "export": "ETHUSD_SWING_latest.json",
+  "experiment_id": "d0a6f5cfde984be1802093409b5a3597",
+  "symbol": "ETHUSD",
+  "mode": "SWING",
+  "candle_count": 173022,
+  "candle_hash": "e1194124a04ea034ebccc30c01d6ae139b7e4fa9ca83ccb2b2b31f385cf160ad",
+  "export_profit_factor": 1.4148,
+  "export_total_trades": 24,
+  "baseline": {
+    "profit_factor": 1.4148,
+    "total_trades": 24,
+    "net_pnl": 6.50029848,
+    "wins": 11,
+    "losses": 13,
+    "engine_stress": {
+      "fee_multiplier": 1.0,
+      "slippage_ticks": 0,
+      "signal_delay": 0,
+      "active": false
+    }
+  },
+  "fees_x1_5_slippage_1t": {
+    "profit_factor": 1.277,
+    "total_trades": 24,
+    "net_pnl": 4.58118472,
+    "wins": 11,
+    "losses": 13,
+    "engine_stress": {
+      "fee_multiplier": 1.5,
+      "slippage_ticks": 1,
+      "signal_delay": 0,
+      "active": true
+    }
+  },
+  "delay_1_candle": {
+    "profit_factor": 1.592,
+    "total_trades": 26,
+    "net_pnl": 8.68627988,
+    "wins": 12,
+    "losses": 14,
+    "engine_stress": {
+      "fee_multiplier": 1.0,
+      "slippage_ticks": 0,
+      "signal_delay": 1,
+      "active": true
+    }
+  },
+  "baseline_matches_export": true,
+  "notes": [
+    "fee multiplier is pricing only \u2014 the decision layer's fee wall still prices at nominal rates (never re-admits)",
+    "slippage moves both fills one tick against the trader; stop/target hit tests unchanged",
+    "signal delay fills at the late candle's close with the signal's absolute stop/target; resting exits not delayed"
+  ],
+  "stress_42": {
+    "fees_x1_5_pf": 1.277,
+    "delay_1_candle_pf": 1.592
+  }
+}

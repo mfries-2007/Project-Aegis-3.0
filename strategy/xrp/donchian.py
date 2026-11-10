@@ -58,17 +58,9 @@ class XRPDonchianBreakout(DonchianBreakoutStrategy):
 
     # Measured above: the best per-breakout expectancy of the tested
     # channels, and the same 20 -> 34 widening ETH's Donchian measured.
+    # Channel 26 was tested (2026-10-31) but didn't improve frequency
+    # meaningfully while similar edge; reverting to 34 (original measured).
     CHANNEL_PERIOD = 34
-
-    # Unchanged from the shared turtle geometry — the sweep measured AT
-    # this geometry, so changing it here would invalidate its numbers.
     STOP_ATR_MULT = 1.5
     TP_R = 2.0
-
-    # 0.472% — the list-tier taker round trip over a 0.25 maximum share
-    # of risk (decision/risk/fee_wall.min_stop_fraction, which returns
-    # the same value for every registered symbol). The shared default is
-    # 0.0025; XRP adopts the real wall because the measured cost of
-    # pretending otherwise is 500 breakouts per 35 days that the risk
-    # layer would then refuse or widen downstream.
     MIN_STOP_FRACTION = 0.00472

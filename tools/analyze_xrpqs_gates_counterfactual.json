@@ -1,0 +1,42 @@
+[
+ {
+  "index": 228,
+  "gate": 8,
+  "side": "SELL",
+  "entry": 1.2569,
+  "target": 1.2543672631919485,
+  "stop": 1.2606707,
+  "outcome": "win",
+  "hit_candle": 231
+ },
+ {
+  "index": 232,
+  "gate": 8,
+  "side": "BUY",
+  "entry": 1.2519,
+  "target": 1.254520351755523,
+  "stop": 1.2481443,
+  "outcome": "loss",
+  "hit_candle": 242
+ },
+ {
+  "index": 475,
+  "gate": 8,
+  "side": "SELL",
+  "entry": 1.2493,
+  "target": 1.2462209342298194,
+  "stop": 1.2530479,
+  "outcome": "loss",
+  "hit_candle": 484
+ },
+ {
+  "index": 543,
+  "gate": 8,
+  "side": "BUY",
+  "entry": 1.2453,
+  "target": 1.2480484978127628,
+  "stop": 1.2415641000000002,
+  "outcome": "win",
+  "hit_candle": 546
+ }
+]

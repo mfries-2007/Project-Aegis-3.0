@@ -1,0 +1,40 @@
+{
+  "symbol": "ETHUSD",
+  "strategy": "Variance Ratio",
+  "mode": "SWING",
+  "resolution": "1m",
+  "days": 90,
+  "balance": 5.0,
+  "leverage": 100.0,
+  "candles": 129601,
+  "elapsed_s": 1556.4,
+  "trades": 7,
+  "trades_per_day": 0.08,
+  "wins": 3,
+  "losses": 4,
+  "win_rate": 42.86,
+  "net": -0.31946828,
+  "gross": -0.1917,
+  "fees": 0.1278,
+  "profit_factor": 0.7297,
+  "first_window": {
+    "trades": 4,
+    "net": 0.6601,
+    "wins": 3,
+    "win_rate": 75.0
+  },
+  "second_window": {
+    "trades": 3,
+    "net": -0.9795,
+    "wins": 0,
+    "win_rate": 0.0
+  },
+  "split": "60d/30d by trade timestamp",
+  "checks": {
+    "frequency>=2/day": false,
+    "net>0": false,
+    "profit_factor>=1.3": false,
+    "both_windows_net>0": false
+  },
+  "passed": false
+}

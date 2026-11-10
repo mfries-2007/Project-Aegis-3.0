@@ -1,0 +1,19 @@
+{
+  "cell": "eth",
+  "boundary_utc": "2026-10-25T17:00:00+00:00",
+  "frozen": "D15 (D14 env + AEGIS_SESSION_ALLOWLIST)",
+  "env": {
+    "AEGIS_BACKTEST_ENTRY_LEG": "rest",
+    "AEGIS_MAKER_FILL_PROBABILITY": "1.0",
+    "AEGIS_MAX_RISK_PER_TRADE": "0.004",
+    "AEGIS_MIN_ENTRY_CONFIDENCE": "80",
+    "AEGIS_SESSION_ALLOWLIST": "LONDON,LONDON_NEWYORK,ASIA",
+    "AEGIS_SL_EXIT_LEG": "taker",
+    "AEGIS_TP_EXIT_LEG": "maker"
+  },
+  "last_pass_utc": "2026-11-09T05:14:36+00:00",
+  "window_candles": 20291,
+  "window_days": 14.090277777777779,
+  "closed_outcomes": 13,
+  "ledger": "data\\reports\\forward_eth_trades.jsonl"
+}

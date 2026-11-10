@@ -1,0 +1,62 @@
+{
+  "tool": "tools.stress_42",
+  "version": 1,
+  "created_at": "2026-10-21T15:36:14.354949+00:00",
+  "export": "XRPUSD_SWING_latest.json",
+  "experiment_id": "75085061f39e4bce84d10bf65bc0c5c6",
+  "symbol": "XRPUSD",
+  "mode": "SWING",
+  "candle_count": 43201,
+  "candle_hash": "4e5aff584ccaa67a5d55b62b475763ce3d6c19029bda6679529d4f9c2f41bc2d",
+  "export_profit_factor": 0.9886,
+  "export_total_trades": 33,
+  "baseline": {
+    "profit_factor": 0.9886,
+    "total_trades": 33,
+    "net_pnl": -0.64273007,
+    "wins": 11,
+    "losses": 22,
+    "engine_stress": {
+      "fee_multiplier": 1.0,
+      "slippage_ticks": 0,
+      "signal_delay": 0,
+      "active": false
+    }
+  },
+  "fees_x1_5_slippage_1t": {
+    "profit_factor": 0.89,
+    "total_trades": 33,
+    "net_pnl": -6.55297401,
+    "wins": 11,
+    "losses": 22,
+    "engine_stress": {
+      "fee_multiplier": 1.5,
+      "slippage_ticks": 1,
+      "signal_delay": 0,
+      "active": true
+    }
+  },
+  "delay_1_candle": {
+    "profit_factor": 0.9769,
+    "total_trades": 34,
+    "net_pnl": -1.3199739,
+    "wins": 11,
+    "losses": 23,
+    "engine_stress": {
+      "fee_multiplier": 1.0,
+      "slippage_ticks": 0,
+      "signal_delay": 1,
+      "active": true
+    }
+  },
+  "baseline_matches_export": true,
+  "notes": [
+    "fee multiplier is pricing only \u2014 the decision layer's fee wall still prices at nominal rates (never re-admits)",
+    "slippage moves both fills one tick against the trader; stop/target hit tests unchanged",
+    "signal delay fills at the late candle's close with the signal's absolute stop/target; resting exits not delayed"
+  ],
+  "stress_42": {
+    "fees_x1_5_pf": 0.89,
+    "delay_1_candle_pf": 0.9769
+  }
+}

@@ -1,0 +1,171 @@
+{
+  "total_combos": 162,
+  "viable_count": 0,
+  "target_met_count": 0,
+  "best_combo": {
+    "QS_DEVIATION_ENTRY": 0.0001,
+    "QS_BS_MIN_PROB": 0.5,
+    "QS_STOP_PCT": 0.0015,
+    "QS_MIN_CONFIDENCE": 40,
+    "QS_TARGET_EXTENSION": 0.002
+  },
+  "best_metrics": {
+    "wr": 66.66666666666666,
+    "pf": 2.9651917310585323,
+    "final_equity": 1.0451146000000007,
+    "max_drawdown": 2.149373445846013,
+    "target_reached": false
+  },
+  "top_10": [
+    {
+      "params": {
+        "QS_DEVIATION_ENTRY": 0.0001,
+        "QS_BS_MIN_PROB": 0.5,
+        "QS_STOP_PCT": 0.0015,
+        "QS_MIN_CONFIDENCE": 40,
+        "QS_TARGET_EXTENSION": 0.002
+      },
+      "wr": 66.66666666666666,
+      "pf": 2.9651917310585323,
+      "final_equity": 1.0451146000000007,
+      "max_drawdown": 2.149373445846013,
+      "target_reached": false,
+      "n": 3
+    },
+    {
+      "params": {
+        "QS_DEVIATION_ENTRY": 0.0001,
+        "QS_BS_MIN_PROB": 0.5,
+        "QS_STOP_PCT": 0.0015,
+        "QS_MIN_CONFIDENCE": 50,
+        "QS_TARGET_EXTENSION": 0.002
+      },
+      "wr": 66.66666666666666,
+      "pf": 2.9651917310585323,
+      "final_equity": 1.0451146000000007,
+      "max_drawdown": 2.149373445846013,
+      "target_reached": false,
+      "n": 3
+    },
+    {
+      "params": {
+        "QS_DEVIATION_ENTRY": 0.0003,
+        "QS_BS_MIN_PROB": 0.5,
+        "QS_STOP_PCT": 0.0015,
+        "QS_MIN_CONFIDENCE": 40,
+        "QS_TARGET_EXTENSION": 0.002
+      },
+      "wr": 66.66666666666666,
+      "pf": 2.9651917310585323,
+      "final_equity": 1.0451146000000007,
+      "max_drawdown": 2.149373445846013,
+      "target_reached": false,
+      "n": 3
+    },
+    {
+      "params": {
+        "QS_DEVIATION_ENTRY": 0.0003,
+        "QS_BS_MIN_PROB": 0.5,
+        "QS_STOP_PCT": 0.0015,
+        "QS_MIN_CONFIDENCE": 50,
+        "QS_TARGET_EXTENSION": 0.002
+      },
+      "wr": 66.66666666666666,
+      "pf": 2.9651917310585323,
+      "final_equity": 1.0451146000000007,
+      "max_drawdown": 2.149373445846013,
+      "target_reached": false,
+      "n": 3
+    },
+    {
+      "params": {
+        "QS_DEVIATION_ENTRY": 0.0001,
+        "QS_BS_MIN_PROB": 0.5,
+        "QS_STOP_PCT": 0.002,
+        "QS_MIN_CONFIDENCE": 40,
+        "QS_TARGET_EXTENSION": 0.002
+      },
+      "wr": 66.66666666666666,
+      "pf": 1.6620285488794084,
+      "final_equity": 1.0271146000000004,
+      "max_drawdown": 3.834653967211607,
+      "target_reached": false,
+      "n": 3
+    },
+    {
+      "params": {
+        "QS_DEVIATION_ENTRY": 0.0001,
+        "QS_BS_MIN_PROB": 0.5,
+        "QS_STOP_PCT": 0.002,
+        "QS_MIN_CONFIDENCE": 50,
+        "QS_TARGET_EXTENSION": 0.002
+      },
+      "wr": 66.66666666666666,
+      "pf": 1.6620285488794084,
+      "final_equity": 1.0271146000000004,
+      "max_drawdown": 3.834653967211607,
+      "target_reached": false,
+      "n": 3
+    },
+    {
+      "params": {
+        "QS_DEVIATION_ENTRY": 0.0003,
+        "QS_BS_MIN_PROB": 0.5,
+        "QS_STOP_PCT": 0.002,
+        "QS_MIN_CONFIDENCE": 40,
+        "QS_TARGET_EXTENSION": 0.002
+      },
+      "wr": 66.66666666666666,
+      "pf": 1.6620285488794084,
+      "final_equity": 1.0271146000000004,
+      "max_drawdown": 3.834653967211607,
+      "target_reached": false,
+      "n": 3
+    },
+    {
+      "params": {
+        "QS_DEVIATION_ENTRY": 0.0003,
+        "QS_BS_MIN_PROB": 0.5,
+        "QS_STOP_PCT": 0.002,
+        "QS_MIN_CONFIDENCE": 50,
+        "QS_TARGET_EXTENSION": 0.002
+      },
+      "wr": 66.66666666666666,
+      "pf": 1.6620285488794084,
+      "final_equity": 1.0271146000000004,
+      "max_drawdown": 3.834653967211607,
+      "target_reached": false,
+      "n": 3
+    },
+    {
+      "params": {
+        "QS_DEVIATION_ENTRY": 0.0005,
+        "QS_BS_MIN_PROB": 0.45,
+        "QS_STOP_PCT": 0.002,
+        "QS_MIN_CONFIDENCE": 40,
+        "QS_TARGET_EXTENSION": 0.002
+      },
+      "wr": 50.0,
+      "pf": 0.9208545213303831,
+      "final_equity": 0.9970714735679997,
+      "max_drawdown": 3.5783832446362718,
+      "target_reached": false,
+      "n": 4
+    },
+    {
+      "params": {
+        "QS_DEVIATION_ENTRY": 0.0005,
+        "QS_BS_MIN_PROB": 0.45,
+        "QS_STOP_PCT": 0.002,
+        "QS_MIN_CONFIDENCE": 50,
+        "QS_TARGET_EXTENSION": 0.002
+      },
+      "wr": 50.0,
+      "pf": 0.9208545213303831,
+      "final_equity": 0.9970714735679997,
+      "max_drawdown": 3.5783832446362718,
+      "target_reached": false,
+      "n": 4
+    }
+  ]
+}

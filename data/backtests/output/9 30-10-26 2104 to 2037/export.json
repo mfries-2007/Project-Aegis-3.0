@@ -1,0 +1,137 @@
+{
+  "candles": 0,
+  "code_fingerprint": {
+    "comparable_with": null,
+    "dirty": true,
+    "fingerprint": "bdaa6bb4+dirty@2eecfe0a",
+    "packages": [
+      "config",
+      "strategy",
+      "decision",
+      "backtesting",
+      "core",
+      "risk",
+      "exchange",
+      "market_data",
+      "learning"
+    ],
+    "revision": "bdaa6bb490840892b65934226b48bd44bef3c0b4",
+    "revision_short": "bdaa6bb4",
+    "source_hash": "324:2eecfe0ab6ba93a64bc27118e7987c3a"
+  },
+  "cost_model": {
+    "entry": "taker",
+    "exit": "taker"
+  },
+  "dataset_manifest": {
+    "candle_count": 0,
+    "candle_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "code_revision": "bdaa6bb490840892b65934226b48bd44bef3c0b4",
+    "exchange": "Delta Exchange",
+    "manifest_hash": "acb6b3b0c6deecff7cefab6787125cf3c455b8c1b9fd7ced34b27179564f67f9",
+    "resolution": null,
+    "source_hash": null,
+    "source_path": null,
+    "symbol": "XRPUSD",
+    "timezone": "UTC"
+  },
+  "exit_policy": "binary",
+  "expectancy_ci": {
+    "ci_lower": 1.0,
+    "ci_upper": 1.0,
+    "confidence": 0.95,
+    "expectancy": 1.0,
+    "iterations": 10000,
+    "note": "only 1 trades (< 20); CI is unreliable at this size",
+    "prob_expectancy_leq_zero": 0.0,
+    "seed": 0,
+    "sufficient": false,
+    "trades": 1
+  },
+  "experiment_id": "ba96a7c7e2304c8797e6e15bc8bbf6c9",
+  "instrument": {
+    "lot_size": 1.0,
+    "tick_size": 0.0001
+  },
+  "mode": "SWING",
+  "strategy_ranking": [],
+  "strategy_stats": {},
+  "summary": {
+    "average_duration_minutes": null,
+    "average_r": null,
+    "breakeven": 0,
+    "ending_balance": 101.0,
+    "expectancy": 1.0,
+    "fee_per_trade": null,
+    "fee_share_of_move": null,
+    "gross_pnl": 1.0,
+    "long_losses": null,
+    "long_pnl": null,
+    "long_trades": null,
+    "long_win_rate": null,
+    "long_wins": null,
+    "losses": 0,
+    "max_drawdown": 0.0,
+    "net_pnl": 1.0,
+    "profit_factor": null,
+    "return_percent": 1.0,
+    "short_losses": null,
+    "short_pnl": null,
+    "short_trades": null,
+    "short_win_rate": null,
+    "short_wins": null,
+    "skipped": 0,
+    "slippage_est": null,
+    "starting_balance": 100.0,
+    "total_decisions": 1,
+    "total_fees": 0.0,
+    "total_notional": null,
+    "total_r": null,
+    "total_trades": 1,
+    "turnover": null,
+    "win_rate": 1.0,
+    "wins": 1
+  },
+  "symbol": "XRPUSD",
+  "trade_ranking": {
+    "best": [
+      {
+        "confidence": null,
+        "exit_reason": null,
+        "pnl": 1.0,
+        "r_multiple": 1.0,
+        "regime": null,
+        "side": null,
+        "strategy": null,
+        "trade_number": null
+      }
+    ],
+    "by_exit_reason": {
+      "unknown": {
+        "count": 1,
+        "pnl": 1.0
+      }
+    },
+    "worst": [
+      {
+        "confidence": null,
+        "exit_reason": null,
+        "pnl": 1.0,
+        "r_multiple": 1.0,
+        "regime": null,
+        "side": null,
+        "strategy": null,
+        "trade_number": null
+      }
+    ]
+  },
+  "trade_summaries": [
+    {
+      "opened_at": 1700000000,
+      "pnl": 1.0,
+      "r_multiple": 1.0,
+      "risk_amount": 1.0,
+      "symbol": "XRPUSD"
+    }
+  ]
+}

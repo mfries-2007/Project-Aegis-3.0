@@ -1,0 +1,45 @@
+{
+ "symbol": "DOGEUSD",
+ "mode": "SWING",
+ "dev_end_utc": "2026-09-16T00:00:00+00:00",
+ "stride": 20,
+ "ticks": 6152,
+ "errors": 0,
+ "elapsed_s": 1509.6,
+ "engine_valid_crosscheck": 3235,
+ "buckets": {
+  "0_candidate_invalid": 5997,
+  "5_watch_unconfirmed": 146,
+  "8_low_conf": 4,
+  "6_tier_or_other": 1,
+  "9_ADMISSION_READY": 4
+ },
+ "buckets_conf_ge_80": {
+  "5_watch_unconfirmed": 89,
+  "9_ADMISSION_READY": 4
+ },
+ "bit_patterns_blocked": {
+  "m": 105,
+  "tm": 13,
+  "vm": 28
+ },
+ "bit_patterns_blocked_conf_ge_80": {
+  "m": 69,
+  "vm": 14,
+  "tm": 6
+ },
+ "non_grade_verdicts": {
+  "WATCH": 1
+ },
+ "fired_key_sets_top": {
+  "candidate_valid+leverage_clamped_to_ceiling+strategy_fired+verdict_watch_unconfirmed": 146,
+  "candidate_valid+leverage_clamped_to_ceiling+strategy_fired+verdict_execute_grade": 8,
+  "candidate_valid+leverage_clamped_to_ceiling+strategy_fired+verdict_watch_below_tier": 1
+ },
+ "admission_ready_confs": [
+  83.0,
+  83.0,
+  84.0,
+  86.0
+ ]
+}

@@ -73,7 +73,7 @@ def run_autostart():
             return note
 
         armed, arm_note = execution_safety_service.try_arm(
-            "scheduled autostart"
+            "scheduled autostart", startup_sweep=True
         )
         if not armed:
             notification_service.notify("AEGIS AUTOSTART", arm_note, "warning")

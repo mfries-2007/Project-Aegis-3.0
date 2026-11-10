@@ -45,21 +45,44 @@ import os
 
 # Phases.md gate: testnet first. This constant documents intent and is
 # read by tests; the safety gate below enforces it operationally.
-LIVE_ALLOWED = False
-
-# THE REAL-MONEY UNIVERSE (operator decision, 2026-10-14).
 #
-# Initial live farming is XRPUSD + DOGEUSD. The other four symbols in
-# config.constants.DEFAULT_SYMBOLS stay in the scanner's rotation so they
-# keep accruing evidence -- deciding to trade two of them for real is not
-# a reason to stop measuring the rest -- but they are not authorised for
-# real orders. Enforced in execution/risk_gate.py, keyed off LIVE_ALLOWED,
+# OPERATOR OVERRIDE — 2026-10-18, amended 2026-10-20 in
+# docs/OPERATOR_PACK_2026_10_15.md and docs/Phases.md. The live scope gate
+# excludes XRPUSD pending a passing section 4.2 evidence result.
+# Automated DOGE/ETH Order Block candidates remain disabled in
+# strategy_config; manually composed tickets still require exact per-order
+# confirmation, scope authorization, and the existing risk checks. This
+# does not authorize autopilot; the other live keys and arm() remain required.
+LIVE_ALLOWED = True
+
+# THE REAL-MONEY SYMBOL ALLOWLIST. The separate scope gate in
+# execution/live_scope.py narrows this list and pins modes/strategy. The
+# 2026-10-20 scope update suspends XRP; DOGE/ETH remain in the
+# manual Order Block scope while automated candidates stay disabled.
+# Enforced in execution/risk_gate.py, keyed off LIVE_ALLOWED,
 # so it arms itself when live opens instead of depending on a caller
 # remembering to pass it.
 #
 # A whitelist, not a blacklist: anything not on it, including an empty or
 # unparseable symbol, is refused.
-LIVE_SYMBOL_ALLOWLIST = ("XRPUSD", "DOGEUSD")
+LIVE_SYMBOL_ALLOWLIST = ("XRPUSD", "DOGEUSD", "ETHUSD")
+
+# Phase-13 micro-pilot cap. Opening live orders are limited to this
+# many lots per order; this is separate from per-trade risk sizing and
+# cannot be raised by a caller-provided RiskLimits instance.
+#
+# OPERATOR EXECUTIVE ORDER — 2026-10-29: "at a time u can trade 10 lots
+# in 100x leverage thats the cap". Raised 1 -> 10 on that instruction,
+# recorded in docs/GO_LIVE_2026_10_31.md. This is an OUTER CEILING,
+# not a target: decision/risk/position_size.py still sizes the ticket
+# from balance x risk_percent / stop_distance and then floors it to
+# whole lots, and the 25% margin cap (balance x leverage x 0.25) still
+# bounds notional independently. At the seeded $2.849 the risk path
+# returns ~1-3 XRP lots on a median 1.35% stop, so 10 is headroom
+# above the sizing engine, never in place of it. Venue leverage stays
+# at the per-symbol ceiling read from config/instruments.py (XRP 100x);
+# nothing here raises leverage.
+LIVE_MAX_OPEN_LOTS = 10
 
 
 def live_symbol_allowed(symbol) -> bool:
@@ -81,6 +104,7 @@ def requested_env():
 __all__ = [
     "LIVE_ALLOWED",
     "LIVE_SYMBOL_ALLOWLIST",
+    "LIVE_MAX_OPEN_LOTS",
     "live_symbol_allowed",
     "requested_env",
 ]

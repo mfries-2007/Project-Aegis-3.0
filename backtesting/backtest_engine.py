@@ -2,6 +2,7 @@
 AEGIS Historical Backtesting Engine
 """
 
+from collections import deque
 from copy import deepcopy
 
 import numpy as np
@@ -15,11 +16,139 @@ from config.instruments import (
     TAKER_FEE_WITH_GST,
     fee_rate as instrument_fee_rate,
     lot_size as instrument_lot_size,
+    tick_size as instrument_tick_size,
 )
 from backtesting.cost_model import MAKER, TAKER, CostModel, cost_model_for_leg
+from decision.decision_engine import FUNNEL
 from decision.exit_policy import ExitPolicy
+
+
+# ------------------------------------------------------------------
+# Multi-slot execution + daily loss cap (2026-10-23, ETH swing
+# procedure, operator-approved D9)
+#
+# The single-slot engine (and live trade_manager) held one position at
+# a time; the D7 counters measured 1524 approved-signal bars dropped
+# while in position -- roughly 6x the executed set -- which is the
+# ONLY measured source of the frequency shortfall (0.73/day against
+# the pre-registered 1.0-3.0/day bar; every admission-side lever was
+# tested and could not reach through it, D8). The engine now holds up
+# to MAX_OPEN_POSITIONS concurrent positions, each sized independently
+# off the realised balance, and refuses new opens for the rest of the
+# candle-day once the running balance is below
+# daily_start_balance x (1 - DAILY_LOSS_CAP).
+#
+# The decision layer still sees exactly ONE position (the primary
+# slot, position = positions[0]), so its context contract -- and the
+# behaviour of every existing decision path -- is unchanged. Later
+# slots are engine-managed mirrors of the same approved signal; their
+# exits are enforced by _check_exit (SL/TP) like the primary's.
+#
+# Env overrides for the operator; the defaults are the D9
+# pre-registered values. An INVALID value falls back to the default
+# (same policy as trade_manager._cooldown_seconds) -- these are
+# session-discipline knobs, not fill claims.
+# ------------------------------------------------------------------
+
+
+def _env_int(name, default):
+    raw = os.environ.get(name, "").strip()
+    try:
+        return int(raw) if raw else default
+    except ValueError:
+        return default
+
+
+def _env_float(name, default):
+    raw = os.environ.get(name, "").strip()
+    try:
+        return float(raw) if raw else default
+    except ValueError:
+        return default
+
+
+MAX_OPEN_POSITIONS = max(1, _env_int("AEGIS_MAX_OPEN_POSITIONS", 2))
+DAILY_LOSS_CAP = _env_float("AEGIS_DAILY_LOSS_CAP", 0.05)
+
+# D11 confidence admission gate (2026-10-23). Opens whose decision
+# confidence is below this are refused and counted
+# (FUNNEL["open_refused_low_confidence"]). D10's decomposition showed
+# conf-70 approvals are negative-expectancy after costs in BOTH slots
+# (slot1 -0.298R n=11, slot2 -0.465R n=7) while conf-80 is positive
+# (+0.232R / +0.130R). Default 0.0 = gate disabled = legacy behaviour,
+# so every other launcher (BTC/DOGE/XRP) is untouched; the ETH dev
+# loop sets 80 via env (see tools/eth_dev_harness.py).
+MIN_ENTRY_CONFIDENCE = _env_float("AEGIS_MIN_ENTRY_CONFIDENCE", 0.0)
+
+
+def min_entry_confidence(symbol=None, mode=None):
+    """Entry-confidence floor, scoped to the cell it is calibrated on.
+
+    A single global AEGIS_MIN_ENTRY_CONFIDENCE cannot be honest: the
+    floor was fitted on ETH swing (D11), where the ladder was measured
+    at 80. The confidence score is built from a different strategy mix
+    per symbol/mode, so its practical distribution differs -- measured
+    2026-11-02 on XRPUSD SWING: 73 valid decisions, every one refused
+    against the global 80, while the whole distribution sat at 41-79.
+    A floor above the distribution's practical ceiling is a permanent
+    no-trade switch, not a quality filter.
+
+    Resolution order: AEGIS_MIN_ENTRY_CONFIDENCE_<SYMBOL>_<MODE>,
+    then AEGIS_MIN_ENTRY_CONFIDENCE_<SYMBOL>, then the global.
+    Unset everywhere keeps today's behaviour byte-identical.
+    """
+    symbol = (symbol or "").strip().upper()
+    mode = (mode or "").strip().upper()
+    for key in (f"{symbol}_{mode}", symbol, mode):
+        if not key.strip("_"):
+            continue
+        raw = os.environ.get(
+            f"AEGIS_MIN_ENTRY_CONFIDENCE_{key}", ""
+        ).strip()
+        if raw:
+            try:
+                return float(raw)
+            except ValueError:
+                continue
+    return MIN_ENTRY_CONFIDENCE
+
+# D14 passive-order exit leg (2026-10-24). A TAKE PROFIT is a
+# resting limit -- the live bracket's nested take_profit leg is a
+# limit order (execution/order_manager.py, POST /v2/orders/bracket)
+# -- so it fills as MAKER; a STOP LOSS crosses the book and stays
+# taker regardless of this setting. "taker" (default) = the legacy
+# stamped-exit_fill behaviour for every run that has not exported
+# it. PARTIAL TARGET exits also stay taker: only the plain target
+# limit is credited, deliberately.
+TP_EXIT_LEG = os.environ.get("AEGIS_TP_EXIT_LEG", "taker").strip().lower()
+
+# D6 stop leg (2026-10-25, DOGE swing procedure D6). A STOP LOSS
+# whose order rests AT the stop price (stop-limit) earns the maker
+# rate when the fill comes from a touch -- which is the fill model
+# the engine already uses for stops, and the same registered
+# rest-candidate assumption the entries run at (p=1.0). "maker"
+# only REPRICES that fill; it does not change when a stop fills.
+# The touch/gap mix is registered as the p-band in the procedure
+# doc and gets measured in the paper trade before go-live.
+# "taker" (default) = legacy behaviour for every run that has not
+# exported it, exactly like TP_EXIT_LEG.
+SL_EXIT_LEG = os.environ.get("AEGIS_SL_EXIT_LEG", "taker").strip().lower()
 from indicators import numpy_engine
 from indicators.series_engine import SeriesCalculator
+
+# Higher-timeframe context multipliers, in BASE CANDLES.
+#
+# The backtest has always labelled its analysis "1m" and built the two
+# context frames as 5x and 15x the candle it was given, which on 1m base
+# bars is 5m and 15m -- the historical behaviour, preserved at 5/15.
+#
+# At a coarser base (2026-11-04, XRP SWING on 15m) those defaults mean
+# 75m and 225m, NOT the 1h/4h the live scanner will supply above a 15m
+# analysis. A backtest whose context shape differs from live's is not a
+# measurement of live, so the multipliers are a knob: set them to the
+# live ratio (15m base -> 4 and 16) before claiming parity.
+HTF_MULT_A = max(1, int(os.environ.get("AEGIS_HTF_MULT_A") or 5))
+HTF_MULT_B = max(1, int(os.environ.get("AEGIS_HTF_MULT_B") or 15))
 from operator import itemgetter
 
 # ---------------------------------------------------------------
@@ -160,6 +289,7 @@ class BacktestEngine:
         fee_rate=None,
         cost_model=None,
         exit_policy=None,
+        stress=None,
     ):
         self.analysis = analysis_service
 
@@ -181,9 +311,101 @@ class BacktestEngine:
         # to the inlined _check_exit this replaced.
         self.exit_policy = exit_policy
 
+        # Stress knobs (§4.2 lines 8-9, added 2026-10-20). All three
+        # default to IDENTITY: stress=None is behaviourally identical
+        # to the pre-knob engine (the multiplier is a multiply by 1.0,
+        # the tick count and the delay are both 0, and the delay loop
+        # below pops the decision it just pushed).
+        #
+        #   fee_multiplier   every fee this engine charges is scaled.
+        #                    PRICING ONLY: the decision layer's fee
+        #                    wall (decision/risk/fee_wall.py) still
+        #                    prices at nominal rates, so the stress
+        #                    never re-admits a refused trade — it only
+        #                    costs more per fill, the conservative
+        #                    direction for §4.2 line 8.
+        #   slippage_ticks   fills move AGAINST us per side: entry
+        #                    +tick (BUY) / -tick (SELL) applied at OPEN
+        #                    so sizing, fees, R and trailing all see
+        #                    the true fill; exit mirrored in
+        #                    _complete_trade. Stop/target HIT tests use
+        #                    the raw candle range — slippage prices
+        #                    the FILL, it does not move the levels.
+        #   signal_delay     decisions apply N candles late. The
+        #                    delayed fill transacts at the LATE
+        #                    candle's close (you are late: you pay
+        #                    today's price), while the signal's
+        #                    absolute stop/target levels are kept.
+        #                    A candle with no ready decision trades
+        #                    on a neutral {"valid": False} dict.
+        #                    Exits are resting orders (stops/targets),
+        #                    NOT signals, and are deliberately not
+        #                    delayed.
+        (
+            self.stress_fee_multiplier,
+            self.stress_slippage_ticks,
+            self.stress_signal_delay,
+        ) = self._normalize_stress(stress)
+
+        # Delayed-decision queue for signal_delay: holds at most
+        # delay+1 decisions, oldest first.
+        self._signal_queue = deque()
+
         # Per-run 5m/15m aggregation tables (see _aggregate_candles);
         # rebuilt at the start of every run().
         self._agg_tables = {}
+
+    @staticmethod
+    def _normalize_stress(stress):
+        """Validate a stress block; return (fee_multiplier, ticks, delay).
+
+        Unknown keys raise: a typo'd knob that silently defaults to
+        identity would read as "the cell survived the stress" when the
+        stress never ran.
+        """
+        if stress is None:
+            return 1.0, 0, 0
+        if not isinstance(stress, dict):
+            raise ValueError(
+                "stress must be a dict or None, got "
+                f"{type(stress).__name__}"
+            )
+        unknown = set(stress) - {
+            "fee_multiplier", "slippage_ticks", "signal_delay"
+        }
+        if unknown:
+            raise ValueError(
+                f"stress has unknown key(s): {sorted(unknown)}"
+            )
+        multiplier = float(stress.get("fee_multiplier", 1.0))
+        if multiplier < 0.0:
+            raise ValueError(
+                f"stress fee_multiplier={multiplier} must be >= 0"
+            )
+        ticks = int(stress.get("slippage_ticks", 0))
+        if ticks < 0:
+            raise ValueError(
+                f"stress slippage_ticks={ticks} must be >= 0"
+            )
+        delay = int(stress.get("signal_delay", 0))
+        if delay < 0:
+            raise ValueError(
+                f"stress signal_delay={delay} must be >= 0"
+            )
+        return multiplier, ticks, delay
+
+    def stress_describe(self):
+        """The stress block for the result/sidecar: identity when off."""
+        return {
+            "fee_multiplier": self.stress_fee_multiplier,
+            "slippage_ticks": self.stress_slippage_ticks,
+            "signal_delay": self.stress_signal_delay,
+            "active": (
+                self.stress_fee_multiplier != 1.0
+                or self.stress_slippage_ticks > 0
+                or self.stress_signal_delay > 0
+            ),
+        }
 
     # ---------------------------------------------------------
     # Lot Size (per-symbol, from the instrument spec)
@@ -389,6 +611,7 @@ class BacktestEngine:
             atr=self._position_atr(position, candle),
             current_stop=position.get("current_stop", position["stop_loss"]),
             partials_taken=int(position.get("partials_taken", 0) or 0),
+            symbol=position.get("symbol"),
         )
 
         # Managed stop improvement: carry it forward so the NEXT
@@ -517,11 +740,36 @@ class BacktestEngine:
         ignored and this is byte-identical to the pre-refactor
         expression.
         """
-        return (
+        fee = (
             float(price)
             * float(quantity)
             * instrument_fee_rate(symbol, order_type, leg=leg)
         )
+        # §4.2 line 8 stress: x1.5 fees. A multiply by the identity
+        # 1.0 is exact in IEEE-754, so an unstressed run is unchanged.
+        if self.stress_fee_multiplier != 1.0:
+            fee = fee * self.stress_fee_multiplier
+        return fee
+
+    def _stress_entry_price(self, symbol, side, entry):
+        """Entry fill moved one tick per side AGAINST us (0 = identity)."""
+        if not self.stress_slippage_ticks:
+            return entry
+        tick = instrument_tick_size(symbol) or 0.0
+        if not tick:
+            return entry
+        shift = tick * self.stress_slippage_ticks
+        return entry + shift if side == "BUY" else entry - shift
+
+    def _stress_exit_price(self, symbol, side, exit_price):
+        """Exit fill moved one tick per side AGAINST us (0 = identity)."""
+        if not self.stress_slippage_ticks:
+            return exit_price
+        tick = instrument_tick_size(symbol) or 0.0
+        if not tick:
+            return exit_price
+        shift = tick * self.stress_slippage_ticks
+        return exit_price - shift if side == "BUY" else exit_price + shift
 
     def _cost_model_for(self, symbol, mode):
         """The cost model for this leg, resolved once per run."""
@@ -565,6 +813,17 @@ class BacktestEngine:
             exit_data["exit"]
         )
 
+        # Stress slippage on the EXIT fill: one tick per side
+        # AGAINST the trader. Stops/targets are resting orders, so a
+        # fill at the level is optimistic by exactly this much. Hit
+        # tests above ran on the raw candle range; this prices the
+        # fill only.
+        exit_price = self._stress_exit_price(
+            position["symbol"],
+            position["side"],
+            exit_price,
+        )
+
         quantity = float(
             position["quantity"]
         )
@@ -594,11 +853,33 @@ class BacktestEngine:
             leg=LEG_ENTRY,
         )
 
+        # D14: when AEGIS_TP_EXIT_LEG=maker, a TAKE PROFIT exit is
+        # priced as the resting limit it is. D6 (2026-10-25): when
+        # AEGIS_SL_EXIT_LEG=maker, a STOP LOSS exit the engine
+        # already filled BY TOUCH at the stop price is priced as the
+        # resting limit a stop-limit places there (registered p-band
+        # in the procedure doc; repricing only, the fill decision is
+        # untouched). Both default taker = legacy stamped exit_fill.
+        exit_fill = position.get("exit_fill", TAKER)
+        if (
+            TP_EXIT_LEG == "maker"
+            and "TAKE PROFIT" in str(
+                exit_data.get("reason", "")
+            ).upper()
+        ):
+            exit_fill = MAKER
+        elif (
+            SL_EXIT_LEG == "maker"
+            and "STOP LOSS" in str(
+                exit_data.get("reason", "")
+            ).upper()
+        ):
+            exit_fill = MAKER
         exit_fee = self._fee(
             position["symbol"],
             exit_price,
             quantity,
-            position.get("exit_fill", TAKER),
+            exit_fill,
             leg=LEG_EXIT,
         )
 
@@ -950,6 +1231,11 @@ class BacktestEngine:
             key=itemgetter("time"),
         )
 
+        # Fresh decision queue per run: a second run on the same
+        # engine must not pop the previous run's first decision
+        # (signal_delay > 0 would otherwise leak across runs).
+        self._signal_queue.clear()
+
         # -------------------------------------------------
         # Precomputed indicator series (one pass over the
         # archive). The per-candle loop reads single elements
@@ -1021,7 +1307,12 @@ class BacktestEngine:
         starved_chunks = 0
         lost_seconds = 0.0
 
+        positions = []
         position = None
+
+        # Daily loss cap state (candle-day keyed, UTC).
+        _day_key = None
+        daily_start_balance = None
 
         # -----------------------------------------------------
         # IMPORTANT
@@ -1143,7 +1434,7 @@ class BacktestEngine:
             # -------------------------------------------------
 
             candles_5m = self._aggregate_candles(
-                candles, 5, window_start, index + 1
+                candles, HTF_MULT_A, window_start, index + 1
             )
 
             # -------------------------------------------------
@@ -1151,7 +1442,7 @@ class BacktestEngine:
             # -------------------------------------------------
 
             candles_15m = self._aggregate_candles(
-                candles, 15, window_start, index + 1
+                candles, HTF_MULT_B, window_start, index + 1
             )
 
             if (
@@ -1201,20 +1492,26 @@ class BacktestEngine:
             # decision for the current candle.
             # -------------------------------------------------
 
-            if position is not None:
+            if positions:
 
-                exit_data = (
-                    self._check_exit(
-                        position,
-                        current_candle,
+                _still_open = []
+
+                for _p in positions:
+
+                    exit_data = (
+                        self._check_exit(
+                            _p,
+                            current_candle,
+                        )
                     )
-                )
 
-                if exit_data:
+                    if not exit_data:
+                        _still_open.append(_p)
+                        continue
 
                     completed_trade = (
                         self._complete_trade(
-                            position,
+                            _p,
                             current_candle,
                             exit_data,
                             current_balance,
@@ -1238,7 +1535,13 @@ class BacktestEngine:
                         ]
                     )
 
-                    position = None
+                positions = _still_open
+
+            # Primary slot: the decision layer still sees ONE
+            # position (its context contract is unchanged). Later
+            # slots are engine-managed mirrors (SL/TP via _check_exit)
+            # and never gate the decision itself.
+            position = positions[0] if positions else None
 
             # -------------------------------------------------
             # Analyze Current Market
@@ -1291,6 +1594,28 @@ class BacktestEngine:
             ]
 
             # -------------------------------------------------
+            # Stress signal delay (§4.2 line 9)
+            #
+            # The decision is applied `stress_signal_delay` candles
+            # late. At the default 0 this is the identity: the
+            # decision is pushed and immediately popped back. A
+            # candle with no ready decision (the first `delay`
+            # candles, or a fresh queue after restart) trades on a
+            # neutral dict, so the open gate below reads .get()s
+            # that are all False/None and opens nothing.
+            #
+            # Recorded AFTER this substitution in `decisions`, so the
+            # per-candle log shows what was APPLIED, which is the
+            # thing the equity curve is made of.
+            # -------------------------------------------------
+
+            self._signal_queue.append(decision)
+            if len(self._signal_queue) > self.stress_signal_delay:
+                decision = self._signal_queue.popleft()
+            else:
+                decision = {"valid": False}
+
+            # -------------------------------------------------
             # Store decision
             # -------------------------------------------------
 
@@ -1328,13 +1653,71 @@ class BacktestEngine:
             # -------------------------------------------------
             # Open ONLY approved signal
             # -------------------------------------------------
+            #
+            # DIAGNOSTIC (2026-10-23, ETH swing procedure D7): an
+            # approved decision arriving while the single position
+            # slot is occupied is dropped silently -- invisible to
+            # every existing counter. Count it so the supply ceiling
+            # of single-slot execution is measured, not assumed.
+            # Behaviour-neutral: increments only.
+            if (
+                decision.get("valid", False)
+                and len(positions) >= MAX_OPEN_POSITIONS
+            ):
+                FUNNEL["approved_blocked_in_position"] += 1
 
-            if position is None:
+            # Daily loss cap (candle-day, UTC): once the running
+            # balance has fallen below the day's start by
+            # DAILY_LOSS_CAP, no new opens until the next candle-day.
+            _day = int(current_candle["time"]) // 86400
+            if _day != _day_key:
+                _day_key = _day
+                daily_start_balance = current_balance
+            _daily_cap_ok = (
+                current_balance
+                >= daily_start_balance * (1.0 - DAILY_LOSS_CAP)
+            )
+
+            if (
+                len(positions) < MAX_OPEN_POSITIONS
+                and not _daily_cap_ok
+            ):
+                # Cap refusal (session discipline, observable in the
+                # funnel): a slot is free but today's loss budget is
+                # spent. Counted on approved bars only, so the number
+                # reads as blocked SUPPLY, not blocked noise.
+                if decision.get("valid", False):
+                    FUNNEL["open_refused_daily_cap"] += 1
+
+            if (
+                len(positions) < MAX_OPEN_POSITIONS
+                and _daily_cap_ok
+            ):
 
                 approved = decision.get(
                     "valid",
                     False,
                 )
+
+                # D11 confidence gate: a valid decision below the
+                # floor is refused AND counted, so the funnel keeps
+                # measuring blocked supply (same idiom as the daily
+                # cap refusal). Runs before sizing so nothing is
+                # computed for a trade that will not open.
+                _entry_floor = min_entry_confidence(
+                    decision.get("symbol") or symbol, trade_mode
+                )
+
+                if (
+                    approved
+                    and _entry_floor > 0
+                    and float(
+                        decision.get("confidence") or 0
+                    )
+                    < _entry_floor
+                ):
+                    FUNNEL["open_refused_low_confidence"] += 1
+                    continue
 
                 side = decision.get(
                     "side"
@@ -1343,6 +1726,17 @@ class BacktestEngine:
                 entry = decision.get(
                     "entry"
                 )
+
+                # Stress signal delay (§4.2 line 9): a late fill
+                # transacts at THIS candle's close, not at the
+                # signal's stale level — the whole cost of being one
+                # candle late is the price that moved in between.
+                # Stop/target stay as the signal drew them. At the
+                # default delay of 0 this branch never runs.
+                if self.stress_signal_delay and entry is not None:
+                    entry = float(
+                        current_candle["close"]
+                    )
 
                 stop_loss = decision.get(
                     "stop_loss"
@@ -1444,12 +1838,56 @@ class BacktestEngine:
                         )
                         continue
 
+                    # Stress slippage on the ENTRY fill: one tick
+                    # per side AGAINST the trader. Applied before
+                    # sizing so lots, fees, R and every downstream
+                    # figure see the true fill. The signal's absolute
+                    # stop/target levels are kept — slippage prices
+                    # the fill, it does not redraw the levels.
+                    #
+                    # Placed AFTER the research branch: a research
+                    # candidate never opens a position, so there is
+                    # no fill to slide.
+                    entry = self._stress_entry_price(
+                        symbol,
+                        side,
+                        entry,
+                    )
+
                     lots = self._extract_lots(
                         decision,
                         current_balance,
                         entry,
                         symbol,
                     )
+
+                    # ---------------------------------------------
+                    # D10 per-slot risk split (2026-10-23)
+                    #
+                    # D9 sized BOTH slots at the decision's full
+                    # quantity, so enabling slot 2 silently DOUBLED
+                    # per-signal risk: median $1.14 per slot x 2 =
+                    # ~4.6% of balance per signal. That confound, not
+                    # the second slot itself, is what degraded D9
+                    # (PF 1.08 vs 1.25, fee share 62% vs 23.7%, DD
+                    # 109.5%). Each slot now carries
+                    # decision_lots / MAX_OPEN_POSITIONS, so TOTAL
+                    # per-signal risk equals exactly the single-slot
+                    # risk the decision approved. Lot floor is 1
+                    # (cannot trade fractional lots); D9's cell has
+                    # min lots=2 so every trade in it splits cleanly.
+                    # At MAX_OPEN_POSITIONS=1 this is the legacy
+                    # quantity, unchanged.
+                    # ---------------------------------------------
+
+                    if MAX_OPEN_POSITIONS > 1:
+                        lots = max(
+                            1,
+                            int(
+                                float(lots) / MAX_OPEN_POSITIONS
+                                + 1e-9
+                            ),
+                        )
 
                     # ---------------------------------------------
                     # Determine actual BTC quantity
@@ -1469,6 +1907,7 @@ class BacktestEngine:
                     # ---------------------------------------------
 
                     if quantity <= 0:
+                        FUNNEL["open_refused_zero_quantity"] += 1
                         continue
 
                     # ---------------------------------------------
@@ -1608,6 +2047,12 @@ class BacktestEngine:
                         "mode": trade_mode,
                     }
 
+                    # Second and later slots ride the same approved
+                    # signal; position stays the PRIMARY slot so the
+                    # decision layer's context never changes.
+                    positions.append(position)
+                    position = positions[0]
+
         if progress is not None:
             progress.finish(
                 trades=len(completed_trades),
@@ -1700,6 +2145,16 @@ class BacktestEngine:
             ).describe(symbol),
 
             "exit_policy": self._policy().describe(),
+
+            # -----------------------------------------------------
+            # Stress knobs (§4.2 lines 8-9)
+            #
+            # Recorded on the RESULT so a stress sidecar can state
+            # exactly which knobs produced its numbers; identity
+            # (active: false) on every normal run.
+            # -----------------------------------------------------
+
+            "stress": self.stress_describe(),
 
             # -----------------------------------------------------
             # Lot Information

@@ -341,6 +341,26 @@ class PaperAutomation:
         if not symbol or symbol in self.paper.engine.positions:
             return False
 
+        # ADMISSION GATE PARITY (decision/automation_payload, the D11
+        # gate mirrored onto this seam). The gate refuses by clearing
+        # `valid`; `execution_ready` is computed BEFORE the gate runs,
+        # so the contradictory payload -- execution_ready True, valid
+        # False -- came straight down here and the `valid` check below
+        # sat inside the `if not execution_ready` branch, where it
+        # could never fire. MEASURED 2026-10-27 15:50:22Z: the day's
+        # only paper trade was DOGE conf 84 under floor 85
+        # (AEGIS_MIN_ENTRY_CONFIDENCE_DOGEUSD=85), opened and stopped
+        # out in 6 minutes, while backtesting counts that same tick in
+        # open_refused_low_confidence. The engine refuses before
+        # sizing; so does this, on both forms of the refusal.
+        if decision.get("low_confidence_refused") or (
+            "valid" in decision and not decision.get("valid")
+        ):
+            self.last_action = (
+                "skipped: admission gate (below floor or valid false)"
+            )
+            return False
+
         if not decision.get("execution_ready", False):
             # PAPER_ACCRUAL_TIER: a valid, trigger-confirmed candidate
             # that the production verdict tiers held at WATCH is still
@@ -746,7 +766,7 @@ class PaperAutomation:
             try:
                 self.paper.engine.move_break_even(symbol)
                 position.metadata["break_even_applied"] = True
-                self.last_action = f"stop moved to break-even ({break_even})"
+                self.last_action = f"stop moved to fee-covered break-even ({position.stop_loss})"
             except (RuntimeError, ValueError) as error:
                 self.last_action = f"break-even rejected: {error}"
 

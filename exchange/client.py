@@ -85,16 +85,16 @@ def clear_market_cache():
 # timestamp AND identical signature, accepted on one call and rejected
 # with `expired_signature` on the next (8-call burst: 3 accept, 2
 # reject on the SAME signature; 15-call sample: 10 accept, 5 reject).
-# The clock is NOT the cause - server_time - request_time is a
-# constant +11s, far inside Delta's 5-minute window, and request_time
-# matches our own clock exactly. AEGIS signs deterministically and
-# correctly; the testnet edge rejects a valid signature at random and
-# mislabels it `expired_signature`.
+# CORRECTED 2026-10-19: the +11 s offset is NOT harmless and NOT
+# random. Three preflight runs, 15/15 signed calls, all rejected with
+# request_time exactly 11 s behind server_time. The 5-minute window
+# assumed here was wrong for this venue. The client now learns the
+# offset from the 401 body (`_observe_clock`) and signs with the
+# corrected clock, so the retry is a genuinely in-window request.
 #
-# So the auth cannot be fixed locally - it must be TOLERATED. The only
-# lever that works is to re-sign and re-send: the retry lands on a new
-# timestamp (hence a new signature), which is what the measurements show
-# flips the outcome.
+# The re-sign-and-resend retry is kept: it is still the right handling
+# for a transient auth refusal, and an auth refusal is provably
+# non-executing.
 #
 # SAFETY: retrying is only safe because an auth rejection means the
 # request was refused BEFORE any order was created. We deliberately do
@@ -168,12 +168,42 @@ class ExchangeClient:
 
         self.api_secret = settings.delta_api_secret
 
+        # Measured 2026-10-19: every signed testnet call was rejected
+        # with `expired_signature` at a CONSTANT request_time -> clock
+        # offset of 11 s (15/15 attempts, three preflight runs). A
+        # constant offset is not random: this venue's acceptance window
+        # is tighter than the 5 minutes the note below assumed. The 401
+        # body carries the venue's own `server_time`, so we learn the
+        # offset from it and sign with the corrected clock.
+        self._server_time_offset = 0.0
+
     def _ensure_credentials(self):
         if not self.api_key or not self.api_secret:
             raise RuntimeError(
                 "Delta Exchange credentials are missing. "
                 "Set DELTA_API_KEY and DELTA_API_SECRET in .env."
             )
+
+    def _now(self):
+        """Unix seconds corrected to the venue's clock."""
+        return int(time.time() + self._server_time_offset)
+
+    def _observe_clock(self, text):
+        """Learn the venue clock offset from a signed-request refusal.
+
+        The 401 body carries `request_time` (the timestamp we signed)
+        and `server_time` (when the venue processed it). Their difference
+        is the skew, independent of our own wall clock. A malformed body
+        is ignored rather than guessed at.
+        """
+        try:
+            payload = json.loads(text)
+            context = (payload.get("error") or {}).get("context") or {}
+            request_time = int(context["request_time"])
+            server_time = int(context["server_time"])
+        except (AttributeError, TypeError, ValueError, KeyError):
+            return
+        self._server_time_offset = float(server_time - request_time)
 
     def _headers(
 
@@ -193,7 +223,7 @@ class ExchangeClient:
 
         self._ensure_credentials()
         if timestamp is None:
-            timestamp = str(int(time.time()))
+            timestamp = str(self._now())
 
         query = ""
 
@@ -234,13 +264,16 @@ class ExchangeClient:
         The loop is bounded by the wall clock, not by how many times
         sleep returned, so a patched sleep cannot spin it forever.
         """
-        timestamp = str(int(time.time()))
+        timestamp = str(self._now())
         if previous is None or timestamp != previous:
             return timestamp
+        # Advance past the previous signed second on the VENUE's clock;
+        # waiting on our own clock would keep returning the same value
+        # while the offset stays applied.
         start = time.time()
         while time.time() - start < 1.05:
             time.sleep(0.02)
-        return str(int(time.time()))
+        return str(self._now())
 
     def _request(self, method, path, params=None, body=None):
         body_string = ""
@@ -299,6 +332,7 @@ class ExchangeClient:
             ):
                 return self._parse(request)
 
+            self._observe_clock(request.text or "")
             last_error = (
                 f"Delta Exchange HTTP {request.status_code}: "
                 f"{request.text[:500]}"

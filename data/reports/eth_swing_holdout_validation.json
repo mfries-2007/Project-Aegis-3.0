@@ -1,0 +1,22 @@
+{
+  "symbol": "ETHUSD",
+  "mode": "SWING",
+  "strategy": "",
+  "archive_candles": 178111,
+  "split": 0.7,
+  "in_sample": {
+    "trades": 108,
+    "wins": 29,
+    "win_rate": 26.85,
+    "profit_factor": 1.0566,
+    "net_pnl": 591.036977
+  },
+  "out_of_sample": {
+    "trades": 48,
+    "wins": 7,
+    "win_rate": 14.58,
+    "profit_factor": 0.4987,
+    "net_pnl": -2107.700409
+  },
+  "verdict": "FAIL - in-sample edge did not survive"
+}

@@ -1,0 +1,1 @@
+{"status": "failed", "symbol": "XRPUSD", "mode": "SWING", "pid": 15348, "analyzed": 1423, "total": 2780, "percent": 51.2, "trades": 0, "balance": null, "eta_seconds": 11.0, "elapsed_seconds": 11.6, "updated_at": "2026-11-02T14:42:12", "seq": 9, "error": "'str' object has no attribute 'get'"}

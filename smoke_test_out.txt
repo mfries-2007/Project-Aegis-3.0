@@ -1,7 +1,0 @@
-=== AEGIS demo smoke test === 2026-10-10 14:57:10
-[PASS] preflight (signed testnet read)
-[PASS] arming (in-process, env-gated)
-[PASS] entry order (1 lot market buy): id=2175012589
-[PASS] recorder entry registered (AUTOMATED)
-[FAIL] close order: no open position on BTCUSD to close
-Position may still be open — check the demo account.

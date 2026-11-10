@@ -1,5 +1,20 @@
 # AEGIS — Current Task & Agent Handoff
 
+> **CURRENT ROADMAP (2026-10-20):** `docs/PROJECT_ROADMAP.md` —
+> Current implementation status, evidence, and prioritized readiness gates. Older state entries below are historical and not current without re-verification.
+
+> **2026-10-19 session:** 1h history 2024-02→2026-10 acquired (BTC/ETH)
+> and 2024-12→2026-10 (XRP/DOGE/SOL); six-condition coverage measured —
+> see `docs/CONDITION_COVERAGE_2026_10_19.md`. Throughput measured at
+> production cadence: 12 `execution_ready` ticks over 7 days on 4 separate
+> days (Oct 13/15/16/17); the zero reports were 20-hour/sparse-sample
+> artifacts plus the MTF harness gap.
+> **Gate 0 GREEN (2026-10-19):** preflight 7/7; testnet wallet
+> $131.94. The last blocker was a constant 11 s clock skew, not the
+> IP allowlist — `ExchangeClient` now learns the venue offset from
+> the 401 `server_time` and signs corrected. Demo loop armed bounded.
+
+
 **Read order for any agent starting here:** this file → `Progress.md` (what
 shipped) → `Phases.md` (phase definitions/status) → `Rules.md` (hard rules) →
 `docs/SCHEDULED_TASKS.md` (long-job protocol) → `docs/REAL_MONEY_READINESS.md`

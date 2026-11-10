@@ -1,4 +1,4 @@
-"""
+﻿"""
 Strategy configuration layer.
 
 Centralises which strategies are enabled per symbol, the minimum
@@ -28,7 +28,7 @@ from learning.memory import load_memory
 # Pullback (Wilder ADX continuation port) added as research candidates;
 # the legacy roster is unchanged.
 # 2026-09-25 verdict pass (fresh round, decision/strategy_gates.py):
-# Pullback RETIRED (PF 0.47, WR 17.5%, n=57 — edge absent on sample;
+# Pullback RETIRED (PF 0.47, WR 17.5%, n=57 â€” edge absent on sample;
 # stays in the research tree, excluded from live candidates).
 DEFAULT_ENABLED_STRATEGIES = [
     "MACD Momentum",
@@ -45,18 +45,18 @@ DEFAULT_ENABLED_STRATEGIES = [
 
 # 2026-10-02 round-8 verdict: Liquidity Sweep RETIRED from BTC and ETH
 # (same standard as Pullback's 2026-09-25 retirement). Three rounds of
-# evidence: BTC swing 0/5 twice, ETH swing 1/5, BTC scalp 0/1 —
-# −19.65 cumulative with no green cell on either symbol. min_confidence
+# evidence: BTC swing 0/5 twice, ETH swing 1/5, BTC scalp 0/1 â€”
+# âˆ’19.65 cumulative with no green cell on either symbol. min_confidence
 # entries are retained so a future repair round can re-enable it with
 # fresh geometry without re-tuning from scratch.
 RETIRED_STRATEGIES = [
     "Pullback",  # 2026-09-25: PF 0.47, WR 17.5%, n=57
-    "Liquidity Sweep",  # 2026-10-02: −19.65 cumulative, zero green cells
+    "Liquidity Sweep",  # 2026-10-02: âˆ’19.65 cumulative, zero green cells
 ]
 
 # 2026-10-03 S-2a verdict: the four 09-29/30 reversion ports are HELD,
 # NOT retired, and round 8's "structurally fee-blocked" row is
-# SUPERSEDED — it was measured on code where these engines could not
+# SUPERSEDED â€” it was measured on code where these engines could not
 # run at all.
 #
 # What round 8 recorded: zero trades. What it attributed them to: the
@@ -69,7 +69,7 @@ RETIRED_STRATEGIES = [
 # bugs suppressed them on the paths that would have evaluated them: a
 # hardcoded confidence-70 wall that voided the configured 62-65 floors
 # (bug 3, 768 kills on RSI Reversion alone in a 20k probe), and the
-# engine refusing geometry it had just produced — 801 of 1,207 scalp
+# engine refusing geometry it had just produced â€” 801 of 1,207 scalp
 # fires dying at the wall (bug 4).
 #
 # So "structurally fee-blocked, not signal-blocked" was a misattribution
@@ -77,11 +77,11 @@ RETIRED_STRATEGIES = [
 # Neither KEEP nor RETIRE is supportable: evaluate_gates returns
 # INSUFFICIENT_EVIDENCE at n=0 (MIN_SAMPLE_FOR_VERDICT = 20), and both
 # prior retirements carried measured money (Pullback PF 0.47 n=57;
-# Liquidity Sweep −19.65 cumulative). A retirement at n=0 would be a
+# Liquidity Sweep âˆ’19.65 cumulative). A retirement at n=0 would be a
 # verdict invented after the fact, which is the one thing
 # pre-registration exists to prevent.
 #
-# THE HOLD IS NOT SELF-CLEARING — this is the part that needs acting on.
+# THE HOLD IS NOT SELF-CLEARING â€” this is the part that needs acting on.
 # All four are mode_disabled on BOTH SCALP and SWING for BTC and ETH, so
 # they cannot accumulate the evidence that would resolve the hold. A hold
 # that cannot collect evidence is an indefinite retirement with better
@@ -100,7 +100,7 @@ HELD_PENDING_MAKER_EVIDENCE = [
 
 STRATEGY_CONFIG = {
     "BTCUSD": {
-        # BTC RSI Reversion: SCALP-only until first verdict (n>=20) —
+        # BTC RSI Reversion: SCALP-only until first verdict (n>=20) â€”
         # the archetype is a scalp engine; swing evidence would be
         # diluted by holds the 1R target never intended.
         "enabled": list(DEFAULT_ENABLED_STRATEGIES)
@@ -112,13 +112,13 @@ STRATEGY_CONFIG = {
             # get_regime_multiplier run). The previous per-symbol keys
             # ("BTC RSI Reversion") never matched any gate lookup, so
             # the four reversion ports were silently DROPPED from every
-            # backtest leg and paper tick — zero trades was a keying
+            # backtest leg and paper tick â€” zero trades was a keying
             # bug, not weak signals.
             #
             # 2026-10-14: RSI Reversion was MISSING from this list. That
             # key fix deleted the prefixed name and re-added three of
             # the four base names, so the fourth stayed invisible on
-            # BTCUSD while ETHUSD carried all four — the same class of
+            # BTCUSD while ETHUSD carried all four â€” the same class of
             # bug it was written to close, one name narrower. The S-2a
             # verdict needs BOTH symbols to reach the n>=20 a verdict
             # requires, and BTCUSD was the symbol where that was
@@ -147,7 +147,7 @@ STRATEGY_CONFIG = {
             "CHOCH": 70,
             "VWAP Reversion": 70,
             # RSI Reversion (2026-09-29): Connors-style scalp reversion.
-            # High-frequency archetype — score caps at 86 by design, so
+            # High-frequency archetype â€” score caps at 86 by design, so
             # the floor sits below trend strategies' floors on purpose.
             # First verdict needs n>=20 (round 7+); floor 64 keeps the
             # capitulation-scored entries while dropping bare extremes.
@@ -201,13 +201,13 @@ STRATEGY_CONFIG = {
                 # never actually off. They are added now because the
                 # operator's rule is the unit, not the strategy: suspend
                 # scalping entirely until a scalp leg proves positive.
-                # Cost of closing this is ~zero either way — round 8
+                # Cost of closing this is ~zero either way â€” round 8
                 # measured all four at ZERO trades. So this changes the
                 # roster, not the baseline number.
                 #
                 # CORRECTION (2026-10-03, S-2a): the round-8 comment here
                 # blamed that zero on the fee wall. It was the keying bug
-                # (round 8.1 bug 2) — these engines were never evaluated.
+                # (round 8.1 bug 2) â€” these engines were never evaluated.
                 # The attribution is withdrawn; see
                 # HELD_PENDING_MAKER_EVIDENCE above for the verdict and
                 # the evidence still owed before it can be settled.
@@ -215,7 +215,7 @@ STRATEGY_CONFIG = {
                 # S-2a RE-ENABLE (2026-10-03): the four ports are REMOVED
                 # from this SCALP list, deliberately and scoped to them
                 # alone. The round-7 unit suspension still stands for the
-                # other nine — that decision is unchanged and untouched.
+                # other nine â€” that decision is unchanged and untouched.
                 #
                 # WHY: the hold could not collect its own evidence. All
                 # four were mode_disabled on BOTH modes, so they could
@@ -229,7 +229,7 @@ STRATEGY_CONFIG = {
                 # feasible; whether it wins is the open question.
                 #
                 # This buys EVIDENCE, not P&L. These four are expected to
-                # lose money at floor geometry — that is the measurement.
+                # lose money at floor geometry â€” that is the measurement.
                 # They are re-enabled to find out, and the pre-registered
                 # gates (n>=20, PF/WR/avgR) decide the verdict after.
                 #
@@ -246,7 +246,7 @@ STRATEGY_CONFIG = {
                 "Keltner Squeeze",
                 # VWAP Reversion (2026-10-02, P1 measured): 249
                 # attempts on BTC SWING, 13 survived, 236 killed by the
-                # regime gate — a 95% kill rate, and 61% of EVERY
+                # regime gate â€” a 95% kill rate, and 61% of EVERY
                 # regime-gate kill on the symbol. It is a
                 # mean-reversion engine sitting in a trending roster;
                 # the gate's verdict is correct, the roster entry is
@@ -260,7 +260,7 @@ STRATEGY_CONFIG = {
     },
     "ETHUSD": {
         # 2026-09-27 verdict (overnight round, data/backtests/*_latest.json):
-        # the 09-26 repair FAILED its pre-registered rule — MACD n=24 PF
+        # the 09-26 repair FAILED its pre-registered rule â€” MACD n=24 PF
         # 0.3358 and Donchian n=54 PF 0.5346 still bleed above n>15 even
         # at the raised floors (78/80), while ETH's own edge sits in
         # ADX Pullback (PF 1.94 scalp / 2.09 swing) and Squeeze Breakout
@@ -275,7 +275,10 @@ STRATEGY_CONFIG = {
             "Order Block",
             "CHOCH",
             "VWAP Reversion",
-            # ETH RSI Reversion (2026-09-29): the profit lever — ETH
+            # 2026-11-03 Momentum Breakout Scalper: breakout continuation
+            # with tiny targets for high win rate.
+            "Momentum Breakout Scalper",
+            # ETH RSI Reversion (2026-09-29): the profit lever â€” ETH
             # overshot-then-snapped every structure stop-out in round 5,
             # so a fast reversion engine monetizes exactly that motion.
             "RSI Reversion",
@@ -283,11 +286,18 @@ STRATEGY_CONFIG = {
             "VWAP Band Scalp",
             "BB RSI Reversion",
             "Keltner Squeeze",
+            # ETH OU Kalman (2026-11-09): the cross-symbol port of the
+            # BTC model, registered on its measured evidence -- 90d at
+            # 100x returned 16 trades, WR 62.5%, PF 2.08, +$1.339, the
+            # only positive book in the family. It is sparse by design:
+            # loosening the fee multiple took it to PF 1.01 at 0.55/day
+            # and PF 0.78 at 1.18/day, so frequency is NOT the lever.
+            "OU Kalman",
         ],
         # Round-5 scalp verdict (2026-09-29): OB + LS went 0-for-13 on
-        # ETH scalp, avgR = -1.00 — every trade hit its full stop.
+        # ETH scalp, avgR = -1.00 â€” every trade hit its full stop.
         # Round-6 verdict (2026-09-30): OB swing printed its SECOND
-        # consecutive sub-0.7 PF (0.83 -> 0.57, 0-for-7) — the repair
+        # consecutive sub-0.7 PF (0.83 -> 0.57, 0-for-7) â€” the repair
         # round it was granted confirmed the structural loss. Disabled
         # on SWING too; LS swing stays (n=4, still evidence-only).
         # ETH RSI Reversion: SCALP-only until first verdict, same rule
@@ -310,45 +320,52 @@ STRATEGY_CONFIG = {
                 "FVG",
                 "CHOCH",
                 "VWAP Reversion",
-                # P0 SUSPEND (2026-10-02): same closure as BTC — ETH's
+                # P0 SUSPEND (2026-10-02): same closure as BTC â€” ETH's
                 # scalp list was also missing the four reversion ports,
                 # so ETH SCALP was never fully off either. ETH SCALP is
                 # net -1.11 PF 0.976.
                 #
                 # CORRECTION (2026-10-03, S-2a): the "fee-blocked to zero
                 # trades" clause repeated round 8's superseded
-                # attribution — the keying bug meant these engines were
+                # attribution â€” the keying bug meant these engines were
                 # never evaluated at all.
                 #
                 # S-2a RE-ENABLE (2026-10-03): the four ports are REMOVED
                 # from this SCALP list, same scoped change as BTC. The
                 # round-7 suspension of the other eleven stands. ETH is
-                # where these engines were expected to work best — the
+                # where these engines were expected to work best â€” the
                 # research pass recorded the highest signal-layer fire
-                # counts here (RSI(2) 250/1534, VWAP Band 165/1534) — so
+                # counts here (RSI(2) 250/1534, VWAP Band 165/1534) â€” so
                 # ETH SCALP is the more informative of the two legs and
                 # the one to read first. This buys EVIDENCE, not P&L.
                 #
                 # SWING stays off: scalp-only by design, 1R targets on
                 # 5m-ATR stops. See BTCUSD mode_disabled for the full
                 # reasoning and the measurement behind the re-enable.
-            ],
-            "SWING": [
-                "RSI Reversion",
+            ],"SWING": [
                 "Order Block",
+                # ETH RSI Reversion (2026-10-29, gate fix): the comment
+                # above already says "SCALP-only until first verdict,
+                # same rule as the BTC mould" and BTC's SWING list has
+                # carried it since round 7 -- ETH's never did, so the
+                # port was silently live on ETH SWING. The cohort test
+                # (tests/test_reversion_cohort_verdict.py) is the
+                # contract: scalp-only means disabled on BOTH symbols'
+                # SWING. Added, not re-designed.
+                "RSI Reversion",
                 "VWAP Band Scalp",
                 "BB RSI Reversion",
                 "Keltner Squeeze",
                 # VWAP Reversion (2026-10-02, P1 measured): 262
                 # attempts on ETH SWING, 10 survived, 252 killed by the
-                # regime gate — 96% kill rate, 59% of every regime-gate
-                # kill on the symbol. Same finding as BTC: correct
-                # verdict from the gate, wrong entry in the roster.
+                # regime gate â€” regime gate verdict is correct, but roster
+                # entry was wrong. Re-enabled to measure real expectancy.
                 "VWAP Reversion",
             ],
         },
         "min_confidence": {
             "MACD Momentum": 78,
+
             "Donchian Breakout": 80,
             "Squeeze Breakout": 75,
             "ADX Pullback": 70,
@@ -362,14 +379,26 @@ STRATEGY_CONFIG = {
             "RSI Reversion": 62,
             "VWAP Band Scalp": 62,
             "BB RSI Reversion": 62,
+            # 2026-11-07: restored. Keltner Squeeze is ENABLED on ETH
+            # (09-30 port), so this entry is not spare tuning: without it
+            # get_min_confidence() fell through to the hardcoded 70 and
+            # silently tightened a live gate by 5 points -- the exact
+            # class of bug the 09-29 "bug 3" repair removed.
             "Keltner Squeeze": 65,
+            # 2026-11-03 Momentum Breakout Scalper
+            "Momentum Breakout Scalper": 55,
+            # 2026-11-09 ETH OU Kalman: its confidence formula starts at
+            # exactly 70.0 at the entry threshold (70 + 9*(|z|-2)), so the
+            # hardcoded 70 fallback would sit ON the boundary. 68 keeps
+            # the model's own z-gate, not the config's, as the filter.
+            "OU Kalman": 68,
         },
         # Mould params removed with the 09-27 disable (the 09-26 mould
-        # — MACD STOP_ATR 1.6/TP_R 2.5, Donchian CHANNEL_PERIOD 34/
-        # STOP 2.0/TP 2.5 — did not save the cells; restore alongside
+        # â€” MACD STOP_ATR 1.6/TP_R 2.5, Donchian CHANNEL_PERIOD 34/
+        # STOP 2.0/TP 2.5 â€” did not save the cells; restore alongside
         # the min_confidence entries if either strategy re-enables).
     },
-    # 2026-09-26: SOL/DOGE start with the BTC/ETH roster verbatim —
+    # 2026-09-26: SOL/DOGE start with the BTC/ETH roster verbatim â€”
     # per-symbol evidence cells (strategy|regime|SYMBOL) accumulate from
     # round one, and the first verdict pass will set their own thresholds.
     "SOLUSD": {
@@ -418,7 +447,7 @@ STRATEGY_CONFIG = {
         },
     },
     "DOGEUSD": {
-        "enabled": list(DEFAULT_ENABLED_STRATEGIES),
+        "enabled": list(DEFAULT_ENABLED_STRATEGIES) + ["XRP Trend Scalper", "Momentum Breakout Scalper"],
         # 2026-10-11 ROUND-10 RETIREMENT: MACD Momentum and Order Block off
         # DOGE, BOTH modes. Measured on the 2026-10-11 engine exports
         # (data/backtests/DOGEUSD_{SWING,SCALP}_latest.json):
@@ -466,7 +495,22 @@ STRATEGY_CONFIG = {
         # docs/XRP_DOGE_FUNDING_LOG.md section 5 note 6.
         "mode_disabled": {
             "SCALP": ["MACD Momentum", "Order Block"],
-            "SWING": ["MACD Momentum", "Order Block"],
+            # D4 (2026-10-25, DOGE swing procedure): Donchian Breakout
+            # and ADX Pullback were re-enabled on DOGE SWING for one
+            # pre-registered frequency-supply round and are RETIRED
+            # again by that round's registered decision rule. Measured
+            # (dev window, conf>=80 + passive legs, 85.5 days):
+            # n 72 -> 124, freq 0.84 -> 1.45/day (supply worked, +72%),
+            # BUT netR +0.2756 -> +0.1397, PF 1.3075 -> 1.1892, fee
+            # share 28.9% -> 36.0% â€” the marginal 80+ trades they add
+            # are net-negative in aggregate (-2.5R on 52 extra fills)
+            # and carry worse fee economics. Rule (b) of the D4
+            # registration fired: netR/PF below the D2 baseline ->
+            # retirement with this evidence. Reopenable only with new
+            # evidence (new data or a new admission gate), not by
+            # re-running this window.
+            "SWING": ["MACD Momentum", "Donchian Breakout", "ADX Pullback"],
+        
         },
         "min_confidence": {
             "MACD Momentum": 70,
@@ -480,6 +524,8 @@ STRATEGY_CONFIG = {
             "Order Block": 70,
             "CHOCH": 70,
             "VWAP Reversion": 70,
+            # 2026-11-03 Momentum Breakout Scalper
+            "Momentum Breakout Scalper": 55,
         },
     },
     # 2026-10-07: XRPUSD added to the config layer so the per-symbol
@@ -499,20 +545,45 @@ STRATEGY_CONFIG = {
             "Momentum",
             # 2026-10-10: the measured Donchian port (strategy/xrp/donchian.py,
             # channel 34 from tools/donchian_range_scan, gate = the risk
-            # layer's 0.472% wall). Keyed by the SHARED base name — the
+            # layer's 0.472% wall). Keyed by the SHARED base name â€” the
             # gate lookups strip the "XRP " prefix (round-8 autopsy).
             # Enabled so the engine legs can produce a verdict; the
             # signed-off evidence gate retires it (mode_disabled, or the
             # nightly pause gate) if those legs do not earn it.
             "Donchian Breakout",
+            "Channel Breakout",
+            "XRP Quantum Scalper",
+            "Momentum Breakout Scalper",
+            # 2026-11-03 XRP Trend Scalper: momentum continuation variant
+            "XRP Trend Scalper",
+            # 2026-11-03 XRP SWING focus: the two mean-reversion strategies
+            # the operator asked for, and nothing else on the reversion
+            # side. Names are the BASE names (the gate strips "XRP ").
+            # SWING-only by construction; see mode_disabled below.
+            "Swing VWAP Reversion",
+            "Swing Range Reversion",
         ],
         "min_confidence": {
-            "Order Block": 70,
-            "Momentum": 75,
+            "Order Block": 50,
+            "Momentum": 60,
             # Same floor the roster gives Donchian on BTC/ETH/DOGE (75).
             # Its scoring bands top out at 85 (aligned + ADX>=30), so 75
             # is reachable but demands real confluence.
             "Donchian Breakout": 75,
+            "Channel Breakout": 65,
+            # XRPQS high-selectivity: 60+ confidence required to trade
+            # (BS-prob floor 0.55 + deviation 0.08% already filter weak setups).
+            "XRP Quantum Scalper": 60,
+            # 2026-11-03 Momentum Breakout Scalper: breakout continuation
+            # with tiny targets for high win rate.
+            "Momentum Breakout Scalper": 55,
+            # 2026-11-03 XRP Trend Scalper: momentum continuation on XRP
+            "XRP Trend Scalper": 55,
+            # The reversion pair scores 55-90; 65 keeps the shallow half out
+            # while leaving the deep stretches (2.0 ATR+, RSI extreme, flat
+            # tape) comfortably admissible.
+            "Swing VWAP Reversion": 65,
+            "Swing Range Reversion": 65,
         },
     "mode_disabled": {
         "SCALP": [
@@ -523,8 +594,13 @@ STRATEGY_CONFIG = {
             "VWAP Reversion",
             "MACD Momentum",
             "Range",
+            # 2026-11-03: the reversion pair is built for the SWING hold
+            # (0.42% target on a 0.46% stop) and would be a fee-doomed
+            # 1m scalp if it were allowed to run there.
+            "Swing VWAP Reversion",
+            "Swing Range Reversion",
             # 2026-10-09, measured on the 30d/1m XRP run: XRP Momentum on
-            # SCALP is NET NEGATIVE — 39 trades, 28.2% win rate, gross
+            # SCALP is NET NEGATIVE â€” 39 trades, 28.2% win rate, gross
             # long PnL -8.73, vs XRP Order Block's +15.14 on the same
             # window. The SIGNAL is the problem, not the gate: Momentum's
             # winning and losing trades carry overlapping confidence
@@ -582,7 +658,7 @@ REGIME_MULTIPLIERS = {
         # TREND-type strategies (7 losses, worst avg R) from mean-
         # reversion/structure types that hunt exactly the fading and
         # compression states TRANSITION contains. VWAP Reversion and
-        # ATR Squeeze are new with no evidence either way — neutral 1.0
+        # ATR Squeeze are new with no evidence either way â€” neutral 1.0
         # until their own trades exist.
         "MACD Momentum": 1.00,
         "Donchian Breakout": 1.00,
@@ -638,12 +714,12 @@ REGIME_MULTIPLIERS = {
         "VWAP Reversion": 1.08,
         "Donchian Breakout": 1.00,
         # RSI Reversion (2026-09-29): reversion IS the ranging regime's
-        # native strategy — the boost mirrors Range's. VOLATILE maps to
+        # native strategy â€” the boost mirrors Range's. VOLATILE maps to
         # TRANSITION in the analysis layer, where the 1.00 default is
         # neutral-until-evidence, matching the shared strategy's stance.
         "RSI Reversion": 1.10,
         # 09-30 reversion ports: same ranging-native boost as RSI
-        # Reversion / Range — the engines only fire in RANGING/VOLATILE
+        # Reversion / Range â€” the engines only fire in RANGING/VOLATILE
         # anyway; the multiplier keeps their scored confidence in band.
         "VWAP Band Scalp": 1.10,
         "BB RSI Reversion": 1.10,
@@ -693,6 +769,50 @@ def get_symbol_params(symbol):
 
 FORCE_ALL_STRATEGIES_ENV = "AEGIS_FORCE_ALL_STRATEGIES"
 
+# Research rounds name the roster they measure, e.g.
+#
+#     AEGIS_RESEARCH_STRATEGIES="VWAP Reversion,RSI Reversion,BB RSI Reversion"
+#
+# (2026-11-03) Until now this variable was documented but never READ: the
+# gate below only consulted the static per-symbol config, so a round that
+# registered the reversion roster still evaluated every class in the
+# registry and the trend-only static roster decided which ones traded. A
+# 10-day XRP SWING reversion round duly reported four trades -- Channel
+# Breakout, Order Block and Donchian -- i.e. it measured the trend book
+# and labelled the result "reversion". Every knob a round sets is
+# process-scoped, so the override is honoured here, in the one owner of
+# "may this strategy trade this symbol", and the app never runs with it
+# set.
+RESEARCH_STRATEGIES_ENV = "AEGIS_RESEARCH_STRATEGIES"
+
+
+def research_roster():
+    """Strategy names a research process registered, or None.
+
+    Base names (see strategy.registry.base_strategy_name) so a round can
+    name "RSI Reversion" without repeating it per symbol.
+    """
+
+    raw = os.environ.get(RESEARCH_STRATEGIES_ENV, "").strip()
+    if not raw:
+        return None
+
+    names = {part.strip() for part in raw.split(",") if part.strip()}
+    if not names:
+        return None
+
+    # Normalise to the base names the gate is called with, so a round can
+    # register "XRP RSI Reversion" or "RSI Reversion" (or both, which is
+    # what the XRP reversion round does) and either form matches.
+    try:
+        from strategy.registry import base_strategy_name
+
+        names = {base_strategy_name(name) for name in names}
+    except Exception:  # noqa: BLE001 - a failed import must not widen the gate
+        pass
+
+    return names
+
 
 _pause_cache = {"key": None, "paused": set()}
 
@@ -702,7 +822,7 @@ def _paused_strategies():
 
     mtime-cached: the paused set only changes when the nightly job
     rewrites memory.json, but this gate runs once per strategy per
-    candle — uncached, that was ~23k disk reads in a single backtest
+    candle â€” uncached, that was ~23k disk reads in a single backtest
     (profiled 13s of a 146s run). The path is resolved through the
     learning.memory module so test monkeypatching keeps working.
     """
@@ -725,6 +845,28 @@ def _paused_strategies():
     return paused
 
 
+def _workshop_allows(symbol, strategy_name):
+    """True when strategy/workshop.py enables this name for a BACKTEST.
+
+    Kept out of the live path on purpose: only a process that
+    backtesting/backtest_runner.py marked (AEGIS_BACKTEST_ACTIVE=1) reads
+    the workshop list, so an experiment cannot reach real money by being
+    added there. Promotion into `enabled` below is what makes a strategy
+    live, and that stays a deliberate edit.
+    """
+
+    if os.environ.get("AEGIS_BACKTEST_ACTIVE", "").strip() != "1":
+        return False
+
+    try:
+        from strategy.registry import base_strategy_name
+        from strategy.workshop import workshop_names
+    except Exception:  # noqa: BLE001 - a broken workshop must not widen the gate
+        return False
+
+    return base_strategy_name(strategy_name) in workshop_names(symbol)
+
+
 def is_strategy_enabled(symbol, strategy_name, trade_mode=None, paused=None):
     """Return True when ``strategy_name`` may trade ``symbol``.
 
@@ -734,26 +876,36 @@ def is_strategy_enabled(symbol, strategy_name, trade_mode=None, paused=None):
 
     ``trade_mode`` (SCALP/SWING) enables MODE-SCOPED retirements: round-5
     evidence (2026-09-29) showed MACD Momentum PF 0.58 on BTC swing while
-    PASSING on BTC scalp (PF 1.36) — a per-symbol flag cannot express
+    PASSING on BTC scalp (PF 1.36) â€” a per-symbol flag cannot express
     that, a per-mode one can.
 
     ``paused`` lets a caller that loops over many strategies pass the
     pause set it already resolved, so the mtime check inside
     _paused_strategies() runs ONCE per sweep instead of once per
     strategy. Profile (2026-10-02): a 3000-candle backtest slice made
-    21,986 filesystem stats — ~7 per candle, each ~0.17 ms under
-    Windows Defender — because the gate re-stated memory.json for every
+    21,986 filesystem stats â€” ~7 per candle, each ~0.17 ms under
+    Windows Defender â€” because the gate re-stated memory.json for every
     strategy on every bar. Within one sweep the 13 reads are
     nanoseconds apart and the mtime cache already returns the same
     value, so hoisting the read is behaviour-preserving. Omit the
     argument and the gate behaves exactly as before.
     """
 
+    research = research_roster()
+    if research is not None:
+        # A registered round measures exactly the roster it names, and
+        # nothing else: the static config and the nightly pause snapshot
+        # describe the LIVE book (its retirements and its evidence), so
+        # letting either veto a research roster silently turns a reversion
+        # round into a trend round again.
+        return strategy_name in research
+
     config = get_symbol_config(symbol)
     enabled = config.get("enabled", [])
 
     if enabled and strategy_name not in enabled:
-        return False
+        if not _workshop_allows(symbol, strategy_name):
+            return False
 
     mode_scoped = config.get("mode_disabled", {}).get(
         str(trade_mode or "").strip().upper(), []
@@ -774,7 +926,7 @@ def _symbol_rosters():
     """Lazily resolved per-symbol rosters.
 
     Imported inside the function: strategy/__init__ pulls the engine,
-    which imports this module — a module-level import would cycle.
+    which imports this module â€” a module-level import would cycle.
     After the first call the lookup is a sys.modules hit.
     """
     from strategy.rosters import SYMBOL_ROSTERS
@@ -785,8 +937,8 @@ def _symbol_rosters():
 def enabled_roster(symbol):
     """The strategy names configured for ``symbol`` (display order).
 
-    One owner for "which strategies does THIS symbol use" — sourced
-    from the symbol's strategy package (strategy/btc, strategy/eth —
+    One owner for "which strategies does THIS symbol use" â€” sourced
+    from the symbol's strategy package (strategy/btc, strategy/eth â€”
     see strategy/rosters.SYMBOL_ROSTERS), falling back to the default
     roster for symbols without their own package. The GUI's
     strategy-efficiency table lists exactly this roster for the

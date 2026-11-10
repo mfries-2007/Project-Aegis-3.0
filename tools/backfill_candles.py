@@ -24,6 +24,7 @@ Usage
     python -m tools.backfill_candles                          # defaults
     python -m tools.backfill_candles --symbols BTCUSD,ETHUSD
     python -m tools.backfill_candles --resolution 1m --days 60
+    python -m tools.backfill_candles --resolution 1h --start 2024-02-01
     python -m tools.backfill_candles --dry-run                # report only
     python -m tools.backfill_candles --force                  # refetch all
 
@@ -53,6 +54,16 @@ from market_data.candle_service import CandleService
 # two chunks.
 CHUNK_SECONDS = 2 * 86400
 SEAM_OVERLAP = 60  # seconds re-fetched on each chunk boundary
+
+# Delta caps one /v2/history/candles page at 4000 rows. The window is
+# sized in BARS, not days, so a 1h backfill does not spend 450 requests
+# fetching 48 rows at a time. 3000 leaves room under the cap.
+MAX_PAGE_ROWS = 3000
+
+
+def chunk_seconds_for(step: int) -> int:
+    """Largest request window that stays safely under the page cap."""
+    return max(CHUNK_SECONDS, int(step) * MAX_PAGE_ROWS)
 
 DEFAULT_DAYS = 60
 DEFAULT_RESOLUTIONS = ("1m",)
@@ -232,25 +243,38 @@ def backfill_symbol(
     service: CandleService,
     symbol: str,
     resolution: str,
-    days: int,
+    days: int | None = None,
     dry_run: bool = False,
     force: bool = False,
+    start_ts: int | None = None,
+    end_ts: int | None = None,
 ) -> dict:
     """
     Backfill one symbol/resolution. Returns a summary dict for reporting.
     """
     step = resolution_seconds(resolution)
-    now_aligned = align_to_step(int(time.time()), step)
-    # Window closes at the last FULLY closed candle; the forming candle
-    # belongs to the live app, not the archive.
-    end_ts = align_to_step(now_aligned - step, step)
-    start_ts = align_to_step(end_ts - days * 86400, step)
+    if end_ts is None:
+        now_aligned = align_to_step(int(time.time()), step)
+        # Window closes at the last FULLY closed candle; the forming candle
+        # belongs to the live app, not the archive.
+        end_ts = align_to_step(now_aligned - step, step)
+    else:
+        end_ts = align_to_step(int(end_ts), step)
+
+    if start_ts is not None:
+        start_ts = align_to_step(int(start_ts), step)
+        window_days = (end_ts - start_ts) / 86400
+    else:
+        window_days = DEFAULT_DAYS if days is None else int(days)
+        start_ts = align_to_step(end_ts - int(window_days) * 86400, step)
+
+    chunk_seconds = chunk_seconds_for(step)
 
     print(f"\n=== {symbol} {resolution} ===")
     print(
         f"window: {datetime.fromtimestamp(start_ts, tz=timezone.utc):%Y-%m-%d %H:%M} -> "
         f"{datetime.fromtimestamp(end_ts, tz=timezone.utc):%Y-%m-%d %H:%M} UTC "
-        f"({days} days, {step}s resolution)"
+        f"({window_days:.1f} days, {step}s resolution)"
     )
 
     existing = service.load(symbol, resolution)
@@ -290,8 +314,12 @@ def backfill_symbol(
             )
             print(f"    {fmt(g_start)} -> {fmt(g_end - step)} UTC")
 
-    fetches = chunk_fetches(gaps, step)
-    print(f"fetch plan: {len(fetches)} request(s) of <= {CHUNK_SECONDS // 3600}h each")
+    fetches = chunk_fetches(gaps, step, chunk_seconds=chunk_seconds)
+    print(
+        f"fetch plan: {len(fetches)} request(s) of <= "
+        f"{chunk_seconds // 3600}h each "
+        f"(<= {MAX_PAGE_ROWS} bars)"
+    )
 
     if dry_run:
         print("dry run: nothing fetched or written")
@@ -421,6 +449,14 @@ def main(argv: list | None = None) -> int:
         help=f"how many days back to cover (default: {DEFAULT_DAYS})",
     )
     parser.add_argument(
+        "--start",
+        help="explicit window start, YYYY-MM-DD (UTC); overrides --days",
+    )
+    parser.add_argument(
+        "--end",
+        help="explicit window end, YYYY-MM-DD (UTC); default is now",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="report gaps and fetch plan without writing anything",
@@ -438,6 +474,21 @@ def main(argv: list | None = None) -> int:
     market = MarketService()
     service = CandleService()
 
+    start_ts = None
+    end_ts = None
+    if args.start:
+        start_ts = int(
+            datetime.strptime(args.start, "%Y-%m-%d")
+            .replace(tzinfo=timezone.utc)
+            .timestamp()
+        )
+    if args.end:
+        end_ts = int(
+            datetime.strptime(args.end, "%Y-%m-%d")
+            .replace(tzinfo=timezone.utc)
+            .timestamp()
+        )
+
     exit_code = 0
     started = time.time()
     for symbol in symbols:
@@ -451,6 +502,8 @@ def main(argv: list | None = None) -> int:
                     days=args.days,
                     dry_run=args.dry_run,
                     force=args.force,
+                    start_ts=start_ts,
+                    end_ts=end_ts,
                 )
             except RuntimeError as exc:
                 print(f"FATAL: {exc}")

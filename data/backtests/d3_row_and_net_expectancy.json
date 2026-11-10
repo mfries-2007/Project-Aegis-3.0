@@ -1,0 +1,22 @@
+{
+  "docs/ETH_SWING_PROCEDURE_2026_10_22.md": [
+    [
+      "restored \u2014 revert proven, not asserted |",
+      "restored \u2014 revert proven, not asserted |\n| D3 | 2026-10-22 | **ETH's declared mould has been inert.** evaluate() read module constants, so 1.6\u00d7ATR/2.5R never applied (every ADX winner pinned at exactly +2.000R); wiring class attrs makes the pre-registered ETH tuning live. | Mouldable class attrs in strategy/adx_pullback.py (self.STOP_ATR_MULT, self.TP_R, self.MIN_STOP_FRACTION, self.ADX_FRESH_BAR); ETH declares 1.6/2.5. ADX_TREND_BAR still deliberately unwired (nothing reads it). | n=**28**, WR 39.3%, avgR gross **+0.3750** (NET of fees **+0.2048R**), PF **1.2636**, net **+4.9829** (+9.97%), fees 4.4761 / gross 9.5060 = **47.1%**, DD 13.7%, **P(exp<=0)=0.2795**, CI lower \u22120.4140, **0.33/day**, rolling-8h max **8**, max loss streak 5, avg win/loss +2.500R/\u22121.000R \u2014 all winners now exit exactly 2.5R. Only TP bit: stop median 0.71% unchanged (swing geometry owns the stop at 2\u00d7ATR15m). ADX sub-cell n=20 PF 1.2501 survives its round-7 gate (\u22650.8). | **FAIL on 3 of 6** (P<=0 0.2795, fee share 47.1%, freq 0.33/day). Frequency +32% bought with edge: net expectancy \u221239.5% vs D0-dev, PF \u221217%. Mould kept (its own pre-registered gate holds); next is Phase G step 1 \u2014 price the current tree under the Scalper Offer (D4). |"
+    ]
+  ],
+  "tools/eth_dev_harness.py": [
+    [
+      "    boot = bootstrap_expectancy(trades) if trades else {}",
+      "    # Rule 1 is NET expectancy after costs (Phase C). The report's\n    # average_r is the mean of r_multiple, which the engine computes on\n    # GROSS pnl (verified 2026-10-22: winner r=2.5 while pnl/risk=2.3544)\n    # \u2014 scoring it against a NET rule passes trades that fees already\n    # broke. Net = pnl/risk per completed trade, from trade_summaries\n    # (the verified source of both fields).\n    net_rs = [\n        t[\"pnl\"] / t[\"risk_amount\"]\n        for t in (report.get(\"trade_summaries\") or [])\n        if t.get(\"risk_amount\")\n    ]\n    net_r = statistics.mean(net_rs) if net_rs else None\n\n    boot = bootstrap_expectancy(trades) if trades else {}"
+    ],
+    [
+      "        (\"1 expectancy > 0\", exp_r > 0, f\"{exp_r:+.4f}R\"),",
+      "        (\"1 expectancy > 0\",\n         (net_r > 0) if net_r is not None else None,\n         f\"{net_r:+.4f}R net (gross {exp_r:+.4f})\"\n         if net_r is not None else \"n/a\"),"
+    ],
+    [
+      "    print(f\"  avg R         : {exp_r:+.4f}\")",
+      "    print(f\"  avg R         : {net_r:+.4f} net ({exp_r:+.4f} gross)\"\n          if net_r is not None else f\"  avg R         : {exp_r:+.4f} gross\")"
+    ]
+  ]
+}

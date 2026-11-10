@@ -12,12 +12,14 @@ Set ``--full`` style verbosity by passing ``include_decisions=True``.
 """
 
 import json
+import math
 from pathlib import Path
 
 from config.instruments import get_spec
 from core.paths import DATA_DIR
 from backtesting.dated_export import archive_export, trade_ranking
 from backtesting.bootstrap import bootstrap_expectancy
+from backtesting.condition_matrix import attach_condition_matrix
 from backtesting.dataset_manifest import build_dataset_manifest
 from core.code_fingerprint import code_fingerprint
 from backtesting.experiment_registry import register_experiment
@@ -66,6 +68,47 @@ def _guard_hollow_export(export, result):
             f"claims total_trades={total_trades} but win_rate is missing "
             f"— the summary is incomplete; refusing hollow write"
         )
+
+
+def _guard_export_statistics(export, ci):
+    """Refuse to publish summary, ledger and bootstrap data from different runs."""
+    summary = export.get("summary") or {}
+    ledger = export.get("trade_summaries") or []
+    ledger_count = len(ledger)
+    summary_count = int(summary.get("total_trades") or 0)
+    if summary_count != ledger_count:
+        raise HollowExportError(
+            f"export for {export.get('symbol')} {export.get('mode')} "
+            f"has summary.total_trades={summary_count} but carries "
+            f"{ledger_count} trade_summaries"
+        )
+
+    ci_count = ci.get("trades")
+    if ci_count != ledger_count:
+        raise HollowExportError(
+            f"export for {export.get('symbol')} {export.get('mode')} "
+            f"has expectancy_ci.trades={ci_count} but carries "
+            f"{ledger_count} trade_summaries"
+        )
+
+    summary_expectancy = summary.get("expectancy")
+    ci_expectancy = ci.get("expectancy")
+    if ledger_count and summary_expectancy is not None:
+        try:
+            coherent = math.isclose(
+                float(summary_expectancy),
+                float(ci_expectancy),
+                rel_tol=1e-6,
+                abs_tol=1e-6,
+            )
+        except (TypeError, ValueError):
+            coherent = False
+        if not coherent:
+            raise HollowExportError(
+                f"export for {export.get('symbol')} {export.get('mode')} "
+                f"has summary.expectancy={summary_expectancy!r} but "
+                f"expectancy_ci.expectancy={ci_expectancy!r}"
+            )
 
 
 def _guard_candle_window(export, candles):
@@ -208,6 +251,7 @@ def save_run_export(
     ci = bootstrap_expectancy(
         (result.get("report") or {}).get("trade_summaries") or []
     )
+    _guard_export_statistics(export, ci)
     if ci.get("trades"):
         export["expectancy_ci"] = ci
 
@@ -243,6 +287,17 @@ def save_run_export(
     export["trade_ranking"] = trade_ranking(
         export.get("trade_summaries") or []
     )
+    # §4.2 is written in CONDITIONS, not in one aggregate expectancy: a
+    # cell can be positive overall and bleed in the condition that did
+    # not dominate the window. Attaching the slice here means every run
+    # answers that question; a run without candles gets no matrix rather
+    # than an empty one that reads like "no problem here".
+    if candles:
+        attach_condition_matrix(
+            export,
+            export.get("trade_summaries") or [],
+            candles,
+        )
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(
         json.dumps(export, indent=2, sort_keys=True), encoding="utf-8"

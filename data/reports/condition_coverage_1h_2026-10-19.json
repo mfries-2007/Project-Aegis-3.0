@@ -1,0 +1,1103 @@
+{
+  "generated_at": "2026-10-19T16:55:08.557621+00:00",
+  "resolution": "1h",
+  "min_bars_for_verdict": 500,
+  "symbols": {
+    "BTCUSD": {
+      "symbol": "BTCUSD",
+      "resolution": "1h",
+      "bars": 23749,
+      "expected_bars": 23792,
+      "coverage_pct": 99.82,
+      "first": "2024-02-01T09:00:00+00:00",
+      "last": "2026-10-19T15:00:00+00:00",
+      "conditions": {
+        "TRENDING_BULL": {
+          "bars": 10095,
+          "share": 42.51,
+          "tested": true
+        },
+        "TRENDING_BEAR": {
+          "bars": 9568,
+          "share": 40.29,
+          "tested": true
+        },
+        "RANGING_LOW_VOL": {
+          "bars": 2144,
+          "share": 9.03,
+          "tested": true
+        },
+        "RANGING_HIGH_VOL": {
+          "bars": 327,
+          "share": 1.38,
+          "tested": false
+        },
+        "VOLATILE": {
+          "bars": 1615,
+          "share": 6.8,
+          "tested": true
+        },
+        "TRANSITION": {
+          "bars": 0,
+          "share": 0.0,
+          "tested": false
+        }
+      },
+      "market_state": {
+        "EXPANSION": 19663,
+        "CONSOLIDATION": 2471,
+        "VOLATILE": 1615
+      },
+      "shock": {
+        "atr_pct_cut_top_1pct": 0.01829142,
+        "bars": 239,
+        "share": 1.01,
+        "tested": false
+      },
+      "months": {
+        "2024-02": {
+          "TRENDING_BULL": 408,
+          "RANGING_LOW_VOL": 84,
+          "TRENDING_BEAR": 126,
+          "RANGING_HIGH_VOL": 27
+        },
+        "2024-03": {
+          "TRENDING_BULL": 431,
+          "RANGING_LOW_VOL": 33,
+          "TRENDING_BEAR": 208,
+          "VOLATILE": 64,
+          "RANGING_HIGH_VOL": 8
+        },
+        "2024-04": {
+          "TRENDING_BULL": 257,
+          "TRENDING_BEAR": 354,
+          "VOLATILE": 40,
+          "RANGING_HIGH_VOL": 36,
+          "RANGING_LOW_VOL": 33
+        },
+        "2024-05": {
+          "TRENDING_BEAR": 272,
+          "VOLATILE": 36,
+          "RANGING_HIGH_VOL": 24,
+          "TRENDING_BULL": 343,
+          "RANGING_LOW_VOL": 69
+        },
+        "2024-06": {
+          "TRENDING_BEAR": 490,
+          "RANGING_LOW_VOL": 56,
+          "TRENDING_BULL": 164,
+          "RANGING_HIGH_VOL": 7,
+          "VOLATILE": 3
+        },
+        "2024-07": {
+          "TRENDING_BULL": 397,
+          "RANGING_LOW_VOL": 24,
+          "TRENDING_BEAR": 259,
+          "VOLATILE": 43,
+          "RANGING_HIGH_VOL": 21
+        },
+        "2024-08": {
+          "TRENDING_BEAR": 374,
+          "VOLATILE": 40,
+          "TRENDING_BULL": 291,
+          "RANGING_HIGH_VOL": 10,
+          "RANGING_LOW_VOL": 29
+        },
+        "2024-09": {
+          "TRENDING_BEAR": 246,
+          "TRENDING_BULL": 340,
+          "RANGING_LOW_VOL": 97,
+          "RANGING_HIGH_VOL": 27,
+          "VOLATILE": 10
+        },
+        "2024-10": {
+          "TRENDING_BEAR": 239,
+          "VOLATILE": 25,
+          "TRENDING_BULL": 364,
+          "RANGING_LOW_VOL": 89,
+          "RANGING_HIGH_VOL": 27
+        },
+        "2024-11": {
+          "TRENDING_BEAR": 172,
+          "VOLATILE": 75,
+          "RANGING_HIGH_VOL": 11,
+          "RANGING_LOW_VOL": 26,
+          "TRENDING_BULL": 436
+        },
+        "2024-12": {
+          "RANGING_LOW_VOL": 9,
+          "TRENDING_BULL": 320,
+          "TRENDING_BEAR": 339,
+          "VOLATILE": 76
+        },
+        "2025-01": {
+          "TRENDING_BULL": 390,
+          "TRENDING_BEAR": 238,
+          "RANGING_LOW_VOL": 53,
+          "VOLATILE": 63
+        },
+        "2025-02": {
+          "TRENDING_BEAR": 437,
+          "TRENDING_BULL": 138,
+          "VOLATILE": 60,
+          "RANGING_LOW_VOL": 37
+        },
+        "2025-03": {
+          "TRENDING_BEAR": 342,
+          "TRENDING_BULL": 280,
+          "RANGING_LOW_VOL": 33,
+          "VOLATILE": 89
+        },
+        "2025-04": {
+          "VOLATILE": 77,
+          "RANGING_LOW_VOL": 69,
+          "TRENDING_BULL": 389,
+          "TRENDING_BEAR": 185
+        },
+        "2025-05": {
+          "TRENDING_BEAR": 274,
+          "TRENDING_BULL": 329,
+          "RANGING_LOW_VOL": 60,
+          "VOLATILE": 81
+        },
+        "2025-06": {
+          "TRENDING_BEAR": 262,
+          "TRENDING_BULL": 283,
+          "RANGING_LOW_VOL": 111,
+          "VOLATILE": 64
+        },
+        "2025-07": {
+          "TRENDING_BEAR": 264,
+          "TRENDING_BULL": 340,
+          "VOLATILE": 86,
+          "RANGING_LOW_VOL": 54
+        },
+        "2025-08": {
+          "TRENDING_BEAR": 386,
+          "TRENDING_BULL": 267,
+          "RANGING_LOW_VOL": 78,
+          "VOLATILE": 13
+        },
+        "2025-09": {
+          "TRENDING_BEAR": 247,
+          "VOLATILE": 73,
+          "RANGING_LOW_VOL": 100,
+          "TRENDING_BULL": 300
+        },
+        "2025-10": {
+          "TRENDING_BULL": 336,
+          "RANGING_LOW_VOL": 44,
+          "TRENDING_BEAR": 318,
+          "VOLATILE": 46
+        },
+        "2025-11": {
+          "VOLATILE": 68,
+          "RANGING_LOW_VOL": 45,
+          "TRENDING_BEAR": 419,
+          "TRENDING_BULL": 188
+        },
+        "2025-12": {
+          "TRENDING_BEAR": 344,
+          "TRENDING_BULL": 263,
+          "VOLATILE": 63,
+          "RANGING_LOW_VOL": 74
+        },
+        "2026-01": {
+          "TRENDING_BEAR": 355,
+          "RANGING_LOW_VOL": 82,
+          "TRENDING_BULL": 215,
+          "VOLATILE": 92
+        },
+        "2026-02": {
+          "TRENDING_BEAR": 408,
+          "TRENDING_BULL": 179,
+          "VOLATILE": 50,
+          "RANGING_HIGH_VOL": 15,
+          "RANGING_LOW_VOL": 20
+        },
+        "2026-03": {
+          "TRENDING_BEAR": 259,
+          "TRENDING_BULL": 337,
+          "VOLATILE": 95,
+          "RANGING_HIGH_VOL": 25,
+          "RANGING_LOW_VOL": 28
+        },
+        "2026-04": {
+          "TRENDING_BULL": 394,
+          "TRENDING_BEAR": 218,
+          "RANGING_HIGH_VOL": 5,
+          "RANGING_LOW_VOL": 70,
+          "VOLATILE": 33
+        },
+        "2026-05": {
+          "TRENDING_BEAR": 263,
+          "TRENDING_BULL": 288,
+          "RANGING_LOW_VOL": 164,
+          "VOLATILE": 18,
+          "RANGING_HIGH_VOL": 11
+        },
+        "2026-06": {
+          "TRENDING_BEAR": 386,
+          "VOLATILE": 46,
+          "TRENDING_BULL": 215,
+          "RANGING_HIGH_VOL": 26,
+          "RANGING_LOW_VOL": 47
+        },
+        "2026-07": {
+          "TRENDING_BEAR": 218,
+          "RANGING_HIGH_VOL": 39,
+          "VOLATILE": 11,
+          "TRENDING_BULL": 376,
+          "RANGING_LOW_VOL": 100
+        },
+        "2026-08": {
+          "TRENDING_BEAR": 248,
+          "RANGING_LOW_VOL": 88,
+          "TRENDING_BULL": 397,
+          "VOLATILE": 11
+        },
+        "2026-09": {
+          "TRENDING_BULL": 270,
+          "RANGING_LOW_VOL": 131,
+          "TRENDING_BEAR": 268,
+          "RANGING_HIGH_VOL": 8,
+          "VOLATILE": 43
+        },
+        "2026-10": {
+          "TRENDING_BULL": 170,
+          "RANGING_LOW_VOL": 107,
+          "VOLATILE": 21,
+          "TRENDING_BEAR": 150
+        }
+      },
+      "fidelity": {
+        "samples": 40,
+        "agreement": 0.975,
+        "ok": true
+      }
+    },
+    "ETHUSD": {
+      "symbol": "ETHUSD",
+      "resolution": "1h",
+      "bars": 23474,
+      "expected_bars": 23673,
+      "coverage_pct": 99.16,
+      "first": "2024-02-06T08:00:00+00:00",
+      "last": "2026-10-19T15:00:00+00:00",
+      "conditions": {
+        "TRENDING_BULL": {
+          "bars": 9798,
+          "share": 41.74,
+          "tested": true
+        },
+        "TRENDING_BEAR": {
+          "bars": 9856,
+          "share": 41.99,
+          "tested": true
+        },
+        "RANGING_LOW_VOL": {
+          "bars": 2177,
+          "share": 9.27,
+          "tested": true
+        },
+        "RANGING_HIGH_VOL": {
+          "bars": 1643,
+          "share": 7.0,
+          "tested": true
+        },
+        "VOLATILE": {
+          "bars": 0,
+          "share": 0.0,
+          "tested": false
+        },
+        "TRANSITION": {
+          "bars": 0,
+          "share": 0.0,
+          "tested": false
+        }
+      },
+      "market_state": {
+        "EXPANSION": 19654,
+        "CONSOLIDATION": 3820
+      },
+      "shock": {
+        "atr_pct_cut_top_1pct": 0.0255322,
+        "bars": 236,
+        "share": 1.01,
+        "tested": false
+      },
+      "months": {
+        "2024-02": {
+          "TRENDING_BULL": 333,
+          "TRENDING_BEAR": 16,
+          "RANGING_HIGH_VOL": 14,
+          "RANGING_LOW_VOL": 7
+        },
+        "2024-03": {
+          "TRENDING_BULL": 367,
+          "RANGING_HIGH_VOL": 72,
+          "RANGING_LOW_VOL": 51,
+          "TRENDING_BEAR": 254
+        },
+        "2024-04": {
+          "TRENDING_BULL": 275,
+          "TRENDING_BEAR": 344,
+          "RANGING_HIGH_VOL": 66,
+          "RANGING_LOW_VOL": 35
+        },
+        "2024-05": {
+          "TRENDING_BEAR": 267,
+          "RANGING_HIGH_VOL": 25,
+          "RANGING_LOW_VOL": 88,
+          "TRENDING_BULL": 364
+        },
+        "2024-06": {
+          "TRENDING_BEAR": 411,
+          "RANGING_LOW_VOL": 104,
+          "TRENDING_BULL": 198,
+          "RANGING_HIGH_VOL": 7
+        },
+        "2024-07": {
+          "TRENDING_BULL": 326,
+          "RANGING_LOW_VOL": 89,
+          "TRENDING_BEAR": 284,
+          "RANGING_HIGH_VOL": 45
+        },
+        "2024-08": {
+          "TRENDING_BEAR": 395,
+          "RANGING_HIGH_VOL": 75,
+          "RANGING_LOW_VOL": 34,
+          "TRENDING_BULL": 240
+        },
+        "2024-09": {
+          "TRENDING_BEAR": 302,
+          "TRENDING_BULL": 328,
+          "RANGING_LOW_VOL": 80,
+          "RANGING_HIGH_VOL": 10
+        },
+        "2024-10": {
+          "TRENDING_BEAR": 278,
+          "RANGING_LOW_VOL": 117,
+          "TRENDING_BULL": 303,
+          "RANGING_HIGH_VOL": 46
+        },
+        "2024-11": {
+          "TRENDING_BEAR": 241,
+          "RANGING_HIGH_VOL": 71,
+          "RANGING_LOW_VOL": 48,
+          "TRENDING_BULL": 360
+        },
+        "2024-12": {
+          "RANGING_LOW_VOL": 58,
+          "RANGING_HIGH_VOL": 66,
+          "TRENDING_BULL": 294,
+          "TRENDING_BEAR": 326
+        },
+        "2025-01": {
+          "TRENDING_BEAR": 357,
+          "TRENDING_BULL": 327,
+          "RANGING_LOW_VOL": 20,
+          "RANGING_HIGH_VOL": 40
+        },
+        "2025-02": {
+          "TRENDING_BULL": 237,
+          "TRENDING_BEAR": 379,
+          "RANGING_HIGH_VOL": 44,
+          "RANGING_LOW_VOL": 12
+        },
+        "2025-03": {
+          "TRENDING_BEAR": 375,
+          "RANGING_LOW_VOL": 46,
+          "RANGING_HIGH_VOL": 69,
+          "TRENDING_BULL": 254
+        },
+        "2025-04": {
+          "RANGING_HIGH_VOL": 101,
+          "RANGING_LOW_VOL": 21,
+          "TRENDING_BULL": 342,
+          "TRENDING_BEAR": 256
+        },
+        "2025-05": {
+          "TRENDING_BEAR": 239,
+          "TRENDING_BULL": 402,
+          "RANGING_LOW_VOL": 53,
+          "RANGING_HIGH_VOL": 50
+        },
+        "2025-06": {
+          "TRENDING_BEAR": 299,
+          "RANGING_LOW_VOL": 67,
+          "TRENDING_BULL": 310,
+          "RANGING_HIGH_VOL": 44
+        },
+        "2025-07": {
+          "TRENDING_BULL": 476,
+          "RANGING_LOW_VOL": 35,
+          "TRENDING_BEAR": 136,
+          "RANGING_HIGH_VOL": 97
+        },
+        "2025-08": {
+          "TRENDING_BEAR": 299,
+          "TRENDING_BULL": 364,
+          "RANGING_HIGH_VOL": 67,
+          "RANGING_LOW_VOL": 14
+        },
+        "2025-09": {
+          "TRENDING_BULL": 238,
+          "TRENDING_BEAR": 372,
+          "RANGING_HIGH_VOL": 29,
+          "RANGING_LOW_VOL": 81
+        },
+        "2025-10": {
+          "TRENDING_BULL": 284,
+          "RANGING_LOW_VOL": 52,
+          "RANGING_HIGH_VOL": 59,
+          "TRENDING_BEAR": 349
+        },
+        "2025-11": {
+          "TRENDING_BEAR": 384,
+          "RANGING_LOW_VOL": 75,
+          "TRENDING_BULL": 168,
+          "RANGING_HIGH_VOL": 93
+        },
+        "2025-12": {
+          "TRENDING_BEAR": 316,
+          "TRENDING_BULL": 287,
+          "RANGING_HIGH_VOL": 62,
+          "RANGING_LOW_VOL": 79
+        },
+        "2026-01": {
+          "TRENDING_BULL": 318,
+          "RANGING_LOW_VOL": 55,
+          "RANGING_HIGH_VOL": 54,
+          "TRENDING_BEAR": 317
+        },
+        "2026-02": {
+          "TRENDING_BEAR": 404,
+          "RANGING_HIGH_VOL": 77,
+          "TRENDING_BULL": 169,
+          "RANGING_LOW_VOL": 22
+        },
+        "2026-03": {
+          "TRENDING_BEAR": 279,
+          "TRENDING_BULL": 322,
+          "RANGING_HIGH_VOL": 106,
+          "RANGING_LOW_VOL": 37
+        },
+        "2026-04": {
+          "TRENDING_BULL": 323,
+          "TRENDING_BEAR": 235,
+          "RANGING_LOW_VOL": 135,
+          "RANGING_HIGH_VOL": 27
+        },
+        "2026-05": {
+          "RANGING_LOW_VOL": 118,
+          "TRENDING_BEAR": 376,
+          "TRENDING_BULL": 229,
+          "RANGING_HIGH_VOL": 21
+        },
+        "2026-06": {
+          "TRENDING_BEAR": 415,
+          "RANGING_LOW_VOL": 47,
+          "TRENDING_BULL": 232,
+          "RANGING_HIGH_VOL": 26
+        },
+        "2026-07": {
+          "TRENDING_BEAR": 221,
+          "RANGING_LOW_VOL": 79,
+          "RANGING_HIGH_VOL": 40,
+          "TRENDING_BULL": 404
+        },
+        "2026-08": {
+          "TRENDING_BEAR": 232,
+          "RANGING_LOW_VOL": 171,
+          "TRENDING_BULL": 323,
+          "RANGING_HIGH_VOL": 18
+        },
+        "2026-09": {
+          "TRENDING_BULL": 301,
+          "TRENDING_BEAR": 239,
+          "RANGING_LOW_VOL": 160,
+          "RANGING_HIGH_VOL": 20
+        },
+        "2026-10": {
+          "TRENDING_BEAR": 259,
+          "TRENDING_BULL": 100,
+          "RANGING_LOW_VOL": 87,
+          "RANGING_HIGH_VOL": 2
+        }
+      },
+      "fidelity": {
+        "samples": 40,
+        "agreement": 0.975,
+        "ok": true
+      }
+    },
+    "XRPUSD": {
+      "symbol": "XRPUSD",
+      "resolution": "1h",
+      "bars": 15734,
+      "expected_bars": 15762,
+      "coverage_pct": 99.82,
+      "first": "2024-12-31T23:00:00+00:00",
+      "last": "2026-10-19T15:00:00+00:00",
+      "conditions": {
+        "TRENDING_BULL": {
+          "bars": 5672,
+          "share": 36.05,
+          "tested": true
+        },
+        "TRENDING_BEAR": {
+          "bars": 7316,
+          "share": 46.5,
+          "tested": true
+        },
+        "RANGING_LOW_VOL": {
+          "bars": 1630,
+          "share": 10.36,
+          "tested": true
+        },
+        "RANGING_HIGH_VOL": {
+          "bars": 1116,
+          "share": 7.09,
+          "tested": true
+        },
+        "VOLATILE": {
+          "bars": 0,
+          "share": 0.0,
+          "tested": false
+        },
+        "TRANSITION": {
+          "bars": 0,
+          "share": 0.0,
+          "tested": false
+        }
+      },
+      "market_state": {
+        "EXPANSION": 12988,
+        "CONSOLIDATION": 2746
+      },
+      "shock": {
+        "atr_pct_cut_top_1pct": 0.03355115,
+        "bars": 159,
+        "share": 1.01,
+        "tested": false
+      },
+      "months": {
+        "2025-01": {
+          "TRENDING_BULL": 335,
+          "RANGING_HIGH_VOL": 113,
+          "TRENDING_BEAR": 222,
+          "RANGING_LOW_VOL": 48
+        },
+        "2025-02": {
+          "TRENDING_BEAR": 391,
+          "RANGING_HIGH_VOL": 86,
+          "TRENDING_BULL": 178,
+          "RANGING_LOW_VOL": 17
+        },
+        "2025-03": {
+          "TRENDING_BEAR": 358,
+          "TRENDING_BULL": 293,
+          "RANGING_HIGH_VOL": 75,
+          "RANGING_LOW_VOL": 18
+        },
+        "2025-04": {
+          "RANGING_HIGH_VOL": 103,
+          "TRENDING_BULL": 308,
+          "TRENDING_BEAR": 222,
+          "RANGING_LOW_VOL": 87
+        },
+        "2025-05": {
+          "TRENDING_BEAR": 422,
+          "RANGING_LOW_VOL": 70,
+          "RANGING_HIGH_VOL": 29,
+          "TRENDING_BULL": 223
+        },
+        "2025-06": {
+          "TRENDING_BEAR": 314,
+          "RANGING_LOW_VOL": 122,
+          "TRENDING_BULL": 269,
+          "RANGING_HIGH_VOL": 15
+        },
+        "2025-07": {
+          "TRENDING_BULL": 462,
+          "TRENDING_BEAR": 200,
+          "RANGING_HIGH_VOL": 47,
+          "RANGING_LOW_VOL": 35
+        },
+        "2025-08": {
+          "TRENDING_BEAR": 429,
+          "RANGING_HIGH_VOL": 66,
+          "TRENDING_BULL": 229,
+          "RANGING_LOW_VOL": 20
+        },
+        "2025-09": {
+          "TRENDING_BEAR": 251,
+          "RANGING_HIGH_VOL": 38,
+          "RANGING_LOW_VOL": 139,
+          "TRENDING_BULL": 292
+        },
+        "2025-10": {
+          "TRENDING_BEAR": 377,
+          "TRENDING_BULL": 253,
+          "RANGING_LOW_VOL": 40,
+          "RANGING_HIGH_VOL": 74
+        },
+        "2025-11": {
+          "TRENDING_BEAR": 387,
+          "RANGING_LOW_VOL": 56,
+          "TRENDING_BULL": 234,
+          "RANGING_HIGH_VOL": 43
+        },
+        "2025-12": {
+          "TRENDING_BEAR": 395,
+          "RANGING_HIGH_VOL": 57,
+          "RANGING_LOW_VOL": 103,
+          "TRENDING_BULL": 189
+        },
+        "2026-01": {
+          "TRENDING_BEAR": 397,
+          "TRENDING_BULL": 198,
+          "RANGING_LOW_VOL": 104,
+          "RANGING_HIGH_VOL": 45
+        },
+        "2026-02": {
+          "TRENDING_BEAR": 369,
+          "RANGING_HIGH_VOL": 77,
+          "TRENDING_BULL": 207,
+          "RANGING_LOW_VOL": 19
+        },
+        "2026-03": {
+          "TRENDING_BEAR": 332,
+          "TRENDING_BULL": 266,
+          "RANGING_HIGH_VOL": 67,
+          "RANGING_LOW_VOL": 79
+        },
+        "2026-04": {
+          "TRENDING_BULL": 339,
+          "TRENDING_BEAR": 312,
+          "RANGING_LOW_VOL": 69
+        },
+        "2026-05": {
+          "RANGING_LOW_VOL": 139,
+          "TRENDING_BEAR": 298,
+          "TRENDING_BULL": 303,
+          "RANGING_HIGH_VOL": 4
+        },
+        "2026-06": {
+          "TRENDING_BEAR": 430,
+          "RANGING_HIGH_VOL": 53,
+          "TRENDING_BULL": 175,
+          "RANGING_LOW_VOL": 62
+        },
+        "2026-07": {
+          "TRENDING_BEAR": 287,
+          "RANGING_LOW_VOL": 114,
+          "TRENDING_BULL": 336,
+          "RANGING_HIGH_VOL": 7
+        },
+        "2026-08": {
+          "TRENDING_BEAR": 341,
+          "RANGING_LOW_VOL": 157,
+          "TRENDING_BULL": 193,
+          "RANGING_HIGH_VOL": 53
+        },
+        "2026-09": {
+          "TRENDING_BEAR": 285,
+          "RANGING_HIGH_VOL": 63,
+          "TRENDING_BULL": 315,
+          "RANGING_LOW_VOL": 57
+        },
+        "2026-10": {
+          "TRENDING_BEAR": 297,
+          "RANGING_LOW_VOL": 75,
+          "RANGING_HIGH_VOL": 1,
+          "TRENDING_BULL": 75
+        }
+      },
+      "fidelity": {
+        "samples": 40,
+        "agreement": 0.975,
+        "ok": true
+      }
+    },
+    "DOGEUSD": {
+      "symbol": "DOGEUSD",
+      "resolution": "1h",
+      "bars": 15734,
+      "expected_bars": 15762,
+      "coverage_pct": 99.82,
+      "first": "2024-12-31T23:00:00+00:00",
+      "last": "2026-10-19T15:00:00+00:00",
+      "conditions": {
+        "TRENDING_BULL": {
+          "bars": 5495,
+          "share": 34.92,
+          "tested": true
+        },
+        "TRENDING_BEAR": {
+          "bars": 7523,
+          "share": 47.81,
+          "tested": true
+        },
+        "RANGING_LOW_VOL": {
+          "bars": 1579,
+          "share": 10.04,
+          "tested": true
+        },
+        "RANGING_HIGH_VOL": {
+          "bars": 1137,
+          "share": 7.23,
+          "tested": true
+        },
+        "VOLATILE": {
+          "bars": 0,
+          "share": 0.0,
+          "tested": false
+        },
+        "TRANSITION": {
+          "bars": 0,
+          "share": 0.0,
+          "tested": false
+        }
+      },
+      "market_state": {
+        "EXPANSION": 13018,
+        "CONSOLIDATION": 2716
+      },
+      "shock": {
+        "atr_pct_cut_top_1pct": 0.0316852,
+        "bars": 159,
+        "share": 1.01,
+        "tested": false
+      },
+      "months": {
+        "2025-01": {
+          "TRENDING_BULL": 285,
+          "RANGING_LOW_VOL": 29,
+          "RANGING_HIGH_VOL": 108,
+          "TRENDING_BEAR": 296
+        },
+        "2025-02": {
+          "RANGING_HIGH_VOL": 38,
+          "TRENDING_BEAR": 444,
+          "TRENDING_BULL": 147,
+          "RANGING_LOW_VOL": 43
+        },
+        "2025-03": {
+          "TRENDING_BEAR": 378,
+          "TRENDING_BULL": 287,
+          "RANGING_HIGH_VOL": 58,
+          "RANGING_LOW_VOL": 21
+        },
+        "2025-04": {
+          "RANGING_HIGH_VOL": 84,
+          "RANGING_LOW_VOL": 37,
+          "TRENDING_BEAR": 268,
+          "TRENDING_BULL": 331
+        },
+        "2025-05": {
+          "TRENDING_BEAR": 357,
+          "TRENDING_BULL": 289,
+          "RANGING_LOW_VOL": 46,
+          "RANGING_HIGH_VOL": 52
+        },
+        "2025-06": {
+          "TRENDING_BEAR": 351,
+          "RANGING_LOW_VOL": 103,
+          "RANGING_HIGH_VOL": 49,
+          "TRENDING_BULL": 217
+        },
+        "2025-07": {
+          "TRENDING_BULL": 413,
+          "TRENDING_BEAR": 267,
+          "RANGING_LOW_VOL": 12,
+          "RANGING_HIGH_VOL": 52
+        },
+        "2025-08": {
+          "TRENDING_BEAR": 356,
+          "TRENDING_BULL": 308,
+          "RANGING_LOW_VOL": 20,
+          "RANGING_HIGH_VOL": 60
+        },
+        "2025-09": {
+          "TRENDING_BEAR": 314,
+          "RANGING_HIGH_VOL": 108,
+          "TRENDING_BULL": 269,
+          "RANGING_LOW_VOL": 29
+        },
+        "2025-10": {
+          "TRENDING_BEAR": 383,
+          "TRENDING_BULL": 271,
+          "RANGING_LOW_VOL": 36,
+          "RANGING_HIGH_VOL": 54
+        },
+        "2025-11": {
+          "TRENDING_BEAR": 374,
+          "RANGING_LOW_VOL": 111,
+          "RANGING_HIGH_VOL": 56,
+          "TRENDING_BULL": 179
+        },
+        "2025-12": {
+          "RANGING_HIGH_VOL": 30,
+          "TRENDING_BEAR": 419,
+          "TRENDING_BULL": 196,
+          "RANGING_LOW_VOL": 99
+        },
+        "2026-01": {
+          "TRENDING_BEAR": 422,
+          "TRENDING_BULL": 173,
+          "RANGING_LOW_VOL": 72,
+          "RANGING_HIGH_VOL": 77
+        },
+        "2026-02": {
+          "TRENDING_BEAR": 410,
+          "RANGING_HIGH_VOL": 81,
+          "TRENDING_BULL": 175,
+          "RANGING_LOW_VOL": 6
+        },
+        "2026-03": {
+          "TRENDING_BEAR": 323,
+          "TRENDING_BULL": 290,
+          "RANGING_HIGH_VOL": 57,
+          "RANGING_LOW_VOL": 74
+        },
+        "2026-04": {
+          "TRENDING_BULL": 404,
+          "RANGING_LOW_VOL": 122,
+          "TRENDING_BEAR": 184,
+          "RANGING_HIGH_VOL": 10
+        },
+        "2026-05": {
+          "RANGING_LOW_VOL": 148,
+          "TRENDING_BULL": 241,
+          "TRENDING_BEAR": 330,
+          "RANGING_HIGH_VOL": 25
+        },
+        "2026-06": {
+          "TRENDING_BEAR": 459,
+          "RANGING_LOW_VOL": 69,
+          "TRENDING_BULL": 164,
+          "RANGING_HIGH_VOL": 28
+        },
+        "2026-07": {
+          "TRENDING_BEAR": 322,
+          "RANGING_LOW_VOL": 178,
+          "TRENDING_BULL": 244
+        },
+        "2026-08": {
+          "TRENDING_BEAR": 295,
+          "TRENDING_BULL": 260,
+          "RANGING_LOW_VOL": 138,
+          "RANGING_HIGH_VOL": 51
+        },
+        "2026-09": {
+          "TRENDING_BEAR": 275,
+          "RANGING_LOW_VOL": 113,
+          "TRENDING_BULL": 273,
+          "RANGING_HIGH_VOL": 59
+        },
+        "2026-10": {
+          "TRENDING_BULL": 79,
+          "RANGING_LOW_VOL": 73,
+          "TRENDING_BEAR": 296
+        }
+      },
+      "fidelity": {
+        "samples": 40,
+        "agreement": 0.975,
+        "ok": true
+      }
+    },
+    "SOLUSD": {
+      "symbol": "SOLUSD",
+      "resolution": "1h",
+      "bars": 15734,
+      "expected_bars": 15762,
+      "coverage_pct": 99.82,
+      "first": "2024-12-31T23:00:00+00:00",
+      "last": "2026-10-19T15:00:00+00:00",
+      "conditions": {
+        "TRENDING_BULL": {
+          "bars": 6200,
+          "share": 39.41,
+          "tested": true
+        },
+        "TRENDING_BEAR": {
+          "bars": 6893,
+          "share": 43.81,
+          "tested": true
+        },
+        "RANGING_LOW_VOL": {
+          "bars": 1576,
+          "share": 10.02,
+          "tested": true
+        },
+        "RANGING_HIGH_VOL": {
+          "bars": 1065,
+          "share": 6.77,
+          "tested": true
+        },
+        "VOLATILE": {
+          "bars": 0,
+          "share": 0.0,
+          "tested": false
+        },
+        "TRANSITION": {
+          "bars": 0,
+          "share": 0.0,
+          "tested": false
+        }
+      },
+      "market_state": {
+        "EXPANSION": 13093,
+        "CONSOLIDATION": 2641
+      },
+      "shock": {
+        "atr_pct_cut_top_1pct": 0.03219323,
+        "bars": 159,
+        "share": 1.01,
+        "tested": false
+      },
+      "months": {
+        "2025-01": {
+          "TRENDING_BULL": 366,
+          "RANGING_LOW_VOL": 44,
+          "TRENDING_BEAR": 277,
+          "RANGING_HIGH_VOL": 31
+        },
+        "2025-02": {
+          "RANGING_HIGH_VOL": 94,
+          "TRENDING_BEAR": 445,
+          "TRENDING_BULL": 127,
+          "RANGING_LOW_VOL": 6
+        },
+        "2025-03": {
+          "TRENDING_BULL": 282,
+          "TRENDING_BEAR": 336,
+          "RANGING_HIGH_VOL": 116,
+          "RANGING_LOW_VOL": 10
+        },
+        "2025-04": {
+          "RANGING_HIGH_VOL": 48,
+          "RANGING_LOW_VOL": 54,
+          "TRENDING_BULL": 367,
+          "TRENDING_BEAR": 251
+        },
+        "2025-05": {
+          "TRENDING_BEAR": 308,
+          "TRENDING_BULL": 309,
+          "RANGING_LOW_VOL": 86,
+          "RANGING_HIGH_VOL": 41
+        },
+        "2025-06": {
+          "TRENDING_BEAR": 360,
+          "RANGING_LOW_VOL": 58,
+          "TRENDING_BULL": 284,
+          "RANGING_HIGH_VOL": 18
+        },
+        "2025-07": {
+          "TRENDING_BULL": 389,
+          "TRENDING_BEAR": 254,
+          "RANGING_LOW_VOL": 42,
+          "RANGING_HIGH_VOL": 59
+        },
+        "2025-08": {
+          "TRENDING_BEAR": 330,
+          "TRENDING_BULL": 333,
+          "RANGING_LOW_VOL": 15,
+          "RANGING_HIGH_VOL": 66
+        },
+        "2025-09": {
+          "TRENDING_BEAR": 318,
+          "RANGING_HIGH_VOL": 58,
+          "TRENDING_BULL": 269,
+          "RANGING_LOW_VOL": 75
+        },
+        "2025-10": {
+          "TRENDING_BULL": 296,
+          "RANGING_HIGH_VOL": 69,
+          "TRENDING_BEAR": 316,
+          "RANGING_LOW_VOL": 63
+        },
+        "2025-11": {
+          "TRENDING_BEAR": 426,
+          "RANGING_LOW_VOL": 32,
+          "RANGING_HIGH_VOL": 64,
+          "TRENDING_BULL": 198
+        },
+        "2025-12": {
+          "TRENDING_BEAR": 324,
+          "TRENDING_BULL": 253,
+          "RANGING_LOW_VOL": 104,
+          "RANGING_HIGH_VOL": 63
+        },
+        "2026-01": {
+          "TRENDING_BULL": 255,
+          "RANGING_LOW_VOL": 112,
+          "RANGING_HIGH_VOL": 46,
+          "TRENDING_BEAR": 331
+        },
+        "2026-02": {
+          "TRENDING_BEAR": 401,
+          "RANGING_HIGH_VOL": 76,
+          "TRENDING_BULL": 178,
+          "RANGING_LOW_VOL": 17
+        },
+        "2026-03": {
+          "TRENDING_BEAR": 281,
+          "TRENDING_BULL": 339,
+          "RANGING_HIGH_VOL": 79,
+          "RANGING_LOW_VOL": 45
+        },
+        "2026-04": {
+          "TRENDING_BEAR": 276,
+          "TRENDING_BULL": 307,
+          "RANGING_HIGH_VOL": 9,
+          "RANGING_LOW_VOL": 128
+        },
+        "2026-05": {
+          "RANGING_LOW_VOL": 154,
+          "TRENDING_BEAR": 292,
+          "TRENDING_BULL": 293,
+          "RANGING_HIGH_VOL": 5
+        },
+        "2026-06": {
+          "TRENDING_BEAR": 338,
+          "TRENDING_BULL": 297,
+          "RANGING_HIGH_VOL": 60,
+          "RANGING_LOW_VOL": 25
+        },
+        "2026-07": {
+          "TRENDING_BULL": 276,
+          "RANGING_HIGH_VOL": 15,
+          "RANGING_LOW_VOL": 145,
+          "TRENDING_BEAR": 308
+        },
+        "2026-08": {
+          "TRENDING_BEAR": 196,
+          "TRENDING_BULL": 360,
+          "RANGING_LOW_VOL": 160,
+          "RANGING_HIGH_VOL": 28
+        },
+        "2026-09": {
+          "TRENDING_BEAR": 258,
+          "TRENDING_BULL": 329,
+          "RANGING_LOW_VOL": 120,
+          "RANGING_HIGH_VOL": 13
+        },
+        "2026-10": {
+          "RANGING_HIGH_VOL": 7,
+          "RANGING_LOW_VOL": 81,
+          "TRENDING_BEAR": 267,
+          "TRENDING_BULL": 93
+        }
+      },
+      "fidelity": {
+        "samples": 40,
+        "agreement": 0.975,
+        "ok": true
+      }
+    }
+  }
+}

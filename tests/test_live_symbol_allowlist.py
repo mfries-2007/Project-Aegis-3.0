@@ -62,8 +62,11 @@ def _live(monkeypatch):
 
 
 class TestTheAllowlistItself:
-    def test_the_universe_is_xrp_and_doge(self):
-        assert tuple(LIVE_SYMBOL_ALLOWLIST) == ("XRPUSD", "DOGEUSD")
+    def test_the_universe_is_the_three_the_operator_approved(self):
+        """Widened 2026-10-19 on the operator's written instruction."""
+        assert tuple(LIVE_SYMBOL_ALLOWLIST) == (
+            "XRPUSD", "DOGEUSD", "ETHUSD",
+        )
 
     def test_every_allowlisted_symbol_is_a_real_symbol(self):
         """A typo here is a symbol that can never trade, silently."""
@@ -73,13 +76,13 @@ class TestTheAllowlistItself:
     def test_the_allowlist_is_a_subset_so_the_rest_keep_running(self):
         assert set(LIVE_SYMBOL_ALLOWLIST) < set(DEFAULT_SYMBOLS)
 
-    @pytest.mark.parametrize("symbol", ["XRPUSD", "DOGEUSD", "xrpusd",
-                                        " dogeusd "])
-    def test_the_two_are_allowed(self, symbol):
+    @pytest.mark.parametrize("symbol", ["XRPUSD", "DOGEUSD", "ETHUSD",
+                                        "xrpusd", " ethusd "])
+    def test_the_three_are_allowed(self, symbol):
         assert live_symbol_allowed(symbol) is True
 
-    @pytest.mark.parametrize("symbol", ["BTCUSD", "ETHUSD", "SOLUSD",
-                                        "PAXGUSD", "XRP", "", None, 7])
+    @pytest.mark.parametrize("symbol", ["BTCUSD", "SOLUSD", "PAXGUSD",
+                                        "XRP", "", None, 7])
     def test_everything_else_is_refused(self, symbol):
         """Including unnormalised forms: fail closed, never guess."""
         assert live_symbol_allowed(symbol) is False

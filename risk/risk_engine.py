@@ -52,7 +52,18 @@ class RiskLimits:
     max_daily_drawdown: float = 0.05  # 5% of daily starting equity
     max_consecutive_losses: int = 5  # matches ValidationThresholds
     max_open_positions: int = 1
-    max_leverage: float = 1.0
+    # OPERATOR INSTRUCTION 2026-10-18 (standing until the funding goal
+    # completes): cap raised 1.0 -> 100.0. At the old 1.0x cap, margin
+    # (== notional) was the binding wall that refused every trade on a
+    # ~$0.85 account — measured: 1 XRPUSD lot = $1.27 notional, so the
+    # gate refused "not affordable" on 90/90 FVG-valid ticks. The cap
+    # is a CEILING the gate refuses above, not a target: sizing still
+    # sets effective leverage per trade (lots = risk% / stop distance;
+    # ~6x at current XRP numbers). Recorded in
+    # docs/LEVERAGE_DEVIATION_100X_2026_10_18.md with the measured
+    # liquidation and fee math. Venue-side leverage tiers may bind
+    # lower than this cap — a venue refusal is not a code bug.
+    max_leverage: float = 100.0
     max_notional: float = 250.0  # $ cap per position (micro-live scale)
     max_correlated_positions: int = 1
     correlation_cluster: frozenset = frozenset({"BTCUSD", "ETHUSD"})

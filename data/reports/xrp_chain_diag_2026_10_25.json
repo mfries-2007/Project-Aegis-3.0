@@ -1,0 +1,55 @@
+{
+ "symbol": "XRPUSD",
+ "mode": "SWING",
+ "dev_end_utc": "2026-09-16T00:00:00+00:00",
+ "stride": 5,
+ "ticks": 26286,
+ "errors": 0,
+ "elapsed_s": 2783.7,
+ "engine_valid_crosscheck": 6917,
+ "buckets": {
+  "0_candidate_invalid": 25333,
+  "6_tier_or_other": 579,
+  "5_watch_unconfirmed": 366,
+  "9_ADMISSION_READY": 4,
+  "8_low_conf": 4
+ },
+ "buckets_conf_ge_80": {
+  "9_ADMISSION_READY": 4,
+  "5_watch_unconfirmed": 17
+ },
+ "bit_patterns_blocked": {
+  "none": 122,
+  "v": 84,
+  "tv": 49,
+  "t": 34,
+  "m": 57,
+  "vm": 10,
+  "tm": 10
+ },
+ "bit_patterns_blocked_conf_ge_80": {
+  "m": 9,
+  "tm": 4,
+  "vm": 4
+ },
+ "non_grade_verdicts": {
+  "NO TRADE": 577,
+  "WATCH": 2
+ },
+ "fired_key_sets_top": {
+  "candidate_valid+strategy_fired+verdict_other_valid": 490,
+  "candidate_valid+strategy_fired+verdict_watch_unconfirmed": 255,
+  "candidate_valid+leverage_clamped_to_ceiling+strategy_fired+verdict_watch_unconfirmed": 111,
+  "candidate_valid+leverage_clamped_to_ceiling+strategy_fired+verdict_other_valid": 87,
+  "candidate_valid+leverage_clamped_to_ceiling+strategy_fired+verdict_execute_grade": 5,
+  "candidate_valid+strategy_fired+verdict_execute_grade": 3,
+  "candidate_valid+leverage_clamped_to_ceiling+strategy_fired+verdict_watch_below_tier": 1,
+  "candidate_valid+strategy_fired+verdict_watch_below_tier": 1
+ },
+ "admission_ready_confs": [
+  81.0,
+  83.0,
+  85.0,
+  86.0
+ ]
+}

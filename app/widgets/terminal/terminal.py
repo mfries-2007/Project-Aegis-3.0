@@ -3,6 +3,8 @@ AEGIS Professional Trading Terminal
 """
 
 import logging
+import math
+import time
 
 from PySide6.QtWidgets import (
     QApplication,
@@ -42,9 +44,11 @@ class Terminal(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.layout_manager)
         self._latest_state = None
+        self._last_state_received_at = None
         self._consecutive_failures = 0
         self._failure_notified = False
         self.module.toolbar.paper_entry_requested.connect(self.open_paper_trade)
+        self.module.toolbar.live_order_requested.connect(self.open_live_order)
         self.module.toolbar.export_xlsx_requested.connect(self.export_trades_workbook)
         self.module.toolbar.paper_close_requested.connect(self.close_paper_trade)
         self.module.toolbar.paper_partial_requested.connect(self.partial_paper_trade)
@@ -90,6 +94,7 @@ class Terminal(QWidget):
 
     def update_terminal(self, state):
         self._latest_state = state
+        self._last_state_received_at = time.monotonic()
         # A successful build clears the failure streak. The portfolio
         # cards go back to live numbers here because the state they
         # receive carries available=True again.
@@ -230,6 +235,115 @@ class Terminal(QWidget):
             QMessageBox.warning(self, "AEGIS Kill Switch", note)
         except Exception:  # noqa: BLE001 - headless contexts still get the print
             pass
+
+    def open_live_order(self):
+        """Review and, only after exact confirmation, submit one live order."""
+        from PySide6.QtWidgets import QDialog, QMessageBox
+
+        from app.widgets.terminal.live_order_dialog import LiveOrderDialog
+
+        state = self._latest_state
+        if state is None:
+            QMessageBox.warning(self, "Live order unavailable", "No current terminal analysis is available.")
+            return
+        if self.module.toolbar.execution_mode_service.current() != "ANALYSIS":
+            QMessageBox.warning(self, "Live order unavailable", "Switch to ANALYSIS mode before reviewing a real order.")
+            return
+        if (
+            self._consecutive_failures
+            or self._last_state_received_at is None
+            or time.monotonic() - self._last_state_received_at > 10
+        ):
+            QMessageBox.warning(self, "Live order unavailable", "Terminal data is stale or refresh is failing. Wait for a fresh successful update.")
+            return
+
+        ai = state.ai
+        verdict = (ai.verdict or {}).get("verdict") if ai else None
+        if verdict not in {"EXECUTE", "HIGH CONVICTION", "GOOD"}:
+            QMessageBox.warning(self, "Live order unavailable", "The current decision is not execution-ready; no order can be reviewed.")
+            return
+        mode = self.module.toolbar.trade_mode_service.current()
+        if getattr(state, "trade_mode", None) != mode:
+            QMessageBox.warning(
+                self,
+                "Live order unavailable",
+                "The latest analysis was built for a different trade mode. Wait for a fresh update.",
+            )
+            return
+        ticket = {
+            "symbol": str(state.market.symbol or "").strip().upper(),
+            "side": str(ai.side or "").strip().upper(),
+            "lots": 1,
+            "entry": ai.entry,
+            "stop_loss": ai.stop_loss,
+            "take_profit": ai.take_profit,
+            "trade_mode": mode,
+            "strategy": ai.strategy,
+        }
+        try:
+            prices = [
+                float(ticket[key])
+                for key in ("entry", "stop_loss", "take_profit")
+            ]
+        except (TypeError, ValueError):
+            prices = []
+        if (
+            ticket["side"] not in {"BUY", "SELL"}
+            or len(prices) != 3
+            or not all(math.isfinite(value) and value > 0 for value in prices)
+        ):
+            QMessageBox.warning(
+                self,
+                "Live order unavailable",
+                "The decision is missing a valid side, entry, stop or target.",
+            )
+            return
+        safety_service = self.module.toolbar.execution_safety_service
+        permitted, reason = safety_service.live_order_scope(
+            ticket["symbol"], mode, ticket["strategy"]
+        )
+        if not permitted:
+            QMessageBox.warning(self, "Live order unavailable", reason)
+            return
+
+        phrase = safety_service.live_order_phrase(ticket)
+        price_places = safety_service.live_order_price_precision(
+            ticket["symbol"]
+        )
+        dialog = LiveOrderDialog(ticket, phrase, price_places, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        if (
+            self._consecutive_failures
+            or self._last_state_received_at is None
+            or time.monotonic() - self._last_state_received_at > 10
+        ):
+            QMessageBox.warning(self, "Live order expired", "Terminal data became stale while the ticket was open. Review a fresh ticket.")
+            return
+        try:
+            result = safety_service.place_manual_live_order(
+                ticket, dialog.confirmation
+            )
+        except Exception as error:
+            logger.exception("manual live order refused or failed")
+            QMessageBox.critical(self, "Live order not completed", str(error))
+            return
+        if result.get("audit_error"):
+            QMessageBox.warning(
+                self,
+                "Live order submitted; audit warning",
+                "The entry and exits were acknowledged, but the audit event "
+                f"could not be recorded: {result['audit_error']}",
+            )
+            return
+        QMessageBox.information(
+            self,
+            "Live order submitted",
+            "The venue acknowledged the entry and both protective exits.\n\n"
+            f"Entry: {result['entry'].get('order_id')}\n"
+            f"Stop: {result['bracket']['stop_loss'].get('order_id')}\n"
+            f"Target: {result['bracket']['take_profit'].get('order_id')}",
+        )
 
     def open_paper_trade(self):
         if self._latest_state is None:

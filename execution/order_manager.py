@@ -210,6 +210,66 @@ class OrderManager:
     def attach_risk_gate(self, gate):
         self._risk_gate = gate
 
+    def _require_live_opening_disabled(
+        self,
+        reduce_only,
+        live_opening=None,
+        *,
+        symbol=None,
+        side=None,
+        lots=None,
+        entry=None,
+        stop_loss=None,
+    ):
+        """Refuse live opening orders unless §J scope AND a typed ticket.
+
+        `live_opening` is built by `execution.live_scope` from the phrase
+        the operator actually typed. It is deliberately NOT an env var:
+        a process-wide flag would authorise every later order too, and
+        the deviation is per order.
+
+        Everything outside the authorised cell still lands on the same
+        refusal as before, so this is a narrow door rather than a
+        removal of the wall.
+        """
+        if not (self.environment.is_live and not reduce_only):
+            return
+        if live_opening is None:
+            raise OrderRejected(
+                "Live opening orders are disabled until the authorized "
+                "Order Block pilot scope and per-order operator "
+                "confirmation are enforced. Reduce-only exits remain "
+                "available."
+            )
+        if entry is None or stop_loss is None:
+            raise OrderRejected(
+                "live opening orders require entry and stop_loss: the "
+                "operator's confirmation names both"
+            )
+        from execution.live_scope import LiveScopeRefused
+
+        try:
+            live_opening.enforce(
+                symbol=symbol,
+                side=side,
+                lots=lots,
+                entry=entry,
+                stop_loss=stop_loss,
+            )
+        except LiveScopeRefused as error:
+            append_event(
+                "LIVE_SCOPE_REFUSED",
+                {
+                    "symbol": symbol,
+                    "side": side,
+                    "lots": lots,
+                    "reason": str(error),
+                },
+            )
+            raise OrderRejected(
+                f"live opening refused: {error}"
+            ) from error
+
     # -------------------------------------------------
     # Transport (lazy, injectable for tests)
     # -------------------------------------------------
@@ -288,6 +348,7 @@ class OrderManager:
         post_only=False,
         reduce_only=False,
         iceberg_qty=None,
+        live_opening=None,
     ):
         """
         Place a limit order. `lots` is an integer number of lots;
@@ -300,6 +361,15 @@ class OrderManager:
         run through the risk engine's sizing + hard gates before any
         send; fail-closed on every violation.
         """
+        self._require_live_opening_disabled(
+            reduce_only,
+            live_opening,
+            symbol=symbol,
+            side=side,
+            lots=lots,
+            entry=entry,
+            stop_loss=stop_loss,
+        )
         if entry is None or stop_loss is None:
             raise ExecutionError(
                 "entry and stop_loss are required for risk-gated ordering"
@@ -400,6 +470,7 @@ class OrderManager:
         stop_loss=None,
         risk_per_trade_pct=None,
         reduce_only=False,
+        live_opening=None,
     ):
         """
         Place a market order (immediate-or-cancel execution).
@@ -408,6 +479,15 @@ class OrderManager:
         is for closing flows (Phase 12); the gate still runs but the
         sizing cap is checked against 1 lot minimum semantics.
         """
+        self._require_live_opening_disabled(
+            reduce_only,
+            live_opening,
+            symbol=symbol,
+            side=side,
+            lots=lots,
+            entry=entry,
+            stop_loss=stop_loss,
+        )
         if risk_per_trade_pct is None:
             risk_per_trade_pct = 0.01
         action = "place_market_order"

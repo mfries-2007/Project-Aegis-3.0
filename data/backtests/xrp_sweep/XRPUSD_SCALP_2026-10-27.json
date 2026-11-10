@@ -1,0 +1,281 @@
+{
+  "date": "2026-10-27",
+  "symbol": "XRPUSD",
+  "mode": "SCALP",
+  "stamp_utc": "2026-10-27T00:03:48Z",
+  "candidate_path": "E:\\Project-Aegis 3.0 - Copy\\data\\backtests\\XRPUSD_SCALP_latest.json",
+  "metrics": {
+    "total_trades": 68,
+    "win_rate": 11.76,
+    "profit_factor": 0.2955,
+    "net_pnl": -40.18789058,
+    "gross_pnl": -28.73085523,
+    "total_fees": 11.52947155,
+    "fee_per_trade": 0.16955105,
+    "fee_share_of_move": 40.13,
+    "max_drawdown": 40.18789058,
+    "expectancy": -0.59099839,
+    "turnover": 195.4148,
+    "symbol": "XRPUSD",
+    "mode": "SCALP",
+    "candles": 43201,
+    "exit_model": "binary",
+    "trail_atr_mult": null,
+    "breakeven_at_r": null,
+    "partial_fractions": null,
+    "round_trip_rate": 0.00118,
+    "candle_hash": "a297b2c0f7233728b931a9f45401e2dce413dc726a80328a0ef770e4f13ea1a5",
+    "code_fingerprint": "06c511a5+dirty@712f23fb",
+    "experiment_id": "0f04eb9b3e3c4a37a8463a71befbaebe",
+    "expectancy_ci_lower": -0.8141654791176469,
+    "expectancy_ci_upper": -0.3381068916764707,
+    "prob_expectancy_leq_zero": 1.0,
+    "strategies": {
+      "XRP Donchian Breakout": {
+        "trades": 2,
+        "win_rate": 0.0,
+        "profit_factor": 0.0,
+        "pnl": -1.8294276699999998,
+        "fees": 0.34891694982142857
+      },
+      "XRP Order Block": {
+        "trades": 66,
+        "win_rate": 12.121212121212121,
+        "profit_factor": 0.3053,
+        "pnl": -38.358462910000014,
+        "fees": 11.18055460204897
+      }
+    }
+  },
+  "previous_path": "E:\\Project-Aegis 3.0 - Copy\\data\\backtests\\xrp_sweep\\XRPUSD_SCALP_2026-10-26.json",
+  "previous_metrics": {
+    "total_trades": null,
+    "win_rate": null,
+    "profit_factor": null,
+    "net_pnl": null,
+    "gross_pnl": null,
+    "total_fees": null,
+    "fee_per_trade": null,
+    "fee_share_of_move": null,
+    "max_drawdown": null,
+    "expectancy": null,
+    "turnover": null,
+    "symbol": "XRPUSD",
+    "mode": "SCALP",
+    "candles": null,
+    "exit_model": null,
+    "trail_atr_mult": null,
+    "breakeven_at_r": null,
+    "partial_fractions": null,
+    "round_trip_rate": null,
+    "candle_hash": null,
+    "code_fingerprint": null,
+    "experiment_id": null,
+    "expectancy_ci_lower": null,
+    "expectancy_ci_upper": null,
+    "prob_expectancy_leq_zero": null,
+    "strategies": {}
+  },
+  "previous_deltas": [
+    {
+      "metric": "trades",
+      "previous": null,
+      "candidate": 68,
+      "change": null,
+      "better": null
+    },
+    {
+      "metric": "win rate %",
+      "previous": null,
+      "candidate": 11.76,
+      "change": null,
+      "better": null
+    },
+    {
+      "metric": "profit factor",
+      "previous": null,
+      "candidate": 0.2955,
+      "change": null,
+      "better": null
+    },
+    {
+      "metric": "net",
+      "previous": null,
+      "candidate": -40.18789058,
+      "change": null,
+      "better": null
+    },
+    {
+      "metric": "gross",
+      "previous": null,
+      "candidate": -28.73085523,
+      "change": null,
+      "better": null
+    },
+    {
+      "metric": "fees",
+      "previous": null,
+      "candidate": 11.52947155,
+      "change": null,
+      "better": null
+    },
+    {
+      "metric": "fee/trade",
+      "previous": null,
+      "candidate": 0.16955105,
+      "change": null,
+      "better": null
+    },
+    {
+      "metric": "fee share %",
+      "previous": null,
+      "candidate": 40.13,
+      "change": null,
+      "better": null
+    },
+    {
+      "metric": "max DD",
+      "previous": null,
+      "candidate": 40.18789058,
+      "change": null,
+      "better": null
+    },
+    {
+      "metric": "expectancy",
+      "previous": null,
+      "candidate": -0.59099839,
+      "change": null,
+      "better": null
+    },
+    {
+      "metric": "turnover x",
+      "previous": null,
+      "candidate": 195.4148,
+      "change": null,
+      "better": null
+    }
+  ],
+  "baseline_path": "E:\\Project-Aegis 3.0 - Copy\\data\\backtests\\XRPUSD_SCALP_binary_2026-10-10.json",
+  "baseline_metrics": {
+    "total_trades": 44,
+    "win_rate": 34.09,
+    "profit_factor": 1.0256,
+    "net_pnl": 1.9921734,
+    "gross_pnl": 20.97056791,
+    "total_fees": 18.945821,
+    "fee_per_trade": 0.43058684,
+    "fee_share_of_move": 90.34,
+    "max_drawdown": 35.0196435,
+    "expectancy": 0.04527667,
+    "turnover": 321.1156,
+    "symbol": "XRPUSD",
+    "mode": "SCALP",
+    "candles": 43201,
+    "exit_model": "binary",
+    "trail_atr_mult": null,
+    "breakeven_at_r": null,
+    "partial_fractions": null,
+    "round_trip_rate": 0.00118,
+    "candle_hash": "02f660c69cc4ebf89f0c06c0d56aefd2203f1bede4466df69e5e0484347600c3",
+    "code_fingerprint": "e468040b+dirty@005e5363",
+    "experiment_id": "4928b7e6bb38411f96eaaad8cfc3fe76",
+    "expectancy_ci_lower": -1.0671226865284087,
+    "expectancy_ci_upper": 1.2291015472727271,
+    "prob_expectancy_leq_zero": 0.4822,
+    "strategies": {
+      "XRP Donchian Breakout": {
+        "trades": 13,
+        "win_rate": 38.46153846153847,
+        "profit_factor": 0.8882,
+        "pnl": -2.478751869999999,
+        "fees": 6.0891554644642865
+      },
+      "XRP Order Block": {
+        "trades": 31,
+        "win_rate": 32.25806451612903,
+        "profit_factor": 1.0804,
+        "pnl": 4.470925270000006,
+        "fees": 12.856665533610288
+      }
+    }
+  },
+  "baseline_deltas": [
+    {
+      "metric": "trades",
+      "baseline": 44,
+      "candidate": 68,
+      "change": 24.0,
+      "better": null
+    },
+    {
+      "metric": "win rate %",
+      "baseline": 34.09,
+      "candidate": 11.76,
+      "change": -22.330000000000005,
+      "better": false
+    },
+    {
+      "metric": "profit factor",
+      "baseline": 1.0256,
+      "candidate": 0.2955,
+      "change": -0.7301000000000001,
+      "better": false
+    },
+    {
+      "metric": "net",
+      "baseline": 1.9921734,
+      "candidate": -40.18789058,
+      "change": -42.18006398,
+      "better": false
+    },
+    {
+      "metric": "gross",
+      "baseline": 20.97056791,
+      "candidate": -28.73085523,
+      "change": -49.70142314,
+      "better": false
+    },
+    {
+      "metric": "fees",
+      "baseline": 18.945821,
+      "candidate": 11.52947155,
+      "change": -7.4163494499999985,
+      "better": true
+    },
+    {
+      "metric": "fee/trade",
+      "baseline": 0.43058684,
+      "candidate": 0.16955105,
+      "change": -0.26103579,
+      "better": true
+    },
+    {
+      "metric": "fee share %",
+      "baseline": 90.34,
+      "candidate": 40.13,
+      "change": -50.21,
+      "better": true
+    },
+    {
+      "metric": "max DD",
+      "baseline": 35.0196435,
+      "candidate": 40.18789058,
+      "change": 5.16824708,
+      "better": false
+    },
+    {
+      "metric": "expectancy",
+      "baseline": 0.04527667,
+      "candidate": -0.59099839,
+      "change": -0.63627506,
+      "better": false
+    },
+    {
+      "metric": "turnover x",
+      "baseline": 321.1156,
+      "candidate": 195.4148,
+      "change": -125.70079999999996,
+      "better": true
+    }
+  ]
+}

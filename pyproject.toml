@@ -1,6 +1,0 @@
-[tool.pytest.ini_options]
-testpaths = ["tests"]
-addopts = "-q"
-markers = [
-    "perf: wall-clock performance assertions. Excluded from the CI gating run (-m 'not perf') because a shared runner's load, not a regression, decides the result; a flaky gate teaches people to ignore red builds. Run them locally with: pytest -m perf",
-]

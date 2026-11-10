@@ -2,6 +2,15 @@
 AEGIS Backtest Runner
 """
 
+import os
+
+# Mark this process as a backtest before any strategy gate runs. It is what
+# lets strategy/workshop.py enable a newly written strategy WITHOUT putting it
+# on the live book: config.is_strategy_enabled() reads the workshop list only
+# when this flag is set. Safe to do at import time because nothing in app/ or
+# main.py imports this module (verified: only tools/ and backtesting/ do).
+os.environ.setdefault("AEGIS_BACKTEST_ACTIVE", "1")
+
 from backtesting.backtest_engine import BacktestEngine
 from backtesting.backtest_report import BacktestReport
 from backtesting.backtest_validator import BacktestValidator
@@ -58,12 +67,17 @@ class BacktestRunner:
         analysis_service,
         cost_model=None,
         exit_policy=None,
+        stress=None,
     ):
 
+        # stress (§4.2 lines 8-9): pass-through to the engine's
+        # {fee_multiplier, slippage_ticks, signal_delay} block; None
+        # is identity, so every existing launcher call is unchanged.
         self.engine = BacktestEngine(
             analysis_service,
             cost_model=cost_model,
             exit_policy=exit_policy,
+            stress=stress,
         )
 
         self.strategy_performance = StrategyPerformance()

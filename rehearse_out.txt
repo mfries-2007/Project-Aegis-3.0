@@ -1,5 +1,0 @@
-=== AEGIS testnet rehearsal - 2026-10-10 09:05 UTC ===
-[PASS] resolve_testnet_environment: env=testnet base=https://cdn-ind.testnet.deltaex.org
-[FAIL] arm_execution_safety: Cannot arm: AEGIS_EXEC_ARMED=1 must be set in the environment before arm() is called.
-
-Arming refused. Set AEGIS_EXEC_ARMED=1 yourself and rerun - this script will never grant that permission for you.

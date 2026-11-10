@@ -1,0 +1,24 @@
+{
+ "docs/ETH_SWING_PROCEDURE_2026_10_22.md": [
+  [
+   "(+0.2048R net). |",
+   "(+0.2048R net). |\n| D5 | 2026-10-23 | **Remove ETH ADX from the swing-structural allowlist** -- D4 proved its 1.6x1m-ATR stop never met the 15m re-anchor (dist/(1.6x1mATR) median 0.96, stops 0.31% of price, inside ETH's 15m noise band). SWING entries now take the mode default: stop = max(2xATR15m, fee floor), TP 2.5R off that stop. | `SWING_STRUCTURAL_STRATEGIES = set()` in decision/decision_engine.py | n=**75 (0.88/day)**, WR 30.7%, avgR **+0.0136 NET** (gross +0.0733), PF **0.9926**, net -0.4090 (-0.82%), fees 4.5188 / gross 4.0582 = **111.4%**, DD 35.7%, P(exp<=0)=0.5231, CI lower -0.3535, max loss streak **16**, rolling-8h max 7, avg win/loss +2.500R/-1.000R. Stops 0.61-2.68% (median **0.96%**); fee_r median **0.061** (D4: 0.190, **-65%**). Conf>=85 subset n=27 **+0.360R WR 41%** vs conf<85 n=48 -0.181R (gating on it alone would cut supply to 0.32/day -- not usable); RSI splits flipped between D4 and D5 at these n -- not actionable. | **FAIL on 5 of 6** (P<=0, PF, fee share, freq 0.88<1.0, DD) -- yet the largest single-step gain so far: net -0.164 -> +0.014R, PF 0.78 -> 0.99, fee_r -65%, supply 1.58 -> 0.88/day. **Population change confirmed; the binding constraint is now payoff, not admission**: winners still pin at exactly the 2.5R target (avg win +2.500R), capping gross at +0.073R against 0.060R of fees. Next: **D6** -- ETH mould TP_R 2.5 -> 3.5 (single variable, supply-neutral). Pre-registered: bars 1-3 pass iff post-change WR >= 27.6% (gross = WR*4.5 - 1 >= 0.24R is what makes fee share <=25% at fee_r 0.06). freq and DD are D7's problem, not TP's. |"
+  ]
+ ],
+ "strategy/eth/adx_pullback.py": [
+  [
+   "    TP_R = 2.5",
+   "    # D6 (2026-10-23): 2.5 -> 3.5. D5's 15m re-anchor fixed admission\n    # (net -0.164 -> +0.014R, fee_r 0.190 -> 0.061) but every winner\n    # still pins at the target (avg win exactly +2.500R), capping gross\n    # at +0.073R. A 3.5R target makes fee-share <=25% and PF >=1.15\n    # reachable at fee_r 0.06 iff post-change WR >= 27.6% (29% measured\n    # at 2.5R). Supply-neutral: signals unchanged, only the exit moves.\n    TP_R = 3.5"
+  ]
+ ],
+ "tests/test_adx_symbol_mould.py": [
+  [
+   "def test_eth_target_is_two_and_a_half_r_as_declared():\n    \"\"\"ETH declares TP_R 2.5; inert moulding emitted 2.0.\"\"\"\n    stop, target = _geometry(ETHADXPullback(), \"ETHUSD\")\n    assert target / stop == pytest.approx(2.5)",
+   "def test_eth_target_matches_declared_mould():\n    \"\"\"ETH declares TP_R 3.5 (D6, 2026-10-23); inert moulding emitted 2.0.\"\"\"\n    stop, target = _geometry(ETHADXPullback(), \"ETHUSD\")\n    assert target / stop == pytest.approx(3.5)"
+  ],
+  [
+   "    assert adx[0].TP_R == pytest.approx(2.5)",
+   "    assert adx[0].TP_R == pytest.approx(3.5)"
+  ]
+ ]
+}

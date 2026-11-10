@@ -1,0 +1,36 @@
+{
+ "tests/test_backtest_multislot.py": [
+  [
+   "# 2023-11-14 22:13:20 UTC. Day boundary at t//86400 = 1700006400,\n# i.e. candle index 107 on a 60-second grid.\nBASE_TIME = 1700000000",
+   "# 2023-11-14 22:13:20 UTC. Day boundaries on a 60-second grid are at\n# t//86400 changes: index 107 (1700006400) and index 1547\n# (1700092800). The engine loop starts at index 100 but only calls\n# analyze() once 60x5m and 60x15m buckets exist -- ~index 872 -- so\n# every emit index below is in the 900-1600 range.\nBASE_TIME = 1700000000"
+  ],
+  [
+   "class _EmittingAnalysis:\n    \"\"\"Valid BUY decision for candle indices in `emit_at` (0-based).\"\"\"\n\n    def __init__(self, emit_at, stop=90.0, tp=110.0):\n        self.calls = 0\n        self.emit_at = set(emit_at)",
+   "class _EmittingAnalysis:\n    \"\"\"Valid BUY decision for PHYSICAL candle indices in `emit_at`.\n\n    The physical index is recovered from the last candle of the\n    visible window (analyze() always ends at the current candle),\n    because analyze-call order does not start at candle 0 -- the\n    engine requires ~872 candles of warm-up before the first call.\n    \"\"\"\n\n    def __init__(self, emit_at, stop=90.0, tp=110.0):\n        self.emit_at = set(emit_at)"
+  ],
+  [
+   "    def analyze(self, candles_arg, **kwargs):\n        i = self.calls\n        self.calls += 1\n        emit = i in self.emit_at",
+   "    def analyze(self, candles_arg, **kwargs):\n        i = (candles_arg[-1][\"time\"] - BASE_TIME) // 60\n        emit = i in self.emit_at"
+  ],
+  [
+   "    monkeypatch.setattr(engine_module, \"MAX_OPEN_POSITIONS\", 2)\n    analysis = _EmittingAnalysis(emit_at=(0, 1, 2))\n    engine = BacktestEngine(analysis)\n    result = engine.run(\n        _candles(30),\n        balance=50.0,\n        symbol=\"ETHUSD\",\n        trade_mode=\"SWING\",\n    )\n    # Candle 0 opens slot 1, candle 1 opens slot 2, candle 2 finds\n    # both slots full -- exactly one blocked bar.",
+   "    monkeypatch.setattr(engine_module, \"MAX_OPEN_POSITIONS\", 2)\n    analysis = _EmittingAnalysis(emit_at=(905, 910, 915))\n    engine = BacktestEngine(analysis)\n    result = engine.run(\n        _candles(1000),\n        balance=50.0,\n        symbol=\"ETHUSD\",\n        trade_mode=\"SWING\",\n    )\n    # Candle 905 opens slot 1, candle 910 opens slot 2, candle 915\n    # finds both slots full -- exactly one blocked bar."
+  ],
+  [
+   "    monkeypatch.setattr(engine_module, \"MAX_OPEN_POSITIONS\", 1)\n    analysis = _EmittingAnalysis(emit_at=(0, 1, 2))\n    engine = BacktestEngine(analysis)\n    engine.run(\n        _candles(30),",
+   "    monkeypatch.setattr(engine_module, \"MAX_OPEN_POSITIONS\", 1)\n    analysis = _EmittingAnalysis(emit_at=(905, 910, 915))\n    engine = BacktestEngine(analysis)\n    engine.run(\n        _candles(1000),"
+  ],
+  [
+   "    candles = _candles(1600)\n    # Candle 1 crashes through the 90.0 stop: the candle-0 position\n    # closes at a loss, spending today's budget.\n    candles[1] = dict(candles[1], low=80.0, high=101.0, close=82.0)\n\n    # Candle 2 re-fires the same setup -- must be refused by the cap.\n    # Candle 1500 is past the day boundary (i >= 107) -- must open.\n    analysis = _EmittingAnalysis(emit_at=(0, 2, 1500))",
+   "    candles = _candles(1700)\n    # Candle 950 crashes through the 90.0 stop: the candle-905\n    # position closes at a loss, spending today's budget (day\n    # 1700006400, which the loop entered at index 107).\n    candles[950] = dict(candles[950], low=80.0, high=101.0, close=82.0)\n\n    # Candle 960 re-fires the same setup -- must be refused by the\n    # cap. Candle 1560 is past the NEXT day boundary (index 1547,\n    # t//86400 = 1700092800) -- must open.\n    analysis = _EmittingAnalysis(emit_at=(905, 960, 1560))"
+  ],
+  [
+   "    assert result[\"open_position\"][\"signal_id\"].endswith(\"1500\")",
+   "    assert result[\"open_position\"][\"signal_id\"].endswith(\n        str(BASE_TIME + 1560 * 60)\n    )"
+  ],
+  [
+   "    assert FUNNEL[\"open_refused_daily_cap\"] == 1\n    # One completed trade (the stop-out) and the next-day position is\n    # live at the end of the window.",
+   "    assert FUNNEL[\"open_refused_daily_cap\"] == 1\n    # One completed trade (the stop-out) and the next-day position is\n    # live at the end of the window. The 915 emit does not exist in\n    # this stream, so the cap refusal count is exactly the 960 bar."
+  ]
+ ]
+}

@@ -225,10 +225,12 @@ class AnalysisService:
                 symbol
             )
 
+            # can_open() is the slot-aware gate; at the default
+            # (AEGIS_MAX_OPEN_POSITIONS=1) it is exactly the legacy
+            # `current() is None` this replaced.
             if (
                 active_signal
-                and self.decision.trade_manager.current()
-                is None
+                and self.decision.trade_manager.can_open()
             ):
 
                 self.decision.trade_manager.open_trade(
@@ -634,12 +636,30 @@ class AnalysisService:
                     self._last_conviction_alert[symbol] = False
 
         # -----------------------------------------------------
-        # AUTOMATED PAPER TRADING (PAPER_SYSTEM)
+        # AUTOMATED EXECUTION DISPATCH — LIVE FIRST
         #
-        # One deterministic tick per analysis: manage the open paper
-        # position per the decision's trade-management plan, then
-        # auto-enter execution-ready decisions when paper automation is
-        # enabled. Backtests must NEVER reach this path.
+        # ORDER MATTERS, AND IT WAS WRONG (2026-11-05). The live
+        # autopilot used to run LAST, after paper and demo, on the
+        # reasoning that "a paper or demo fault can never skip it". The
+        # intent was failure isolation, but the mechanism was ordering,
+        # and ordering buys isolation by spending latency: every
+        # real-money order waited behind paper bookkeeping and a demo
+        # position read that can block for the client's full 10s
+        # timeout.
+        #
+        # The journal says exactly that: decision_to_tick_ms (decision
+        # finalised -> autopilot received it) has a 2127ms median and an
+        # 8696ms max across data/execution/demo_latency.jsonl, and 8.7s
+        # is the demo read's timeout with its overhead. That is our own
+        # queueing, not the network.
+        #
+        # So the live path is dispatched FIRST and isolation is bought
+        # with try/except per block instead of with position: every
+        # block keeps its own guard, so a live fault still cannot skip
+        # paper or demo, and a paper or demo fault still cannot skip
+        # live. Same safety, none of the queueing.
+        #
+        # Backtests must NEVER reach this path.
         # -----------------------------------------------------
 
         if not backtest:
@@ -648,8 +668,34 @@ class AnalysisService:
                 analysis, decision, trade_candidate, price
             )
 
+            # UNATTENDED LIVE AUTOPILOT (operator amendment 5b,
+            # 2026-10-29): real-money orders behind arm() + kill switch
+            # + the in-process toggle; a no-op when disabled, which is
+            # the default in every fresh session.
             try:
+                from app.services.live_autopilot_service import (
+                    live_autopilot_service,
+                )
 
+                live_autopilot_service.tick(decision_for_automation)
+            except Exception as error:
+                print("[LIVE AUTOPILOT]", error)
+
+            # Demo-account automation (Phase 12 rehearsal): real testnet
+            # orders behind ARM + DEMO toggle; no-op when disabled.
+            try:
+                from app.services.demo_trading_service import (
+                    demo_trading_service,
+                )
+
+                demo_trading_service.tick(decision_for_automation)
+            except Exception as error:
+                print("[DEMO AUTOMATION]", error)
+
+            # Automated paper trading: one deterministic tick per
+            # analysis; manages the open paper position, then
+            # auto-enters execution-ready decisions when enabled.
+            try:
                 from app.services.paper_trading_service import (
                     paper_trading_service,
                 )
@@ -657,24 +703,8 @@ class AnalysisService:
                 paper_trading_service.automation_tick(
                     decision_for_automation
                 )
-
             except Exception as error:
-
                 print("[PAPER AUTOMATION]", error)
-
-            # Demo-account automation (Phase 12 rehearsal): real testnet
-            # orders behind ARM + DEMO toggle; no-op when disabled.
-            try:
-
-                from app.services.demo_trading_service import (
-                    demo_trading_service,
-                )
-
-                demo_trading_service.tick(decision_for_automation)
-
-            except Exception as error:
-
-                print("[DEMO AUTOMATION]", error)
 
         # -----------------------------------------------------
         # LIVE TRADE LOGGING

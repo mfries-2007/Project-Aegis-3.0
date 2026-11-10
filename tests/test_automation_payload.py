@@ -133,3 +133,85 @@ def test_verdict_engine_stamps_confirmations_on_watch():
         "volume": True,
         "mtf": False,
     }
+
+
+# ---- AEGIS_MIN_ENTRY_CONFIDENCE: backtest/live admission parity ----
+# Operator-approved 2026-10-26 after step 8 stopped on the mismatch:
+# the gate every cell's quality-side gain rests on existed only in
+# backtesting/backtest_engine.py. These pin the live half of the pair
+# AND the legacy no-env behaviour (byte-identical payload when unset).
+
+def _candidate_valid():
+    candidate = _candidate()
+    candidate["valid"] = True
+    return candidate
+
+
+def test_admission_floor_refuses_below_when_env_set(monkeypatch):
+    monkeypatch.setenv("AEGIS_MIN_ENTRY_CONFIDENCE", "80")
+
+    # _decision() carries confidence 72 -- below the frozen gate of 80,
+    # above XRPUSD's Order Block floor of 50: exactly the population
+    # the backtest refused and the live pipeline used to admit.
+    payload = automation_decision(
+        _analysis(), _decision(), _candidate_valid(), 99_800.0
+    )
+
+    assert payload["valid"] is False
+    assert payload["low_confidence_refused"] is True
+    assert payload["min_entry_confidence"] == 80.0
+
+
+def test_admission_floor_passes_at_or_above(monkeypatch):
+    monkeypatch.setenv("AEGIS_MIN_ENTRY_CONFIDENCE", "80")
+    decision = _decision()
+    decision["confidence"] = 85
+
+    payload = automation_decision(
+        _analysis(), decision, _candidate_valid(), 99_800.0
+    )
+
+    assert payload["valid"] is True
+    assert payload["low_confidence_refused"] is False
+
+
+def test_admission_floor_refuses_only_valid_candidates(monkeypatch):
+    """The engine's gate is `approved AND conf < floor`; an already-
+    invalid candidate must not gain a refusal stamp it did not earn."""
+    monkeypatch.setenv("AEGIS_MIN_ENTRY_CONFIDENCE", "80")
+    candidate = _candidate()
+    candidate["valid"] = False
+
+    payload = automation_decision(
+        _analysis(), _decision(), candidate, 99_800.0
+    )
+
+    assert payload["valid"] is False
+    assert payload["low_confidence_refused"] is False
+
+
+def test_admission_floor_unset_keeps_payload_byte_identical(monkeypatch):
+    """Unset = legacy: no gate keys at all, so no consumer and no
+    exact-match test downstream sees a new field."""
+    monkeypatch.delenv("AEGIS_MIN_ENTRY_CONFIDENCE", raising=False)
+
+    payload = automation_decision(
+        _analysis(), _decision(), _candidate_valid(), 99_800.0
+    )
+
+    assert payload["valid"] is True
+    assert "low_confidence_refused" not in payload
+    assert "min_entry_confidence" not in payload
+
+
+def test_admission_floor_unparsable_is_ignored(monkeypatch):
+    """A corrupted env must degrade to no gate, never to a gate at 0
+    that would refuse everything."""
+    monkeypatch.setenv("AEGIS_MIN_ENTRY_CONFIDENCE", "not-a-number")
+
+    payload = automation_decision(
+        _analysis(), _decision(), _candidate_valid(), 99_800.0
+    )
+
+    assert payload["valid"] is True
+    assert "low_confidence_refused" not in payload

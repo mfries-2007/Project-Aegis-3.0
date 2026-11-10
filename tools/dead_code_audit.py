@@ -191,8 +191,6 @@ ALLOWED_DEAD = {
         "explanation surface written and never connected",
     "decision.reasons.build_reasons":
         "reasons builder written and never connected",
-    "decision.risk.fee_wall.round_trip_composition":
-        "reporting helper on the fee wall",
     "decision.risk.maker_entry.maker_fee_savings":
         "maker reporting helper",
     "decision.risk.regime_sizing.conditional_risk_percent":

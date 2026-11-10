@@ -1,0 +1,5 @@
+{
+  "enabled": false,
+  "at": "2026-11-09T16:46:05+00:00",
+  "note": "LIVE AUTOPILOT refused: AEGIS_EXEC_ENV is not 'live' (got None); no real order path exists."
+}

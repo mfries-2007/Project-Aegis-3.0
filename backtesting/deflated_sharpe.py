@@ -81,24 +81,33 @@ def probabilistic_sharpe(returns, benchmark=0.0):
     }
 
 
-def expected_max_sharpe(trial_sharpes):
+def expected_max_sharpe(trial_sharpes, n_trials=None):
     """Expected maximum SR across N trials from the trials' own dispersion.
 
     Bailey & Lopez de Prado: SR0 = sqrt(V[SR]) * ((1-skew)*Z + skew*Z'),
     Z = Phi^-1(1 - 1/N), Z' = Phi^-1(1 - 1/(N*e)). Falls back to plain Z
     when the trial SRs carry no usable skewness.
+
+    ``n_trials`` (2026-10-20, §4.2 line 11): the dispersion is
+    estimated from the OBSERVED trial Sharpes (a grid's cells), but
+    the deflation must be priced at the number of configurations
+    actually tried — the experiment registry's count, which is larger
+    than one grid. A value below the observed count is clamped UP to
+    it: deflating against fewer trials than were observed would
+    shrink SR0 and flatter the result.
     """
     trials = [float(s) for s in trial_sharpes or []]
-    n_trials = len(trials)
-    if n_trials < 2:
+    observed = len(trials)
+    if observed < 2:
         return None
+    n = observed if n_trials is None else max(int(n_trials), observed)
     mean, sd, skew, _ = _moments(trials)
     del mean
     if sd <= 0.0:
         return None
     nd = statistics.NormalDist()
-    z = nd.inv_cdf(1.0 - 1.0 / n_trials)
-    z2 = nd.inv_cdf(1.0 - 1.0 / (n_trials * math.e))
+    z = nd.inv_cdf(1.0 - 1.0 / n)
+    z2 = nd.inv_cdf(1.0 - 1.0 / (n * math.e))
     return math.sqrt(sd * sd) * ((1.0 - skew) * z + skew * z2)
 
 

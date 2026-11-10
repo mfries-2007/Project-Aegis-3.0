@@ -1,24 +1,24 @@
 {
-  "generated_at": "2026-10-15T11:54:29.136705+00:00",
-  "ledger_distinct_economics": 49,
+  "generated_at": "2026-10-18T08:58:22.711707+00:00",
+  "ledger_distinct_economics": 48,
   "ledger_only_economics_keys": 23,
   "ledger_path": "E:\\Project-Aegis 3.0 - Copy\\data\\trades\\completed_trades.jsonl",
   "ledger_repeat_closes": [],
-  "ledger_rows": 50,
+  "ledger_rows": 49,
   "ledger_same_economics_other_signal": [
     {
-      "entry": 1.4186,
-      "exit_price": 1.41127857,
+      "entry": 1.3066,
+      "exit_price": 1.31291786,
       "note": "same prices under different signal ids: separate decisions that landed on the same levels, not one trade journaled twice. Reported, never collapsed.",
-      "side": "BUY",
+      "side": "SELL",
       "signal_ids": [
-        "XRPUSD-BUY-735e300f6e24",
-        "XRPUSD-BUY-c5c77f452adb"
+        "XRPUSD-SELL-02c20942698b",
+        "XRPUSD-SELL-195527dfd20a"
       ],
       "symbol": "XRPUSD"
     }
   ],
-  "shared_economics_keys": 26,
+  "shared_economics_keys": 25,
   "store_ambiguous_clusters": [
     {
       "closes": [
@@ -46,79 +46,25 @@
     {
       "closes": [
         null,
-        null,
-        null,
         null
       ],
       "entry": 60000.0,
       "exit_price": 60100.0,
       "ids": [
         105,
-        106,
-        107,
         114
       ],
       "note": "opened_at is NULL, so these rows carry no identity. Same entry+exit can be one trade re-recorded or two separate trades -- ids 130/131 prove it can be two, with opened_at 8s apart and two distinct signal ids. NOT deleted; decide with the operator.",
       "pnls": [
         0.145705,
-        0.145705,
-        0.145705,
         0.029141
       ],
       "quantities": [
-        0.005,
-        0.005,
         0.005,
         0.001
       ],
       "side": "BUY",
       "symbol": "BTCUSD"
-    },
-    {
-      "closes": [
-        null,
-        null
-      ],
-      "entry": 1.4964,
-      "exit_price": 1.5179481600000002,
-      "ids": [
-        108,
-        109
-      ],
-      "note": "opened_at is NULL, so these rows carry no identity. Same entry+exit can be one trade re-recorded or two separate trades -- ids 130/131 prove it can be two, with opened_at 8s apart and two distinct signal ids. NOT deleted; decide with the operator.",
-      "pnls": [
-        731.04376639,
-        5.89136899
-      ],
-      "quantities": [
-        36978.0,
-        298.0
-      ],
-      "side": "BUY",
-      "symbol": "XRPUSD"
-    },
-    {
-      "closes": [
-        null,
-        null
-      ],
-      "entry": 121.12,
-      "exit_price": 120.538624,
-      "ids": [
-        110,
-        111
-      ],
-      "note": "opened_at is NULL, so these rows carry no identity. Same entry+exit can be one trade re-recorded or two separate trades -- ids 130/131 prove it can be two, with opened_at 8s apart and two distinct signal ids. NOT deleted; decide with the operator.",
-      "pnls": [
-        -332.29515597,
-        -2.17186376
-      ],
-      "quantities": [
-        459.0,
-        3.0
-      ],
-      "side": "BUY",
-      "symbol": "SOLUSD"
     },
     {
       "closes": [
@@ -145,7 +91,7 @@
     }
   ],
   "store_closed_rows": 72,
-  "store_distinct_economics": 64,
-  "store_only_economics_keys": 38,
-  "verdict": "review needed: 5 store cluster(s) carry no identity to check; 1 ledger group(s) share prices across signal ids"
+  "store_distinct_economics": 67,
+  "store_only_economics_keys": 42,
+  "verdict": "review needed: 3 store cluster(s) carry no identity to check; 1 ledger group(s) share prices across signal ids"
 }

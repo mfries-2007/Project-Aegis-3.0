@@ -1,0 +1,16 @@
+{
+  "strategy/adx_pullback.py": [
+    [
+      "from decision.risk.swing_geometry import stop_fraction_floor\nfrom strategy.base_strategy import BaseStrategy\n",
+      "from strategy.base_strategy import BaseStrategy\n"
+    ],
+    [
+      "# Fee-wall floor: no literal here on purpose. The ATR stop is\n# clamped UP to decision.risk.swing_geometry.stop_fraction_floor\n# (derived from the live fee tier, rounded up), because a stale\n# local literal is how the 0.0025-vs-0.00472 drift happened.\n# See the FEE-WALL FLOOR block in evaluate().\n",
+      "MIN_STOP_FRACTION = 0.0025   # fee-wall floor (same bar as Donchian)\n"
+    ],
+    [
+      "        # -----------------------------------------------------\n        # FEE-WALL FLOOR — CLAMP UP, never refuse (D1, 2026-10-22)\n        # -----------------------------------------------------\n        # Viability-by-construction, exactly as swing_geometry and\n        # scalp_geometry already do for every strategy whose geometry\n        # they own: the ATR stop is widened to the floor rather than\n        # dropped, because a refused setup is a trade the machine never\n        # takes and therefore can never measure (round-8 autopsy in\n        # decision/risk/swing_geometry: 487 of 952 swing fires died on\n        # exactly this refusal).\n        #\n        # This strategy is the ONE member of SWING_STRUCTURAL_STRATEGIES\n        # (decision_engine), so its own levels are trusted in place of\n        # the mode defaults — which left it as the only path still\n        # refusing instead of clamping. Its internal floor was also a\n        # stale 0.0025 literal against a live wall of 0.00472.\n        #\n        # The floor is derived from the fee tier (decision/risk) and\n        # rounded UP so clears_fee_wall cannot lose on float equality;\n        # TP_R scales off the clamped stop, so the reward:risk the\n        # strategy was validated at is preserved.\n        floor_fraction = stop_fraction_floor(symbol=analysis.get(\"symbol\"))\n        stop_distance = max(STOP_ATR_MULT * atr, floor_fraction * close)\n",
+      "        # -------------------------------------------------\n        # FEE WALL — same floor as the rest of the roster\n        # -------------------------------------------------\n        stop_distance = STOP_ATR_MULT * atr\n        if stop_distance < MIN_STOP_FRACTION * close:\n            return make_result(\n                self.name,\n                side=side,\n                reason=(\n                    f\"Stop {stop_distance:.4f} below the fee-wall floor \"\n                    f\"({MIN_STOP_FRACTION * close:.4f})\"\n                ),\n            )\n"
+    ]
+  ]
+}

@@ -40,6 +40,11 @@ def decision(symbol="BTCUSD", **overrides):
     return base
 
 
+def test_paper_service_uses_configured_account_fee_schedule_by_default(tmp_path):
+    service = PaperTradingService(storage_path=tmp_path / "trades.jsonl")
+    assert service.engine.fee_rate is None
+
+
 def test_auto_entry_opens_system_position_when_ready(tmp_path):
     service = make_service(tmp_path)
     automation = PaperAutomation(service)
@@ -149,6 +154,51 @@ def test_accrual_tier_requires_valid_candidate(tmp_path):
     automation = PaperAutomation(service)
     assert automation.tick(_accrual_decision(valid=False), "PAPER") is None
     assert not service.engine.positions
+
+
+def test_execution_ready_entry_is_refused_below_the_admission_floor(
+    tmp_path,
+):
+    """Parity with the engine's D11 admission gate.
+
+    MEASURED 2026-10-27 15:50:22Z: the only paper trade of XRP step 8's
+    first scored day was DOGE confidence 84 under the registered floor
+    of 85. The gate (decision/automation_payload) refuses by clearing
+    `valid`, but `execution_ready` is built before the gate runs, so the
+    entry path received execution_ready=True / valid=False and opened --
+    while backtesting counts that exact tick in
+    open_refused_low_confidence. Both forms of the refusal must stop
+    the entry: the explicit stamp, and a bare valid=False.
+    """
+    service = make_service(tmp_path)
+    automation = PaperAutomation(service)
+
+    # Form 1: the gate's own stamp.
+    stamped = decision(
+        valid=False,
+        confidence=84,
+        low_confidence_refused=True,
+        min_entry_confidence=85.0,
+    )
+    assert automation.tick(stamped, "PAPER") is None
+    assert not service.engine.positions
+
+    # Form 2: valid False with no stamp (any other reason).
+    invalid = decision(valid=False, confidence=91)
+    assert automation.tick(invalid, "PAPER") is None
+    assert not service.engine.positions
+
+    # The stamp alone refuses even if `valid` were still True.
+    stamp_only = decision(
+        valid=True, confidence=84, low_confidence_refused=True
+    )
+    assert automation.tick(stamp_only, "PAPER") is None
+    assert not service.engine.positions
+
+    # And a clean execution-ready candidate is unaffected.
+    good = automation.tick(decision(valid=True, confidence=84), "PAPER")
+    assert good is not None
+    assert "BTCUSD" in service.engine.positions
 
 
 def test_auto_entry_skips_when_position_open(tmp_path):

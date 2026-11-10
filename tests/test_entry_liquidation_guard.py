@@ -322,15 +322,22 @@ def test_the_sandbox_resolver_never_exceeds_its_policy_cap(monkeypatch):
 
 
 def _restore_sandbox(monkeypatch):
-    """Re-activate the resolver the isolation fixture disabled."""
-    import decision.execution.sandbox_leverage as sandbox
+    """Pin the resolver ON for the pipeline tests.
 
-    from execution.config import LIVE_ALLOWED
+    These tests exercise the resolve-then-veto PIPELINE, which only
+    exists while the sandbox resolver is active, so the state is pinned
+    rather than derived from the live gate. The shipped default
+    (`sandbox_active = not LIVE_ALLOWED`) flipped to OFF when the
+    operator opened the live gate on 2026-10-18 (Phases.md deviation
+    note); deriving the resolver from it would silently turn these
+    tests into veto tests, which the isolation section above already
+    covers."""
+    import decision.execution.sandbox_leverage as sandbox
 
     monkeypatch.setattr(
         sandbox,
         "sandbox_active",
-        lambda: not LIVE_ALLOWED,
+        lambda: True,
     )
 
 

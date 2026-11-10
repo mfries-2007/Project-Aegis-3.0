@@ -103,6 +103,52 @@ def run():
         print("[BOOT]", _boot_note)
     install_stop_poller(window)
 
+    # UNATTENDED LIVE AUTOPILOT BOOT (operator executive order,
+    # 2026-10-30). The toolbar toggle was deliberately in-process only
+    # ("off again on restart"), which meant the watchdog's
+    # heartbeat-stale relaunch silently paused real-money trading: it
+    # happened on 2026-10-30 10:52Z and the live layer stayed down
+    # until someone clicked the box again. AEGIS_LIVE_AUTOPILOT=1 (set
+    # by uptime_start.bat and watchdog.ps1 next to the arm vars) asks
+    # for it at boot; set_enabled() still runs every fail-closed check
+    # itself -- LIVE_ALLOWED, AEGIS_EXEC_ENV=live, armed, kill switch
+    # -- so the env can only ASK and the gates decide. The result is
+    # written where an operator can prove what the process actually
+    # did, without a console: the relaunch is windowless.
+    import os as _os
+
+    if _os.environ.get("AEGIS_LIVE_AUTOPILOT", "").strip() == "1":
+        from app.services.live_autopilot_service import (
+            live_autopilot_service,
+        )
+
+        note = live_autopilot_service.set_enabled(True)
+        try:
+            import json as _json
+            from datetime import datetime as _dt, timezone as _tz
+
+            from core.paths import DATA_DIR as _DATA_DIR
+
+            state_path = (
+                _DATA_DIR / "execution" / "live_autopilot_state.json"
+            )
+            state_path.write_text(
+                _json.dumps(
+                    {
+                        "enabled": live_autopilot_service.is_enabled(),
+                        "at": _dt.now(_tz.utc).isoformat(
+                            timespec="seconds"
+                        ),
+                        "note": note,
+                    },
+                    indent=2,
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+        except Exception as error:  # noqa: BLE001 - boot must not die
+            print("[BOOT] live autopilot state write failed:", error)
+
     # Always-on rotation scanner (docs/DATA_ACCRUAL_PLAN.md lever 2):
     # rotates symbol x trade_mode pairs through the real analysis
     # pipeline and the SAME automation tick the GUI path uses, so
@@ -176,6 +222,25 @@ def run():
     # reference can be garbage-collected and stop mid-tick.
     window._scanner_thread = _scanner_thread
     window._scanner_worker = _scanner_worker
+
+    # REAL-MONEY trailing stop + trailing take-profit (operator order,
+    # 2026-10-29: "wire them for real money then"). The live path places
+    # ONE static bracket at entry and never returns to it, so without
+    # this a real trade keeps the stop and target it opened with for its
+    # whole life while the DEMO path trails tick-by-tick. Its own daemon
+    # thread (not a QTimer): it must keep protecting an open position
+    # even when the GUI is busy, and it only ever acts on trades
+    # live_journal reports as open. ON by default; AEGIS_LIVE_TRAILING=0
+    # opts out, AEGIS_LIVE_TRAILING_SECONDS sets the cadence.
+    try:
+        from app.services.live_trailing_service import live_trailing_service
+
+        _trail_note = live_trailing_service.start()
+        print(f"[LIVE TRAILING] {_trail_note}")
+    except Exception as error:  # noqa: BLE001 - startup must not die
+        # Failing to START the watcher must be loud: a static bracket on
+        # a real position is exactly the gap this closes.
+        print(f"[LIVE TRAILING] failed to start: {error}")
 
     # Nightly learning maintenance: ingest + stats + train + evidence
     # save when the app closes, so the evidence table is always

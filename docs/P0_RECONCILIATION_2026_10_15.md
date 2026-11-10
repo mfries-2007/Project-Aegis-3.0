@@ -173,7 +173,7 @@ load-bearing for evidence collection, and `app/services/boot_health_gate.py`'s
 | 4. Kill-switch drill | **PARTIAL — file created, drill pending** | KILL_SWITCH file created 2026-10-16; GUI `Ctrl+Alt+K` drill not yet performed; §3 |
 | 5. Feed-failure guard proven | **DONE — and refuting more than five symbols live** | `tests/test_feed_health_guard.py` = **30 passed**; §5 live verdict |
 | 6. Unintended testnet exposure | **BLOCKED — operator, and unreadable from here** | §2: no credentials in this process. The "6 stale legs" figure is dated and must be re-confirmed against the venue |
-| 7. Live activation fail-closed, allowlist restricted | **DONE** | §1; `tests/test_execution_safety.py` = 28 passed incl. the three-key combinatorial test. ⚠ the third key is documented as "an operator config file" that does not exist — decision open |
+| 7. Live activation fail-closed, allowlist restricted | **DONE** | §1; `tests/test_execution_safety.py` = 28 passed incl. the three-key combinatorial test. ⚠ **Corrected 2026-10-16:** the third key is `AEGIS_EXEC_ARMED=1` (environment variable) plus an in-process `arm()` call. No config file exists anywhere in the code. The property is asserted by `tests/test_execution_safety.py::test_live_order_blocked_with_any_one_key_missing`. |
 
 ## 7. What remains, and who owns it
 

@@ -1,0 +1,20 @@
+{
+  "strategy/adx_pullback.py": [
+    [
+      "class ADXPullbackStrategy(BaseStrategy):\n\n    name = \"ADX Pullback\"\n\n    MIN_SCORE = 60",
+      "class ADXPullbackStrategy(BaseStrategy):\n\n    name = \"ADX Pullback\"\n\n    # -------------------------------------------------------------\n    # MOULDABLE SIGNAL PARAMETERS (2026-10-22, D3)\n    # -------------------------------------------------------------\n    # strategy/eth/adx_pullback.py declares 1.6x ATR / 2.5R as ETH's\n    # pre-registered tuning — and those declarations have been INERT:\n    # evaluate() read the module constants, so every symbol ran\n    # 1.25x / 2.0R. Proof in the 2026-10-22 dev export: every ADX\n    # winner is exactly +2.000000R, never 2.5.\n    #\n    # Declaring them as class attributes is what makes\n    # StrategyEngine.apply_params (config get_symbol_params) able to\n    # override them — the same pattern strategy/rsi_reversion.py and\n    # the Keltner mould already use. The defaults ARE the module\n    # constants, so BTC (which declares 1.25/2.0) is bit-identical to\n    # before; ETH moves to the geometry its own file has claimed since\n    # 2026-09-29.\n    #\n    # ADX_TREND_BAR is deliberately NOT listed: nothing reads it. The\n    # ETH file's \"25 -> 28\" comment therefore still has no effect, and\n    # wiring a real trend gate is a separate change, with its own\n    # measurement, not a side effect of this one.\n    ADX_FRESH_BAR = ADX_FRESH_BAR\n    MIN_STOP_FRACTION = MIN_STOP_FRACTION\n    STOP_ATR_MULT = STOP_ATR_MULT\n    TP_R = TP_R\n\n    MIN_SCORE = 60"
+    ],
+    [
+      "        if adx < ADX_FRESH_BAR:\n            return make_result(\n                self.name,\n                reason=f\"No trend: ADX {adx:.1f} < {ADX_FRESH_BAR}\",\n            )",
+      "        if adx < self.ADX_FRESH_BAR:\n            return make_result(\n                self.name,\n                reason=(\n                    f\"No trend: ADX {adx:.1f} < {self.ADX_FRESH_BAR}\"\n                ),\n            )"
+    ],
+    [
+      "        stop_distance = STOP_ATR_MULT * atr\n        if stop_distance < MIN_STOP_FRACTION * close:\n            return make_result(\n                self.name,\n                side=side,\n                reason=(\n                    f\"Stop {stop_distance:.4f} below the fee-wall floor \"\n                    f\"({MIN_STOP_FRACTION * close:.4f})\"\n                ),\n            )",
+      "        stop_distance = self.STOP_ATR_MULT * atr\n        if stop_distance < self.MIN_STOP_FRACTION * close:\n            return make_result(\n                self.name,\n                side=side,\n                reason=(\n                    f\"Stop {stop_distance:.4f} below the fee-wall floor \"\n                    f\"({self.MIN_STOP_FRACTION * close:.4f})\"\n                ),\n            )"
+    ],
+    [
+      "        if side == \"BUY\":\n            structural_sl = close - stop_distance\n            structural_tp = close + TP_R * stop_distance\n        else:\n            structural_sl = close + stop_distance\n            structural_tp = close - TP_R * stop_distance",
+      "        if side == \"BUY\":\n            structural_sl = close - stop_distance\n            structural_tp = close + self.TP_R * stop_distance\n        else:\n            structural_sl = close + stop_distance\n            structural_tp = close - self.TP_R * stop_distance"
+    ]
+  ]
+}

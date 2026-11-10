@@ -3,6 +3,7 @@ from config.instruments import TAKER_FEE_WITH_GST
 from decision.risk.fee_wall import (
     FEE_TO_RISK_MAX,
     clears_fee_wall,
+    fee_covered_stop_price,
     fee_share_of_risk,
 )
 
@@ -38,3 +39,29 @@ def test_wide_stops_clear_tight_stops_do_not():
 
 def test_zero_distance_refused():
     assert clears_fee_wall(64000.0, 0.0) is False
+
+
+def test_fee_covered_stop_prices_cover_both_legs_and_round_favorably():
+    entry = 1.5234
+    entry_rate = exit_rate = 0.00059
+    long_stop = fee_covered_stop_price(
+        entry, "BUY", entry_rate, exit_rate, symbol="XRPUSD"
+    )
+    short_stop = fee_covered_stop_price(
+        entry, "SELL", entry_rate, exit_rate, symbol="XRPUSD"
+    )
+
+    assert abs(long_stop / 0.0001 - round(long_stop / 0.0001)) < 1e-9
+    assert (long_stop - entry) >= (
+        entry * entry_rate + long_stop * exit_rate
+    )
+    assert (long_stop - 0.0001 - entry) < (
+        entry * entry_rate + (long_stop - 0.0001) * exit_rate
+    )
+    assert abs(short_stop / 0.0001 - round(short_stop / 0.0001)) < 1e-9
+    assert (entry - short_stop) >= (
+        entry * entry_rate + short_stop * exit_rate
+    )
+    assert (entry - (short_stop + 0.0001)) < (
+        entry * entry_rate + (short_stop + 0.0001) * exit_rate
+    )

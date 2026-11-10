@@ -1,0 +1,28 @@
+{
+ "backtesting/backtest_engine.py": [
+  [
+   "MIN_ENTRY_CONFIDENCE = _env_float(\"AEGIS_MIN_ENTRY_CONFIDENCE\", 0.0)",
+   "MIN_ENTRY_CONFIDENCE = _env_float(\"AEGIS_MIN_ENTRY_CONFIDENCE\", 0.0)\n\n# D14 passive-order exit leg (2026-10-24). A TAKE PROFIT is a\n# resting limit -- the live bracket's nested take_profit leg is a\n# limit order (execution/order_manager.py, POST /v2/orders/bracket)\n# -- so it fills as MAKER; a STOP LOSS crosses the book and stays\n# taker regardless of this setting. \"taker\" (default) = the legacy\n# stamped-exit_fill behaviour for every run that has not exported\n# it. PARTIAL TARGET exits also stay taker: only the plain target\n# limit is credited, deliberately.\nTP_EXIT_LEG = os.environ.get(\"AEGIS_TP_EXIT_LEG\", \"taker\").strip().lower()"
+  ],
+  [
+   "        exit_fee = self._fee(\n            position[\"symbol\"],\n            exit_price,\n            quantity,\n            position.get(\"exit_fill\", TAKER),\n            leg=LEG_EXIT,\n        )",
+   "        # D14: when AEGIS_TP_EXIT_LEG=maker, a TAKE PROFIT exit is\n        # priced as the resting limit it is; a STOP LOSS keeps the\n        # stamped (taker) fill because it genuinely crosses. See\n        # TP_EXIT_LEG at module top -- env-gated, default legacy.\n        exit_fill = position.get(\"exit_fill\", TAKER)\n        if (\n            TP_EXIT_LEG == \"maker\"\n            and \"TAKE PROFIT\" in str(\n                exit_data.get(\"reason\", \"\")\n            ).upper()\n        ):\n            exit_fill = MAKER\n        exit_fee = self._fee(\n            position[\"symbol\"],\n            exit_price,\n            quantity,\n            exit_fill,\n            leg=LEG_EXIT,\n        )"
+  ]
+ ],
+ "tools/eth_dev_harness.py": [
+  [
+   "os.environ.setdefault(\"AEGIS_MAX_RISK_PER_TRADE\", \"0.004\")",
+   "os.environ.setdefault(\"AEGIS_MAX_RISK_PER_TRADE\", \"0.004\")\n\n# D14 pre-registered execution model (2026-10-24): every order except\n# the stop is passive. Entries rest at the signal's own level (p=1.0\n# is the repo's registered rest-candidate assumption -- the live\n# maker-aware fee wall already credits maker rates to candidates that\n# would rest; tools/maker_floor_ab.py derives its 0.330% maker floor\n# from it), and TAKE PROFIT exits are resting limits (the live\n# bracket's TP leg). decision/maker_trial.py must measure real fill\n# rates before go-live; a miss means STOP, not size up.\nos.environ.setdefault(\"AEGIS_BACKTEST_ENTRY_LEG\", \"rest\")\nos.environ.setdefault(\"AEGIS_MAKER_FILL_PROBABILITY\", \"1.0\")\nos.environ.setdefault(\"AEGIS_TP_EXIT_LEG\", \"maker\")"
+  ],
+  [
+   "    print(f\"risk cap    : {os.environ.get('AEGIS_MAX_RISK_PER_TRADE', 'off')}  (D13 per-trade hard cap)\")",
+   "    print(f\"risk cap    : {os.environ.get('AEGIS_MAX_RISK_PER_TRADE', 'off')}  (D13 per-trade hard cap)\")\n    print(f\"exec model  : entry={os.environ.get('AEGIS_BACKTEST_ENTRY_LEG', 'taker')} \"\n          f\"p={os.environ.get('AEGIS_MAKER_FILL_PROBABILITY', '-')} \"\n          f\"tp-exit={os.environ.get('AEGIS_TP_EXIT_LEG', 'taker')}  (D14 passive orders)\")"
+  ]
+ ],
+ "docs/ETH_SWING_PROCEDURE_2026_10_22.md": [
+  [
+   "| D13 setup | 2026-10-24 |",
+   "| D13 result | 2026-10-24 | **Risk-cap prediction CONFIRMED -- 5 of 6 bars PASS.** DD 18.5% (pred 15.9 +/-2pp: landed at the upper edge, the named lot-granularity drift diagnosed it; PASS vs 20% bar), net +0.2609R EXACTLY invariant (PASS), grossR +0.3594 identical trade set (n=96, WR 30.2%), freq 1.12/day invariant PASS, PF 1.2319 (invariance BROKE slightly: 1.27 -> 1.23 because whole-lot rounding at 0.4% risk inflated notional/risk unevenly -- still PASS), P(exp<=0) 0.1995 (broke from 0.155 to the razor edge -- PASS but thin), fee share 31.2% (invariant FAIL as pre-registered), net PnL +7.94%. | data/reports/eth_dev_D13_2026_10_24.log |\n| D14 setup | 2026-10-24 | **Hypothesis: every order this strategy places EXCEPT the stop is passive, and the cost model was pricing the passive ones as taker.** Two facets, ONE hypothesis about fill semantics: (a) entries rest at the signal's own level -- p=1.0 is the repo's REGISTERED rest-candidate assumption (the live maker-aware fee wall already credits maker rates to rest candidates: tools/maker_floor_ab.py derives the 0.330% maker floor from exactly that, vs the 0.472% taker floor), not a value chosen for this bar; (b) TAKE PROFIT exits are resting limits (live bracket: POST /v2/orders/bracket nests a limit take_profit) while STOP LOSS exits cross the book and STAY taker (verified maker exit-leg rate 0.000236 exists in config/instruments.py). | backtesting/backtest_engine.py: TP_EXIT_LEG module constant (env AEGIS_TP_EXIT_LEG, default taker = legacy) + exit-fee branch on reason==TAKE PROFIT; harness setdefaults for entry rest p=1.0 + tp maker. **PARTIAL TARGET exits deliberately stay taker.** | **D14 pre-registered prediction** (exact fee arithmetic on D13's sums: entry taker-basis 1.1884, TP-exit 0.3446, SL-exit 0.8520, gross 5.9204): fees -> 1.1884x1.0 + 0.3446x0.4 + 0.8520 = 1.4652 -> **fee share 24.7% (band 23.7-25.7 with drift -- PASS is THIN and explicitly at risk)**; same trades (fill hash never gates a trade) -> freq/n HOLD, net expectancy ~+0.27R PASS, PF ~1.24 PASS, P(exp<=0) ~0.19 PASS, DD ~18.5% HOLD PASS. **If fee share lands >25% the remaining gap is structural, not configurational: the two fee definitions diverge (this bar = fees/gross_move; decision/risk/fee_wall.py FEE_TO_RISK_MAX = fees/risk), and the operator gets BOTH numbers for a documented decision -- no further p-fitting, p is already at its bound.** |"
+  ]
+ ]
+}

@@ -1,0 +1,1 @@
+{"status": "failed", "symbol": "XRPUSD", "mode": "SWING", "pid": 15760, "analyzed": 783, "total": 4221, "percent": 18.6, "trades": 0, "balance": null, "eta_seconds": 1.3, "elapsed_seconds": 0.3, "updated_at": "2026-11-03T11:52:15", "seq": 5, "error": "cannot access local variable 'upper' where it is not associated with a value"}

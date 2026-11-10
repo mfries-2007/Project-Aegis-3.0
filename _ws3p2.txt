@@ -1,9 +1,0 @@
-BTCUSD: total=1 open=0
-ETHUSD: total=1 open=1
-{'size': 1, 'entry_price': '2672.250000000000000000'}
-SOLUSD: total=1 open=0
-DOGEUSD: total=1 open=0
-XRPUSD: total=1 open=1
-{'size': 1, 'entry_price': '1.40900000'}
-PAXGUSD: total=1 open=1
-{'size': 1, 'entry_price': '4144.330000000000000000'}

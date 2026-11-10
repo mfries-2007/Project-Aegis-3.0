@@ -23,6 +23,19 @@
 
 $ErrorActionPreference = 'SilentlyContinue'
 $root = 'E:\Project-Aegis 3.0 - Copy'
+
+# 2026-11-01 fix (live-down incident): this script launched
+# `.venv\Scripts\pythonw.exe main.py`, but there is NO root main.py in
+# this tree (app/main.py only). pythonw has no console, so it exited
+# instantly and wrote nothing -- the watchdog logged "relaunched" every
+# 5 minutes for over a day while the app stayed DOWN and no live trade
+# could be scanned. Entry point is now `-m app.main` (same as
+# uptime_start.bat), stderr is captured so a future failure is visible,
+# and the kill/survivor filters match BOTH spellings: the `-m app.main`
+# command line contains "app.main" but not "main.py", so the old filter
+# would have missed every instance and started duplicates.
+$appMatch = 'main.py*', '*app.main*', '*app\main.py*'
+$launchLog = Join-Path $root 'backtest_output\watchdog_launch.log'
 $hb   = Join-Path $root 'data\execution\app_heartbeat.json'
 $log  = Join-Path $root 'backtest_output\watchdog.log'
 
@@ -53,23 +66,62 @@ if (-not $fresh) {
     # it first so the relaunch cannot double-run the app. The app runs
     # as python.exe; pythonw.exe is included for the hidden relaunches.
     Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='pythonw.exe'" |
-        Where-Object { $_.CommandLine -like '*main.py*' } |
+        Where-Object { $cl = $_.CommandLine; $cl -and ($appMatch | Where-Object { $cl -like $_ }) } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 
     # Refuse to double-start: if a main.py process survived the kill
     # (or a fresh one raced us), log and wait for the next firing.
     $survivor = Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='pythonw.exe'" |
-        Where-Object { $_.CommandLine -like '*main.py*' }
+        Where-Object { $cl = $_.CommandLine; $cl -and ($appMatch | Where-Object { $cl -like $_ }) }
     if ($survivor) {
         Add-Content -Path $log -Value ("{0} skip relaunch - app process {1} still alive" -f (Get-Date -Format s), ($survivor.ProcessId -join ','))
     }
     else {
         $env:AEGIS_AUTOSTART   = '1'
         $env:AEGIS_EXEC_ARMED  = '1'
+        # Unattended real-money autopilot (operator executive order
+        # 2026-10-30): a heartbeat-stale relaunch must not silently
+        # pause live trading. application.py only ASKS; set_enabled()
+        # still refuses unless every fail-closed check holds.
+        $env:AEGIS_LIVE_AUTOPILOT = '1'
         $env:AEGIS_MAKER_ENTRY = '1'
         $env:AEGIS_ALWAYS_ON   = '1'
+        # XRP SWING frozen D8 config — procedure step 8 paper-trade
+        # (registered docs/XRP_SWING_PROCEDURE_2026_10_25.md STEP 8,
+        # 2026-10-26, operator-approved launch path). Every relaunch
+        # must carry it, or the paper ledger would silently switch
+        # configs mid-accrual.
+        $env:AEGIS_MIN_ENTRY_CONFIDENCE   = '80'
+        $env:AEGIS_MAX_RISK_PER_TRADE     = '0.005'
+        $env:AEGIS_BACKTEST_ENTRY_LEG     = 'rest'
+        $env:AEGIS_MAKER_FILL_PROBABILITY = '1.0'
+        $env:AEGIS_TP_EXIT_LEG            = 'maker'
+        $env:AEGIS_SL_EXIT_LEG            = 'maker'
+        $env:AEGIS_SESSION_ALLOWLIST      = 'LONDON,LONDON_NEWYORK,NEWYORK,AFTER_HOURS'
+        # THREE SYMBOLS SIDE BY SIDE (operator order 2026-10-27): the
+        # globals above stay byte-identical to the XRP D8 frozen config;
+        # each cell's OWN registered config rides on a per-symbol
+        # override (config/symbol_env.py -- AEGIS_X_<SYMBOL> wins).
+        $env:AEGIS_FOCUS_SYMBOLS                = 'XRPUSD,DOGEUSD,ETHUSD'
+        $env:AEGIS_ROTATION_MODE                = 'SWING'
+        # ETH D15 frozen (docs/ETH_SWING_PROCEDURE_2026_10_22.md)
+        $env:AEGIS_SESSION_ALLOWLIST_ETHUSD     = 'LONDON,LONDON_NEWYORK,ASIA'
+        $env:AEGIS_MAX_RISK_PER_TRADE_ETHUSD    = '0.004'
+        # DOGE D8 frozen (docs/DOGE_SWING_PROCEDURE_2026_10_24.md):
+        # conf 85, all five sessions (= no gate), cap 0 (= legacy)
+        $env:AEGIS_MIN_ENTRY_CONFIDENCE_DOGEUSD = '85'
+        $env:AEGIS_SESSION_ALLOWLIST_DOGEUSD    = 'ASIA,LONDON,LONDON_NEWYORK,NEWYORK,AFTER_HOURS'
+        $env:AEGIS_MAX_RISK_PER_TRADE_DOGEUSD   = '0'
+        # Max-leverage-per-symbol mode: venue caps ETH 200x / DOGE 100x /
+        # XRP 100x (guides + live endpoint, 2026-10-27); the liquidation
+        # ceiling clamp still bounds leverage by stop geometry.
+        $env:AEGIS_LEVERAGE_AT_MAX               = '1'
+        # -m app.main, never `main.py` (see the 2026-11-01 note above).
+        # Redirect both streams: pythonw is console-less, so without this
+        # an import failure is invisible and the loop is silent again.
         Start-Process -FilePath (Join-Path $root '.venv\Scripts\pythonw.exe') `
-                      -ArgumentList 'main.py' -WindowStyle Hidden
-        Add-Content -Path $log -Value ("{0} relaunched (heartbeat stale)" -f (Get-Date -Format s))
+                      -ArgumentList '-m','app.main' -WindowStyle Hidden `
+                      -RedirectStandardError $launchLog -RedirectStandardOutput ($launchLog + '.out')
+        Add-Content -Path $log -Value ("{0} relaunched (heartbeat stale) -> -m app.main" -f (Get-Date -Format s))
     }
 }

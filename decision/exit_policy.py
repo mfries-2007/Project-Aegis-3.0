@@ -53,6 +53,11 @@ from __future__ import annotations
 
 import os
 
+from decision.risk.fee_wall import (
+    fee_covered_stop_price,
+    round_trip_composition,
+)
+
 # Exit models.
 BINARY = "binary"
 MANAGED = "managed"
@@ -428,6 +433,7 @@ class ExitPolicy:
         atr=None,
         current_stop=None,
         partials_taken=0,
+        symbol=None,
     ):
         """Decide what happens to a position on this candle.
 
@@ -569,6 +575,8 @@ class ExitPolicy:
                 current_stop,
                 atr,
                 initial_risk,
+                symbol,
+                take_profit,
             )
 
         if target_hit:
@@ -594,6 +602,8 @@ class ExitPolicy:
                 current_stop,
                 atr,
                 initial_risk,
+                symbol,
+                take_profit,
             )
         return verdict
 
@@ -631,7 +641,8 @@ class ExitPolicy:
         return None
 
     def _with_stop_update(
-        self, verdict, side, entry, close, current_stop, atr, initial_risk
+        self, verdict, side, entry, close, current_stop, atr, initial_risk,
+        symbol, take_profit,
     ):
         """Attach a MANAGED stop improvement, never a worsening."""
         new_stop = self.managed_stop(
@@ -641,27 +652,27 @@ class ExitPolicy:
             current_stop=current_stop,
             atr=atr,
             initial_risk=initial_risk,
+            symbol=symbol,
+            take_profit=take_profit,
         )
         if new_stop is not None and _improves(side, new_stop, current_stop):
             verdict["new_stop"] = new_stop
             verdict["stop_reason"] = self.stop_reason_code(
-                side, entry, new_stop
+                side, entry, new_stop, symbol
             )
         return verdict
 
     def managed_stop(
         self, *, side, entry, close, current_stop, atr=None,
-        initial_risk=None,
+        initial_risk=None, symbol=None, take_profit=None,
     ):
         """The stop a MANAGED position would carry right now.
 
         Two rules, applied in order, both strictly one-way:
 
-        - BREAK-EVEN at +1R: once the trade has covered its INITIAL
-          risk, the stop cannot go below entry. This is the rule that
-          converts a win into a scratch instead of a loss — the fee
-          wall means a scratch is a small loss, not free, and that is
-          priced in where it is applied, not here.
+        - FEE-COVERED STOP at +1R: once the trade has covered its
+          INITIAL risk, the stop moves to the first tick that covers
+          entry and exit fees. Slippage and funding are not included.
         - TRAILING at ``trail_atr_mult`` x ATR behind the close.
 
         ``initial_risk`` is the entry-to-original-stop DISTANCE in
@@ -713,7 +724,20 @@ class ExitPolicy:
             else close <= breakeven_level
         )
         if reached:
-            candidate = entry
+            entry_rate, exit_rate = round_trip_composition(symbol)
+            fee_stop = fee_covered_stop_price(
+                entry, side, entry_rate, exit_rate, symbol=symbol
+            )
+            inside_target = (
+                take_profit is None
+                or (
+                    fee_stop < float(take_profit)
+                    if side == "BUY"
+                    else fee_stop > float(take_profit)
+                )
+            )
+            if inside_target:
+                candidate = fee_stop
 
         # Trail: geometry-anchored when an R multiplier is configured
         # AND the caller passed the position's initial risk — the trail
@@ -758,9 +782,13 @@ class ExitPolicy:
             return None
         return candidate
 
-    def stop_reason_code(self, side, entry, new_stop):
+    def stop_reason_code(self, side, entry, new_stop, symbol=None):
         """Which managed rule produced a stop level."""
-        if abs(float(new_stop) - float(entry)) < 1e-12:
+        entry_rate, exit_rate = round_trip_composition(symbol)
+        fee_stop = fee_covered_stop_price(
+            entry, side, entry_rate, exit_rate, symbol=symbol
+        )
+        if abs(float(new_stop) - fee_stop) < 1e-12:
             return "break_even"
         return "trailing"
 

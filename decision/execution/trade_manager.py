@@ -25,7 +25,14 @@ class TradeManager:
 
         self.trade_db = TradeDatabase()
 
-        self.active_trade = None
+        # Multi-slot positions (2026-10-23, ETH swing procedure D9
+        # follow-through). `_slots` holds up to _max_slots() concurrent
+        # trades; the PRIMARY slot (slots[0]) is what `active_trade`
+        # returns, so every existing single-position caller keeps its
+        # contract. The default (AEGIS_MAX_OPEN_POSITIONS unset -> 1)
+        # is the live behaviour of today, unchanged: one trade stored,
+        # later opens returned unstamped and not stored.
+        self._slots = []
 
         # Post-stop re-entry cooldown, per symbol. Today's XRP
         # session was one stopped Order-Block signal re-firing every
@@ -57,6 +64,47 @@ class TradeManager:
             return int(raw)
         except ValueError:
             return 900
+
+    @property
+    def active_trade(self):
+        """Primary slot -- what every existing caller sees. None when
+        no position is open (the legacy contract)."""
+        return self._slots[0] if self._slots else None
+
+    @active_trade.setter
+    def active_trade(self, value):
+        # Kept assignable because external code resets it directly
+        # (backtesting.backtest_engine.run() clears live state at
+        # start). None clears EVERY slot; a trade replaces the
+        # primary slot only.
+        if value is None:
+            self._slots = []
+        elif self._slots:
+            self._slots[0] = value
+        else:
+            self._slots = [value]
+
+    @staticmethod
+    def _max_slots():
+        """Concurrent live position slots; default 1 = live unchanged.
+
+        D9 measured the single-slot ceiling as the cause of the ETH
+        swing frequency shortfall; the backtest engine mirrors this
+        exact knob (AEGIS_MAX_OPEN_POSITIONS). The operator opts in
+        per run via env -- invalid values fall back to 1, the same
+        policy as _cooldown_seconds.
+        """
+        raw = os.environ.get("AEGIS_MAX_OPEN_POSITIONS", "").strip()
+        try:
+            value = int(raw) if raw else 1
+        except ValueError:
+            return 1
+        return max(1, value)
+
+    def can_open(self):
+        """True when a position slot is free. At the default (1 slot)
+        this is exactly the legacy `current() is None`."""
+        return len(self._slots) < self._max_slots()
 
     def _ensure_cooldowns_recovered(self):
         """One-shot lazy rebuild of the cooldown window."""
@@ -140,7 +188,7 @@ class TradeManager:
                 )
                 return None
 
-        if self.active_trade is None:
+        if len(self._slots) < self._max_slots():
 
             trade["state"] = "OPEN"
 
@@ -161,7 +209,7 @@ class TradeManager:
 
                 trade["opened_at"] = iso_local_now()
 
-            self.active_trade = trade
+            self._slots.append(trade)
 
             # A2 lifecycle write: INSERT once and stamp the database id,
             # so later mutations UPDATE this row instead of inserting
@@ -192,11 +240,16 @@ class TradeManager:
 
     ):
 
-        if self.active_trade is None:
+        if not self._slots:
 
             return None
 
-        trade = self.active_trade
+        # Closes the PRIMARY slot and promotes the next one, so the
+        # one-position callers keep working with multi-slot on.
+        return self._close_slot(0, exit_price, reason)
+
+    def _close_slot(self, index, exit_price, reason):
+        trade = self._slots[index]
 
         trade["exit"] = exit_price
 
@@ -238,7 +291,7 @@ class TradeManager:
                     closed + self._cooldown_seconds()
                 )
 
-        self.active_trade = None
+        self._slots.pop(index)
 
         # A2 lifecycle write: UPDATE the row opened by save_open().
         self.trade_db.update_trade(trade.get("id"), trade)
@@ -417,7 +470,7 @@ class TradeManager:
 
     ):
 
-        if self.active_trade is None:
+        if not self._slots:
 
             return {
 
@@ -427,7 +480,16 @@ class TradeManager:
 
             }
 
-        trade = self.active_trade
+        # Later slots are managed FIRST (mirrors the backtest engine's
+        # per-candle exit loop, back to front so a pop never shifts an
+        # index still to be visited). The returned status dict stays
+        # the PRIMARY slot's contract -- callers consume it unchanged.
+        for _idx in range(len(self._slots) - 1, 0, -1):
+            _hit = self._slot_exit(self._slots[_idx], current_price)
+            if _hit:
+                self._close_slot(_idx, _hit[0], _hit[1])
+
+        trade = self._slots[0]
 
         side = trade["side"]
 
@@ -528,3 +590,23 @@ class TradeManager:
             "trade": trade,
 
         }
+
+    @staticmethod
+    def _slot_exit(trade, current_price):
+        """(exit_price, reason) when the trade's SL/TP is hit, else
+        None. The single source of the SL/TP comparison, shared by
+        the primary branch of manage() and the later-slot loop."""
+        side = trade["side"]
+        sl = trade["stop_loss"]
+        tp = trade["take_profit"]
+        if side == "BUY":
+            if current_price <= sl:
+                return (sl, "STOP LOSS")
+            if current_price >= tp:
+                return (tp, "TAKE PROFIT")
+            return None
+        if current_price >= sl:
+            return (sl, "STOP LOSS")
+        if current_price <= tp:
+            return (tp, "TAKE PROFIT")
+        return None

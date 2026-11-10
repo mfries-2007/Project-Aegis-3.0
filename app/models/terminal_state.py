@@ -17,6 +17,7 @@ class TerminalState:
     history: list
 
     execution_mode: str = "ANALYSIS"
+    trade_mode: str = "SCALP"
     paper_account: object | None = None
     paper_report: dict | None = None
     strategy_research: dict | None = None

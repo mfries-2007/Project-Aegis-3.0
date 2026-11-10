@@ -23,6 +23,7 @@ import time
 import traceback
 
 from app.services.analysis_service import AnalysisService
+from config import analysis_timeframe
 from config.strategy_config import get_min_confidence
 from core.paths import DATA_DIR as _DATA_DIR
 from strategy.registry import base_strategy_name
@@ -173,7 +174,10 @@ _BACKOFF_MAX = 600.0  # 30s * 2^n capped: 30,60,120,240,480,600,600...
 # Analysis refuses data older than this: during an outage the candle
 # service can return its last cached window, and deciding on stale
 # prices would book phantom rows against prices that no longer exist.
-_DATA_MAX_AGE = 180.0
+# The staleness budget now follows the analysis resolution
+# (config/analysis_timeframe.py). This is what it reduces to at 1m, kept
+# as a named value because tools/live_trade.py mirrors it.
+_DATA_MAX_AGE = analysis_timeframe.max_age_seconds("1m")
 # Per-pair bar dedupe: the last analyzed 1m bar time per
 # (symbol, mode). Replaces the wall-clock bar-close gate — see the
 # comment at the fetch site in scan_once for why wall-clock gating
@@ -223,11 +227,21 @@ def _pairs():
         # one on SCALP and one on SWING. The parity seed alternates
         # the assignment across process restarts so neither symbol is
         # permanently stuck with one mode.
-        parity = int(now // 86400) % 2
-        _pairs_cache = [
-            (s, ROTATION_MODES[(OPPOSITE_MODES.get(s.upper(), i) + parity) % 2])
-            for i, s in enumerate(active)
-        ]
+        # MODE PIN (operator order 2026-10-27 -- all three frozen
+        # cells side by side). Every focused cell is a SWING cell; the
+        # daily parity below would flip each symbol to SCALP every other
+        # day, scoring a frozen SWING config through the engine's SCALP
+        # branch. AEGIS_ROTATION_MODE pins every pair to that mode;
+        # unset or unknown = the parity behaviour, byte for byte.
+        _pin = (os.environ.get("AEGIS_ROTATION_MODE") or "").strip().upper()
+        if _pin in ROTATION_MODES:
+            _pairs_cache = [(s, _pin) for s in active]
+        else:
+            parity = int(now // 86400) % 2
+            _pairs_cache = [
+                (s, ROTATION_MODES[(OPPOSITE_MODES.get(s.upper(), i) + parity) % 2])
+                for i, s in enumerate(active)
+            ]
         _pairs_cache_at = now
     return _pairs_cache
 
@@ -444,16 +458,28 @@ def _scan_once_inner(services=None):
         )
 
         end = int(time.time())
-        start = end - 1000 * 60
-        candles_1m = terminal.market.candles.history(symbol, "1m", start, end)
+        # ANALYSIS RESOLUTION (2026-11-04). This was hardcoded to 1m, which
+        # is a strategy decision made by accident: XRPUSD SWING measures
+        # 61.36% and -$0.96 net over 20 days on 1m bars, 86.67% and +$0.30
+        # on 15m. The bar the analysis runs on is now a per-symbol/mode
+        # setting (config/analysis_timeframe.py), and both the window and
+        # the staleness budget are derived from it rather than assumed.
+        timeframe = analysis_timeframe.resolve(symbol, mode)
+        start = end - analysis_timeframe.window_minutes(timeframe) * 60
+        candles_1m = terminal.market.candles.history(
+            symbol, timeframe, start, end
+        )
         if not candles_1m:
             return {"symbol": symbol, "mode": mode, "skipped": "no_candles"}
         # Stale-data rejection (network-health guard): mid-outage the
         # candle cache can serve the pre-outage window; analyzing it
         # would book decisions against prices minutes dead. The newest
-        # bar must be younger than _DATA_MAX_AGE.
+        # bar must be younger than the resolution's staleness budget.
         newest_bar_age = end - int(candles_1m[-1].get("time") or 0)
-        if newest_bar_age > _DATA_MAX_AGE:
+        # Three bars, not 180 seconds: three completed 15m bars is 45
+        # minutes of legitimate age, and a fixed 180s budget would reject
+        # every 15m (and coarser) series as stale.
+        if newest_bar_age > analysis_timeframe.max_age_seconds(timeframe):
             return {
                 "symbol": symbol,
                 "mode": mode,
@@ -479,21 +505,21 @@ def _scan_once_inner(services=None):
                 "mode": mode,
                 "skipped": "bar_seen",
             }
-        candles_5m = terminal.market.candles.history(symbol, "5m", start, end)
-        candles_15m = terminal.market.candles.history(
-            symbol, "15m", start, end
-        )
-        if not (candles_5m and candles_15m):
-            return {"symbol": symbol, "mode": mode, "skipped": "no_candles"}
-
-        higher = {
-            "5m": _analysis.timeframe_summary(
-                candles_5m, "5m", symbol
-            ),
-            "15m": _analysis.timeframe_summary(
-                candles_15m, "15m", symbol
-            ),
-        }
+        # Confirmation context follows the analysis bar: 1m confirms on
+        # 5m/15m, 15m confirms on 1h/4h. Missing context is not fatal --
+        # the decision engines treat an absent higher timeframe as no
+        # evidence, and refusing the whole pair would silently delete the
+        # book whenever one coarser series happens to be unbackfilled.
+        higher = {}
+        for higher_tf in analysis_timeframe.higher_timeframes_for(timeframe):
+            rows = terminal.market.candles.history(
+                symbol, higher_tf, start, end
+            )
+            higher[higher_tf] = (
+                _analysis.timeframe_summary(rows, higher_tf, symbol)
+                if rows
+                else None
+            )
         price = terminal.ticker.price(symbol)
         portfolio = terminal.portfolio.build()
         positions = terminal.positions.build()
@@ -534,7 +560,7 @@ def _scan_once_inner(services=None):
             # The decision engines want THIS symbol's position (one
             # dict or None), not the cross-symbol panel list.
             position=terminal.positions.for_symbol(positions, symbol),
-            timeframe="1m",
+            timeframe=timeframe,
             symbol=symbol,
             higher_timeframes=higher,
             trade_mode=mode,
@@ -601,6 +627,17 @@ def _scan_once_inner(services=None):
             floor = _candidate_floor(symbol, payload.get("strategy"))
             if conf < floor:
                 blockers.append(f"conf<{floor}")
+            # Global admission gate (decision.automation_payload, the
+            # backtest engine's own D11 gate mirrored onto this seam):
+            # a candidate can clear its STRATEGY floor and still be
+            # refused below AEGIS_MIN_ENTRY_CONFIDENCE. Without this
+            # marker the row reads only not_valid and the ledger
+            # cannot say which of the two refused it.
+            if payload.get("low_confidence_refused"):
+                blockers.append(
+                    "admission<"
+                    f"{int(payload.get('min_entry_confidence') or 0)}"
+                )
             if not payload.get("valid"):
                 blockers.append("not_valid")
             if not stamp.get("trigger"):

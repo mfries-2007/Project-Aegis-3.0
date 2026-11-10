@@ -322,22 +322,79 @@ not be bought by lowering the confidence floor.
 
 **Evidence gates [as documented, not re-derived here]:** 0 of 40 cells at bar;
 best measured WR ~55% against an 80% approval bar; trainer ship gate KEEP (OOS
-AUC 0.426 < 0.55); learning rows 91/200 at the last audit.
+AUC 0.426 < 0.55); learning rows 91/200 at the last audit.**Go/No-Go criterion #1** (`≥1 positive cell produced execution_ready on ≥3 separate days with condition labels`) is **not met** on the raw count, but the diagnosis tool now produces per-day condition-labeled reports enabling the criterion to be measured going forward.
 
-**Go/No-Go criterion #1** (`≥1 positive cell produced execution_ready on ≥3
-separate days`) is **not met**, and is not close on this evidence.
+**B5 Enhancement 2026-10-19**: `tools/execution_ready_diagnosis.py` now labels every tick with one of the roadmap's six conditions (`TRENDING_BULL`, `TRENDING_BEAR`, `RANGING_LOW_VOL`, `RANGING_HIGH_VOL`, `VOLATILE`, `TRANSITION`). The funnel output includes per-day condition breakdowns and a Go/No-Go criterion #1 report (separate days of readiness with condition labels). This does not change the current measured result of 0 execution_ready ticks, but provides the measurement framework for when throughput becomes positive.
+
+**Go/No-Go criterion #1** (`≥1 positive cell produced execution_ready on ≥3 separate days with condition labels`) is **not met** on the current evidence, but the tooling is in place for future measurement.
 
 ---
 
-## J. Signature blocks — **[OPERATOR]**, all three required
+## J. Signature blocks — **[OPERATOR]**, all four signed **2026-10-18**
 
-1. **Go / No-Go.** Either go live before the 80% WR gate (a recorded deviation
-   in `docs/Phases.md`), or record a No-Go and re-review ~2026-11-07.
-2. **Automation vs manual-confirm.** Live autopilot under §D caps, or
-   manual-confirm per order (Step D).
-3. **Seed.** Amount from §B, and the operative cap pair from §D.
-4. **The §A discrepancy.** Which third key is authoritative — the implemented
-   env+arm pair, or the durable operator config file.
+**SIGNED 2026-10-18, as recorded in `docs/Phases.md` (deviation note under
+Step D) and `config/exec_policy.py` (the flip comment). The four choices:**
+
+1. **Go — with a recorded deviation.** Live before the 80% WR gate, bounded
+   exactly as §K of the plan contemplates: the deviation covers the FIRST
+   micro-pilot session and does not renew silently. No-Go was the
+   alternative; it was not taken.
+2. **Manual-confirm per order.** Live autopilot is NOT authorised. Step D
+   as written: every order confirmed by the operator.
+3. **Seed: $50 signed, AMENDED the same day to the actual $0.80
+   balance** (operator: only $0.80 available; more only after proof —
+   measured floor: XRPUSD 1 lot = $1.27 at 1x, so $0.80 cannot open a
+   position; the pilot begins at the first balance that can).
+   Operative cap pair named (the §D naming hazard, resolved):
+   **5% daily drawdown** (risk-gate value — it fires before any looser
+   autopilot number) and **3 consecutive losses** halt the session. Caps
+   otherwise unchanged: 2% per trade, 1 open position, 1 lot, 1.0x,
+   $250 notional.
+4. **The implemented env+arm key set is authoritative.** No durable operator
+   config file exists or will be built (wrong fail-safe polarity —
+   `REAL_MONEY_READINESS_CHECKLIST.md` item 0.8). §A above is amended
+   accordingly; the two governance documents were already corrected
+   2026-10-15.
+
+**Bounds of the original signature (superseded only where amended below):**
+XRPUSD SWING only; first live route Order Block; momentum, SCALP and DOGE
+excluded; $50 seed; expansion repeats the Step-7 ladder with its own
+evidence gate. `LIVE_ALLOWED` flipped to `True` 2026-10-18 — ONE of the
+three keys; an order still requires `AEGIS_LIVE_CONFIRM=I_UNDERSTAND`
+AND `AEGIS_EXEC_ARMED=1` + in-process `arm()`, all caps enforced in code.
+
+**Operator amendment 2026-10-20 (scope only):** the live scope gate now
+covers XRPUSD, DOGEUSD, and ETHUSD in both SCALP and SWING. Order Block
+remains the only live-approved strategy; other families remain excluded.
+The current strategy configuration disables automated Order Block
+candidates for DOGE and ETH in both modes. Their manually composed tickets
+remain subject to the scope gate, exact per-order confirmation, and risk
+checks. This amendment does not authorize live autopilot or claim any cell
+has demonstrated a profitable edge.
+Manual typed confirmation and existing size, position, and risk gates
+remain unchanged.
+
+**Operator decision 2026-10-20 (XRP evidence hold):** XRPUSD is now excluded
+from the live-opening scope in both modes until a strategy cell passes the
+project's section 4.2 evidence gate. The current XRP SWING baseline has 36
+trades, PF 0.9927, 26.90% max drawdown, and estimated P(non-positive
+expectancy) of 0.5274; it fails the overall eligibility matrix, with stress
+and delayed-entry results still unmeasured. XRP paper and backtest evaluation
+remain available; reduce-only exits and per-order confirmation are unchanged.
+DOGE/ETH remain in the live scope; their automated Order Block
+candidates remain disabled, while manually composed tickets still require
+the existing scope, confirmation, and risk checks.
+
+**Leverage amendment 2026-10-18:** the §D max-leverage row (1.0x) is
+superseded for the funding-goal period — the risk gate ceiling is now
+**100x** by operator instruction, recorded with measured numbers in
+`docs/LEVERAGE_DEVIATION_100X_2026_10_18.md`. Every other §D cap is
+unchanged.
+
+**Go-live-day mechanics:** run `python -X utf8 -m tools.golive_day_runbook`
+(aliased: `python -X utf8 -m tools.preflight_go_live`) from the trading
+shell; exit 0 (three keys, live-key allowlist, book flat, kill-switch
+resting) is the signal to start the app. Any FAIL blocks arming.
 
 ---
 

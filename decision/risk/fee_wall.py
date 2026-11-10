@@ -81,10 +81,13 @@ With ``AEGIS_FEE_DISCOUNT`` unset the two are bit-identical
 ``TAKER_FEE_WITH_GST``), so an unconfigured process is unaffected.
 """
 
+import math
+
 from config.instruments import (
     LEG_EXIT,
     fee_rate,
     scalper_offer_active,
+    tick_size,
 )
 
 # Reject entries whose round-trip fees exceed 25% of the stop distance.
@@ -236,6 +239,42 @@ def round_trip_composition(symbol=None, entry_leg=ENTRY_TAKER,
     )
 
 
+def fee_covered_stop_price(
+    entry_price, side, entry_rate, exit_rate, symbol=None
+):
+    """Return the first valid tick whose round-trip PnL covers both fees.
+
+    This excludes slippage and funding, which remain separate costs.
+    """
+    entry = float(entry_price)
+    entry_rate = float(entry_rate)
+    exit_rate = float(exit_rate)
+    side = str(side or "").strip().upper()
+    if entry <= 0 or side not in ("BUY", "SELL"):
+        raise FeeWallError(
+            "entry_price must be positive and side must be BUY/SELL"
+        )
+    if not 0.0 <= entry_rate < 1.0 or not 0.0 <= exit_rate < 1.0:
+        raise FeeWallError(
+            "entry and exit fee rates must be in [0, 1)"
+        )
+
+    if side == "BUY":
+        raw = entry * (1.0 + entry_rate) / (1.0 - exit_rate)
+    else:
+        raw = entry * (1.0 - entry_rate) / (1.0 + exit_rate)
+
+    tick = tick_size(symbol)
+    if tick > 0:
+        steps = raw / tick
+        raw = (
+            math.ceil(steps - 1e-12) * tick
+            if side == "BUY"
+            else math.floor(steps + 1e-12) * tick
+        )
+    return round(raw, 10)
+
+
 def min_stop_fraction(symbol=None, entry_leg=ENTRY_TAKER,
                       maker_fill_probability=0.0, exit_leg=None):
     """The narrowest stop, as a fraction of price, that pays for itself.
@@ -253,6 +292,35 @@ def min_stop_fraction(symbol=None, entry_leg=ENTRY_TAKER,
         maker_fill_probability=maker_fill_probability,
         exit_leg=exit_leg,
     ) / FEE_TO_RISK_MAX
+
+
+def min_target_fraction(symbol=None, entry_leg=ENTRY_TAKER,
+                        maker_fill_probability=0.0, exit_leg=None):
+    """The narrowest TARGET, as a fraction of price, that pays for itself.
+
+    Same arithmetic as :func:`min_stop_fraction` — the move a trade
+    banks must cover its round trip inside FEE_TO_RISK_MAX — but applied
+    to the winning leg, which is the leg that sets the win rate.
+
+    The decision layer used to gate the target on a hardcoded 0.0045,
+    which is the TAKER/Taker number rounded down. That is correct only
+    when both legs are taker: under a maker entry and a resting maker
+    target the same 25% budget admits a 0.19% target, and the hardcoded
+    value refused it — making every target tighter than ~1R
+    unrepresentable regardless of what the trade actually paid. The
+    break-even win rate is 1/(1+TP_R), so that one constant, not any
+    filter, is what pinned every cell near a 30% win rate.
+
+    Symbols and callers that do not pass legs keep the taker schedule,
+    so an unconfigured process is unchanged apart from the 0.45% ->
+    0.472% alignment with the existing stop floor.
+    """
+    return min_stop_fraction(
+        symbol,
+        entry_leg=entry_leg,
+        maker_fill_probability=maker_fill_probability,
+        exit_leg=exit_leg,
+    )
 
 
 def required_fill_probability(entry_price, stop_distance, symbol=None,

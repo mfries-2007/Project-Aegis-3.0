@@ -70,6 +70,28 @@ def _rolling_std_series(values, period):
     return out
 
 
+def _rolling_percentile(values, lookback, min_obs=20):
+    """Percentile of each value inside its own trailing history.
+
+    Element i is the fraction of the previous ``lookback`` finite values
+    that are <= value[i], i.e. where the current reading sits in its own
+    recent distribution. NaN until ``min_obs`` prior values exist, so a
+    rank is never reported off too little history.
+    """
+    n = values.shape[0]
+    out = np.full(n, np.nan)
+    for i in range(n):
+        v = values[i]
+        if not np.isfinite(v):
+            continue
+        prior = values[max(0, i - lookback) : i]
+        prior = prior[np.isfinite(prior)]
+        if prior.shape[0] < min_obs:
+            continue
+        out[i] = float(np.count_nonzero(prior <= v)) / float(prior.shape[0])
+    return out
+
+
 def _true_ranges(highs, lows, closes):
     tr = np.empty(highs.shape[0])
     tr[0] = highs[0] - lows[0]
@@ -157,6 +179,15 @@ class SeriesCalculator:
         self.boll_mid = b_mid
         self.boll_lower = b_mid - 2.0 * b_std
 
+        # Bandwidth percentile (2026-11-03): where the current 4-sigma
+        # width sits in its own trailing 200-bar history. The XRP SWING
+        # regime gate reads this (filters/xrp_swing/regime.py); without
+        # it `regime_ok(None)` admits every regime and the gate is a
+        # silent no-op on this precomputed path.
+        with np.errstate(invalid="ignore", divide="ignore"):
+            bw = 4.0 * b_std / np.where(b_mid == 0, np.nan, np.abs(b_mid))
+        self.boll_width_rank = _rolling_percentile(bw, 200, min_obs=20)
+
         # VWAP over the visible window (grows to `lookback`): prefix
         # sums with an exact window diff.
         tp = (highs + lows + closes) / 3.0
@@ -236,6 +267,7 @@ class SeriesCalculator:
                 "upper": float(self.boll_upper[i]),
                 "middle": float(self.boll_mid[i]),
                 "lower": float(self.boll_lower[i]),
+                "width_pct_rank": self._finite(self.boll_width_rank, i, 39),
             }
 
         return {

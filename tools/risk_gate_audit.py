@@ -276,10 +276,35 @@ def check_entry_points():
         source = inspect.getsource(method)
         gated = "self.risk_gate.check_order(" in source
         safety = "check_order_allowed(" in source
+        # ONE level of delegation, measured 2026-10-18. place_bracket_order
+        # was rewritten (2026-10-17) to forward its ENTIRE body to
+        # attach_protective_exits, which carries both the risk-gate call
+        # and check_order_allowed (verified by source scan). A string
+        # scan of this body alone reported it ungated — a false positive
+        # that made the whole audit read UNFIT. Delegation is followed
+        # only to methods whose OWN source carries the check, so the
+        # property "every entry path passes a gate before the venue"
+        # still holds; the report records WHERE the gate lives.
+        via = None
+        if not gated and not safety:
+            for called in set(ORDER_ENTRY_POINTS) | {"attach_protective_exits"}:
+                if called == name or f"self.{called}(" not in source:
+                    continue
+                callee = getattr(OrderManager, called, None)
+                if callee is None:
+                    continue
+                callee_src = inspect.getsource(callee)
+                if "self.risk_gate.check_order(" in callee_src:
+                    gated = True
+                    via = called
+                if "check_order_allowed(" in callee_src:
+                    safety = True
+                    via = called
         report[name] = {
             "present": True,
             "gated": gated,
             "safety_checked": safety,
+            **({"gated_via": via} if via else {}),
         }
         if not gated and not safety:
             problems.append(

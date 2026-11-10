@@ -1,7 +1,0 @@
-Traceback (most recent call last):
-  File "<frozen runpy>", line 203, in _run_module_as_main
-  File "<frozen runpy>", line 88, in _run_code
-  File "E:\Project-Aegis 3.0 - Copy\tools\_probe_decision_chain.py", line 13, in <module>
-    ROOT = Path(__file__).resolve().parent.parent
-           ^^^^
-NameError: name 'Path' is not defined

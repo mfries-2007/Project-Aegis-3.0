@@ -197,7 +197,7 @@ def main():
     def step_place():
         result = manager.place_limit_order(
             args.symbol, "BUY", lots=1, limit_price=price,
-            entry=price, stop_loss=price * 0.9,
+            entry=price, stop_loss=_at_tick(price * 0.9, tick),
             risk_per_trade_pct=0.01,
             client_order_id=client_order_id,
             context={"rehearsal": "step_a", "unfillable": True},
@@ -232,7 +232,7 @@ def main():
         def step_open_position():
             entry = manager.place_market_order(
                 args.symbol, "BUY", 1,
-                entry=reference, stop_loss=reference * 0.95,
+                entry=_at_tick(reference, tick), stop_loss=_at_tick(reference * 0.95, tick),
                 context={"rehearsal": "position_entry"},
             )
             return f"order_id={entry.get('order_id')} state={entry.get('state')}"
@@ -256,7 +256,7 @@ def main():
         def step_attach():
             take_profit, stop_loss = _bracket_prices(reference, tick)
             out = manager.place_bracket_order(
-                args.symbol, "BUY", 1, reference,
+                args.symbol, "BUY", 1, _at_tick(reference, tick),
                 take_profit_price=take_profit,
                 stop_loss_price=stop_loss,
                 confirm_bracket=True,

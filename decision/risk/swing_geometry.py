@@ -21,28 +21,89 @@ to the 1m adaptive path for backtest warm-up continuity; live refuses the
 1m fallback (same policy as the scalp redesign).
 """
 
-import math
+import os
 
 from decision.risk.fee_wall import min_stop_fraction
+from decision.risk.scalp_geometry import _round_up
 from indicators.atr import atr as atr14
 
 SWING_STOP_ATR_MULT = 2.0
 SWING_TP_R = 2.5
 
-# Granularity the derived floor is rounded UP to; see _round_up().
-STOP_FLOOR_DECIMALS = 4
+# ---------------------------------------------------------------------
+# Research knobs (2026-10-31, XRP SWING winrate campaign).
+#
+# Win rate is not a filter property, it is a RATIO property: with a
+# target at 2.5R the break-even win rate is 28.6% and the measured XRP
+# cells sit at ~35%, so the geometry itself pins the result. Moving the
+# target closer than the stop (TP < 1R) moves the break-even win rate up
+# toward 65-70% and makes a 75% cell arithmetically reachable.
+#
+# These knobs exist so a registered round sets them on its launch line
+# instead of editing this module (the code path stays one path, and the
+# defaults below are byte-identical to the pre-2026-10-31 behaviour).
+#
+#   AEGIS_SWING_TP_R                 global target multiple of risk
+#   AEGIS_SWING_TP_R_<SYMBOL>        per-symbol target (XRPUSD etc.)
+#   AEGIS_SWING_STOP_ATR_MULT        global stop = mult x 15m ATR14
+#   AEGIS_SWING_STOP_ATR_MULT_<SYM>  per-symbol stop multiplier
+#
+# Per-symbol beats global; unset falls through to the constants above
+# (and SWING_TP_R_BY_SYMBOL for the target), so no existing cell moves.
+# ---------------------------------------------------------------------
 
 
-def _round_up(value, decimals=STOP_FLOOR_DECIMALS):
-    """Round a stop fraction UP to a whole 0.01% of price.
+def _env_float(*names):
+    """First parseable float among ``names``; None when none is set.
 
-    Never down: a stop at exactly the floor leaves ``clears_fee_wall``
-    comparing floats at equality, where a one-ulp overshoot reads as
-    "over the wall" and refuses the trade the clamp exists to save.
+    Read per call, not at import: a research round that iterates
+    configs inside one process must see its own overrides.
     """
-    step = 10.0 ** decimals
-    return math.ceil(float(value) * step) / step
+    for name in names:
+        if not name:
+            continue
+        raw = os.environ.get(name)
+        if raw is None or not str(raw).strip():
+            continue
+        try:
+            return float(str(raw).strip())
+        except ValueError:
+            continue
+    return None
 
+
+def swing_stop_atr_mult(symbol=None):
+    """Stop-distance multiplier for this symbol (env override aware)."""
+    value = _env_float(
+        f"AEGIS_SWING_STOP_ATR_MULT_{symbol}" if symbol else None,
+        "AEGIS_SWING_STOP_ATR_MULT",
+    )
+    return SWING_STOP_ATR_MULT if value is None else value
+
+
+def swing_tp_r(symbol=None):
+    """Target multiple of risk for this symbol (env override aware)."""
+    value = _env_float(
+        f"AEGIS_SWING_TP_R_{symbol}" if symbol else None,
+        "AEGIS_SWING_TP_R",
+    )
+    if value is not None:
+        return value
+    return SWING_TP_R_BY_SYMBOL.get(symbol, SWING_TP_R)
+
+# D6b (2026-10-23, ETH swing procedure): per-symbol TP overrides for
+# the mode-default path. After D5 emptied SWING_STRUCTURAL_STRATEGIES,
+# ETH ADX's mould is inert on SWING -- TP comes from SWING_TP_R -- so
+# D6a (mould TP_R 2.5 -> 3.5) produced a byte-identical run. ETH's
+# pre-registered target moves HERE instead. Dev evidence for 3.5R:
+# gross = WR*4.5 - 1 clears the 0.24R fee-share hurdle iff post-change
+# WR >= 27.6% (29% measured at 2.5R, avg win pinned exactly at the
+# target, so the tail beyond 2.5R is currently truncated for free).
+# Symbols not listed keep SWING_TP_R byte for byte -- other cells are
+# untouched (operator: ETH swing only, keep the rest aside).
+SWING_TP_R_BY_SYMBOL = {
+    "ETHUSD": 3.5,
+}
 
 # Fee-wall floor, DERIVED from decision/risk/fee_wall.py rather than
 # hand-copied here: 2 x 0.059% taker / stop_fraction <= 0.25 => stop
@@ -138,7 +199,8 @@ def atr_15m(candles, precomputed=None):
     return atr14(buckets, 14)
 
 
-def swing_stop_loss(side, entry, atr_15m_value, min_stop_fraction=None):
+def swing_stop_loss(side, entry, atr_15m_value, min_stop_fraction=None,
+                    symbol=None):
     """SL = entry -/+ max(SWING_STOP_ATR_MULT x 15m ATR, fee-wall floor).
 
     The same viability-by-construction clamp as the scalp geometry:
@@ -158,7 +220,7 @@ def swing_stop_loss(side, entry, atr_15m_value, min_stop_fraction=None):
         else float(min_stop_fraction)
     )
     distance = max(
-        atr_15m_value * SWING_STOP_ATR_MULT,
+        atr_15m_value * swing_stop_atr_mult(symbol),
         entry * floor,
     )
     if side == "BUY":
@@ -166,18 +228,25 @@ def swing_stop_loss(side, entry, atr_15m_value, min_stop_fraction=None):
     return entry + distance
 
 
-def swing_take_profit(side, entry, stop):
-    """TP = SWING_TP_R x risk, matching the existing 2.5R swing target."""
+def swing_take_profit(side, entry, stop, tp_r=None, symbol=None):
+    """TP = tp_r x risk; None resolves the symbol/default multiple.
+
+    ``tp_r`` is how a caller-forced multiple reaches the target;
+    otherwise the per-symbol env override, then SWING_TP_R_BY_SYMBOL,
+    then SWING_TP_R apply — so an unset environment is byte-identical
+    to the pre-2026-10-31 behaviour.
+    """
     if stop is None:
         return None
     risk = abs(entry - stop)
+    mult = swing_tp_r(symbol) if tp_r is None else float(tp_r)
     if side == "BUY":
-        return entry + risk * SWING_TP_R
-    return entry - risk * SWING_TP_R
+        return entry + risk * mult
+    return entry - risk * mult
 
 
 def swing_levels(side, entry, candles, precomputed_15m=None,
-                 min_stop_fraction=None):
+                 min_stop_fraction=None, symbol=None):
     """
     Full swing SL/TP pair from a 1m candle window.
 
@@ -192,7 +261,8 @@ def swing_levels(side, entry, candles, precomputed_15m=None,
     if value is None:
         return None, None, None
     stop = swing_stop_loss(
-        side, entry, value, min_stop_fraction=min_stop_fraction
+        side, entry, value, min_stop_fraction=min_stop_fraction,
+        symbol=symbol,
     )
-    target = swing_take_profit(side, entry, stop)
+    target = swing_take_profit(side, entry, stop, symbol=symbol)
     return stop, target, value

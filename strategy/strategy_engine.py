@@ -21,6 +21,26 @@ from decision.collection_mode import collection_confidence_floor
 from decision.collection_mode import economics_relaxed as _collection_collecting
 
 
+def _regime_conflict_gate_open() -> bool:
+    """D9 research knob: lift the regime-conflict ban, ship-default OFF.
+
+    AEGIS_REGIME_CONFLICT_GATE=0 waives ONLY the "Strategy conflicts with
+    market regime" ban (a SELL into TRENDING_BULL, a BUY into
+    TRENDING_BEAR) so the registered supply-for-frequency counterfactual
+    can measure what admitting those signals costs. The TRANSITION ban is
+    a separate gate and is NOT touched by this knob; neither is the
+    confidence floor, so one knob remains one knob.
+
+    Anything other than an explicit "0"/"false" leaves the gate ON --
+    fail-closed to the shipped behaviour, the same convention
+    config.strategy_config.FORCE_ALL_STRATEGIES_ENV uses.
+    """
+    import os
+
+    raw = os.environ.get("AEGIS_REGIME_CONFLICT_GATE", "").strip().lower()
+    return raw not in ("0", "false", "off", "open")
+
+
 def _trace_context(analysis):
     """Indicator snapshot attached to every traced signal.
 
@@ -258,12 +278,20 @@ class StrategyEngine:
             # "which barrier first" is undefined -- so that is the only
             # thing still gated below.
             collecting = _collection_collecting()
-            if not aligned and not collecting:
+            if not aligned and not collecting and not (
+                _regime_conflict_gate_open()
+            ):
                 normalized["valid"] = False
                 normalized["reason"] = (
                     "Strategy conflicts with market regime"
                 )
             elif not aligned:
+                # Either collection mode admitted it, or the D9 counter-
+                # factual knob lifted the ban. Both cases mark the same
+                # fact -- the signal traded DESPITE its regime -- so the
+                # multiplier below must not charge a second time for the
+                # decision that was just overridden (the double-charge
+                # measured in tools/collection_uplift.py).
                 normalized["collection_regime_conflict"] = True
             # TRANSITION ban (approved strategy update): no strategy
             # trades a transition print. 6/8 old-scalp losses fired

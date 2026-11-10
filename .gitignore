@@ -12,9 +12,9 @@ __pycache__/
 *.log
 logs/
 cache/
-
+rest things/
 backtest_output.txt
-
+data/candles/
 # Generated backtest/report/output artifacts (never commit)
 backtest_output/
 /output.txt
@@ -102,3 +102,12 @@ data/trades/*.pre_dedupe
 /_spec_*.json
 /captured_test.jsonl
 /%TEMP%*
+secrets/
+
+
+
+# SQLite live state (2026-11-10): the WAL reached 1.06 GB and GitHub
+# rejects any push carrying it. Never track the WAL/SHM or db backups.
+data/aegis.db-wal
+data/aegis.db-shm
+data/aegis.db.pre_p0_adjudication

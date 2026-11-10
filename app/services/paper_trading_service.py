@@ -3,7 +3,6 @@
 from pathlib import Path
 from typing import Dict, Optional
 
-from config.instruments import TAKER_FEE_WITH_GST
 from paper_trading.engine import PaperTradingEngine
 from paper_trading.models import AccountSnapshot, PaperPosition
 from paper_trading.storage import PaperTradeStorage
@@ -34,7 +33,7 @@ class PaperTradingService:
     def __init__(
         self,
         initial_balance: float = 10_000.0,
-        fee_rate: float = TAKER_FEE_WITH_GST,
+        fee_rate: Optional[float] = None,
         storage_path: Optional[Path] = None,
         max_margin_per_position: Optional[float] = None,
     ):

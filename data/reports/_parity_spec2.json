@@ -1,0 +1,12 @@
+{
+  "tools/forward_accrual.py": [
+    [
+      "def main() -> int:\n    ap = argparse.ArgumentParser(description=__doc__)",
+      "def _claim_pass(guard: Path) -> None:\n    \"\"\"Take the per-cell pass lock, or exit 4 when another pass runs.\n\n    Two overlapping passes would both read the ledger, upsert and\n    write the whole file back -- a read-modify-write race that can\n    drop a row (seen 2026-10-27 when the hourly task and a manual run\n    overlapped; the ledger survived only because the window held no\n    new close). A pass is idempotent, so refusing to overlap costs\n    nothing but an hour. A crashed pass must not block the next one:\n    the guard stores pid + time and a guard older than the stale\n    window is taken over.\n    \"\"\"\n    import atexit\n\n    stale_after = 1800.0          # 30 min: longer than any real pass\n    for attempt in (1, 2):\n        try:\n            fd = os.open(guard, os.O_CREAT | os.O_EXCL | os.O_WRONLY)\n            os.write(fd, json.dumps({\n                \"pid\": os.getpid(),\n                \"at\": _dt.datetime.now(_dt.timezone.utc).isoformat(),\n            }).encode(\"utf-8\"))\n            os.close(fd)\n            atexit.register(lambda: guard.unlink(missing_ok=True))\n            return\n        except FileExistsError:\n            try:\n                age = (\n                    _dt.datetime.now(_dt.timezone.utc).timestamp()\n                    - guard.stat().st_mtime\n                )\n            except OSError:\n                continue        # released between the two statements\n            if attempt == 1 and age > stale_after:\n                guard.unlink(missing_ok=True)\n                continue        # stale: take over and try once more\n            print(\n                f\"ANOTHER PASS for {guard.name.rsplit('_pass', 1)[0]} is \"\n                \"already running -- exit 4, nothing done, the next \"\n                \"hourly pass retries (the pass is idempotent, so no \"\n                \"evidence is lost).\"\n            )\n            raise SystemExit(4)\n\n\ndef main() -> int:\n    ap = argparse.ArgumentParser(description=__doc__)"
+    ],
+    [
+      "    cell = CELLS[args.cell]\n    _apply_env(cell)          # BEFORE any engine import",
+      "    cell = CELLS[args.cell]\n    _claim_pass(LEDGER_DIR / f\"forward_{args.cell}_pass.lock\")\n    _apply_env(cell)          # BEFORE any engine import"
+    ]
+  ]
+}

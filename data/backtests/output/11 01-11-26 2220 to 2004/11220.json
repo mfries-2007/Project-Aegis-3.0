@@ -1,0 +1,1 @@
+{"status": "failed", "symbol": "XRPUSD", "mode": "SCALP", "pid": 11220, "analyzed": 0, "total": 0, "percent": null, "trades": 0, "balance": null, "eta_seconds": null, "elapsed_seconds": 0.0, "updated_at": "2026-11-01T22:31:32", "seq": 1, "error": "'list' object has no attribute 'decision'"}

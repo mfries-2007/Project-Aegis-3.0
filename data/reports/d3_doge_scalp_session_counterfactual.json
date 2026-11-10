@@ -1,0 +1,54 @@
+{
+  "round": "DOGESCALP D3",
+  "knob": "AEGIS_SESSION_ALLOWLIST=LONDON,LONDON_NEWYORK,NEWYORK (the engine's own >=85 liquidity tier, 07-21 UTC)",
+  "checkpoint": "data\\reports\\doge_scalp_dev_last_run.json",
+  "checkpoint_round": "D2 (maker legs + conf floor 75); rule (b) fired here",
+  "n_d2": 141,
+  "n_dropped_outside_block": 43,
+  "n_undated_skipped": 0,
+  "n_predicted": 98,
+  "n_band": [
+    73,
+    123
+  ],
+  "n_band_mechanism": "D2 measured the substitution directly (predicted 137, ran 141), so the band is wider than a pure-subset band would be: a time filter can still release open_refused_daily_cap and let in-block substitutes in. A collapse below the band floor means admission coupling, not the filter.",
+  "span_days": 85.51388888888889,
+  "predict": {
+    "fee_share_pct": 18.49,
+    "fee_share_band_pct": [
+      16.49,
+      20.49
+    ],
+    "fees_total": 1.3387,
+    "gross_total": 7.2407,
+    "net_total": 5.9293,
+    "net_r": 0.2886,
+    "PF": 1.3763,
+    "P_exp_le_0": 0.0742,
+    "ci_lower": -0.0211,
+    "DD_pct_closed_chain": 18.0,
+    "DD_band_pct": [
+      15.0,
+      21.0
+    ],
+    "win_rate_pct": 34.7,
+    "freq_per_day": 1.15,
+    "longest_loss_streak": 19
+  },
+  "bars_predicted": {
+    "1_expectancy_gt0": true,
+    "1_P_le0_le_0.20": true,
+    "2_PF_ge_1.15": true,
+    "3_share_le_25pct": true,
+    "5_DD_le_20pct": true,
+    "freq_printed_not_scored": 1.14601266850739,
+    "void_rolling8h": "D2 carried 10 (ok <= 12); re-read from the run"
+  },
+  "predicted_pass_count": 5,
+  "decision_rules_registered_now": {
+    "a": "bands hold -> the session block is a REAL lever for this cell: gross per trade moved, which is the term D1 rule (a) named. Whoever is the sole remaining bar after the run defines D4, and D4 may touch neither fee rates nor the floor nor the session block again.",
+    "b": "bands miss -> record BOTH numbers, name the mechanism, do not refit this round. First suspects in order: (1) substitution again -- in-block trades replaced the removed ones, so gross did not rise as the pure subset says (2) the equity path re-prices later trades (3) the losing runs are not session-structured.",
+    "c": "n below the band floor -> the time filter is not a pure subset in the engine either; dump FUNNEL and stop."
+  },
+  "predicted_verdict": "6/6 scored lines PASS on the conditional subset -- freeze candidate; holdout still required"
+}

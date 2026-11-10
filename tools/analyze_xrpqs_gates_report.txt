@@ -1,0 +1,104 @@
+========================================================================
+XRP QUANTUM SCALPER — GATE-BY-GATE MISTAKE ANALYSIS
+========================================================================
+Candle file   : E:\Project-Aegis 3.0 - Copy\data\candles\XRPUSD\1m.json
+Total candles : 1089
+Params        : DEV_ENTRY=0.200%  BS_MIN_PROB=0.70  MERTON_MAX_RISK=40  MIN_CONF=65  STOP_PCT=0.30%  SL_R=1.0  LEV=100.0x  MAX_HOLD=60m
+
+FUNNEL  gate  name                                          reached   rejected  reason
+  1   Minimum data (>=60)                                 1089         59
+  2   Volatility filter (ATR 0.01%-0.8%)                  1030         10
+  3   Cooldown (5 candles)                                1020          0
+  4   Open-trade exit (stop/target/time)                  1020          0
+  5   Merton jump risk ceiling (<=40)                     1020        466
+  6   Deviation entry (>=0.2%)                             554        550
+  7   Regime filter (no fade trend)                          4          0
+  8   BS barrier prob floor (>=0.70)                         4          4
+  9   Fee share (<=20% of risk)                              0          0
+  10  Liquidation guard (stop<0.8% @100x)                    0          0
+  11  Confidence floor (>=65)                                0          0
+
+Rejection reasons by gate (samples):
+  Gate 1 (Minimum data (>=60)): 59 rejections
+      - insufficient data (1 < 60)
+      - insufficient data (2 < 60)
+      - insufficient data (3 < 60)
+      - insufficient data (4 < 60)
+      - insufficient data (5 < 60)
+      - insufficient data (6 < 60)
+  Gate 2 (Volatility filter (ATR 0.01%-0.8%)): 10 rejections
+      - ATR too low: 0.0092% < 0.0100%
+      - ATR too low: 0.0074% < 0.0100%
+      - ATR too low: 0.0080% < 0.0100%
+      - ATR too low: 0.0080% < 0.0100%
+      - ATR too low: 0.0074% < 0.0100%
+      - ATR too low: 0.0074% < 0.0100%
+  Gate 5 (Merton jump risk ceiling (<=40)): 466 rejections
+      - merton jump risk 50 > 40 (unknown)
+      - merton jump risk 50 > 40 (unknown)
+      - merton jump risk 50 > 40 (unknown)
+      - merton jump risk 50 > 40 (unknown)
+      - merton jump risk 50 > 40 (unknown)
+      - merton jump risk 50 > 40 (unknown)
+  Gate 6 (Deviation entry (>=0.2%)): 550 rejections
+      - deviation -0.002% below entry 0.200%
+      - deviation -0.002% below entry 0.200%
+      - deviation -0.007% below entry 0.200%
+      - deviation -0.040% below entry 0.200%
+      - deviation 0.092% below entry 0.200%
+      - deviation 0.069% below entry 0.200%
+  Gate 8 (BS barrier prob floor (>=0.70)): 4 rejections
+      - BS jump-adj prob 33.33% < floor 70.00%
+      - BS jump-adj prob 40.96% < floor 70.00%
+      - BS jump-adj prob 39.52% < floor 70.00%
+      - BS jump-adj prob 45.88% < floor 70.00%
+
+Valid trades entered  : 0
+  Completed (exited)  : 0
+  Still open at end   : 0
+Wins                  : 0
+Losses                : 0
+Flat/time-exit        : 0
+Win rate              : 0.00%
+Avg R per win         : +0.000 R
+Avg R per loss        : +0.000 R
+Avg R per trade       : +0.000 R
+Net PnL (all trades)  : +0.0000 USD (1-lot=1 XRP, maker entry fee only)
+Exit reasons:
+
+Win rate by confidence bucket:
+  60-70     n=0    wins=0    WR=  0.00%  avgR=+0.000
+  70-80     n=0    wins=0    WR=  0.00%  avgR=+0.000
+  80-90     n=0    wins=0    WR=  0.00%  avgR=+0.000
+  90-95     n=0    wins=0    WR=  0.00%  avgR=+0.000
+
+Win rate by deviation bucket:
+  0.2-0.3%  n=0    wins=0    WR=  0.00%  avgR=+0.000
+  0.3-0.5%  n=0    wins=0    WR=  0.00%  avgR=+0.000
+  0.5%+     n=0    wins=0    WR=  0.00%  avgR=+0.000
+
+Win rate by BS prob bucket:
+  0.60-0.70 n=0    wins=0    WR=  0.00%  avgR=+0.000
+  0.70-0.80 n=0    wins=0    WR=  0.00%  avgR=+0.000
+  0.80+     n=0    wins=0    WR=  0.00%  avgR=+0.000
+
+Win rate by jump risk bucket:
+  0-30      n=0    wins=0    WR=  0.00%  avgR=+0.000
+  30-60     n=0    wins=0    WR=  0.00%  avgR=+0.000
+  60+       n=0    wins=0    WR=  0.00%  avgR=+0.000
+
+COUNTERFACTUAL — rejected setups (gates 7-11) had they been admitted:
+  Simulated setups  : 4
+  Would-be wins     : 2
+  Would-be losses   : 2
+  Would-be timeouts : 0
+  Counterfactual WR : 50.00%
+  By gate:
+    Gate 8 (BS barrier prob floor (>=0.70)): 4
+
+BIGGEST FILTER:
+  Gate 6 (Deviation entry (>=0.2%)): 550 rejections (50.51% of all candles; 50.51% of all rejections)
+
+75% WIN RATE TARGET ASSESSMENT:
+  Current win rate : 0.00%  (target 75%)
+  Gap              : +75.00 percentage points

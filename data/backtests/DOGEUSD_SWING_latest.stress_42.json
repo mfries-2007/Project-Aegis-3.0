@@ -1,0 +1,62 @@
+{
+  "tool": "tools.stress_42",
+  "version": 1,
+  "created_at": "2026-10-22T00:31:54.613145+00:00",
+  "export": "DOGEUSD_SWING_latest.json",
+  "experiment_id": "f30b7b72d9f04494a5d4674f1c946828",
+  "symbol": "DOGEUSD",
+  "mode": "SWING",
+  "candle_count": 172892,
+  "candle_hash": "3640130b03c4df98ff33bd342fb1d783e925ac5fce97e04ff369163821a89c43",
+  "export_profit_factor": 0.847,
+  "export_total_trades": 106,
+  "baseline": {
+    "profit_factor": 0.847,
+    "total_trades": 106,
+    "net_pnl": -5.76878346,
+    "wins": 31,
+    "losses": 75,
+    "engine_stress": {
+      "fee_multiplier": 1.0,
+      "slippage_ticks": 0,
+      "signal_delay": 0,
+      "active": false
+    }
+  },
+  "fees_x1_5_slippage_1t": {
+    "profit_factor": 0.7672,
+    "total_trades": 106,
+    "net_pnl": -8.5166944,
+    "wins": 31,
+    "losses": 75,
+    "engine_stress": {
+      "fee_multiplier": 1.5,
+      "slippage_ticks": 1,
+      "signal_delay": 0,
+      "active": true
+    }
+  },
+  "delay_1_candle": {
+    "profit_factor": 0.8182,
+    "total_trades": 108,
+    "net_pnl": -6.5400351,
+    "wins": 31,
+    "losses": 77,
+    "engine_stress": {
+      "fee_multiplier": 1.0,
+      "slippage_ticks": 0,
+      "signal_delay": 1,
+      "active": true
+    }
+  },
+  "baseline_matches_export": true,
+  "notes": [
+    "fee multiplier is pricing only \u2014 the decision layer's fee wall still prices at nominal rates (never re-admits)",
+    "slippage moves both fills one tick against the trader; stop/target hit tests unchanged",
+    "signal delay fills at the late candle's close with the signal's absolute stop/target; resting exits not delayed"
+  ],
+  "stress_42": {
+    "fees_x1_5_pf": 0.7672,
+    "delay_1_candle_pf": 0.8182
+  }
+}

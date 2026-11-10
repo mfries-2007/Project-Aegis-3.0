@@ -15,6 +15,7 @@ class EntryTrigger:
         self,
         candles,
         side,
+        reversion=False,
     ):
 
         side = str(side).upper()
@@ -81,6 +82,60 @@ class EntryTrigger:
                 "valid": False,
                 "side": side,
                 "pattern": "Invalid candle data",
+            }
+
+        # -------------------------------------------------
+        # MEAN-REVERSION TRIGGER (failed breakdown / breakout)
+        #
+        # The breakout trigger below asks for price to close BEYOND
+        # the previous extreme -- the exact opposite of what a
+        # reversion entry needs. Measured 2026-11-02 on XRP SWING
+        # reversion: 131 fires, 94 valid candidates, and trigger
+        # confirmed on almost none of them, because a stretched low
+        # that snaps back has not broken the prior high.
+        #
+        # A reversion trigger is a FAILED probe: the bar wicks past
+        # the previous extreme and closes back inside it, in the
+        # reversal direction. That is the same two-bar evidence read
+        # the right way round for a fade.
+        # -------------------------------------------------
+
+        if reversion:
+
+            if side == "BUY":
+
+                failed_breakdown = (
+                    current_low <= previous_low
+                    and current_close > previous_low
+                    and current_close > current_open
+                )
+
+                return {
+                    "confirmed": failed_breakdown,
+                    "valid": failed_breakdown,
+                    "side": "BUY",
+                    "pattern": (
+                        "Failed breakdown (reversion)"
+                        if failed_breakdown
+                        else "No reversion trigger"
+                    ),
+                }
+
+            failed_breakout = (
+                current_high >= previous_high
+                and current_close < previous_high
+                and current_close < current_open
+            )
+
+            return {
+                "confirmed": failed_breakout,
+                "valid": failed_breakout,
+                "side": "SELL",
+                "pattern": (
+                    "Failed breakout (reversion)"
+                    if failed_breakout
+                    else "No reversion trigger"
+                ),
             }
 
         # -------------------------------------------------

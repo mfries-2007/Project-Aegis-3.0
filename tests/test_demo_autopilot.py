@@ -120,9 +120,22 @@ class TestRoster:
         allowed, why = wide.symbol_allowed("BTCUSD", "SWING")
         assert allowed is False
         assert why == "cell_not_measured_positive"
-        # XRP SWING is in scope, measured positive, and the instrument
-        # this sub-$5 account can actually open: must not be skipped.
-        assert run.symbol_allowed("XRPUSD", "SWING")[0] is True
+        # XRP SWING is the instrument this sub-$5 account can actually
+        # open, so it is the one worth naming here -- but what is pinned
+        # is the same INVARIANT as the loop above, not a sign. On
+        # 2026-10-29 this cell's own export reads
+        #     expectancy -0.3092  P(exp<=0) 0.9372  n=45
+        # so the gate REFUSES it, and that refusal is the correct
+        # behaviour: the comment above this block is explicit that
+        # pinning an export value the next round overwrites "tests the
+        # data, not the code". The gate reading its file and answering
+        # the same verdict the file gives is the property that protects
+        # the account, in either direction.
+        allowed, why = run.symbol_allowed("XRPUSD", "SWING")
+        assert allowed is ap._cell_export_positive("XRPUSD", "SWING"), (
+            allowed,
+            why,
+        )
         # XRP SCALP is IN scope but measures NEGATIVE on its own export
         # (-0.0274, P(exp<=0) 0.5310), so the ALLOWLIST layer refuses it
         # while it is still in the roster. That is the case the two layers

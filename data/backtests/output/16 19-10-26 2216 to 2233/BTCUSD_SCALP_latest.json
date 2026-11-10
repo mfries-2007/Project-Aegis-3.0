@@ -1,0 +1,146 @@
+{
+  "candles": 100,
+  "code_fingerprint": {
+    "comparable_with": null,
+    "dirty": true,
+    "fingerprint": "3b8b8d74+dirty@9f80f5ff",
+    "packages": [
+      "config",
+      "strategy",
+      "decision",
+      "backtesting",
+      "core",
+      "risk",
+      "exchange",
+      "market_data",
+      "learning"
+    ],
+    "revision": "3b8b8d748e1dd418860a68516ce8e6438631e19b",
+    "revision_short": "3b8b8d74",
+    "source_hash": "323:9f80f5ff14a4b8f23e6cefcd0919e483"
+  },
+  "dataset_manifest": {
+    "candle_count": 0,
+    "candle_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "code_revision": "3b8b8d748e1dd418860a68516ce8e6438631e19b",
+    "exchange": "Delta Exchange",
+    "manifest_hash": "7c7fc3faee1ac221d1dcfff30b715813a534cd99679de6609ade291f9dfe5f58",
+    "resolution": null,
+    "source_hash": null,
+    "source_path": null,
+    "symbol": "BTCUSD",
+    "timezone": "UTC"
+  },
+  "expectancy_ci": {
+    "ci_lower": 0.098761,
+    "ci_upper": 0.098761,
+    "confidence": 0.95,
+    "expectancy": 0.098761,
+    "iterations": 10000,
+    "note": "only 1 trades (< 20); CI is unreliable at this size",
+    "prob_expectancy_leq_zero": 0.0,
+    "seed": 0,
+    "sufficient": false,
+    "trades": 1
+  },
+  "experiment_id": "dd901d06d5e244f39f6e42bbd2b8c4a3",
+  "instrument": {
+    "lot_size": 0.001,
+    "tick_size": 0.5
+  },
+  "mode": "SCALP",
+  "strategy_ranking": [],
+  "strategy_stats": {},
+  "summary": {
+    "average_duration_minutes": null,
+    "average_r": null,
+    "breakeven": null,
+    "ending_balance": null,
+    "expectancy": null,
+    "fee_per_trade": null,
+    "fee_share_of_move": null,
+    "gross_pnl": null,
+    "long_losses": null,
+    "long_pnl": null,
+    "long_trades": 1,
+    "long_win_rate": null,
+    "long_wins": null,
+    "losses": 0,
+    "max_drawdown": null,
+    "net_pnl": 0.1,
+    "profit_factor": null,
+    "return_percent": null,
+    "short_losses": null,
+    "short_pnl": null,
+    "short_trades": null,
+    "short_win_rate": null,
+    "short_wins": null,
+    "skipped": null,
+    "slippage_est": null,
+    "starting_balance": null,
+    "total_decisions": null,
+    "total_fees": null,
+    "total_notional": null,
+    "total_r": null,
+    "total_trades": 1,
+    "turnover": null,
+    "win_rate": 100.0,
+    "wins": 1
+  },
+  "symbol": "BTCUSD",
+  "trade_ranking": {
+    "best": [
+      {
+        "confidence": null,
+        "exit_reason": null,
+        "pnl": 0.098761,
+        "r_multiple": 10.0,
+        "regime": null,
+        "side": "BUY",
+        "strategy": null,
+        "trade_number": null
+      }
+    ],
+    "by_exit_reason": {
+      "unknown": {
+        "count": 1,
+        "pnl": 0.098761
+      }
+    },
+    "worst": [
+      {
+        "confidence": null,
+        "exit_reason": null,
+        "pnl": 0.098761,
+        "r_multiple": 10.0,
+        "regime": null,
+        "side": "BUY",
+        "strategy": null,
+        "trade_number": null
+      }
+    ]
+  },
+  "trade_summaries": [
+    {
+      "closed_at": 1700086400,
+      "entry": 100.0,
+      "entry_fee": 0.00059,
+      "exit": 110.0,
+      "exit_fee": 0.0006490000000000001,
+      "funding_interval_hours": null,
+      "funding_paid": null,
+      "funding_reason": "funding unmeasured for this symbol; PnL EXCLUDES funding entirely",
+      "gross_pnl": 0.1,
+      "lot_size": 0.001,
+      "lots": 10,
+      "opened_at": 1700000000,
+      "pnl": 0.098761,
+      "quantity": 0.01,
+      "r_multiple": 10.0,
+      "side": "BUY",
+      "signal_id": "sig-export-1",
+      "symbol": "BTCUSD",
+      "total_fees": 0.001239
+    }
+  ]
+}

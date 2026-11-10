@@ -140,8 +140,24 @@ def test_per_symbol_files_do_not_leak_across_symbols():
     eth = StrategyEngine("ETHUSD")
     btc_names = {s.name for s in btc.strategies}
     eth_names = {s.name for s in eth.strategies}
-    # Disjoint rosters: a BTC-only class never appears on ETH.
-    assert btc_names.isdisjoint(eth_names)
+
+    # What must never leak is a PER-SYMBOL class: "BTC Donchian Breakout"
+    # carries BTC's tuning, so it cannot appear on the ETH engine.
+    btc_own = {n for n in btc_names if n.startswith("BTC ")}
+    eth_own = {n for n in eth_names if n.startswith("ETH ")}
+    assert btc_own and eth_own, "both rosters must carry per-symbol classes"
+    assert btc_own.isdisjoint(eth_names)
+    assert eth_own.isdisjoint(btc_names)
+
+    # Symbol-AGNOSTIC classes may sit on several symbols -- that is a
+    # shared engine, not a leak. Momentum Breakout Scalper was added to
+    # both rosters on 2026-11-03 on purpose (it is enabled on both), so
+    # the test still allows it, but only under that condition: anything
+    # shared must be unprefixed.
+    for shared in btc_names & eth_names:
+        assert not shared.startswith(("BTC ", "ETH ")), (
+            f"per-symbol class {shared!r} appears on the other symbol"
+        )
 
 
 def test_symbol_without_package_gets_shared_defaults():

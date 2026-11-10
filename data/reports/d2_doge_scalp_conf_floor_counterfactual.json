@@ -1,0 +1,53 @@
+{
+  "round": "DOGESCALP D2",
+  "knob": "AEGIS_MIN_ENTRY_CONFIDENCE=75 (the symbol's own registered top tier)",
+  "checkpoint": "data\\reports\\doge_scalp_dev_last_run.json",
+  "checkpoint_round": "D1 (maker legs), the round rule (a) fired on",
+  "n_d1": 148,
+  "n_dropped_below_floor": 11,
+  "n_predicted": 137,
+  "n_band": [
+    122,
+    152
+  ],
+  "n_band_mechanism": "the filter can only REMOVE trades from D1's set; a re-shaped equity path may release open_refused_daily_cap (D1 fired 9), so n may drift either way inside the band but a collapse below the floor means the admission coupling, not the filter",
+  "span_days": 85.51388888888889,
+  "predict": {
+    "fee_share_pct": 23.12,
+    "fee_share_band_pct": [
+      21.12,
+      25.12
+    ],
+    "fees_total": 1.9373,
+    "gross_total": 8.3796,
+    "net_total": 6.5113,
+    "net_r": 0.2402,
+    "PF": 1.2869,
+    "P_exp_le_0": 0.0961,
+    "ci_lower": -0.0241,
+    "DD_pct_closed_chain": 23.57,
+    "DD_band_pct": [
+      20.57,
+      26.57
+    ],
+    "win_rate_pct": 33.6,
+    "freq_per_day": 1.6
+  },
+  "bars_predicted": {
+    "1_expectancy_gt0": true,
+    "1_P_le0_le_0.20": true,
+    "2_PF_ge_1.15": true,
+    "3_share_le_25pct": true,
+    "5_DD_le_20pct": false,
+    "freq_printed_not_scored": 1.602078934546045,
+    "void_rolling8h": "D1 carried 11 (ok <= 12); re-read from the run"
+  },
+  "predicted_pass_count": 4,
+  "predicted_verdict": "4/6 scored lines PASS (expectancy, P, PF, fee share) / 1 FAIL (drawdown) / freq held",
+  "decision_rules_registered_now": {
+    "a": "bands hold -> the confidence floor is a REAL lever: share moves 28.5% -> 23.1% and passes. Drawdown is then the sole remaining bar and D3 must attack the losing-run structure (streak, daily cap, exposure), never fee rates and never the floor again.",
+    "b": "bands miss -> record BOTH numbers, name the mechanism, do not refit. First suspects in order: (1) the filter changes ADMISSION not just membership -- dropped frees slots that other signals fill; (2) the equity path re-prices later trades.",
+    "c": "n below the band floor -> the filter is not a pure subset in the engine; dump FUNNEL and stop."
+  },
+  "in_sample_observation_not_registered": "Computed while choosing the floor, recorded so it is not hidden: on this same D1 ledger a floor of 80 would read n=99, PF 1.4365, share 17.29%, DD 16.54%, P 0.0503 -- all five bars. It is NOT registered. Picking the threshold because it clears the bars is fitting the dev window, and the operator's standing instruction is to test one meaningful change at a time rather than adjust settings until the chart looks good. If D2's bands hold, the floor is validated as a lever on dev and a HIGHER floor becomes a properly registered D3 hypothesis whose claim gets tested on the untouched holdout like any other."
+}

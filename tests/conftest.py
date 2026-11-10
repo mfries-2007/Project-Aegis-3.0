@@ -112,6 +112,22 @@ _REDIRECTS = (
     # was that each one remembered to pass its own path. That is luck,
     # not protection: one test forgetting is all it takes.
     ("execution.latency", "LATENCY_PATH", "execution/demo_latency.jsonl"),
+    # The REAL-money trade journal (operator executive order 2026-10-29).
+    # Measured 2026-10-29 16:31Z: tests/test_manual_live_order_service.py
+    # runs the real place_manual_live_order() against a FakeClient that
+    # reports balance 100 and a FakeManager returning `entry-1` /
+    # `stop-1` / `target-1`, so three IMAGINARY live trades (balance
+    # 100.0, approved 40.0 -- the real account holds $2.80) were written
+    # into data/live_trades/ and stayed `status: open` forever. Nothing
+    # in the runtime ever calls record_close, so
+    # live_autopilot._open_live_trade() then answered True on every tick
+    # and refused every real candidate with "an open real-money position
+    # exists". This is the only entry in this table whose omission
+    # blocks real orders rather than merely muddying a log.
+    ("execution.live_journal", "JOURNAL_DIR", "live_trades"),
+    ("execution.live_journal", "TRADES_DIR", "live_trades/trades"),
+    ("execution.live_journal", "INDEX_PATH", "live_trades/index.jsonl"),
+    ("execution.live_journal", "ERRORS_PATH", "live_trades/errors.log"),
 )
 
 
@@ -139,6 +155,70 @@ def quarantine_execution_records(execution_sandbox, monkeypatch):
         if not hasattr(module, attribute):
             continue
         monkeypatch.setattr(module, attribute, execution_sandbox / relative)
+
+
+# ---------------------------------------------------------------------
+# Operator .env quarantine (2026-10-30)
+#
+# config/settings.py runs load_dotenv() at IMPORT time and
+# exchange/client.py imports config.settings, so the first
+# `import exchange.client` in a session injects the operator's real
+# .env into the test process. That file is machine-local state: since
+# the 2026-10-29 executive-order turn it carries AEGIS_EXEC_ENV=live
+# (and AEGIS_LIVE_CONFIRM). Measured 2026-10-30 (reproducing the
+# 2026-10-29 23:21 run): once any test imported exchange.client, every
+# later test that sized a DEMO order was classified as a REAL opening
+# order and was refused by the live symbol allowlist
+#
+#     RiskGateBlocked: BTCUSD is not in the live symbol allowlist
+#
+# 36 failures in full-suite order, each of which passes in isolation
+# or in its own group -- a demo test failing because of a file that is
+# not in the repo. No test reads .env (zero references under tests/),
+# so the whole family of loaders is neutralised here, at conftest
+# import time, before any fixture or test body can trigger a load:
+#
+#   * python-dotenv's load_dotenv -- config/settings.py, the
+#     module-level calls in tools/live_trade.py,
+#     tools/golive_day_runbook.py and friends; every
+#     `from dotenv import load_dotenv` resolves this patched
+#     attribute, whenever it runs;
+#   * tools.demo_autopilot.load_dotenv_if_present, this repo's own
+#     reader, which ap.main() calls -- test_demo_autopilot.TestArming
+#     drives main() with valid modes and reaches the load.
+#
+# An explicit monkeypatch.setenv inside a test still wins: this only
+# stops the file from being read.
+
+
+def _dotenv_never(*args, **kwargs):
+    """Stand-in for dotenv.load_dotenv: no file is read here."""
+    return False
+
+
+try:
+    import dotenv as _dotenv_module
+
+    _dotenv_module.load_dotenv = _dotenv_never
+except ImportError:  # pragma: no cover - python-dotenv is installed
+    pass
+
+
+@pytest.fixture(scope="session", autouse=True)
+def quarantine_operator_dotenv():
+    """Neutralise the repo's own .env reader for the whole session.
+
+    A fixture rather than module-level code so the import happens with
+    the suite's normal sys.path, and guaranteed to run before the first
+    test body that could call ap.main().
+    """
+    try:
+        from tools import demo_autopilot as _demo_autopilot
+
+        _demo_autopilot.load_dotenv_if_present = _dotenv_never
+    except Exception:  # noqa: BLE001 - collection must survive
+        pass
+    yield
 
 
 # ---------------------------------------------------------------------
@@ -174,6 +254,10 @@ PRODUCTION_JOURNALS = (
     "execution/events.jsonl",
     "execution/maker_events.jsonl",
     "trades/completed_trades.jsonl",
+    # The real-money journal: it is the record of what was actually
+    # ordered with real funds, and its OPEN/CLOSE rows are what the
+    # autopilot's stop rules and "is a position open" check read.
+    "live_trades/index.jsonl",
 )
 
 # (size, sha256) of each journal's bytes at session start.

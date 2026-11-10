@@ -1,0 +1,543 @@
+[
+  {
+    "symbol": "BTCUSD",
+    "strategy": "BTC OU Kalman",
+    "days": 29.7,
+    "trades": 0,
+    "trades_per_day": 0.0,
+    "wins": 0,
+    "losses": 0,
+    "win_rate": 0.0,
+    "net": 0.0,
+    "final_balance": 5.0,
+    "return_pct": 0.0,
+    "fees": 0,
+    "profit_factor": null,
+    "journal": "data\\paper_trading\\replay\\BTCUSD_BTC_OU_Kalman.jsonl",
+    "trades_head": []
+  },
+  {
+    "symbol": "ETHUSD",
+    "strategy": "BTC OU Kalman",
+    "days": 29.7,
+    "trades": 49,
+    "trades_per_day": 1.65,
+    "wins": 26,
+    "losses": 23,
+    "win_rate": 53.06,
+    "net": -0.2478,
+    "final_balance": 4.7522,
+    "return_pct": -5.0,
+    "fees": 1.8504,
+    "profit_factor": 0.951,
+    "journal": "data\\paper_trading\\replay\\ETHUSD_BTC_OU_Kalman.jsonl",
+    "trades_head": [
+      {
+        "net": 7.4e-05,
+        "reason": "STOP_LOSS",
+        "fees": 0.057926,
+        "time": "2026-11-09T17:57:32.928138+00:00"
+      },
+      {
+        "net": 0.000922,
+        "reason": "STOP_LOSS",
+        "fees": 0.057078,
+        "time": "2026-11-09T17:57:33.272675+00:00"
+      },
+      {
+        "net": -0.300536,
+        "reason": "STOP_LOSS",
+        "fees": 0.058693,
+        "time": "2026-11-09T17:57:34.189359+00:00"
+      }
+    ]
+  },
+  {
+    "symbol": "XRPUSD",
+    "strategy": "BTC OU Kalman",
+    "days": 29.7,
+    "trades": 54,
+    "trades_per_day": 1.82,
+    "wins": 30,
+    "losses": 24,
+    "win_rate": 55.56,
+    "net": -1.1844,
+    "final_balance": 3.8156,
+    "return_pct": -23.7,
+    "fees": 2.0637,
+    "profit_factor": 0.79,
+    "journal": "data\\paper_trading\\replay\\XRPUSD_BTC_OU_Kalman.jsonl",
+    "trades_head": [
+      {
+        "net": -0.293701,
+        "reason": "STOP_LOSS",
+        "fees": 0.050821,
+        "time": "2026-11-09T17:58:01.408064+00:00"
+      },
+      {
+        "net": -0.271098,
+        "reason": "STOP_LOSS",
+        "fees": 0.037647,
+        "time": "2026-11-09T17:58:01.660046+00:00"
+      },
+      {
+        "net": 0.381268,
+        "reason": "TAKE_PROFIT",
+        "fees": 0.054761,
+        "time": "2026-11-09T17:58:01.993598+00:00"
+      }
+    ]
+  },
+  {
+    "symbol": "BTCUSD",
+    "strategy": "BTC GARCH Breakout",
+    "days": 29.7,
+    "trades": 0,
+    "trades_per_day": 0.0,
+    "wins": 0,
+    "losses": 0,
+    "win_rate": 0.0,
+    "net": 0.0,
+    "final_balance": 5.0,
+    "return_pct": 0.0,
+    "fees": 0,
+    "profit_factor": null,
+    "journal": "data\\paper_trading\\replay\\BTCUSD_BTC_GARCH_Breakout.jsonl",
+    "trades_head": []
+  },
+  {
+    "symbol": "ETHUSD",
+    "strategy": "BTC GARCH Breakout",
+    "days": 29.7,
+    "trades": 55,
+    "trades_per_day": 1.85,
+    "wins": 21,
+    "losses": 34,
+    "win_rate": 38.18,
+    "net": -2.035,
+    "final_balance": 2.965,
+    "return_pct": -40.7,
+    "fees": 1.6578,
+    "profit_factor": 0.661,
+    "journal": "data\\paper_trading\\replay\\ETHUSD_BTC_GARCH_Breakout.jsonl",
+    "trades_head": [
+      {
+        "net": -0.170171,
+        "reason": "STOP_LOSS",
+        "fees": 0.029763,
+        "time": "2026-11-09T17:59:06.389289+00:00"
+      },
+      {
+        "net": -0.166483,
+        "reason": "STOP_LOSS",
+        "fees": 0.029838,
+        "time": "2026-11-09T17:59:07.218682+00:00"
+      },
+      {
+        "net": -0.154173,
+        "reason": "STOP_LOSS",
+        "fees": 0.029769,
+        "time": "2026-11-09T17:59:07.585495+00:00"
+      }
+    ]
+  },
+  {
+    "symbol": "XRPUSD",
+    "strategy": "BTC GARCH Breakout",
+    "days": 29.7,
+    "trades": 73,
+    "trades_per_day": 2.46,
+    "wins": 42,
+    "losses": 31,
+    "win_rate": 57.53,
+    "net": -1.075,
+    "final_balance": 3.925,
+    "return_pct": -21.5,
+    "fees": 3.2207,
+    "profit_factor": 0.871,
+    "journal": "data\\paper_trading\\replay\\XRPUSD_BTC_GARCH_Breakout.jsonl",
+    "trades_head": [
+      {
+        "net": -0.301277,
+        "reason": "STOP_LOSS",
+        "fees": 0.053624,
+        "time": "2026-11-09T17:59:54.912947+00:00"
+      },
+      {
+        "net": -0.274506,
+        "reason": "STOP_LOSS",
+        "fees": 0.046358,
+        "time": "2026-11-09T17:59:55.659422+00:00"
+      },
+      {
+        "net": 0.001915,
+        "reason": "STOP_LOSS",
+        "fees": 0.052485,
+        "time": "2026-11-09T17:59:57.794160+00:00"
+      }
+    ]
+  },
+  {
+    "symbol": "BTCUSD",
+    "strategy": "ETH Hawkes Burst",
+    "days": 29.7,
+    "trades": 2,
+    "trades_per_day": 0.07,
+    "wins": 1,
+    "losses": 1,
+    "win_rate": 50.0,
+    "net": -0.3092,
+    "final_balance": 4.6908,
+    "return_pct": -6.2,
+    "fees": 0.1819,
+    "profit_factor": 0.001,
+    "journal": "data\\paper_trading\\replay\\BTCUSD_ETH_Hawkes_Burst.jsonl",
+    "trades_head": [
+      {
+        "net": 0.000263,
+        "reason": "STOP_LOSS",
+        "fees": 0.094737,
+        "time": "2026-11-09T18:02:06.322888+00:00"
+      },
+      {
+        "net": -0.309477,
+        "reason": "STOP_LOSS",
+        "fees": 0.087192,
+        "time": "2026-11-09T18:02:34.331715+00:00"
+      }
+    ]
+  },
+  {
+    "symbol": "ETHUSD",
+    "strategy": "ETH Hawkes Burst",
+    "days": 29.7,
+    "trades": 4,
+    "trades_per_day": 0.13,
+    "wins": 3,
+    "losses": 1,
+    "win_rate": 75.0,
+    "net": 0.6169,
+    "final_balance": 5.6169,
+    "return_pct": 12.3,
+    "fees": 0.1587,
+    "profit_factor": 2.969,
+    "journal": "data\\paper_trading\\replay\\ETHUSD_ETH_Hawkes_Burst.jsonl",
+    "trades_head": [
+      {
+        "net": 0.00061,
+        "reason": "STOP_LOSS",
+        "fees": 0.05539,
+        "time": "2026-11-09T18:03:00.041293+00:00"
+      },
+      {
+        "net": 0.384452,
+        "reason": "TAKE_PROFIT",
+        "fees": 0.027512,
+        "time": "2026-11-09T18:03:00.816060+00:00"
+      },
+      {
+        "net": 0.545129,
+        "reason": "TAKE_PROFIT",
+        "fees": 0.050586,
+        "time": "2026-11-09T18:03:22.715120+00:00"
+      }
+    ]
+  },
+  {
+    "symbol": "XRPUSD",
+    "strategy": "ETH Hawkes Burst",
+    "days": 29.7,
+    "trades": 2,
+    "trades_per_day": 0.07,
+    "wins": 0,
+    "losses": 2,
+    "win_rate": 0.0,
+    "net": -0.5099,
+    "final_balance": 4.4901,
+    "return_pct": -10.2,
+    "fees": 0.0428,
+    "profit_factor": 0.0,
+    "journal": "data\\paper_trading\\replay\\XRPUSD_ETH_Hawkes_Burst.jsonl",
+    "trades_head": [
+      {
+        "net": -0.261968,
+        "reason": "STOP_LOSS",
+        "fees": 0.021568,
+        "time": "2026-11-09T18:03:29.952051+00:00"
+      },
+      {
+        "net": -0.247975,
+        "reason": "STOP_LOSS",
+        "fees": 0.021232,
+        "time": "2026-11-09T18:03:58.610340+00:00"
+      }
+    ]
+  },
+  {
+    "symbol": "BTCUSD",
+    "strategy": "ETH Variance Ratio",
+    "days": 29.7,
+    "trades": 0,
+    "trades_per_day": 0.0,
+    "wins": 0,
+    "losses": 0,
+    "win_rate": 0.0,
+    "net": 0.0,
+    "final_balance": 5.0,
+    "return_pct": 0.0,
+    "fees": 0,
+    "profit_factor": null,
+    "journal": "data\\paper_trading\\replay\\BTCUSD_ETH_Variance_Ratio.jsonl",
+    "trades_head": []
+  },
+  {
+    "symbol": "ETHUSD",
+    "strategy": "ETH Variance Ratio",
+    "days": 29.7,
+    "trades": 101,
+    "trades_per_day": 3.4,
+    "wins": 51,
+    "losses": 50,
+    "win_rate": 50.5,
+    "net": -2.9791,
+    "final_balance": 2.0209,
+    "return_pct": -59.6,
+    "fees": 3.1037,
+    "profit_factor": 0.612,
+    "journal": "data\\paper_trading\\replay\\ETHUSD_ETH_Variance_Ratio.jsonl",
+    "trades_head": [
+      {
+        "net": -0.248162,
+        "reason": "STOP_LOSS",
+        "fees": 0.058734,
+        "time": "2026-11-09T18:04:41.139514+00:00"
+      },
+      {
+        "net": 0.296812,
+        "reason": "TAKE_PROFIT",
+        "fees": 0.028902,
+        "time": "2026-11-09T18:04:41.580435+00:00"
+      },
+      {
+        "net": 0.000864,
+        "reason": "STOP_LOSS",
+        "fees": 0.057136,
+        "time": "2026-11-09T18:04:41.858919+00:00"
+      }
+    ]
+  },
+  {
+    "symbol": "XRPUSD",
+    "strategy": "ETH Variance Ratio",
+    "days": 29.7,
+    "trades": 98,
+    "trades_per_day": 3.3,
+    "wins": 47,
+    "losses": 51,
+    "win_rate": 47.96,
+    "net": -3.9821,
+    "final_balance": 1.0179,
+    "return_pct": -79.6,
+    "fees": 2.2808,
+    "profit_factor": 0.406,
+    "journal": "data\\paper_trading\\replay\\XRPUSD_ETH_Variance_Ratio.jsonl",
+    "trades_head": [
+      {
+        "net": 0.544207,
+        "reason": "TAKE_PROFIT",
+        "fees": 0.076793,
+        "time": "2026-11-09T18:05:34.566982+00:00"
+      },
+      {
+        "net": 0.615105,
+        "reason": "TAKE_PROFIT",
+        "fees": 0.063466,
+        "time": "2026-11-09T18:05:36.011203+00:00"
+      },
+      {
+        "net": -0.367739,
+        "reason": "STOP_LOSS",
+        "fees": 0.063167,
+        "time": "2026-11-09T18:05:36.233677+00:00"
+      }
+    ]
+  },
+  {
+    "symbol": "BTCUSD",
+    "strategy": "XRP OU Kalman",
+    "days": 29.7,
+    "trades": 0,
+    "trades_per_day": 0.0,
+    "wins": 0,
+    "losses": 0,
+    "win_rate": 0.0,
+    "net": 0.0,
+    "final_balance": 5.0,
+    "return_pct": 0.0,
+    "fees": 0,
+    "profit_factor": null,
+    "journal": "data\\paper_trading\\replay\\BTCUSD_XRP_OU_Kalman.jsonl",
+    "trades_head": []
+  },
+  {
+    "symbol": "ETHUSD",
+    "strategy": "XRP OU Kalman",
+    "days": 29.7,
+    "trades": 40,
+    "trades_per_day": 1.35,
+    "wins": 22,
+    "losses": 18,
+    "win_rate": 55.0,
+    "net": -0.1419,
+    "final_balance": 4.8581,
+    "return_pct": -2.8,
+    "fees": 1.2672,
+    "profit_factor": 0.954,
+    "journal": "data\\paper_trading\\replay\\ETHUSD_XRP_OU_Kalman.jsonl",
+    "trades_head": [
+      {
+        "net": 4.4e-05,
+        "reason": "STOP_LOSS",
+        "fees": 0.057956,
+        "time": "2026-11-09T18:06:38.584777+00:00"
+      },
+      {
+        "net": -0.295438,
+        "reason": "STOP_LOSS",
+        "fees": 0.057152,
+        "time": "2026-11-09T18:06:38.820495+00:00"
+      },
+      {
+        "net": -0.155644,
+        "reason": "STOP_LOSS",
+        "fees": 0.029215,
+        "time": "2026-11-09T18:06:39.659611+00:00"
+      }
+    ]
+  },
+  {
+    "symbol": "XRPUSD",
+    "strategy": "XRP OU Kalman",
+    "days": 29.7,
+    "trades": 46,
+    "trades_per_day": 1.55,
+    "wins": 24,
+    "losses": 22,
+    "win_rate": 52.17,
+    "net": -0.1027,
+    "final_balance": 4.8973,
+    "return_pct": -2.1,
+    "fees": 1.7642,
+    "profit_factor": 0.979,
+    "journal": "data\\paper_trading\\replay\\XRPUSD_XRP_OU_Kalman.jsonl",
+    "trades_head": [
+      {
+        "net": -0.306276,
+        "reason": "STOP_LOSS",
+        "fees": 0.058904,
+        "time": "2026-11-09T18:07:01.920891+00:00"
+      },
+      {
+        "net": -0.270712,
+        "reason": "STOP_LOSS",
+        "fees": 0.040798,
+        "time": "2026-11-09T18:07:02.209053+00:00"
+      },
+      {
+        "net": 0.391786,
+        "reason": "TAKE_PROFIT",
+        "fees": 0.048414,
+        "time": "2026-11-09T18:07:02.652645+00:00"
+      }
+    ]
+  },
+  {
+    "symbol": "BTCUSD",
+    "strategy": "XRP Range Expansion",
+    "days": 29.7,
+    "trades": 0,
+    "trades_per_day": 0.0,
+    "wins": 0,
+    "losses": 0,
+    "win_rate": 0.0,
+    "net": 0.0,
+    "final_balance": 5.0,
+    "return_pct": 0.0,
+    "fees": 0,
+    "profit_factor": null,
+    "journal": "data\\paper_trading\\replay\\BTCUSD_XRP_Range_Expansion.jsonl",
+    "trades_head": []
+  },
+  {
+    "symbol": "ETHUSD",
+    "strategy": "XRP Range Expansion",
+    "days": 29.7,
+    "trades": 106,
+    "trades_per_day": 3.57,
+    "wins": 45,
+    "losses": 61,
+    "win_rate": 42.45,
+    "net": -3.4065,
+    "final_balance": 1.5935,
+    "return_pct": -68.1,
+    "fees": 3.254,
+    "profit_factor": 0.642,
+    "journal": "data\\paper_trading\\replay\\ETHUSD_XRP_Range_Expansion.jsonl",
+    "trades_head": [
+      {
+        "net": 0.337599,
+        "reason": "TAKE_PROFIT",
+        "fees": 0.029901,
+        "time": "2026-11-09T18:07:33.951737+00:00"
+      },
+      {
+        "net": 0.026036,
+        "reason": "MAX_HOLD",
+        "fees": 0.029964,
+        "time": "2026-11-09T18:07:34.227971+00:00"
+      },
+      {
+        "net": -0.272904,
+        "reason": "MAX_HOLD",
+        "fees": 0.029904,
+        "time": "2026-11-09T18:07:34.473048+00:00"
+      }
+    ]
+  },
+  {
+    "symbol": "XRPUSD",
+    "strategy": "XRP Range Expansion",
+    "days": 29.7,
+    "trades": 210,
+    "trades_per_day": 7.07,
+    "wins": 100,
+    "losses": 110,
+    "win_rate": 47.62,
+    "net": -4.5058,
+    "final_balance": 0.4942,
+    "return_pct": -90.1,
+    "fees": 4.8919,
+    "profit_factor": 0.677,
+    "journal": "data\\paper_trading\\replay\\XRPUSD_XRP_Range_Expansion.jsonl",
+    "trades_head": [
+      {
+        "net": 0.544642,
+        "reason": "TAKE_PROFIT",
+        "fees": 0.076358,
+        "time": "2026-11-09T18:08:10.269460+00:00"
+      },
+      {
+        "net": -0.313659,
+        "reason": "STOP_LOSS",
+        "fees": 0.040059,
+        "time": "2026-11-09T18:08:10.658535+00:00"
+      },
+      {
+        "net": -0.291227,
+        "reason": "STOP_LOSS",
+        "fees": 0.038227,
+        "time": "2026-11-09T18:08:10.901011+00:00"
+      }
+    ]
+  }
+]

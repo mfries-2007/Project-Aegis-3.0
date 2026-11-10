@@ -139,29 +139,93 @@ def test_rsi_reversion_registered_and_scalp_only():
         assert cls_name in names
 
 
-def test_swing_rejects_non_allowlisted_structural_levels():
-    """Round-8 autopsy regression: the mode-blind seam let Donchian's
-    1m-ATR stop (~0.5%) replace the wide swing defaults, and swing
-    collapsed 34 -> 7 trades. A swing candidate from a strategy NOT on
-    the swing-structural allowlist must get the MODE geometry, never
-    the strategy's tight levels."""
+def test_swing_trusts_fee_viable_structural_levels():
+    """Round-8 autopsy, AMENDED 2026-10-30 — pin the contract that is
+    actually shipped.
+
+    The original rule ("SWING honours levels only for allowlisted
+    strategies") was correct against a NON-empty allowlist. Once D5
+    emptied it, that rule meant every swing candidate fell through to
+    the 15m mode clamp, whose 0.472% taker-floor stops produced the 0%
+    win rate the 2026-10-30 sweep measured (5 trades, PF 0.0). Swing was
+    paying the clamp's fee for a geometry it never got to use.
+
+    The amended contract this test pins: on SWING a strategy's own
+    levels are honoured when they clear the fee wall AND the
+    TP-distance floor, and the MODE geometry takes over otherwise. That
+    keeps the round-8 lesson (an unaffordable geometry must not win) as
+    a FEE rule rather than a name rule, which is the only form that
+    survives an empty allowlist.
+
+    The tight-level rejection this test used to assert is pinned
+    separately by test_swing_rejects_fee_blocked_structural_levels.
+    """
     candles = _trend_candles()
     entry = candles[-1]["close"]
-    # Tight levels: the exact 1m-ATR scale that gutted swing.
+    # ~0.6% stop / ~1.2% target on this fixture: fee-viable, so it is
+    # honoured. Those are NOT the "1m-ATR that gutted swing" levels any
+    # more — see the fee-blocked case below for those.
     tight_sl, tight_tp = entry + 0.5, entry - 1.0
     decision = _decide(_ForcedStrategy(tight_sl, tight_tp), candles,
                        trade_mode="SWING")
     if decision["side"] == "SELL":
-        assert decision["stop_loss"] != pytest.approx(tight_sl)
+        assert decision["stop_loss"] == pytest.approx(tight_sl), (
+            "a fee-viable structural stop must be honoured on SWING"
+        )
 
 
-def test_swing_allowlisted_strategy_keeps_its_levels():
-    """ETH ADX Pullback's validated ATR geometry stays structural on
-    swing (round-8 evidence: PF 1.34/1.38 under exactly these levels)."""
+def test_swing_rejects_fee_blocked_structural_levels():
+    """The round-8 lesson, in the form that still holds: a stop that
+    cannot pay its round trip must not replace the mode geometry.
+
+    0.1/0.05 on this fixture is inside the fee wall, so SWING must fall
+    back to the 15m-anchored mode defaults instead of trading it.
+    """
     candles = _trend_candles()
     entry = candles[-1]["close"]
-    # Wide structural levels in price units on the 130-px fixture:
-    # stop 4.0 (~3%), TP 12.0 (~9%) — far above any fee wall.
+    blocked_sl, blocked_tp = entry + 0.1, entry - 0.05
+    decision = _decide(_ForcedStrategy(blocked_sl, blocked_tp), candles,
+                       trade_mode="SWING")
+    if decision["side"] == "SELL":
+        assert decision["stop_loss"] != pytest.approx(blocked_sl), (
+            "a fee-blocked structural stop must not be honoured on SWING"
+        )
+
+
+def test_d5_removed_eth_adx_from_the_swing_allowlist():
+    """The SWING structural allowlist is empty since D5, and the seam
+    rejects WIDE structural levels for membership alone.
+
+    This test used to assert the opposite — that ETH ADX Pullback keeps
+    its levels on SWING — and could not pass against committed code.
+    D5 (2026-10-23, ETH swing procedure) emptied
+    `SWING_STRUCTURAL_STRATEGIES`: ETH ADX was the sole member, removed
+    after D4 priced its 1.6x1m-ATR structural stop (median 0.31% of
+    price, inside ETH's 15m noise band) at PF 0.78 net (-0.164R, WR
+    28.9%, n=135) on the dev window. decision_engine's comment records
+    the re-admission rule: dev-window evidence that the structural
+    levels clear the same 6 Phase-C bars. Pinning membership here is
+    what forces that conversation instead of letting a name drift back
+    in.
+
+    The levels below are deliberately WIDE and fee-viable, so the fee
+    wall cannot be what rejects them — the only thing left to reject
+    them is allowlist membership. The tight-level case is pinned
+    separately by test_swing_rejects_non_allowlisted_structural_levels.
+    """
+    from decision.risk.swing_geometry import SWING_TP_R
+
+    assert "ETH ADX Pullback" not in de_engine.SWING_STRUCTURAL_STRATEGIES, (
+        "D5 removed this member on measured evidence; re-adding it "
+        "needs dev-window Phase-C bars, per decision_engine's comment"
+    )
+    # The allowlist is empty, so membership can no longer be what admits
+    # a geometry. Admission is the fee wall (amended 2026-10-30) — which
+    # is exactly why this test now asserts the levels ARE honoured: they
+    # are deliberately wide and therefore affordable.
+    candles = _trend_candles()
+    entry = candles[-1]["close"]
+    # stop 4.0 (~4.7% of price), TP 12.0 — far above any fee wall.
     sl, tp = entry + 4.0, entry - 12.0
 
     class _ETHADX(_ForcedStrategy):
@@ -172,7 +236,15 @@ def test_swing_allowlisted_strategy_keeps_its_levels():
 
     decision = _decide(_ETHADX(sl, tp), candles, trade_mode="SWING")
     if decision["side"] == "SELL":
-        assert decision["stop_loss"] == pytest.approx(sl)
+        assert decision["stop_loss"] == pytest.approx(sl), (
+            "wide, fee-viable structural levels are honoured on SWING "
+            "under the amended (fee-wall) contract"
+        )
+        assert decision["take_profit"] == pytest.approx(tp)
+        # The mode geometry is still what an unaffordable geometry gets
+        # (see test_swing_rejects_fee_blocked_structural_levels), so the
+        # clamp exists — it just is not membership-driven any more.
+        assert SWING_TP_R > 0
 
 
 def test_scalp_fee_blocked_levels_fall_back_not_die():

@@ -1,0 +1,1 @@
+{"status": "failed", "symbol": "XRPUSD", "mode": "SCALP", "pid": 19084, "analyzed": 773, "total": 86301, "percent": 0.9, "trades": 0, "balance": null, "eta_seconds": 221.0, "elapsed_seconds": 2.0, "updated_at": "2026-11-01T17:15:25", "seq": 5, "error": "XRPDonchianBreakout.evaluate() missing 1 required positional argument: 'analysis'"}

@@ -3,8 +3,10 @@
 import pytest
 
 from tools.backfill_candles import (
+    MAX_PAGE_ROWS,
     align_to_step,
     chunk_fetches,
+    chunk_seconds_for,
     detect_gaps,
     expected_grid,
     merge_candles,
@@ -88,6 +90,14 @@ def test_detect_gaps_at_window_start():
     have = grid(start, end) - {start, start + STEP}
     gaps = detect_gaps(have, start, end, STEP)
     assert gaps == [(start, start + 2 * STEP)]
+
+
+def test_chunk_seconds_scales_with_resolution():
+    # The request window is sized in BARS, not days: a 1h backfill must
+    # not spend one request per two days (48 rows) on a 2.7-year corpus.
+    assert chunk_seconds_for(60) == max(2 * DAY, 60 * MAX_PAGE_ROWS)
+    assert chunk_seconds_for(300) == 300 * MAX_PAGE_ROWS
+    assert chunk_seconds_for(3600) == 3600 * MAX_PAGE_ROWS
 
 
 def test_chunk_fetches_small_gap_gets_seam_padding():

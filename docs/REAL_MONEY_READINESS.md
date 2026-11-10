@@ -19,6 +19,111 @@ skipped or reordered.
 | 12 | Risk management enforcement | ❌ Not Started |
 | 13 | Live execution module | 🔄 In Progress — inert layer built, kill-switch file created 2026-10-16, drill pending |
 
+## Live Blockers — measured 2026-11-05
+
+Every line below is a command that was actually run, not a plan. Two are
+the operator's alone; the rest are engineering.
+
+| # | Blocker | Evidence | Owner |
+|---|---|---|---|
+| 1 | Step 1 still **FAIL**, on one item only: `AEGIS_EXEC_ARMED`. Credentials are now present and the venue accepts them | `python -X utf8 -m tools.preflight_go_live` → STEP 1 FAIL (armed only) | operator |
+| 2 | ~~live-key allowlist never verified~~ — **PASS**: signed read OK in **561 ms**, key accepted from this IP, all 6 roster ids + specs match production | same run → STEP 2 **PASS** | — |
+| 3 | ~~book not provably flat~~ — **PASS**: venue reports **0 open legs, 0 resting orders** | same run → STEP 3 **PASS** | — |
+| 4 | Kill-switch readiness | same run → STEP 4 **PASS** (one physical-keypress drill from the running app remains) | operator |
+| 4b | **Venue balance is 0.00 USD.** There is no money to trade with, so "go live with real money" cannot start until it is funded | STEP 2 output: `live wallet available balance (USD preference): 0.00` | operator |
+| 5 | Learning rows 144 of 200; accrual 13.1/week → ~Dec 2026 | `python -X utf8 -m tools.readiness_scorecard` | time |
+| 6 | Trainer does not ship: OOS AUC 0.479 vs 0.55 gate | same run → `KEEP` | engineering |
+| 7 | **No proven edge.** 499 configurations tested, 0 survived both windows; nothing to trade | `tools/xrp_edge_search.py`, `tools/xrp_filter_lab.py`, `tools/xrp_internet_rules.py`; see `data/reports/xrp_go_live_plan_20261104.md` §1B–1D | research |
+| 8 | Latency is over budget: decision→ack median **3321ms** (p95 ~14.8s) against a 1000ms BREACH line | `python -X utf8 -m tools.latency_record_audit` | engineering |
+| 9 | Latency journal unusable in 377/398 rows: no decision origin, so the headline field cannot compute; `ack_to_fill_ms` negative in 69/70 (clock mismatch, legacy rows) | same audit | engineering |
+
+Blocker 7 is the one that decides the others: an order path that works
+perfectly still loses money without an edge, and no book in the archive
+has one that both survives out-of-sample and trades often enough to
+double inside a week.
+
+### Where the credentials actually were
+
+The credentials were **not** in `.env`. `.env` held 28 keys, every one a
+strategy/tuning knob (`AEGIS_XRP_SWING_*`, `AEGIS_LEVERAGE_AT_MAX`,
+session allowlist) and no `DELTA_API_KEY`, `DELTA_API_SECRET`,
+`AEGIS_EXEC_ENV`, `AEGIS_LIVE_CONFIRM` or `AEGIS_EXEC_ARMED`.
+
+The live pair was sitting in `secrets/live_api_key.txt` and
+`secrets/live_api_secret.txt`, and **nothing in the codebase reads those
+files** — the app resolves credentials only from `os.environ`, which
+`.env` populates. They were also encoded **UTF-16-LE with a BOM**, not
+UTF-8, so any plain reader would have choked on them regardless. That is
+why step 1 called them MISSING while the files sat right there.
+
+The pair was decoded and appended to `.env` (`DELTA_API_KEY`,
+`DELTA_API_SECRET`). `.env` is gitignored and untracked, so this is the
+first place the pair has lived outside a git-tracked file. Values were
+never printed.
+
+**Open security item:** `secrets/live_api_key.txt` and
+`secrets/live_api_secret.txt` are **tracked by git** (`git ls-files`
+lists both) and `origin` points at GitHub. They are not gitignored. Given
+`docs/CREDENTIAL_ROTATION_AND_HISTORY_PURGE.md` already documents this
+incident, the pair must be treated as exposed: rotate it at Delta, then
+purge it from history, then re-copy the new values into `.env`.
+
+### Remaining activation steps (operator only)
+
+1. **Fund the account.** Balance is `0.00 USD`; nothing can trade until
+   it is not.
+2. **Rotate the exposed key pair** (see above), then re-copy into `.env`.
+3. **Arm deliberately.** `AEGIS_EXEC_ARMED=1` belongs in the **shell
+   session**, not in `.env`: `.env` is loaded into every process at
+   startup, so an armed flag in a file means the app is armed on every
+   boot, including the ones you did not intend. The same reasoning applies
+   to `AEGIS_LIVE_CONFIRM=I_UNDERSTAND` — it is an acknowledgement, so it
+   should be typed, not stored.
+4. **Kill-switch drill** from the running desktop app with a resting
+   order — a physical keypress, one pass.
+
+Step 3 of the runbook now separates three states: **NOT FLAT** (venue
+answered with legs or resting orders), **UNKNOWN** (no answer — previously
+also reported as "not provably flat" and followed by advice to close legs
+nobody had seen), and **FLAT**. UNKNOWN never passes and is never treated
+as flat.
+
+Runtime behaviour for the same hazard was already correct and was
+re-verified while writing the above: `RiskGate.verify_exposure()` raises
+`RiskGateBlocked` when the venue cannot be read, and a failed per-order
+refresh keeps the last known exposure list rather than resetting it to
+empty. So an unreadable venue blocks arming and cannot silently look flat.
+
+**Scope mismatch, not yet changed (policy, needs the operator's call):**
+`config/exec_policy.py` allows `XRPUSD`, `DOGEUSD` and `ETHUSD`, but every
+measurement in §1B–1D above is XRPUSD-only. Nothing in the archive says
+anything about DOGE or ETH — an armed engine could open exposure on two
+symbols that have never been tested. Narrowing the allowlist to `XRPUSD`
+is the conservative fix; it is left alone here because exec policy is the
+operator's to change, like the 5% risk cap.
+
+### Fixed this session (engineering, tested)
+
+- **Live orders were dispatched last.** `app/services/analysis_service.py`
+  ran paper, then demo, then the real-money autopilot, so every live
+  order queued behind paper bookkeeping and a demo position read that
+  can block for its full 10s timeout. `decision_to_tick_ms` measures
+  that queue: **2127ms median, 8696ms max**. Dispatch is now live-first
+  with per-block `try/except`, so a live fault still cannot skip paper
+  or demo and the reverse is still true — same isolation, no queueing.
+- **A refused order was counted as a trade.** In
+  `app/services/demo_trading_service.py` every return value incremented
+  the session cap, set the tracked symbol (blocking later ticks),
+  registered a non-existent position with the recorder, and stamped
+  `mark_ack()` on an order the venue never saw. That last one is the
+  source of the 0.010ms "submit round-trip" rows. Explicit failure
+  states (`rejected`, `cancelled`, `canceled`, `expired`) now return
+  early as `ENTRY_REFUSED` and record nothing else.
+
+Verified: `tests/test_demo_trading_service.py`, `tests/test_latency.py`,
+`tests/test_latency_audit.py`, `tests/test_demo_autopilot.py` — 103
+passed.
+
 ## Evidence Snapshot — 2026-09-18
 
 Fresh numbers from `python -m learning evidence` and `learning train`

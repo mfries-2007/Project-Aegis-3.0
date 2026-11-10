@@ -18,6 +18,7 @@ class _FakeSafety:
         self._armed = armed
         self._arm_ok = arm_ok
         self.arm_reasons = []
+        self.arm_sweep_flags = []
 
     def is_engaged(self):
         return self._engaged
@@ -25,8 +26,9 @@ class _FakeSafety:
     def is_armed(self):
         return self._armed
 
-    def try_arm(self, reason=""):
+    def try_arm(self, reason="", *, startup_sweep=False):
         self.arm_reasons.append(reason)
+        self.arm_sweep_flags.append(startup_sweep)
         if self._arm_ok:
             self._armed = True
             return True, "armed"
@@ -124,6 +126,9 @@ def test_run_autostart_arms_and_enables_demo(monkeypatch, tmp_path):
     note = run_autostart()
 
     assert safety.arm_reasons == ["scheduled autostart"]
+    # The relaunch path is the one that must sweep orphans a dead
+    # process left (Phase-12 Step C): autostart always asks for it.
+    assert safety.arm_sweep_flags == [True]
     assert demo.enabled is True
     assert notify.calls and notify.calls[0][0] == "AEGIS AUTOSTART"
     assert "armed ok" in note

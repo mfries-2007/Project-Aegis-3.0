@@ -2,6 +2,39 @@
 Professional Trade Filter
 """
 
+import os
+
+from config.symbol_env import symbol_env
+
+
+# Minimum risk/reward admitted per mode. This is the gate that made a
+# sub-1R design impossible: with `minimum_rr = 2.0` on SWING, a 0.5R
+# target (break-even WR 66.7%) could never become a candidate at all,
+# no matter what geometry the strategy emitted. A high-win-rate design
+# NEEDS a ratio below 1 — that is arithmetic, not preference — so a
+# registered round may lower the floor for its own process.
+#
+# AEGIS_MIN_RR is read per call; unset keeps 1.5 SCALP / 2.0 SWING
+# exactly as before. It resolves per symbol first (AEGIS_MIN_RR_XRPUSD),
+# because lowering the floor for one high-winrate cell must not quietly
+# lower it for every other symbol in the same process -- the same
+# presence-wins contract config/symbol_env.py documents.
+MIN_RR_ENV = "AEGIS_MIN_RR"
+
+
+def _minimum_rr(mode, symbol=None):
+    default = 1.5 if mode == "SCALP" else 2.0
+    if symbol:
+        raw = symbol_env(MIN_RR_ENV, symbol).strip()
+    else:
+        raw = os.environ.get(MIN_RR_ENV, "").strip()
+    if not raw:
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        return default
+
 
 class TradeFilter:
 
@@ -18,6 +51,7 @@ class TradeFilter:
         liquidity,
         mode="SCALP",
         strategy=None,
+        symbol=None,
     ):
 
         mode = str(mode).upper()
@@ -49,20 +83,12 @@ class TradeFilter:
         # RR remains a hard safety requirement.
         # -------------------------------------------------
 
-        minimum_rr = (
-            1.5
-            if mode == "SCALP"
-            else 2.0
-        )
+        minimum_rr = _minimum_rr(mode, symbol)
 
         if rr < minimum_rr:
 
             reasons.append(
-                (
-                    "Scalp Risk Reward below 1.5"
-                    if mode == "SCALP"
-                    else "Risk Reward below 2"
-                )
+                f"Risk Reward below {minimum_rr:g}"
             )
 
         # -------------------------------------------------

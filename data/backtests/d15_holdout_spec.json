@@ -1,0 +1,8 @@
+{
+ "docs/ETH_SWING_PROCEDURE_2026_10_22.md": [
+  [
+   "| D14 setup | 2026-10-24 |",
+   "| D14 result | 2026-10-24 | **PASSION-ORDER PREDICTION CONFIRMED TO THE CENT -- ALL 7 BARS PASS, CANDIDATE FROZEN.** fees 1.4652 EXACTLY as pre-registered (predicted 1.4652 -> actual 1.4652); fee share 24.7% (bar <=25% PASS); net +0.2813R (best of the procedure, PASS); PF 1.2559 PASS; P(exp<=0) 0.1797 PASS; freq 1.12/day PASS; DD 18.3% PASS; n=96, WR 30.2%, streak 28, net PnL +8.70% on $50 at 0.4% risk/trade. Trajectory across the round: D9 0/6 bars -> D10 1/6 -> D11 4/6 -> D13 5/6 -> D14 7/7. | data/reports/eth_dev_D14_2026_10_24.log; exec model entry=rest p=1.0 tp-exit=maker risk cap 0.004 min conf 80. |\n| HOLDOUT pre-reg | 2026-10-24 | **Candidate FROZEN at D14. One shot on the untouched tail (54461 candles, ~37.8 days from 2026-09-16).** tools/eth_holdout_eval.py mirrors the harness metric-for-metric and imports DEV_END_UTC from it so the boundary cannot drift; config pinned to the frozen values (conf>=80, 2 slots, 5% daily cap, risk 0.004, entry rest p=1.0, tp maker, taker stops). **Decision rule registered BEFORE the run: the SAME seven bars, no tuning follows regardless of outcome -- PASS on the bars is evidence for paper-trade (step 8); a miss means the dev-window edge does not transfer and the operator gets BOTH numbers, not a retuned candidate (there is no more unseen data to validate a revision against).** Expect n~40-45: P(exp<=0)<=0.20 is the noisiest bar at that sample; everything else is a point estimate. |"
+  ]
+ ]
+}

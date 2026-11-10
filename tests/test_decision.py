@@ -227,6 +227,10 @@ def test_verdict_accepts_scalp_mode():
 
 
 def test_swing_requires_volume_and_mtf_confirmation():
+    """The strict triple-AND, restored after D8's refutation: the
+    two-of-three experiment admitted a -0.017R mtf-only population
+    (n=17) and regressed fee share to 31%. Volume agreement carries
+    the edge; do not loosen without new evidence."""
 
     from decision.verdict_engine import VerdictEngine
 
@@ -243,6 +247,35 @@ def test_swing_requires_volume_and_mtf_confirmation():
         trigger_confirmed=True,
         volume_confirmed=True,
         mtf_confirmed=False,
+        mode="SWING",
+    )
+
+    assert result["verdict"] == "WATCH"
+
+
+def test_swing_d7_refuted_vm_still_blocked():
+    """D7 (2026-10-25, DOGE swing procedure) dropped the trigger for
+    one registered round and was REFUTED by its own rule (c): supply
+    arrived (n 72 -> 240, freq 2.81/day) but the admitted population
+    ran -0.13R gross marginal (WR 29.2%, PF 0.903, DD 32.5%). The rule
+    is reverted to the triple-AND; this test pins that volume+mtf
+    WITHOUT trigger is blocked again, with the refutation on record."""
+
+    from decision.verdict_engine import VerdictEngine
+
+    result = VerdictEngine().calculate(
+        confidence=90,
+        probability={
+            "bull": 85,
+            "bear": 15,
+        },
+        trade_quality="A",
+        leverage=10,
+        risk_score=20,
+        market_state="TRENDING",
+        trigger_confirmed=False,
+        volume_confirmed=True,
+        mtf_confirmed=True,
         mode="SWING",
     )
 

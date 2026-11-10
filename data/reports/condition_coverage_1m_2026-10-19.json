@@ -1,0 +1,357 @@
+{
+  "generated_at": "2026-10-19T16:55:39.781427+00:00",
+  "resolution": "1m",
+  "min_bars_for_verdict": 500,
+  "symbols": {
+    "BTCUSD": {
+      "symbol": "BTCUSD",
+      "resolution": "1m",
+      "bars": 59890,
+      "expected_bars": 60412,
+      "coverage_pct": 99.14,
+      "first": "2026-09-07T18:04:00+00:00",
+      "last": "2026-10-19T16:24:00+00:00",
+      "conditions": {
+        "TRENDING_BULL": {
+          "bars": 24482,
+          "share": 40.88,
+          "tested": true
+        },
+        "TRENDING_BEAR": {
+          "bars": 23518,
+          "share": 39.27,
+          "tested": true
+        },
+        "RANGING_LOW_VOL": {
+          "bars": 5833,
+          "share": 9.74,
+          "tested": true
+        },
+        "RANGING_HIGH_VOL": {
+          "bars": 6057,
+          "share": 10.11,
+          "tested": true
+        },
+        "VOLATILE": {
+          "bars": 0,
+          "share": 0.0,
+          "tested": false
+        },
+        "TRANSITION": {
+          "bars": 0,
+          "share": 0.0,
+          "tested": false
+        }
+      },
+      "market_state": {
+        "EXPANSION": 48000,
+        "CONSOLIDATION": 11890
+      },
+      "shock": {
+        "atr_pct_cut_top_1pct": 0.00181826,
+        "bars": 600,
+        "share": 1.0,
+        "tested": true
+      },
+      "months": {
+        "2026-09": {
+          "TRENDING_BEAR": 12797,
+          "TRENDING_BULL": 13155,
+          "RANGING_LOW_VOL": 3079,
+          "RANGING_HIGH_VOL": 4037
+        },
+        "2026-10": {
+          "RANGING_LOW_VOL": 2754,
+          "TRENDING_BEAR": 10721,
+          "TRENDING_BULL": 11327,
+          "RANGING_HIGH_VOL": 2020
+        }
+      },
+      "fidelity": {
+        "samples": 40,
+        "agreement": 0.975,
+        "ok": true
+      }
+    },
+    "ETHUSD": {
+      "symbol": "ETHUSD",
+      "resolution": "1m",
+      "bars": 59927,
+      "expected_bars": 60418,
+      "coverage_pct": 99.19,
+      "first": "2026-09-07T17:58:00+00:00",
+      "last": "2026-10-19T16:24:00+00:00",
+      "conditions": {
+        "TRENDING_BULL": {
+          "bars": 24225,
+          "share": 40.42,
+          "tested": true
+        },
+        "TRENDING_BEAR": {
+          "bars": 23187,
+          "share": 38.69,
+          "tested": true
+        },
+        "RANGING_LOW_VOL": {
+          "bars": 6923,
+          "share": 11.55,
+          "tested": true
+        },
+        "RANGING_HIGH_VOL": {
+          "bars": 5592,
+          "share": 9.33,
+          "tested": true
+        },
+        "VOLATILE": {
+          "bars": 0,
+          "share": 0.0,
+          "tested": false
+        },
+        "TRANSITION": {
+          "bars": 0,
+          "share": 0.0,
+          "tested": false
+        }
+      },
+      "market_state": {
+        "CONSOLIDATION": 12515,
+        "EXPANSION": 47412
+      },
+      "shock": {
+        "atr_pct_cut_top_1pct": 0.00253418,
+        "bars": 601,
+        "share": 1.0,
+        "tested": true
+      },
+      "months": {
+        "2026-09": {
+          "RANGING_LOW_VOL": 3502,
+          "TRENDING_BEAR": 12745,
+          "TRENDING_BULL": 13081,
+          "RANGING_HIGH_VOL": 3740
+        },
+        "2026-10": {
+          "TRENDING_BEAR": 10442,
+          "RANGING_LOW_VOL": 3421,
+          "TRENDING_BULL": 11144,
+          "RANGING_HIGH_VOL": 1852
+        }
+      },
+      "fidelity": {
+        "samples": 40,
+        "agreement": 0.975,
+        "ok": true
+      }
+    },
+    "XRPUSD": {
+      "symbol": "XRPUSD",
+      "resolution": "1m",
+      "bars": 59927,
+      "expected_bars": 60001,
+      "coverage_pct": 99.88,
+      "first": "2026-09-08T00:55:00+00:00",
+      "last": "2026-10-19T16:54:00+00:00",
+      "conditions": {
+        "TRENDING_BULL": {
+          "bars": 23130,
+          "share": 38.6,
+          "tested": true
+        },
+        "TRENDING_BEAR": {
+          "bars": 22448,
+          "share": 37.46,
+          "tested": true
+        },
+        "RANGING_LOW_VOL": {
+          "bars": 7799,
+          "share": 13.01,
+          "tested": true
+        },
+        "RANGING_HIGH_VOL": {
+          "bars": 6550,
+          "share": 10.93,
+          "tested": true
+        },
+        "VOLATILE": {
+          "bars": 0,
+          "share": 0.0,
+          "tested": false
+        },
+        "TRANSITION": {
+          "bars": 0,
+          "share": 0.0,
+          "tested": false
+        }
+      },
+      "market_state": {
+        "CONSOLIDATION": 14349,
+        "EXPANSION": 45578
+      },
+      "shock": {
+        "atr_pct_cut_top_1pct": 0.00338064,
+        "bars": 601,
+        "share": 1.0,
+        "tested": true
+      },
+      "months": {
+        "2026-09": {
+          "RANGING_HIGH_VOL": 4947,
+          "TRENDING_BULL": 12532,
+          "TRENDING_BEAR": 12173,
+          "RANGING_LOW_VOL": 3386
+        },
+        "2026-10": {
+          "RANGING_LOW_VOL": 4413,
+          "TRENDING_BULL": 10598,
+          "TRENDING_BEAR": 10275,
+          "RANGING_HIGH_VOL": 1603
+        }
+      },
+      "fidelity": {
+        "samples": 40,
+        "agreement": 0.975,
+        "ok": true
+      }
+    },
+    "DOGEUSD": {
+      "symbol": "DOGEUSD",
+      "resolution": "1m",
+      "bars": 59814,
+      "expected_bars": 60002,
+      "coverage_pct": 99.69,
+      "first": "2026-09-08T00:54:00+00:00",
+      "last": "2026-10-19T16:53:00+00:00",
+      "conditions": {
+        "TRENDING_BULL": {
+          "bars": 23184,
+          "share": 38.76,
+          "tested": true
+        },
+        "TRENDING_BEAR": {
+          "bars": 22880,
+          "share": 38.25,
+          "tested": true
+        },
+        "RANGING_LOW_VOL": {
+          "bars": 7198,
+          "share": 12.03,
+          "tested": true
+        },
+        "RANGING_HIGH_VOL": {
+          "bars": 6552,
+          "share": 10.95,
+          "tested": true
+        },
+        "VOLATILE": {
+          "bars": 0,
+          "share": 0.0,
+          "tested": false
+        },
+        "TRANSITION": {
+          "bars": 0,
+          "share": 0.0,
+          "tested": false
+        }
+      },
+      "market_state": {
+        "CONSOLIDATION": 13750,
+        "EXPANSION": 46064
+      },
+      "shock": {
+        "atr_pct_cut_top_1pct": 0.00343913,
+        "bars": 600,
+        "share": 1.0,
+        "tested": true
+      },
+      "months": {
+        "2026-09": {
+          "RANGING_HIGH_VOL": 4348,
+          "TRENDING_BULL": 12676,
+          "TRENDING_BEAR": 12827,
+          "RANGING_LOW_VOL": 3160
+        },
+        "2026-10": {
+          "TRENDING_BEAR": 10053,
+          "RANGING_LOW_VOL": 4038,
+          "RANGING_HIGH_VOL": 2204,
+          "TRENDING_BULL": 10508
+        }
+      },
+      "fidelity": {
+        "samples": 40,
+        "agreement": 0.975,
+        "ok": true
+      }
+    },
+    "SOLUSD": {
+      "symbol": "SOLUSD",
+      "resolution": "1m",
+      "bars": 59927,
+      "expected_bars": 60055,
+      "coverage_pct": 99.79,
+      "first": "2026-09-08T00:01:00+00:00",
+      "last": "2026-10-19T16:24:00+00:00",
+      "conditions": {
+        "TRENDING_BULL": {
+          "bars": 23322,
+          "share": 38.92,
+          "tested": true
+        },
+        "TRENDING_BEAR": {
+          "bars": 22527,
+          "share": 37.59,
+          "tested": true
+        },
+        "RANGING_LOW_VOL": {
+          "bars": 7848,
+          "share": 13.1,
+          "tested": true
+        },
+        "RANGING_HIGH_VOL": {
+          "bars": 6230,
+          "share": 10.4,
+          "tested": true
+        },
+        "VOLATILE": {
+          "bars": 0,
+          "share": 0.0,
+          "tested": false
+        },
+        "TRANSITION": {
+          "bars": 0,
+          "share": 0.0,
+          "tested": false
+        }
+      },
+      "market_state": {
+        "CONSOLIDATION": 14078,
+        "EXPANSION": 45849
+      },
+      "shock": {
+        "atr_pct_cut_top_1pct": 0.00284621,
+        "bars": 601,
+        "share": 1.0,
+        "tested": true
+      },
+      "months": {
+        "2026-09": {
+          "RANGING_LOW_VOL": 3776,
+          "TRENDING_BEAR": 12166,
+          "TRENDING_BULL": 12994,
+          "RANGING_HIGH_VOL": 4156
+        },
+        "2026-10": {
+          "TRENDING_BEAR": 10361,
+          "RANGING_LOW_VOL": 4072,
+          "TRENDING_BULL": 10328,
+          "RANGING_HIGH_VOL": 2074
+        }
+      },
+      "fidelity": {
+        "samples": 40,
+        "agreement": 0.975,
+        "ok": true
+      }
+    }
+  }
+}

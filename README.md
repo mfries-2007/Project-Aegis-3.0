@@ -125,6 +125,7 @@ table only summarizes it.
 | `docs/API-Contracts.md` | Service boundaries and the decision contract | a service request/response contract changes |
 | `docs/Schema.md` | All persisted record shapes and store ownership | any persisted field, file, or table changes (**always check before DB changes**) |
 | `docs/Phases.md` | Canonical phase definitions and status | phase status changes |
+| `docs/PROJECT_ROADMAP.md` | Current implementation, evidence status, and prioritized roadmap | priorities, readiness evidence, or blockers change |
 | `docs/Progress.md` | Phase-keyed changelog of delivered work | a phase or milestone is delivered |
 | `docs/Decisions.md` | Decision log (context/decision/alternatives/why) | a significant engineering decision is made |
 | `docs/Bugs.md` | Bug register with regression-test links | a bug is found or fixed |

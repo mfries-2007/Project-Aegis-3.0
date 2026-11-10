@@ -1,0 +1,38 @@
+[
+  {
+    "symbol": "ETHUSD",
+    "strategy": "ETH OU Kalman",
+    "days": 29.7,
+    "trades": 16,
+    "trades_per_day": 0.54,
+    "wins": 9,
+    "losses": 7,
+    "win_rate": 56.25,
+    "net": 0.5264,
+    "final_balance": 5.5264,
+    "return_pct": 10.5,
+    "fees": 0.5099,
+    "profit_factor": 1.401,
+    "journal": "data\\paper_trading\\replay\\ETHUSD_ETH_OU_Kalman.jsonl",
+    "trades_head": [
+      {
+        "net": 0.000922,
+        "reason": "STOP_LOSS",
+        "fees": 0.057078,
+        "time": "2026-11-10T05:36:03.924579+00:00"
+      },
+      {
+        "net": -0.168279,
+        "reason": "STOP_LOSS",
+        "fees": 0.029208,
+        "time": "2026-11-10T05:36:04.999580+00:00"
+      },
+      {
+        "net": -0.157835,
+        "reason": "STOP_LOSS",
+        "fees": 0.028035,
+        "time": "2026-11-10T05:36:05.596398+00:00"
+      }
+    ]
+  }
+]

@@ -310,6 +310,90 @@ condition: 3 consecutive losses or any safety anomaly -> kill switch,
 full review. Expansion beyond micro size repeats the ladder
 (REAL_MONEY_READINESS Step 7) with its own evidence gate per rung.
 
+**RECORDED DEVIATION from Step Ds 80% OOS gate — signed 2026-10-18.**
+The operator has signed §J of `docs/OPERATOR_PACK_2026_10_15.md`
+(amended by `docs/OPERATOR_PACK_DRAFT_2026_10_18.md`) to run the
+Phase-13 micro-live pilot BEFORE the 80% OOS win-rate gate is met,
+because no cell currently passes it (best measured ~55% against the
+80% bar; M1 = 0 of 4 cells at P(exp<=0) <= 0.20 on 2026-10-18
+regenerations). This is the Step-E-adjacent option the plan itself
+contemplates, recorded here as the deviation note the signature
+requires. Its bounds, as signed:
+
+- **Universe (operator amendment 2026-10-20):** XRPUSD, DOGEUSD, and
+  ETHUSD are within the live scope in both SCALP and SWING. Order Block
+  remains the only live-approved strategy; momentum and FVG remain
+  excluded. The current strategy config disables Order Block for DOGE and
+  ETH in both modes, so those four cells still have no authorized opening
+  route. The earlier XRPUSD-SWING-only scope is superseded, but these
+  strategy retirements are not lifted. Manual confirmation remains
+  required per order; live autopilot is not authorized.
+- **Mode:** **manual-confirm per order** (Step D as written) — live
+  autopilot is NOT authorised by this deviation.
+- **Size:** **$50 seed**, max 1 open position, max 1 lot, risk gate
+  caps unchanged (2% per trade, 5% daily drawdown stop, 1.0x
+  leverage, $250 notional ceiling).
+  **AMENDED 2026-10-18 (operator, same session): the actual available
+  balance is $0.80, not $50** — the operator will add funds only after
+  the pilot proves profitable. Measured lot-grid floor
+  (`tools/one_dollar_feasibility`, exit 0): the cheapest 1-lot on the
+  roster is **XRPUSD at $1.27** notional (1 lot x $1.2743 at the 1.0x
+  cap); DOGEUSD needs $7.83. **$0.80 cannot open any position**, so the
+  pilot starts at the first balance that can: $1.27 is the hard floor,
+  ~$20 (funding rung 1) remains the honest sizing floor. No cap or
+  universe change accompanied THIS amendment.
+  **AMENDED AGAIN later the same day (operator, in writing): the
+  risk-gate leverage ceiling moved 1.0x -> 100x** as a standing
+  instruction until the initial funding goal completes — full record
+  with measured liquidation/stop/fee math in
+  `docs/LEVERAGE_DEVIATION_100X_2026_10_18.md` (152 tests green).
+- **Stop rules:** **5% daily drawdown** (risk-gate value, which
+  fires before any looser autopilot number) and **3 consecutive
+  losses** halt the session; any safety anomaly -> kill switch and
+  full review, as Step D requires.
+- **Expiry:** this deviation covers the first micro-pilot session
+  and no more. Expansion repeats the Step-7 ladder with its own
+  evidence gate; the deviation does not renew silently.
+
+**AMENDED 2026-10-27 — operator Go/No-Go answers 5a-5d (full record
+in `docs/GO_LIVE_2026_10_31.md`):**
+
+- **5a — plan B re-affirmed for a NOVEMBER start:** go live before the
+  80% OOS gate. This is the same single-session deviation exercised now
+  rather than on 10-31; the gate itself is untouched and still bars
+  anything past micro-live.
+- **5b — manual confirm per order re-affirmed.** Live autopilot remains
+  NOT authorised.
+- **5c — seed $20**, superseding the $50 and $0.80 figures above.
+  `data/active_wallet.json` amount = 20; `effective_balance` clamps to
+  the real balance, so sizing can never exceed what is actually
+  deposited. At $0.80 every frozen config rounds below one lot — zero
+  positions could open — which is why the seed is a precondition.
+- **5d — universe superseded:** the live-opening scope is now the THREE
+  FROZEN SWING cells — DOGEUSD|SWING Order Block, ETHUSD|SWING ADX
+  Pullback, XRPUSD|SWING Order Block — implemented cell-exactly in
+  `execution/live_scope.py` (symbol + mode + strategy must all match).
+  The 2026-10-20 both-modes / Order-Block-only bullet above is
+  superseded for these three cells; XRP stays SWING-only, and the
+  DOGE/ETH §J pair is unchanged beneath.
+- **Evidence state at signing (recorded with the signature):** XRP
+  holdout **PASSED** 2026-10-26; DOGE and ETH holdouts **MISSED** (both
+  tails spent, fresh forward evidence accruing under Phase H). The two
+  MISS cells are NOT READY for anything beyond this micro-pilot.
+- **Leverage:** the standing 100x ceiling instruction
+  (`docs/LEVERAGE_DEVIATION_100X_2026_10_18.md`) is unchanged; the
+  per-symbol exchange caps were re-verified 2026-10-27 from Delta's
+  official contract guides AND the live products endpoint — ETHUSD
+  200x, DOGEUSD 100x, XRPUSD 100x (`config/instruments.py`). DOGE's
+  published 50x notice vs the endpoint's im=1% must be re-read before
+  the first live order.
+
+`config/exec_policy.LIVE_ALLOWED` was flipped to `True` on the
+strength of this record (2026-10-18). That opens ONE of the three
+keys: an order still requires `AEGIS_LIVE_CONFIRM=I_UNDERSTAND` AND
+`AEGIS_EXEC_ARMED=1` + an in-process `arm()`, and every cap above is
+enforced in code, not in this note.
+
 **Step E — Manual-only fallback (permanent alternative):** if evidence
 never clears Step B, Phase 11 ends as decision support only — validated
 recommendations surfaced to the user, who executes manually. The

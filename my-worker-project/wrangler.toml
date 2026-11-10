@@ -1,0 +1,7 @@
+name = "aegis-hybrid"
+account_id = "YOUR_CLOUDFLARE_ACCOUNT_ID"
+
+[vars]
+FREEBUFF_CLIENT_ID = "1fb633d6-977c-4103-ad95-64763ca074e1"
+FREEBUFF_ISSUER = "https://freebuff.com/oidc"
+APP_ORIGIN = "https://site-7934151806cd4bb894289e0bf0870673.preview.freebuff.dev"

@@ -1,4 +1,56 @@
 {
   "target": 20.0,
-  "label": "Collecting Principal Amount"
+  "label": "Collecting Principal Amount",
+  "start_equity": 0.8,
+  "rungs": [
+    {
+      "n": 1,
+      "item": "Trading capital floor",
+      "cost": 20.0,
+      "cumulative": 20.0,
+      "multiple_of_start_equity": 25.0,
+      "monthly_pct_required": 56.08
+    },
+    {
+      "n": 2,
+      "item": "8GB DDR3L-1600 SODIMM",
+      "cost": 22.0,
+      "cumulative": 42.0,
+      "multiple_of_start_equity": 52.5,
+      "monthly_pct_required": 72.95
+    },
+    {
+      "n": 3,
+      "item": "Laptop clean + repaste",
+      "cost": 65.0,
+      "cumulative": 107.0,
+      "multiple_of_start_equity": 133.75,
+      "monthly_pct_required": 96.83,
+      "diy_cost": 21.0
+    },
+    {
+      "n": 4,
+      "item": "AI tokens, 1 month (Pro tier)",
+      "cost": 20.0,
+      "cumulative": 127.0,
+      "multiple_of_start_equity": 158.75,
+      "monthly_pct_required": 101.55
+    },
+    {
+      "n": 5,
+      "item": "AI tokens, 1 month (heavy tier)",
+      "cost": 100.0,
+      "cumulative": 227.0,
+      "multiple_of_start_equity": 283.75,
+      "monthly_pct_required": 118.41
+    }
+  ],
+  "plan": {
+    "as_of": "2026-10-19",
+    "deadline": "2027-05-27",
+    "days_to_deadline": 220,
+    "months_to_deadline": 7.23,
+    "verdict_if_unfunded": "NOT ACHIEVABLE",
+    "achievable_shape": "A $130 deposit plus 8% monthly growth reaches approximately $227 by the deadline; growth is an assumption, not measured performance."
+  }
 }

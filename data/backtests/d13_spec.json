@@ -1,0 +1,28 @@
+{
+ "decision/risk/position_size.py": [
+  [
+   "from config.instruments import round_quantity_to_lots",
+   "import os\n\nfrom config.instruments import round_quantity_to_lots"
+  ],
+  [
+   "        if risk_percent <= 0:\n            return 0",
+   "        if risk_percent <= 0:\n            return 0\n\n        # D13 hard per-trade risk cap (2026-10-24, ETH swing\n        # procedure). AEGIS_MAX_RISK_PER_TRADE clamps the risk\n        # fraction; registered at 0.004 after D12's measured equity\n        # walk (0.005 cap -> 20.7% DD at streak 28, still FAIL;\n        # 0.004 -> 15.9%, 4pp margin against lot-rounding drift).\n        # Default 0 = disabled = legacy for every path that has not\n        # exported it; the ETH dev harness sets it. The SAME env\n        # exported live reproduces exactly what the backtest\n        # measured -- ONE definition of risk for backtest and live,\n        # which is the correction to D9's display-only\n        # PER_TRADE_RISK_CAP mistake.\n        try:\n            _cap_raw = os.environ.get(\n                \"AEGIS_MAX_RISK_PER_TRADE\", \"\"\n            ).strip()\n            _cap = float(_cap_raw) if _cap_raw else 0.0\n        except ValueError:\n            _cap = 0.0\n        if _cap > 0:\n            risk_percent = min(risk_percent, _cap)"
+  ]
+ ],
+ "tools/eth_dev_harness.py": [
+  [
+   "os.environ.setdefault(\"AEGIS_MIN_ENTRY_CONFIDENCE\", \"80\")",
+   "os.environ.setdefault(\"AEGIS_MIN_ENTRY_CONFIDENCE\", \"80\")\n\n# D13 pre-registered configuration (2026-10-24): hard per-trade risk\n# cap from D12's measured equity walk (0.004 -> predicted DD 15.9%\n# vs the 20% bar; 0.005 already fails at 20.7%). R-based bars are\n# risk-scale invariant, so this moves only %-of-balance metrics.\nos.environ.setdefault(\"AEGIS_MAX_RISK_PER_TRADE\", \"0.004\")"
+  ],
+  [
+   "    print(f\"min conf    : {os.environ.get('AEGIS_MIN_ENTRY_CONFIDENCE', '0')}  (D11 admission gate)\")",
+   "    print(f\"min conf    : {os.environ.get('AEGIS_MIN_ENTRY_CONFIDENCE', '0')}  (D11 admission gate)\")\n    print(f\"risk cap    : {os.environ.get('AEGIS_MAX_RISK_PER_TRADE', 'off')}  (D13 per-trade hard cap)\")"
+  ]
+ ],
+ "docs/ETH_SWING_PROCEDURE_2026_10_22.md": [
+  [
+   "| D12 setup | 2026-10-23 |",
+   "| D12 result | 2026-10-24 | **Maker-rest prediction CONFIRMED to the decimal.** Trade set IDENTICAL to D11 (n=96, WR 30.2%, grossR +0.3594 EXACTLY as pre-registered -- the fill hash changed only fee rates, no trades), fee share 37.9% -> 30.4% (pred 28-31, FAIL vs 25% bar as predicted), net +0.2609R (pred ~+0.27, PASS), PF 1.2728 (pred ~1.28, PASS), P(exp<=0) 0.1553 (pred ~0.15, PASS), freq 1.12/day HOLD, DD 37.8% (FAIL vs 20% bar). **Confirmed: maker-entry alone CANNOT clear the 25% fee bar (p=1.0 bound ~26.7%).** | data/reports/eth_dev_D12_2026_10_23.log; config block AEGIS_BACKTEST_ENTRY_LEG=rest AEGIS_MAKER_FILL_PROBABILITY=0.7 |\n| D13 setup | 2026-10-24 | **Hypothesis: the DD bar is a pure %-metric problem -- risk-scale caps leave every R-based bar invariant, so a documented hard risk cap clears DD without touching edge.** MEASUREMENT CORRECTION: D11's pre-registered 0.7-0.8% band was WRONG (it assumed ~2.3% risk/trade from D9's pre-split dollar figures); D12's actual risk fractions are 0.50-0.99% (median 0.82%), and the measured equity walk gives DD 36.7% at 0.009, 20.7% at 0.005 (still FAIL), 19.7% at 0.0048, 18.2% at 0.0045, 15.9% at 0.004. **Registered cap: AEGIS_MAX_RISK_PER_TRADE=0.004** (0.4%/trade, 4pp margin vs lot-rounding drift; ALL trades in the cell sit above 0.5% so every one is clamped uniformly). | decision/risk/position_size.py clamp (env, default 0 = disabled = live unchanged unless exported -- ONE risk definition for backtest and live, the correction to D9's display-only constant); tools/eth_dev_harness.py setdefault 0.004. **GO-LIVE REQUIREMENT: live must export the same env to trade the measured configuration; without it live risks 1-2%, the untested-for-DD configuration.** | **D13 pre-registered prediction:** DD 15.9% +- 2pp PASS; fee share 30.4% INVARIANT (fees and gross both scale with risk -- still FAIL, D14's problem); net expectancy +0.26R INVARIANT PASS; PF 1.27 INVARIANT PASS; P(exp<=0) 0.155 INVARIANT PASS; freq 1.12/day INVARIANT PASS; final balance ~$55 (+10%). **If DD lands >20% the walk missed something structural (lot granularity at 0.4% forcing whole-lot rounding changes) and the deviation -- not the bar -- is what gets diagnosed.** |"
+  ]
+ ]
+}

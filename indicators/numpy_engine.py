@@ -362,17 +362,49 @@ def _rolling_full(values, period):
     out[period - 1 :] = np.add.reduce(view, axis=1) / period
     return out
 
-def _bollinger_last(closes, period):
+def _bollinger_last(closes, period, rank_window=200):
     if closes.shape[0] < period:
         return None
     mean = float(closes[-period:].mean())
     # pandas rolling().std() is sample std (ddof=1)
     std = float(np.std(closes[-period:], ddof=1))
-    return {
+    out = {
         "upper": float(mean + 2 * std),
         "middle": float(mean),
         "lower": float(mean - 2 * std),
     }
+
+    # VOLATILITY REGIME (2026-11-03)
+    # ------------------------------
+    # Where the current band width sits inside its OWN recent history, as
+    # a 0..1 percentile. A fade inside a compressed band and a fade
+    # inside an expanded one are different trades, and ADX cannot tell
+    # them apart -- ADX measures directionality, not the size of the
+    # noise envelope a reversion trade has to be paid out of.
+    #
+    # Computed here rather than in the strategy because a strategy only
+    # ever sees ONE bar: a percentile needs the history, and this is the
+    # last place in the indicator path that still has it. Additive key,
+    # so no existing consumer changes behaviour.
+    n = closes.shape[0]
+    hist = min(int(rank_window), n - period + 1)
+    if hist >= 20:
+        view = np.lib.stride_tricks.sliding_window_view(closes, period)
+        means = view.mean(axis=1)
+        stds = view.std(axis=1, ddof=1)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            widths = np.where(
+                np.abs(means) > 0, 4.0 * stds / np.abs(means), 0.0
+            )
+        tail = widths[-hist:]
+        current = float(tail[-1])
+        if np.isfinite(current) and tail.shape[0] > 1:
+            out["width"] = current
+            out["width_pct_rank"] = float(
+                (tail[:-1] <= current).sum()
+            ) / float(tail.shape[0] - 1)
+
+    return out
 
 
 def bollinger(candles, period=20):

@@ -28,4 +28,8 @@ ETH_ROSTER = [
     "ETH VWAP Band Scalp",
     "ETH BB RSI Reversion",
     "ETH Keltner Squeeze",
+    # 2026-11-09: the cross-symbol port (strategy/eth/ou_kalman.py). The
+    # only book in the family with a positive gross edge per trade
+    # (+$0.115 vs a $0.031 fee), and deliberately sparse at 0.18/day.
+    "OU Kalman",
 ]

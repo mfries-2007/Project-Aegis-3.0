@@ -61,6 +61,24 @@ def test_expected_max_sharpe_needs_two_trials():
     assert expected_max_sharpe([]) is None
 
 
+def test_expected_max_sharpe_n_trials_override_prices_the_true_count():
+    # Dispersion from 3 observed trials, deflation priced at 100:
+    # SR0 must RISE with the wider trial set (more tries, better
+    # lucky result expected).
+    observed = expected_max_sharpe([0.1, 0.2, 0.3])
+    true_count = expected_max_sharpe([0.1, 0.2, 0.3], n_trials=100)
+    assert observed is not None and true_count is not None
+    assert true_count > observed
+
+
+def test_expected_max_sharpe_n_trials_never_deflates_below_observed():
+    # A registry count smaller than the observed grid must clamp UP:
+    # deflating at fewer trials than were seen would flatter SR0.
+    observed = expected_max_sharpe([0.1, 0.2, 0.3])
+    clamped = expected_max_sharpe([0.1, 0.2, 0.3], n_trials=1)
+    assert clamped == observed
+
+
 def test_deflated_sharpe_survives_only_real_edge():
     # One strong trial set: the best cell of a wide sweep.
     best_trades = _normal_trades(200, 0.35, 1.0, seed=11)

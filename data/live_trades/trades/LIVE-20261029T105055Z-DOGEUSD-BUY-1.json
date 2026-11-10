@@ -1,0 +1,45 @@
+{
+  "trade_id": "LIVE-20261029T105055Z-DOGEUSD-BUY-1",
+  "status": "closed",
+  "opened_at_utc": "2026-10-29T10:50:55+00:00",
+  "closed_at_utc": "2026-10-29T16:41:33+00:00",
+  "symbol": "DOGEUSD",
+  "trade_mode": "SWING",
+  "strategy": "DOGE Order Block",
+  "side": "BUY",
+  "lots": 1,
+  "entry": 0.13006,
+  "stop_loss": 0.12967,
+  "take_profit": 0.13119,
+  "quote_at_submit": 0.130061,
+  "balance_before": 100.0,
+  "approved_balance": 40.0,
+  "entry_order_id": "entry-1",
+  "stop_order_id": "stop-1",
+  "take_profit_order_id": "target-1",
+  "confirmation_phrase": "CONFIRM DOGEUSD BUY 1L @0.130060 SL0.129670 TP0.131190",
+  "source": "terminal_manual_live_order",
+  "caps_in_force": {
+    "LIVE_MAX_OPEN_LOTS": 10,
+    "LIVE_SYMBOL_ALLOWLIST": [
+      "XRPUSD",
+      "DOGEUSD",
+      "ETHUSD"
+    ],
+    "LIVE_ALLOWED": true
+  },
+  "fills": [],
+  "exit": {
+    "reason": "VOID - test fixture, never sent to the venue (balance_before 100.0 / approved 40.0 were FakeClient values; order ids entry-1/stop-1/target-1 are FakeManager stubs)",
+    "price": null,
+    "quantity": null,
+    "closed_at_utc": "2026-10-29T16:41:33+00:00",
+    "order_id": null,
+    "note": "Vacated 2026-10-29 so live_autopilot._open_live_trade() stops reading three imaginary positions as open. Written by the quarantine repair; see tests/conftest.py."
+  },
+  "realized": null,
+  "journal": {
+    "opened_written_at": "2026-10-29T10:50:55+00:00",
+    "closed_written_at": "2026-10-29T16:41:33+00:00"
+  }
+}

@@ -1,0 +1,46 @@
+{
+ "backtesting/backtest_engine.py": [
+  [
+   "MAX_OPEN_POSITIONS = max(1, _env_int(\"AEGIS_MAX_OPEN_POSITIONS\", 2))\nDAILY_LOSS_CAP = _env_float(\"AEGIS_DAILY_LOSS_CAP\", 0.05)",
+   "MAX_OPEN_POSITIONS = max(1, _env_int(\"AEGIS_MAX_OPEN_POSITIONS\", 2))\nDAILY_LOSS_CAP = _env_float(\"AEGIS_DAILY_LOSS_CAP\", 0.05)\n\n# D11 confidence admission gate (2026-10-23). Opens whose decision\n# confidence is below this are refused and counted\n# (FUNNEL[\"open_refused_low_confidence\"]). D10's decomposition showed\n# conf-70 approvals are negative-expectancy after costs in BOTH slots\n# (slot1 -0.298R n=11, slot2 -0.465R n=7) while conf-80 is positive\n# (+0.232R / +0.130R). Default 0.0 = gate disabled = legacy behaviour,\n# so every other launcher (BTC/DOGE/XRP) is untouched; the ETH dev\n# loop sets 80 via env (see tools/eth_dev_harness.py).\nMIN_ENTRY_CONFIDENCE = _env_float(\"AEGIS_MIN_ENTRY_CONFIDENCE\", 0.0)"
+  ],
+  [
+   "                approved = decision.get(\n                    \"valid\",\n                    False,\n                )\n\n                side = decision.get(\n                    \"side\"\n                )",
+   "                approved = decision.get(\n                    \"valid\",\n                    False,\n                )\n\n                # D11 confidence gate: a valid decision below the\n                # floor is refused AND counted, so the funnel keeps\n                # measuring blocked supply (same idiom as the daily\n                # cap refusal). Runs before sizing so nothing is\n                # computed for a trade that will not open.\n                if (\n                    approved\n                    and MIN_ENTRY_CONFIDENCE > 0\n                    and float(\n                        decision.get(\"confidence\") or 0\n                    )\n                    < MIN_ENTRY_CONFIDENCE\n                ):\n                    FUNNEL[\"open_refused_low_confidence\"] += 1\n                    continue\n\n                side = decision.get(\n                    \"side\"\n                )"
+  ]
+ ],
+ "tools/eth_dev_harness.py": [
+  [
+   "import datetime as _dt\nimport statistics\nimport sys\nfrom pathlib import Path\n\nsys.path.insert(0, \".\")",
+   "import datetime as _dt\nimport os\nimport statistics\nimport sys\nfrom pathlib import Path\n\nsys.path.insert(0, \".\")\n\n# D11 pre-registered configuration (2026-10-23). The engine reads\n# AEGIS_MIN_ENTRY_CONFIDENCE at IMPORT time, so the default must be\n# set here BEFORE the backtesting imports below. setdefault keeps an\n# operator override; 80 is the D11 gate (conf-70 approvals measured\n# negative-expectancy after costs in D10's decomposition).\nos.environ.setdefault(\"AEGIS_MIN_ENTRY_CONFIDENCE\", \"80\")"
+  ],
+  [
+   "    print(f\"capital     : ${BALANCE}  risk cap {PER_TRADE_RISK_CAP:.1%}/trade\")",
+   "    print(f\"capital     : ${BALANCE}  risk cap {PER_TRADE_RISK_CAP:.1%}/trade\")\n    print(f\"min conf    : {os.environ.get('AEGIS_MIN_ENTRY_CONFIDENCE', '0')}  (D11 admission gate)\")"
+  ]
+ ],
+ "docs/ETH_SWING_PROCEDURE_2026_10_22.md": [
+  [
+   "with a documented re-registration, not a silent one.** |",
+   "with a documented re-registration, not a silent one.** |\n| D10 result | 2026-10-23 | **Risk-split hypothesis CONFIRMED for drawdown, REJECTED for quality.** freq 1.25/day HOLD (bar PASS); DD 109.5% -> 37.6% (predicted <=60%: doubled per-signal risk WAS the DD cause); but PF 1.083 -> 1.100 (predicted >=1.15: MISS), fee share 62.0% -> 58.2% (predicted <=35%: MISS), P(exp<=0) 0.341 (predicted <=0.25: MISS), net +0.098R (vs +0.132R), streak 29. **Post-run decomposition (greedy single-slot replay of D10's 107 distinct-signal trades): slot-1 n=64 +0.141R PF 1.175 fee 44.7%; slot-2 n=43 +0.033R PF 1.040 fee 114.2% -- the ADDED trades pay more fees than they earn gross. Confidence separates inside BOTH slots: conf-70 negative (slot1 -0.298R n=11, slot2 -0.465R n=7), conf-80 positive (+0.232R n=53 / +0.130R n=36). Post-hoc conf>=80 subset (n=89): +0.191R, PF 1.241, fee 40.8%, freq 1.04/day, P(exp<=0)~0.22.** | data/reports/eth_dev_D10_2026_10_23.log; data/reports/eth_dev_last_run.json (decomposed by opened_at greedy replay) |\n| D11 setup | 2026-10-23 | **Hypothesis: the strategy's own confidence tier is a real quality axis -- conf-70 approvals are negative-expectancy after costs, and removing them restores the quality bars while keeping freq >= 1.0/day.** ONE change: the engine refuses opens below AEGIS_MIN_ENTRY_CONFIDENCE (default 0 = legacy for all other launchers; D11 run = 80), counted as open_refused_low_confidence. | backtesting/backtest_engine.py open block (gate after `approved`, before sizing); tools/eth_dev_harness.py sets the env default at import. | **D11 pre-registered prediction** (from D10's measured buckets; caveat: blocking conf-70 opens changes slot occupancy, so the D11 population is an ESTIMATE, not this subset): n 85-95, freq 1.0-1.1/day (MARGINAL vs the 1.0 floor -- if freq <1.0, the joint bars are infeasible under the conf gate and the next lever is threshold 75 with a documented re-registration); net +0.15..+0.22R; PF 1.20-1.28 PASS; fee share 38-45% STILL FAILS the 25% bar -> D12 lever = maker-entry entry leg (entry fee 0.059% -> ~0.02%, fee share est ~27%); P(exp<=0) 0.18-0.25 marginal; DD 45-60% STILL FAILS the 20% bar -> D13 lever = documented hard per-trade risk cap ~0.7-0.8% (27-streak x 0.75% ~= 20%), %-metrics only, R-bars untouched. |"
+  ]
+ ],
+ "tests/test_backtest_multislot.py": [
+  [
+   "    def __init__(self, emit_at, stop=90.0, tp=110.0, lots=1):\n        self.emit_at = set(emit_at)\n        self.stop = stop\n        self.tp = tp\n        self.lots = lots",
+   "    def __init__(self, emit_at, stop=90.0, tp=110.0, lots=1,\n                 confidence=80):\n        self.emit_at = set(emit_at)\n        self.stop = stop\n        self.tp = tp\n        self.lots = lots\n        self.confidence = confidence"
+  ],
+  [
+   "                \"lots\": self.lots,\n                \"position_size\": self.lots,\n                \"confidence\": 80,",
+   "                \"lots\": self.lots,\n                \"position_size\": self.lots,\n                \"confidence\": self.confidence,"
+  ],
+  [
+   "    for key in (\n        \"approved_blocked_in_position\",\n        \"open_refused_zero_quantity\",\n        \"open_refused_daily_cap\",\n    ):\n        FUNNEL[key] = 0\n    yield\n    for key in (\n        \"approved_blocked_in_position\",\n        \"open_refused_zero_quantity\",\n        \"open_refused_daily_cap\",\n    ):\n        FUNNEL[key] = 0",
+   "    for key in (\n        \"approved_blocked_in_position\",\n        \"open_refused_zero_quantity\",\n        \"open_refused_daily_cap\",\n        \"open_refused_low_confidence\",\n    ):\n        FUNNEL[key] = 0\n    yield\n    for key in (\n        \"approved_blocked_in_position\",\n        \"open_refused_zero_quantity\",\n        \"open_refused_daily_cap\",\n        \"open_refused_low_confidence\",\n    ):\n        FUNNEL[key] = 0"
+  ],
+  [
+   "    assert abs(control_qty - 20 * 0.01) < 1e-9",
+   "    assert abs(control_qty - 20 * 0.01) < 1e-9\n\n\ndef test_low_confidence_open_is_refused_and_counted(\n    _clean_funnel, monkeypatch\n):\n    \"\"\"D11: opens below MIN_ENTRY_CONFIDENCE are refused before any\n    sizing happens, and the refusal is counted as blocked supply.\n    The conf-80 signal that follows still opens -- the gate is a\n    threshold, not a latch.\"\"\"\n    monkeypatch.setattr(engine_module, \"MAX_OPEN_POSITIONS\", 2)\n    monkeypatch.setattr(engine_module, \"MIN_ENTRY_CONFIDENCE\", 80)\n\n    analysis = _EmittingAnalysis(emit_at=(905, 910), confidence=70)\n    # The fixture carries one confidence for all signals; the 910\n    # signal is swapped to conf-80 by physical candle index (the\n    # fixture keys emissions off it too).\n    orig = analysis.analyze\n\n    def wrapper(candles_arg, **kwargs):\n        result = orig(candles_arg, **kwargs)\n        idx = (candles_arg[-1][\"time\"] - BASE_TIME) // 60\n        if idx == 910:\n            result[\"decision\"][\"confidence\"] = 80\n        return result\n\n    analysis.analyze = wrapper\n\n    engine = BacktestEngine(analysis)\n    result = engine.run(\n        _candles(1000),\n        balance=50.0,\n        symbol=\"ETHUSD\",\n        trade_mode=\"SWING\",\n    )\n\n    assert FUNNEL[\"open_refused_low_confidence\"] == 1\n    # Only the conf-80 signal opened, and it is still live at the\n    # end of the window (no candle touched its stop/target).\n    assert result[\"open_position\"] is not None\n    assert result[\"completed_trades\"] == []"
+  ]
+ ]
+}

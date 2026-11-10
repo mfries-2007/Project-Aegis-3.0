@@ -1,0 +1,1 @@
+"""XRP SCALP strategy package - focused, maker-only XRPUSD SCALP cell."""

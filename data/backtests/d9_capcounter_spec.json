@@ -1,0 +1,8 @@
+{
+ "backtesting/backtest_engine.py": [
+  [
+   "            if (\n                len(positions) < MAX_OPEN_POSITIONS\n                and _daily_cap_ok\n            ):",
+   "            if (\n                len(positions) < MAX_OPEN_POSITIONS\n                and not _daily_cap_ok\n            ):\n                # Cap refusal (session discipline, observable in the\n                # funnel): a slot is free but today's loss budget is\n                # spent. Counted on approved bars only, so the number\n                # reads as blocked SUPPLY, not blocked noise.\n                if decision.get(\"valid\", False):\n                    FUNNEL[\"open_refused_daily_cap\"] += 1\n\n            if (\n                len(positions) < MAX_OPEN_POSITIONS\n                and _daily_cap_ok\n            ):"
+  ]
+ ]
+}

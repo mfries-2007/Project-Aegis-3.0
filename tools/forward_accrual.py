@@ -1,0 +1,318 @@
+"""Forward evidence channel — the fresh out-of-sample window, accruing.
+
+    python -X utf8 -m tools.forward_accrual --cell eth
+    python -X utf8 -m tools.forward_accrual --cell doge
+
+WHAT THIS IS
+------------
+Both earlier windows for these cells are spent: the dev slice
+designed the candidates and the one-shot holdouts scored them (ETH
+D14 -> MISS, DOGE D6 -> MISS). The standing rule says a repaired
+candidate may be validated ONLY on fresh forward data, so each cell
+registered a forward window while it was still empty:
+
+  eth   boundary 2026-10-25T17:00 UTC   docs/ETH_SWING_PROCEDURE_2026_10_22.md
+        frozen config: D15 = D14 env + session allowlist
+        (conf80, rest p=1.0, tp maker, sl taker, risk cap 0.004,
+         AEGIS_SESSION_ALLOWLIST=LONDON,LONDON_NEWYORK,ASIA, $50)
+  doge  boundary 2026-10-26T16:00 UTC   docs/DOGE_SWING_PROCEDURE_2026_10_24.md
+        frozen config: D8 = D6 env + conf85
+        (conf85, rest p=1.0, tp maker, sl maker, legacy risk, $25)
+
+HOW IT ACCRUES (and why this is legitimate evidence)
+----------------------------------------------------
+The candle archive only ever contains candles that have already
+CLOSED — the hourly AEGIS_CandleBackfill task appends them after the
+fact. Replaying the frozen config over `candles >= boundary` is
+therefore computed strictly from data that did not exist when the
+candidate was designed: no candle before the boundary is ever loaded
+(this tool filters first, exactly like the dev harnesses), and no
+parameter may be touched while the window accrues (a touched config
+invalidates the window it later scores).
+
+Replay is deterministic, so each run reproduces every earlier row
+byte-for-byte; new candles contribute only new trades. Rows are
+upserted into data/reports/forward_<cell>_trades.jsonl keyed by
+(signal_id, opened_at), so re-running never duplicates and a trade
+that closes later simply updates its final values.
+
+WHAT THIS TOOL IS NOT
+---------------------
+It does NOT score the window. The procedure evaluates ONCE, at
+>= 30 closed outcomes, against the pre-registered bars, one shot. This
+runner prints accrual progress only; below threshold it prints no
+pass/fail marks at all, precisely so the growing sample cannot be
+tuned against. At >= 30 outcomes it says THRESHOLD MET and stops
+short of a verdict — the one-shot evaluation is a separate, registered
+run.
+
+Exit codes: 0 ok, 2 no candles, 3 engine busy (another run holds the
+machine lock — retry next pass).
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as _dt
+import json
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, ".")
+
+THRESHOLD = 30          # closed outcomes before any one-shot verdict
+LEDGER_DIR = Path("data/reports")
+
+# Registered windows + frozen configs. Assigned (not setdefault) so a
+# stray AEGIS_* variable in the parent shell cannot silently change
+# what is being accrued; keys the cell does NOT use are popped for the
+# same reason — a leaked session allowlist would gate the wrong cell.
+CELLS = {
+    "eth": {
+        "symbol": "ETHUSD",
+        "balance": 50.0,
+        "boundary_utc": "2026-10-25T17:00:00+00:00",
+        "registration": (
+            "Phase H, docs/ETH_SWING_PROCEDURE_2026_10_22.md "
+            "(registered 2026-10-25; evidence channel amended to the "
+            "D15 config 2026-10-26 before any signal accrued)"
+        ),
+        "frozen": "D15 (D14 env + AEGIS_SESSION_ALLOWLIST)",
+        "set": {
+            "AEGIS_MIN_ENTRY_CONFIDENCE": "80",
+            "AEGIS_MAX_RISK_PER_TRADE": "0.004",
+            "AEGIS_BACKTEST_ENTRY_LEG": "rest",
+            "AEGIS_MAKER_FILL_PROBABILITY": "1.0",
+            "AEGIS_TP_EXIT_LEG": "maker",
+            "AEGIS_SL_EXIT_LEG": "taker",
+            "AEGIS_SESSION_ALLOWLIST": "LONDON,LONDON_NEWYORK,ASIA",
+        },
+        "unset": ["AEGIS_DAILY_LOSS_CAP", "AEGIS_MAX_OPEN_POSITIONS"],
+    },
+    "doge": {
+        "symbol": "DOGEUSD",
+        "balance": 25.0,
+        "boundary_utc": "2026-10-26T16:00:00+00:00",
+        "registration": (
+            "FORWARD WINDOW, docs/DOGE_SWING_PROCEDURE_2026_10_24.md "
+            "(registered 2026-10-26 15:45 UTC, before any of it accrued)"
+        ),
+        "frozen": "D8 (D6 env + AEGIS_MIN_ENTRY_CONFIDENCE=85)",
+        "set": {
+            "AEGIS_MIN_ENTRY_CONFIDENCE": "85",
+            "AEGIS_MAX_RISK_PER_TRADE": "",
+            "AEGIS_BACKTEST_ENTRY_LEG": "rest",
+            "AEGIS_MAKER_FILL_PROBABILITY": "1.0",
+            "AEGIS_TP_EXIT_LEG": "maker",
+            "AEGIS_SL_EXIT_LEG": "maker",
+            "AEGIS_SESSION_ALLOWLIST": "",
+        },
+        "unset": ["AEGIS_DAILY_LOSS_CAP", "AEGIS_MAX_OPEN_POSITIONS"],
+    },
+}
+
+
+def _apply_env(cell: dict) -> None:
+    for key, value in cell["set"].items():
+        if value == "":
+            os.environ.pop(key, None)      # registered as legacy/default
+        else:
+            os.environ[key] = value
+    for key in cell["unset"]:
+        os.environ.pop(key, None)
+    # Evidence hygiene (2026-10-27): per-symbol overrides exist ONLY for
+    # the side-by-side paper process. A single-cell replay must run its
+    # registered GLOBALS untouched, so strip this cell's own
+    # AEGIS_*_<SYMBOL> keys plus the max-leverage mode -- neither was
+    # part of any registered config, and a leak would silently change
+    # what the window is scored under.
+    _suffix = "_" + str(cell["symbol"])
+    for _key in [k for k in list(os.environ) if k.endswith(_suffix)]:
+        os.environ.pop(_key, None)
+    os.environ.pop("AEGIS_LEVERAGE_AT_MAX", None)
+
+
+def _key(trade: dict) -> str:
+    sid = trade.get("signal_id") or trade.get("id") or "?"
+    return f"{sid}|{trade.get('opened_at')}"
+
+
+def _upsert(ledger: Path, rows: list[dict]) -> tuple[int, int]:
+    """Merge rows into the ledger by key. Returns (kept, updated)."""
+    existing: dict[str, dict] = {}
+    if ledger.exists():
+        for line in ledger.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            existing[row.get("_key")] = row
+
+    added = 0
+    for row in rows:
+        k = _key(row)
+        row["_key"] = k
+        if k not in existing:
+            added += 1
+        existing[k] = row
+
+    lines = [
+        json.dumps(v, default=str, sort_keys=True)
+        for v in existing.values()
+        if v.get("_key")
+    ]
+    ledger.write_text("\n".join(lines) + ("\n" if lines else ""),
+                      encoding="utf-8")
+    return len(existing), added
+
+
+def _claim_pass(guard: Path) -> None:
+    """Take the per-cell pass lock, or exit 4 when another pass runs.
+
+    Two overlapping passes would both read the ledger, upsert and
+    write the whole file back -- a read-modify-write race that can
+    drop a row (seen 2026-10-27 when the hourly task and a manual run
+    overlapped; the ledger survived only because the window held no
+    new close). A pass is idempotent, so refusing to overlap costs
+    nothing but an hour. A crashed pass must not block the next one:
+    the guard stores pid + time and a guard older than the stale
+    window is taken over.
+    """
+    import atexit
+
+    stale_after = 1800.0          # 30 min: longer than any real pass
+    for attempt in (1, 2):
+        try:
+            fd = os.open(guard, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.write(fd, json.dumps({
+                "pid": os.getpid(),
+                "at": _dt.datetime.now(_dt.timezone.utc).isoformat(),
+            }).encode("utf-8"))
+            os.close(fd)
+            atexit.register(lambda: guard.unlink(missing_ok=True))
+            return
+        except FileExistsError:
+            try:
+                age = (
+                    _dt.datetime.now(_dt.timezone.utc).timestamp()
+                    - guard.stat().st_mtime
+                )
+            except OSError:
+                continue        # released between the two statements
+            if attempt == 1 and age > stale_after:
+                guard.unlink(missing_ok=True)
+                continue        # stale: take over and try once more
+            print(
+                f"ANOTHER PASS for {guard.name.rsplit('_pass', 1)[0]} is "
+                "already running -- exit 4, nothing done, the next "
+                "hourly pass retries (the pass is idempotent, so no "
+                "evidence is lost)."
+            )
+            raise SystemExit(4)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--cell", required=True, choices=sorted(CELLS))
+    args = ap.parse_args()
+
+    cell = CELLS[args.cell]
+    _claim_pass(LEDGER_DIR / f"forward_{args.cell}_pass.lock")
+    _apply_env(cell)          # BEFORE any engine import
+
+    boundary = _dt.datetime.fromisoformat(cell["boundary_utc"]).timestamp()
+
+    from app.services.analysis_service import AnalysisService  # noqa: E402
+    from backtesting.backtest_runner import BacktestRunner  # noqa: E402
+    from market_data.candle_service import CandleService  # noqa: E402
+    from core.engine_lock import EngineBusy  # noqa: E402
+
+    candles = CandleService().load(symbol=cell["symbol"], resolution="1m")
+    if not candles:
+        print("NO CANDLES")
+        return 2
+
+    forward = [c for c in candles if c["time"] >= boundary]
+    spent = len(candles) - len(forward)
+    if not forward:
+        print(f"[{args.cell}] boundary {cell['boundary_utc']} — "
+              f"no candles have closed after it yet "
+              f"({spent} spent candles never loaded)")
+        return 0
+
+    span_days = (forward[-1]["time"] - forward[0]["time"]) / 86400.0
+
+    print("=" * 40)
+    print(f"{args.cell.upper()} SWING -- FORWARD ACCRUAL "
+          "(fresh out-of-sample window)")
+    print("=" * 40)
+    print(f"registered  : {cell['registration']}")
+    print(f"boundary    : {cell['boundary_utc']} (LOCKED, never moved)")
+    print(f"frozen      : {cell['frozen']}")
+    print(f"window      : {len(forward)} candles ({span_days:.2f} days)")
+    print(f"spent       : {spent} candles before the boundary NEVER loaded")
+    for k in sorted(cell["set"]):
+        if cell["set"][k]:
+            print(f"  {k} = {cell['set'][k]}")
+    print(f"capital     : ${cell['balance']}")
+
+    try:
+        result = BacktestRunner(AnalysisService()).run(
+            candles=forward,
+            balance=cell["balance"],
+            symbol=cell["symbol"],
+            trade_mode="SWING",
+        )
+    except EngineBusy as busy:
+        print(f"ENGINE BUSY — accrual pass skipped, retry next pass:\n{busy}")
+        return 3
+
+    trades = (result.get("result") or {}).get("completed_trades") or []
+    ledger = LEDGER_DIR / f"forward_{args.cell}_trades.jsonl"
+    kept, added = _upsert(ledger, trades)
+
+    closed = sum(1 for t in trades if t.get("closed_at"))
+    freq = closed / span_days if span_days else 0.0
+    now = _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds")
+
+    state = LEDGER_DIR / f"forward_{args.cell}_state.json"
+    state.write_text(json.dumps({
+        "cell": args.cell,
+        "boundary_utc": cell["boundary_utc"],
+        "frozen": cell["frozen"],
+        "env": {k: v for k, v in sorted(cell["set"].items()) if v},
+        "last_pass_utc": now,
+        "window_candles": len(forward),
+        "window_days": span_days,
+        "closed_outcomes": closed,
+        "ledger": str(ledger),
+    }, indent=2), encoding="utf-8")
+
+    print()
+    print(f"closed outcomes : {closed}   (ledger rows: {kept}, "
+          f"new this pass: {added})")
+    print(f"accrual rate    : {freq:.2f}/day observed")
+    print(f"threshold       : {THRESHOLD} closed outcomes before ANY "
+          f"one-shot verdict — {max(0, THRESHOLD - closed)} to go")
+    print(f"ledger          : {ledger}")
+    print(f"state           : {state}")
+    print()
+    if closed >= THRESHOLD:
+        print(f"THRESHOLD MET ({closed} >= {THRESHOLD}). The window is now "
+              "eligible for the procedure's ONE-SHOT evaluation against the "
+              "pre-registered bars. No tuning follows either way — run the "
+              "registered evaluation as its own step, with the outcome "
+              "recorded before anything else is touched.")
+    else:
+        print("ACCRUING — no verdict, no pass/fail marks, no metrics "
+              "released below threshold (the sample must not be tunable "
+              "against). Keep this pass's env exactly as printed.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

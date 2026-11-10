@@ -1,0 +1,178 @@
+{
+  "cells": {
+    "BTCUSD": {
+      "RANGING_HIGH_VOL": {
+        "bars": 6057,
+        "share": 10.11,
+        "tested": true
+      },
+      "RANGING_LOW_VOL": {
+        "bars": 5833,
+        "share": 9.74,
+        "tested": true
+      },
+      "TRANSITION": {
+        "bars": 0,
+        "share": 0.0,
+        "tested": false
+      },
+      "TRENDING_BEAR": {
+        "bars": 23518,
+        "share": 39.27,
+        "tested": true
+      },
+      "TRENDING_BULL": {
+        "bars": 24482,
+        "share": 40.88,
+        "tested": true
+      },
+      "VOLATILE": {
+        "bars": 1615,
+        "share": 6.8,
+        "tested": true
+      }
+    },
+    "DOGEUSD": {
+      "RANGING_HIGH_VOL": {
+        "bars": 6552,
+        "share": 10.95,
+        "tested": true
+      },
+      "RANGING_LOW_VOL": {
+        "bars": 7198,
+        "share": 12.03,
+        "tested": true
+      },
+      "TRANSITION": {
+        "bars": 0,
+        "share": 0.0,
+        "tested": false
+      },
+      "TRENDING_BEAR": {
+        "bars": 22880,
+        "share": 38.25,
+        "tested": true
+      },
+      "TRENDING_BULL": {
+        "bars": 23184,
+        "share": 38.76,
+        "tested": true
+      },
+      "VOLATILE": {
+        "bars": 0,
+        "share": 0.0,
+        "tested": false
+      }
+    },
+    "ETHUSD": {
+      "RANGING_HIGH_VOL": {
+        "bars": 5592,
+        "share": 9.33,
+        "tested": true
+      },
+      "RANGING_LOW_VOL": {
+        "bars": 6923,
+        "share": 11.55,
+        "tested": true
+      },
+      "TRANSITION": {
+        "bars": 0,
+        "share": 0.0,
+        "tested": false
+      },
+      "TRENDING_BEAR": {
+        "bars": 23187,
+        "share": 38.69,
+        "tested": true
+      },
+      "TRENDING_BULL": {
+        "bars": 24225,
+        "share": 40.42,
+        "tested": true
+      },
+      "VOLATILE": {
+        "bars": 0,
+        "share": 0.0,
+        "tested": false
+      }
+    },
+    "SOLUSD": {
+      "RANGING_HIGH_VOL": {
+        "bars": 6230,
+        "share": 10.4,
+        "tested": true
+      },
+      "RANGING_LOW_VOL": {
+        "bars": 7848,
+        "share": 13.1,
+        "tested": true
+      },
+      "TRANSITION": {
+        "bars": 0,
+        "share": 0.0,
+        "tested": false
+      },
+      "TRENDING_BEAR": {
+        "bars": 22527,
+        "share": 37.59,
+        "tested": true
+      },
+      "TRENDING_BULL": {
+        "bars": 23322,
+        "share": 38.92,
+        "tested": true
+      },
+      "VOLATILE": {
+        "bars": 0,
+        "share": 0.0,
+        "tested": false
+      }
+    },
+    "XRPUSD": {
+      "RANGING_HIGH_VOL": {
+        "bars": 6550,
+        "share": 10.93,
+        "tested": true
+      },
+      "RANGING_LOW_VOL": {
+        "bars": 7799,
+        "share": 13.01,
+        "tested": true
+      },
+      "TRANSITION": {
+        "bars": 0,
+        "share": 0.0,
+        "tested": false
+      },
+      "TRENDING_BEAR": {
+        "bars": 22448,
+        "share": 37.46,
+        "tested": true
+      },
+      "TRENDING_BULL": {
+        "bars": 23130,
+        "share": 38.6,
+        "tested": true
+      },
+      "VOLATILE": {
+        "bars": 0,
+        "share": 0.0,
+        "tested": false
+      }
+    }
+  },
+  "conditions": [
+    "TRENDING_BULL",
+    "TRENDING_BEAR",
+    "RANGING_LOW_VOL",
+    "RANGING_HIGH_VOL",
+    "VOLATILE",
+    "TRANSITION"
+  ],
+  "generated_at": "2026-10-20T15:36:40.655361+00:00",
+  "min_bars_per_condition": 500,
+  "sources": [
+    "condition_coverage_1h_2026-10-19.json",
+    "condition_coverage_1m_2026-10-19.json"
+  ]
+}

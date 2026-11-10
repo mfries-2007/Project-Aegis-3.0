@@ -276,17 +276,31 @@ class RiskGate:
         # was authorised when it was opened.
         from config.exec_policy import (
             LIVE_ALLOWED,
+            LIVE_MAX_OPEN_LOTS,
             LIVE_SYMBOL_ALLOWLIST,
             live_symbol_allowed,
             requested_env,
         )
 
-        if (
+        live_opening = (
             LIVE_ALLOWED
             and requested_env() == "live"
             and not request.reduce_only
-            and not live_symbol_allowed(symbol)
-        ):
+        )
+        if live_opening and request.lots is not None:
+            try:
+                requested_live_lots = int(request.lots)
+            except (TypeError, ValueError) as error:
+                raise RiskGateBlocked(
+                    f"invalid requested lot count: {request.lots!r}"
+                ) from error
+            if requested_live_lots > LIVE_MAX_OPEN_LOTS:
+                raise RiskGateBlocked(
+                    f"live opening orders are limited to "
+                    f"{LIVE_MAX_OPEN_LOTS} lot(s); requested "
+                    f"{requested_live_lots}"
+                )
+        if live_opening and not live_symbol_allowed(symbol):
             raise RiskGateBlocked(
                 f"{symbol} is not in the live symbol allowlist "
                 f"({', '.join(LIVE_SYMBOL_ALLOWLIST)}): real orders are "
@@ -299,6 +313,47 @@ class RiskGate:
         stop = float(request.stop_loss or 0)
         if entry <= 0:
             raise RiskGateBlocked(f"invalid entry for risk sizing: {entry}")
+
+        # --- Venue drift checks (tick size, lot size, min notional) ---
+        from config.instruments import get_spec, lot_size, tick_size, price_near_tick
+        spec = get_spec(symbol)
+        if not spec:
+            raise RiskGateBlocked(f"unknown symbol {symbol}: cannot validate venue drift")
+
+        # Tick size validation: entry and stop must be on the tick grid
+        entry = float(request.entry or 0)
+        stop = float(request.stop_loss or 0)
+        if spec and not price_near_tick(symbol, entry):
+            raise RiskGateBlocked(
+                f"entry price not on tick grid for {symbol}: entry={entry}\n"
+                f"  tick_size={spec.tick_size}\n"
+            )
+        if spec and not price_near_tick(symbol, stop):
+            raise RiskGateBlocked(
+                f"stop price not on tick grid for {symbol}: stop={stop}\n"
+                f"  tick_size={spec.tick_size}\n"
+            )
+
+        # Lot size validation: requested lots must be positive whole number
+        requested_lots = request.lots
+        if requested_lots is not None and int(requested_lots) < 1:
+            raise RiskGateBlocked(
+                f"requested lots must be >= 1, got {requested_lots}\n"
+            )
+
+        # Min notional validation: ensure order notional meets minimum lot-based notional
+        if spec:
+            min_lot_notional = spec.lot_size * entry  # minimum notional for 1 lot
+            if request.reduce_only:
+                # For reduce-only, notional reflects what's being closed; already validated elsewhere
+                pass
+            else:
+                order_notional = (int(requested_lots) if requested_lots else 1) * spec.lot_size * entry
+                if order_notional < min_lot_notional:
+                    raise RiskGateBlocked(
+                        f"order notional {order_notional:.4f} below minimum lot-based notional {min_lot_notional:.4f} for {symbol}\n"
+                        f"  lot_size={spec.lot_size}, tick_size={spec.tick_size}\n"
+                    )
 
         state = self.require_state()
         # Fail closed on an OPENING order with no position source. Placed

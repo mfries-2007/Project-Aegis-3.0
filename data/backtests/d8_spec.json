@@ -1,0 +1,20 @@
+{
+ "docs/ETH_SWING_PROCEDURE_2026_10_22.md": [
+  [
+   "D8 picks ONE supply tap on measured pool sizes. |",
+   "D8 picks ONE supply tap on measured pool sizes. |\n| D7 | 2026-10-23 | **Diagnostic run, behaviour-neutral (counters only) -- reproduced D6b byte-identical on every metric (n=62, +0.2424R, PF 1.2545, fees 4.3442, DD 22.5628, streak 16), proving the instrumentation changes nothing.** Counters answer where supply leaks. | decision/decision_engine.py (verdict-WATCH pools beside verdict_execute_grade), backtesting/backtest_engine.py (approved_blocked_in_position before the flat-check; open_refused_zero_quantity) | Pool accounting on candidate-valid bars -- 2356 = 243 execute-grade + 2068 watch_unconfirmed + 28 watch_below_tier + 17 other, sums exactly: **verdict_watch_unconfirmed 2068 = 85% of candidate-valid bars die ONLY on the SWING triple-AND confirmation (trigger AND volume AND mtf)**; watch_below_tier (all confirmed but confidence/edge/quality/risk short) is a rounding error at 28; **approved_blocked_in_position 1524** -- candidate-valid bars arriving while the single slot is occupied, which is BY DESIGN (live trade_manager is also single-slot, so this supply is genuinely unreachable); zero-quantity refusals 0. | No verdict change (diagnostic only); all metrics identical to D6b by construction. | Next: **D8** -- the confirmation tap: SWING confirmation from triple-AND to trigger AND (volume OR mtf) -- two-of-three, the same shape SCALP has always used -- mirrored in verdict_engine.execution_confirmed and decision_engine.confirmation_ready (the rule exists twice; both copies must move or a tier/authority disagreement leaks as silent WAIT). Pre-registered: freq >= 1.0/day iff even ~15% of the unconfirmed pool's episodes execute while flat; bars 1-3 hold iff the admitted subset clears ~0.28R gross/trade (fee-share arithmetic at fee_r 0.07: share <= 25% <=> gross >= 4x fees). Marginal subset attribution post-run via entry_factors confirmation flags. |"
+  ]
+ ],
+ "decision/decision_engine.py": [
+  [
+   "            else:\n\n                confirmation_ready = (\n                    trigger_confirmed\n                    and volume_confirmed\n                    and mtf_confirmed\n                )",
+   "            else:\n\n                # D8 (2026-10-23, ETH swing procedure): the SWING\n                # confirmation was a triple-AND (trigger AND volume AND\n                # mtf) and it alone consumed 85% of candidate-valid\n                # bars (2068 of 2356, D7 counters). Weakened to two-of-\n                # three -- trigger AND (volume OR mtf) -- the same\n                # shape the SCALP cell has always used above.\n                # Pre-registered: bars 1-3 hold iff the admitted\n                # subset clears ~0.28R gross/trade at fee_r 0.07.\n                confirmation_ready = (\n                    trigger_confirmed\n                    and (\n                        volume_confirmed\n                        or mtf_confirmed\n                    )\n                )"
+  ]
+ ],
+ "decision/verdict_engine.py": [
+  [
+   "        else:\n\n            execution_confirmed = (\n                trigger_confirmed\n                and volume_confirmed\n                and mtf_confirmed\n            )",
+   "        else:\n\n            # D8 (2026-10-23): kept in lockstep with decision_engine's\n            # confirmation authority -- this rule exists in two places\n            # and the copies must agree, or a tier that says\n            # \"confirmed\" while the authority rejects (or the reverse)\n            # leaks as a silent WAIT. Two-of-three: trigger AND\n            # (volume OR mtf), matching the SCALP shape.\n            execution_confirmed = (\n                trigger_confirmed\n                and (\n                    volume_confirmed\n                    or mtf_confirmed\n                )\n            )"
+  ]
+ ]
+}

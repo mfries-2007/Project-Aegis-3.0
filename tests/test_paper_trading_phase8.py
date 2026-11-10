@@ -71,6 +71,28 @@ def test_break_even_moves_sell_stop_to_entry(tmp_path):
     assert engine.positions["ETHUSD"].stop_loss == 100
 
 
+def test_break_even_stop_covers_round_trip_fees(tmp_path):
+    fee_rate = 0.00059
+    engine = make_engine(tmp_path, fee_rate=fee_rate)
+    position = engine.open_position(
+        symbol="XRPUSD", side="BUY", quantity=216, entry_price=1.5234,
+        stop_loss=1.51, take_profit=1.55, leverage=2,
+    )
+
+    engine.move_break_even("XRPUSD")
+    stop = position.stop_loss
+    gross = (stop - position.entry_price) * position.quantity
+    fees = (position.entry_price + stop) * position.quantity * fee_rate
+    assert stop > position.entry_price
+    assert stop / 0.0001 == pytest.approx(round(stop / 0.0001))
+    assert gross >= fees
+    assert stop > 1.52489
+    closed = engine.update_price("XRPUSD", 1.52489)
+    assert closed is position
+    assert position.status.value == "CLOSED"
+    assert position.realized_pnl >= 0
+
+
 def test_candidate_missing_field_is_rejected(tmp_path):
     engine = make_engine(tmp_path)
     candidate = {

@@ -12,14 +12,17 @@ from decision import confidence_ai
 from decision.signal_memory import SignalMemory
 from decision.risk.position_size import PositionSize
 from decision.risk.account_projection import AccountProjection
+from config.symbol_env import symbol_env
 
 from decision.ai_score import AIScore
 from decision.confluence_engine import ConfluenceEngine
 from decision.dynamic_confidence import DynamicConfidence
 from decision.probability import ProbabilityEngine
 from decision.trade_quality import TradeQuality
+from decision.reversion_confidence import ReversionAuthority, is_reversion
 from decision.market_bias import MarketBias
 from decision.market_state import MarketState
+from decision import condition_abstention as _abstention
 from decision.signal_history import SignalHistory
 from decision.trade_filter import TradeFilter
 
@@ -56,7 +59,12 @@ from decision.risk.risk_reward import risk_reward
 from decision.risk.scalp_geometry import scalp_levels
 from decision.risk.maker_entry import decide as maker_entry_decide
 from decision.risk.swing_geometry import swing_levels
-from decision.risk.fee_wall import clears_fee_wall, min_stop_fraction
+from decision.risk.fee_wall import (
+    clears_fee_wall,
+    min_stop_fraction,
+    min_target_fraction,
+)
+from config.symbol_env import symbol_env as _symbol_env
 from decision import collection_mode as _collection
 from decision import research_hook as _research_hook
 from config.strategy_config import get_min_confidence
@@ -69,6 +77,32 @@ from collections import Counter
 # or backtest run prints decision_engine.funnel_report() and you see
 # exactly which gate kills the candidates.
 FUNNEL = Counter()
+
+
+# Confluence breadth requirement (registered research knob, 2026-11-01).
+# SWING requires at least two independent directional confluence reasons
+# before a side may be taken. That rule is correct for a trend roster and
+# structurally impossible for a mean-reversion entry: a reversion signal is
+# a LONE dissenter by construction -- it fades the tape the other reasons
+# describe. The XRP reversion round (rv03) fired 257 signals and every one
+# died here (gate_confluence_count), so the cell measured the gate rather
+# than the strategy.
+#
+# Default stays 2, so the frozen cells are byte-identical. A registered
+# round sets AEGIS_MIN_CONFLUENCE_REASONS=1 for its process only; this is
+# never set in .env and the live app never runs under it.
+MIN_CONFLUENCE_REASONS_ENV = "AEGIS_MIN_CONFLUENCE_REASONS"
+_MIN_CONFLUENCE_DEFAULT = 2
+
+
+def _min_confluence_reasons():
+    raw = os.environ.get(MIN_CONFLUENCE_REASONS_ENV, "").strip()
+    if not raw:
+        return _MIN_CONFLUENCE_DEFAULT
+    try:
+        return max(0, int(float(raw)))
+    except ValueError:
+        return _MIN_CONFLUENCE_DEFAULT
 
 
 def funnel_report():
@@ -135,13 +169,18 @@ def funnel_isolation():
 
 # Swing-structural allowlist (round-8 autopsy, 2026-10-02): strategies
 # whose own geometry is VALIDATED for swing and may therefore override
-# the swing defaults. ETH ADX Pullback's ATR-scaled geometry is the
-# only member — it printed PF 1.34/1.38 in round 8 under exactly these
-# levels. Everything else on swing uses the mode geometry that earned
-# round 6's evidence (Donchian wide stops, PF 1.66, 34 trades).
-SWING_STRUCTURAL_STRATEGIES = {
-    "ETH ADX Pullback",
-}
+# the swing defaults. EMPTY since D5 (2026-10-23, ETH swing procedure):
+# ETH ADX Pullback, the sole member (PF 1.34/1.38 in round 8), was
+# removed after D4 priced its 1.6x1m-ATR structural stop (median 0.31%
+# of price -- inside ETH's 15m noise band) at PF 0.78 net (-0.164R,
+# WR 28.9%, n=135) on the dev window under the offer. The wide-stop
+# half of those same trades won (+0.346R gross at >=0.6%, n=26, WR
+# 38%), and D3's floor-clamped 15m-anchored population printed
+# +0.2048R net. Everything on swing now uses the mode geometry that
+# earned round 6's evidence (Donchian wide stops, PF 1.66, 34
+# trades). Re-admit a member only with dev-window evidence that its
+# structural levels clear the same 6 Phase-C bars.
+SWING_STRUCTURAL_STRATEGIES = set()
 
 
 # -------------------------------------------------
@@ -285,6 +324,55 @@ def _maker_wall_kwargs(probability):
     return {"entry_leg": "rest",
             "maker_fill_probability": probability}
 
+
+# Per-symbol target-distance floor override (registered research rounds).
+TP_FLOOR_ENV = "AEGIS_TP_FLOOR"
+
+# Round-scoped geometry authority (2026-10-31 XRP SWING campaign).
+# SWING currently trusts a strategy's own structural levels whenever they
+# are fee-viable, so a geometry round that varies SWING_TP_R measures
+# nothing: the measured trades landed at exactly 3.0R from the strategy
+# while the round asked for 0.7R. Setting AEGIS_SWING_MODE_GEOMETRY=1
+# makes SWING take the mode geometry (swing_levels, and therefore the
+# TP_R / stop-mult knobs) instead. Unset = trusted structural levels,
+# i.e. today's behaviour.
+MODE_GEOMETRY_ENV = "AEGIS_SWING_MODE_GEOMETRY"
+
+
+def _mode_geometry_forced():
+    return os.environ.get(MODE_GEOMETRY_ENV, "").strip().lower() not in (
+        "", "0", "false", "no",
+    )
+
+
+def _target_distance_floor(symbol=None, maker_probability=None):
+    """How far the target must sit from entry, as a fraction of price.
+
+    DERIVED from the live fee schedule instead of the old hardcoded
+    0.0045 (taker/taker, rounded down). A target is a winning trade's
+    whole move, so it must pay the round trip inside FEE_TO_RISK_MAX —
+    exactly the rule the stop floor already applies to risk. With a
+    maker entry at p=1 the honest floor is 0.3304% rather than 0.4720%,
+    which is what makes a sub-1R target admissible at all.
+
+    The exit is priced as TAKER on purpose: a target may rest as a
+    limit, but a protective stop or a managed exit crosses the spread,
+    so assuming maker on the exit is the one assumption that would let
+    this floor under-price a real trade.
+
+    ``AEGIS_TP_FLOOR`` / ``AEGIS_TP_FLOOR_<SYMBOL>`` overrides it for a
+    registered round; unset, the floor is derived as above.
+    """
+    raw = _symbol_env(TP_FLOOR_ENV, symbol).strip()
+    if raw:
+        try:
+            return float(raw)
+        except ValueError:
+            pass
+    return min_target_fraction(
+        symbol, **_maker_wall_kwargs(maker_probability)
+    )
+
 from decision.trend_strength import TrendStrength
 from decision.volatility_classifier import VolatilityClassifier
 from decision.session_engine import SessionEngine
@@ -369,6 +457,12 @@ class DecisionEngine:
         self.probability = ProbabilityEngine()
 
         self.trade_quality = TradeQuality()
+
+        self.reversion = ReversionAuthority()
+
+        # (symbol, side) -> bar time of the last admissible reversion
+        # setup. Bounded by AEGIS_REVERSION_CONFIRM_BARS in the trigger.
+        self._reversion_armed = {}
 
         self.market_bias = MarketBias()
 
@@ -552,10 +646,79 @@ class DecisionEngine:
         # Entry Trigger
         # -------------------------------------------------
 
+        # Mean-reversion setup scoring runs BEFORE the entry trigger.
+        # A reversion setup is armed for a few bars: the stretch that
+        # scores it and the reversal candle that confirms it rarely land
+        # on the same 1m bar (measured 2026-11-02: the failed-breakdown
+        # trigger fires on 12.6% of bars, and requiring it ON the exact
+        # bar the score peaks admitted 0 trades in 2880 bars). The setup
+        # is not re-decided each bar because the arming window is short
+        # and bounded -- this is a confirmation window, not a stale
+        # signal: the entry still prices off the CURRENT bar.
+        reversion = self.reversion.evaluate(
+            analysis,
+            strategy.get("strategy"),
+            side,
+            trade_mode=trade_mode,
+        )
+
+        # Funnel visibility for the reversion layer itself (2026-11-03):
+        # a veto row that reads zero is ambiguous -- it can mean "no
+        # trending tape" or "the authority never ran for this signal".
+        # These two counters separate those cases.
+        if reversion.get("applicable"):
+            FUNNEL["reversion_applicable"] += 1
+            _adx_seen = reversion.get("adx")
+            if _adx_seen is None:
+                FUNNEL["reversion_adx_missing"] += 1
+            else:
+                FUNNEL["reversion_adx_sum"] += float(_adx_seen)
+                FUNNEL["reversion_adx_max"] = max(
+                    FUNNEL["reversion_adx_max"], float(_adx_seen)
+                )
+            if reversion.get("tape_veto"):
+                FUNNEL["reversion_tape_veto"] += 1
+
+        CONFIRM_BARS = int(os.environ.get("AEGIS_REVERSION_CONFIRM_BARS", "0") or 0)
+
+        _rev_armed = False
+        _rev_key = (analysis.get("symbol"), side)
+        _bar_time = int((candles[-1] or {}).get("time") or 0) if candles else 0
+
+        if reversion.get("applicable") and reversion.get("admissible"):
+            self._reversion_armed[_rev_key] = _bar_time
+        elif reversion.get("applicable"):
+            # A scored-but-inadmissible setup breaks the arm: the window
+            # must not survive a setup that stopped qualifying.
+            self._reversion_armed.pop(_rev_key, None)
+
+        _armed_at = self._reversion_armed.get(_rev_key)
+        if (
+            _armed_at is not None
+            and _bar_time
+            and 0 <= (_bar_time - _armed_at) <= CONFIRM_BARS * 60
+        ):
+            _rev_armed = True
+
         trigger_confirmation = self.entry_trigger.confirm(
             candles,
             side,
+            reversion=is_reversion(strategy.get("strategy")),
         )
+
+        if (
+            reversion.get("applicable")
+            and not trigger_confirmation.get("confirmed")
+            and _rev_armed
+        ):
+            # The setup is still the current one and inside its
+            # confirmation window: an earlier bar in this window
+            # supplied the reversal candle. The trigger is satisfied by
+            # that evidence, not by an absent second one.
+            trigger_confirmation = dict(trigger_confirmation)
+            trigger_confirmation["confirmed"] = True
+            trigger_confirmation["valid"] = True
+            trigger_confirmation["pattern"] = "Reversion setup armed"
 
         FUNNEL["strategy_fired"] += 1 if side in ("BUY", "SELL") else 0
 
@@ -653,42 +816,79 @@ class DecisionEngine:
             #   dropped).
             structural_sl = strategy.get("structural_sl")
             structural_tp = strategy.get("structural_tp")
+
+            # Economics check (fee wall + TP-distance floor). A geometry
+            # that cannot pay its fees is not a strategy opinion worth
+            # honoring — computed here, before the mode branch, because
+            # SWING needs the answer to decide whether to trust the
+            # strategy's own levels at all.
+            try:
+                _stop_frac = abs(float(current_price) - float(structural_sl)) / float(current_price)
+                _tp_frac = abs(float(structural_tp) - float(structural_sl)) / float(structural_sl)
+            except (TypeError, ValueError, ZeroDivisionError):
+                _stop_frac = 0.0
+                _tp_frac = 0.0
+            structural_viable = (
+                _collecting
+                or (
+                    structural_sl is not None
+                    and structural_tp is not None
+                    and clears_fee_wall(
+                        current_price,
+                        abs(float(current_price) - float(structural_sl)),
+                        symbol=analysis.get("symbol"),
+                        **_maker_wall_kwargs(_maker_probability),
+                    )
+                    and _tp_frac >= _target_distance_floor(
+                        analysis.get("symbol"), _maker_probability
+                    )
+                )
+            )
+
+            # Mode contract (2026-09-29, amended 2026-10-02 after the
+            # round-8 autopsy):
+            #
+            # Round 8 proved the original seam was mode-blind and it
+            # gutted swing: Donchian emits 1m-ATR stops (~0.5% of
+            # price); honoring them on SWING replaced the wide
+            # adaptive/15m swing stops (median 0.81%, TP 2.5R) and the
+            # fee-distance gate then killed most swing candidates —
+            # BTC swing Donchian collapsed 34 -> 7 trades and the wide
+            # stop-out edge that made round 6's PF 1.66 died with it.
+            # The trades that survived were byte-identical to the scalp
+            # leg's (swing had lost its own geometry).
+            #
+            # amended contract:
+            # - SWING: trust the strategy's own levels ONLY when they
+            #   clear the fee wall AND the TP-distance floor. Otherwise
+            #   fall through to the 15m-anchored mode defaults that
+            #   earned round-6 evidence. The old allowlist was EMPTY,
+            #   which meant structural_ok was always False in SWING —
+            #   every candidate fell through to the 15m clamp, whose
+            #   0.472% taker-floor stops produced the 0% win rate the
+            #   2026-10-30 sweep measured (5 trades, PF 0.0). SCALP
+            #   already worked this way and was positive on the same
+            #   window (+$1.84, WR 50%); SWING was paying the clamp's
+            #   fee for a geometry it never got to use.
+            # - SCALP: unchanged — strategy levels are accepted when
+            #   they clear the fee wall AND the TP-distance floor;
+            #   otherwise the fee-viable 5m scalp geometry takes over
+            #   so the SIGNAL still trades instead of dying to
+            #   economics. This is what un-blocks the reversion ports.
             structural_ok = (
                 structural_sl is not None
                 and structural_tp is not None
                 and (
                     trade_mode != "SWING"
-                    or strategy.get("strategy")
-                    in SWING_STRUCTURAL_STRATEGIES
+                    or structural_viable
+                    or _collecting
+                )
+                and not (
+                    trade_mode == "SWING" and _mode_geometry_forced()
                 )
             )
-            if structural_ok:
-                # Economics check (fee wall + TP-distance floor). A
-                # geometry that cannot pay its fees is not a strategy
-                # opinion worth honoring — fall through to mode
-                # defaults so the trade still happens.
-                try:
-                    _stop_frac = abs(float(current_price) - float(structural_sl)) / float(current_price)
-                    _tp_frac = abs(float(structural_tp) - float(structural_sl)) / float(structural_sl)
-                except (TypeError, ValueError, ZeroDivisionError):
-                    _stop_frac = 0.0
-                    _tp_frac = 0.0
-                structural_viable = (
-                    _collecting
-                    or (
-                        clears_fee_wall(
-                            current_price,
-                            abs(float(current_price) - float(structural_sl)),
-                            symbol=analysis.get("symbol"),
-                            **_maker_wall_kwargs(_maker_probability),
-                        )
-                        and _tp_frac >= 0.0045
-                    )
-                )
-
-
-                if trade_mode == "SCALP" and not structural_viable:
-                    structural_ok = False
+            if trade_mode == "SCALP" and not structural_viable:
+                structural_ok = False
             # RESEARCH CAPTURE (2026-10-03)
             # -----------------------------
             # Record what the strategy PROPOSED and which rule
@@ -750,7 +950,9 @@ class DecisionEngine:
                     ),
                     tp_floor_ok=(
                         (abs(float(structural_tp) - float(structural_sl))
-                         / float(structural_sl)) >= 0.0045
+                         / float(structural_sl)) >= _target_distance_floor(
+                             analysis.get("symbol"), _maker_probability
+                         )
                         if (structural_sl and structural_tp)
                         else False
                     ),
@@ -816,6 +1018,7 @@ class DecisionEngine:
                         candles,
                         precomputed_15m=precomputed_15m,
                         min_stop_fraction=_maker_floor,
+                        symbol=analysis.get("symbol"),
                     )
                     if sl is None and not backtest:
                         side = "WAIT"
@@ -869,6 +1072,10 @@ class DecisionEngine:
             liquidity,
             mode=trade_mode,
             strategy=strategy,
+            # The RR floor resolves per symbol, so a cell that needs a
+            # sub-1R design can register one without loosening every
+            # other symbol in the process.
+            symbol=analysis.get("symbol"),
         )
 
         # -------------------------------------------------
@@ -886,6 +1093,49 @@ class DecisionEngine:
             mtf,
             debug_enabled(backtest),
         )
+
+        # -------------------------------------------------
+        # MEAN-REVERSION SCORING AUTHORITY
+        #
+        # ConfluenceEngine scores trend agreement. A reversion entry
+        # fades the tape, so on that rubric it scores ~0-10 no matter
+        # how good the setup is -- the 2026-11-02 XRP probe measured
+        # 95 valid candidates and 0 execute-grade, every one killed by
+        # a trend-derived tier. When the fired strategy is a reversion
+        # family, its own evidence (stretch in ATR, RSI exhaustion,
+        # band breach, range context, momentum turn) IS the confluence
+        # picture, and downstream consumers (count gate, confidence,
+        # trade quality, verdict) must read that instead. Trend
+        # strategies are untouched.
+        # -------------------------------------------------
+
+        if reversion.get("applicable"):
+
+            FUNNEL["reversion_scored"] += 1
+
+            _rev_side = reversion["side"]
+            _rev_reasons = list(reversion["reasons"])
+
+            confluence = {
+                "score": reversion["score"],
+                "max_score": 100,
+                "strength": round(reversion["score"] / 100, 2),
+                "bias": _rev_side,
+                "bull_score": (
+                    reversion["score"] if _rev_side == "BUY" else 0
+                ),
+                "bear_score": (
+                    reversion["score"] if _rev_side == "SELL" else 0
+                ),
+                "bull_reasons": (
+                    _rev_reasons if _rev_side == "BUY" else []
+                ),
+                "bear_reasons": (
+                    _rev_reasons if _rev_side == "SELL" else []
+                ),
+                "reasons": _rev_reasons,
+                "reversion": True,
+            }
 
         # -------------------------------------------------
         # Directional Confluence Gate
@@ -934,6 +1184,28 @@ class DecisionEngine:
             side = "WAIT"
 
         # -------------------------------------------------
+        # REVERSION TAPE VETO (registered 2026-11-03)
+        #
+        # decision.reversion_confidence refuses a fade on a directional
+        # tape when AEGIS_REVERSION_MAX_ADX is set. The veto has to be
+        # enforced HERE as well: the reversion score is a *confidence*
+        # input, so a large enough stretch still clears the tier floors
+        # even on a tape the authority refused -- the funnel counted
+        # those as ordinary entries. A refusal means no entry this bar,
+        # while the candidate still carries its geometry so the funnel
+        # records the veto instead of the trade vanishing.
+        # -------------------------------------------------
+
+        if (
+            side in ("BUY", "SELL")
+            and reversion.get("applicable")
+            and reversion.get("tape_veto")
+        ):
+
+            FUNNEL["gate_reversion_tape_veto"] += 1
+            side = "WAIT"
+
+        # -------------------------------------------------
         # FEE-DISTANCE + CONFLUENCE-COUNT GATES (approved)
         # Fee: TP must be >=0.45% of entry so fees are <=25% of
         # a win at 0.118% round-trip. Confluence: at least 2
@@ -958,7 +1230,9 @@ class DecisionEngine:
             tp_floor = (
                 0.0
                 if _collection.economics_relaxed(backtest=backtest)
-                else 0.0045
+                else _target_distance_floor(
+                    analysis.get("symbol"), _maker_probability
+                )
             )
             if tp_dist_pct < tp_floor:
                 FUNNEL["gate_tp_distance_floor"] += 1
@@ -991,7 +1265,7 @@ class DecisionEngine:
                     side = "WAIT"
             if side in ("BUY", "SELL"):
                 reasons = confluence.get("reasons", []) or []
-                if len(reasons) < 2:
+                if len(reasons) < _min_confluence_reasons():
                     FUNNEL["gate_confluence_count"] += 1
                     side = "WAIT"
 
@@ -1010,8 +1284,14 @@ class DecisionEngine:
 
         if side == "WAIT":
 
-            sl = None
-            tp = None
+            # Do NOT destroy sl/tp here. The candidate engine now
+            # receives the real geometry for every candidate (including
+            # WAIT ones), so it can grade the setup and the funnel can
+            # measure what each gate is rejecting. The decision authority
+            # below still sets execution_side=WAIT. (rr is left as the
+            # strategy's value; the filter already ran with it and the
+            # candidate engine reads rr from the filter, not here.)
+
             rr = 0
 
         # -------------------------------------------------
@@ -1118,6 +1398,20 @@ class DecisionEngine:
             + regime_score * 0.05
             + volatility["score"] * 0.05
         )
+
+        # Mean-reversion confidence IS the reversion score.
+        #
+        # The blend above is a trend rubric end to end: dynamic
+        # confidence reads "STRONG BUY" recommendations, trend strength
+        # reads trend agreement, regime reads trend quality. Measured
+        # 2026-11-02: a reversion score of ~70 entered that blend as
+        # 0.30 x 70 = 21 and emerged as confidence 41-63 -- i.e. the
+        # one signal that measured THIS setup was drowned by four that
+        # measure the trend it fades. For reversion strategies the
+        # authority's score replaces the blend, exactly as the trend
+        # rubric is exactly right for trend strategies.
+        if reversion.get("applicable"):
+            confidence = float(reversion["score"])
 
         # -------------------------------------------------
         # Market Risk
@@ -1247,6 +1541,22 @@ class DecisionEngine:
             debug=debug_enabled(backtest),
         )
 
+        # Reversion probability: ProbabilityEngine also starts from 50/50
+        # and moves with TREND agreement, so a contrarian setup lands
+        # near 38-45 -- under the 60/65 edge floors at every tier. The
+        # reversion edge is the monotone transform of its own score.
+        if reversion.get("applicable"):
+
+            _rev_edge = int(reversion["edge"])
+            _rev_side = reversion["side"]
+
+            probability = {
+                "bull": _rev_edge if _rev_side == "BUY" else 100 - _rev_edge,
+                "bear": _rev_edge if _rev_side == "SELL" else 100 - _rev_edge,
+                "edge": _rev_edge,
+                "reversion": True,
+            }
+
         # -------------------------------------------------
         # Trade Quality
         # -------------------------------------------------
@@ -1280,11 +1590,106 @@ class DecisionEngine:
         # TRANSITION ban part 2 (approved): market_state defaults to
         # TRANSITION unless trending-strong/ranging/volatile. Block it
         # here as well — strategy_engine only sees analysis regime.
+
         if market_state == "TRANSITION" and side in ("BUY", "SELL"):
+
+            # Do NOT destroy the signal's geometry here. The candidate
+            # engine now receives the real side + entry + sl + tp even
+            # when we are abstaining, so it can grade the setup and the
+            # funnel can measure what TRANSITION is rejecting. The
+            # decision authority below still sets execution_side=WAIT.
+
             side = "WAIT"
-            sl = None
-            tp = None
-            rr = 0
+
+        # -------------------------------------------------
+        # REGIME ABSTENTION (roadmap B4, 2026-10-20)
+        #
+        # The condition the coverage report never measured is a market
+        # this engine has never been tested in. Measured 2026-10-19:
+        # VOLATILE has zero bars and TRANSITION has zero bars on the
+        # whole live roster, in 93k 1h bars and 300k 1m bars. So on a
+        # shock or a regime handover the decision below is an opinion,
+        # not evidence — and the honest response is to abstain.
+        #
+        # Placed AFTER the side is decided, so it counts exactly the
+        # candidates that would have been entered, and BEFORE the
+        # leverage/sizing block, so no sizing work is done on a
+        # candidate that is about to be refused.
+        #
+        # Two deliberate stand-downs, both in the module: backtests are
+        # exempt (a backtest is how a condition BECOMES tested — gating
+        # it here would make the condition untested forever), as is
+        # collection mode (whose entire job is to accrue labelled rows
+        # in the markets the gates refuse).
+        if side in ("BUY", "SELL"):
+            _ok, _why = _abstention.evaluate(
+                analysis.get("symbol"),
+                analysis,
+                backtest=backtest,
+                collecting=_collecting,
+            )            
+            if not _ok:
+
+                FUNNEL["gate_condition_abstention"] += 1
+
+                # Same as TRANSITION above: keep the geometry so the
+                # candidate can be graded and the funnel can see what
+                # this policy is abstaining. The decision authority still
+                # sets execution_side=WAIT.
+
+                side = "WAIT"
+
+        # -------------------------------------------------
+        # SESSION ALLOWLIST (opt-in A/B gate, D8 — XRP SWING
+        # procedure 2026-10-25)
+        #
+        # When AEGIS_SESSION_ALLOWLIST is unset (the default, and
+        # every existing run) this block is inert and the decision
+        # path is identical to before. When set to a comma-separated
+        # subset of the engine's own session names, entries outside
+        # those windows are refused — AFTER side is decided (so the
+        # funnel counts exactly the candidates the gate removes) and
+        # BEFORE the sizing block (no sizing work on a refused
+        # candidate), mirroring the condition-abstention gate above.
+        #
+        # Deliberately NO backtest exemption here, unlike
+        # condition-abstention: the point of D8 is to measure the
+        # gated slice inside the engine. No lookahead — `session` is
+        # derived from the ANALYZED CANDLE's timestamp (calculate_at),
+        # not the wall clock, so replay is deterministic, and the
+        # classification is the engine's own SessionEngine map, the
+        # same five windows the offline attribution partitioned by.
+        # -------------------------------------------------
+        # Per-symbol override (2026-10-27 -- three frozen cells scanned
+        # by ONE process): AEGIS_SESSION_ALLOWLIST_<SYMBOL> wins when
+        # that key exists, so each side-by-side cell carries its own
+        # registered gate (XRP keeps NEWYORK+AFTER_HOURS, ETH swaps in
+        # ASIA, DOGE registers all five sessions = no filtering). The
+        # global still gates every symbol with no per-symbol key -- i.e.
+        # every pre-existing run is byte-identical to before this line
+        # (config/symbol_env.py).
+        _session_allowlist = symbol_env(
+            "AEGIS_SESSION_ALLOWLIST",
+            analysis.get("symbol"),
+        )
+        if (
+            side in ("BUY", "SELL")
+            and _session_allowlist
+        ):
+            _allowed = {
+                _s.strip().upper()
+                for _s in _session_allowlist.split(",")
+                if _s.strip()
+            }
+            _session_name = str(
+                (session or {}).get("session") or ""
+            ).upper()
+            if _session_name not in _allowed:
+                FUNNEL["gate_session_allowlist"] += 1
+                side = "WAIT"
+                sl = None
+                tp = None
+                rr = 0
 
         # -------------------------------------------------
         # Dynamic Leverage
@@ -1387,22 +1792,26 @@ class DecisionEngine:
         # -------------------------------------------------
 
         candidate_side = (
+
             side
+
             if side in ("BUY", "SELL")
+
             else "WAIT"
+
         )
 
-        candidate_sl = (
-            sl
-            if candidate_side in ("BUY", "SELL")
-            else None
-        )
+        # Carry the real geometry even when we are abstaining.
+        # The candidate engine now grades the setup with real sl/tp so
+        # the funnel can see what each WAIT gate is rejecting; the
+        # decision authority below still sets execution_side=WAIT.
+        # (Previously these were conditional on candidate_side, which
+        # destroyed geometry for every WAIT and made every abstained
+        # candidate arrive with stop_loss=None / take_profit=None.)
 
-        candidate_tp = (
-            tp
-            if candidate_side in ("BUY", "SELL")
-            else None
-        )
+        candidate_sl = sl
+
+        candidate_tp = tp
 
         # -------------------------------------------------
         # ACCOUNT PROJECTION
@@ -1478,6 +1887,7 @@ class DecisionEngine:
             leverage,
             risk_score,
             market_state,
+            reversion=bool(reversion.get("applicable")),
             trigger_confirmed=trigger_confirmation.get(
                 "confirmed",
                 False,
@@ -1497,34 +1907,37 @@ class DecisionEngine:
         # TRADE CANDIDATE
         # -------------------------------------------------
 
+        # The strategy carries the signal's own directional side.
+        # The executed `side` may be WAIT (a gate rejected entry now),
+        # but the candidate engine still needs the signal's side and
+        # geometry to grade it — otherwise every WAIT candidate arrives
+        # with strategy.side=None and entry=None and is rejected as
+        # "Strategy direction unavailable" / "Entry price unavailable"
+        # even though the filter already approved it. That is the seam
+        # bug: valid signals are thrown away at the candidate boundary.
+        #
+        # Carry the signal's real side (already in `strategy`) and the
+        # geometry, even when we are abstaining right now — the candidate
+        # grades it and records the WAIT as a reason, not a geometry
+        # destroyer. Pass leverage=None only when there is genuinely no
+        # leverage figure (there always is one here).
+
         candidate_strategy = dict(strategy)
 
-        candidate_strategy["side"] = (
-            side
-            if side in ("BUY", "SELL")
-            else None
-        )
+        # Do NOT null the strategy's side. The candidate engine expects
+        # strategy.side in (BUY, SELL) to grade a valid signal; WAIT is
+        # the decision's answer about whether to enter *now*, and that
+        # answer is conveyed via the candidate's reasons / admitted flag,
+        # not by destroying the signal's direction.
 
         candidate = self.trade_candidate.evaluate(
             strategy=candidate_strategy,
             confluence=confluence,
             trade_filter=filter_result,
             account_projection=account_projection,
-            entry=(
-                current_price
-                if candidate_side in ("BUY", "SELL")
-                else None
-            ),
-            stop_loss=(
-                candidate_sl
-                if candidate_side in ("BUY", "SELL")
-                else None
-            ),
-            take_profit=(
-                candidate_tp
-                if candidate_side in ("BUY", "SELL")
-                else None
-            ),
+            entry=current_price,
+            stop_loss=candidate_sl,
+            take_profit=candidate_tp,
             confidence=confidence,
             verdict=verdict,
             # The leverage this candidate would actually open at. ONE
@@ -1534,11 +1947,7 @@ class DecisionEngine:
             # liquidation veto needs it, and until 2026-10-10 it was never
             # passed (the guard read a name that did not exist and the
             # NameError was swallowed, so the veto never fired).
-            leverage=(
-                leverage
-                if candidate_side in ("BUY", "SELL")
-                else None
-            ),
+            leverage=leverage,
             # Per-strategy floor from config (round-8 autopsy): the
             # candidate layer previously enforced a hardcoded 70 over
             # every strategy, silently voiding the configured floors
@@ -1625,6 +2034,29 @@ class DecisionEngine:
         FUNNEL["verdict_execute_grade"] += 1 if verdict.get("verdict") in (
             "EXECUTE", "HIGH CONVICTION", "GOOD"
         ) else 0
+        # DIAGNOSTIC (2026-10-23, ETH swing procedure D7): size the
+        # candidates that reached the verdict stage valid but did NOT
+        # execute, split by the actionable cause. Counted on
+        # candidate-valid bars so the pools are directly comparable
+        # with verdict_execute_grade above. watch_unconfirmed = WATCH
+        # with at least one of trigger/volume/mtf missing (the
+        # confirmation tap); watch_below_tier = all three confirmed
+        # yet confidence/edge/quality/risk below the GOOD tier (the
+        # threshold tap). Behaviour-neutral: increments only.
+        if candidate.get("valid") and verdict.get("verdict") not in (
+            "EXECUTE", "HIGH CONVICTION", "GOOD"
+        ):
+            _confirmed_all = all((
+                filter_result.get("trigger_confirmed", False),
+                filter_result.get("volume_confirmed", False),
+                filter_result.get("mtf_confirmed", False),
+            ))
+            if verdict.get("verdict") != "WATCH":
+                FUNNEL["verdict_other_valid"] += 1
+            elif _confirmed_all:
+                FUNNEL["verdict_watch_below_tier"] += 1
+            else:
+                FUNNEL["verdict_watch_unconfirmed"] += 1
 
         if candidate["valid"]:
 
@@ -1664,11 +2096,37 @@ class DecisionEngine:
 
             else:
 
+                # SWING confirmation is the strict triple-AND
+                # (trigger AND volume AND mtf). Two refutations stand
+                # against loosening it: D8 (2026-10-23, two-of-three
+                # on ETH) admitted a -0.017R volume-less population
+                # (n=17) while its volume-confirmed trades held
+                # +0.235R (n=52), fee share regressing 23.7% -> 31.0%;
+                # and D7 (2026-10-25, trigger-drop on DOGE SWING)
+                # supplied at cost of quality exactly as its rule (c)
+                # anticipated -- n 72 -> 240 and freq 2.81/day, but the
+                # admitted population ran -0.13R gross marginal, WR
+                # 29.2%, PF 0.903, DD 32.5% (procedure doc D7 row).
+                # Volume agreement carries the edge; trigger and mtf
+                # both still gate it. Do not loosen without evidence
+                # that survives a full registered round.
                 confirmation_ready = (
                     trigger_confirmed
                     and volume_confirmed
                     and mtf_confirmed
                 )
+
+                # Mean-reversion exception (2026-11-02): a reversion
+                # entry fades the higher timeframe BY CONSTRUCTION, so
+                # demanding MTF agreement rejects the whole family --
+                # 90 of 90 valid XRP reversion candidates were
+                # mtf=False. Trigger + volume is the reversion rule;
+                # its quality is graded by the reversion score, not by
+                # trend agreement. Trend strategies keep the triple-AND.
+                if reversion.get("applicable"):
+                    confirmation_ready = (
+                        trigger_confirmed and volume_confirmed
+                    )
 
             if (
                 verdict_name in (

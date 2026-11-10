@@ -67,17 +67,48 @@ STAGES = (
     "analysis_error",
 )
 
+# Condition name lookup per the roadmap's six-condition vocabulary
+CONDITION_NAMES = ("TRENDING_BULL", "TRENDING_BEAR", "RANGING_LOW_VOL", "RANGING_HIGH_VOL", "VOLATILE", "TRANSITION")
 GRADE_VERDICTS = ("EXECUTE", "HIGH CONVICTION", "GOOD")
 
+def _classify_condition(candidate, mode):
+    """Map the candidate's market regime onto the roadmap's six condition names."""
+    # We need the regime information from the analysis or metadata.
+    # The candidate carries regime/strength/volatility from decision.market_regime
+    # This tool receives the full analysis bundle; we derive from the trade_candidate
+    # which was classified under decision_engine.py's _classify (the downstream gate).
+    regime = candidate.get("regime")
+    if regime is None:
+        return None
+    # Map engine regime -> roadmap condition
+    if regime == "TRENDING_BULL":
+        return "TRENDING_BULL"
+    elif regime == "TRENDING_BEAR":
+        return "TRENDING_BEAR"
+    elif regime == "RANGING":
+        # We need ATR % to split low vs high vol - use ATR_pct if available
+        atr_pct = candidate.get("atr_pct")
+        if atr_pct is None:
+            return "RANGING_LOW_VOL"  # default safe split
+        # Median split: conditions with ATR above median are high vol
+        # We approximate: if atr_pct > 0.02 (2% of price), treat as HIGH
+        if atr_pct > 0.02:
+            return "RANGING_HIGH_VOL"
+        return "RANGING_LOW_VOL"
+    elif regime == "VOLATILE":
+        return "VOLATILE"
+    else:
+        # UNKNOWN or TRANSITION bucket
+        return "TRANSITION"
 
 def _classify(candidate, mode):
     """First downstream gate that consumes one tick's candidate."""
     if not isinstance(candidate, dict):
-        return "analysis_error"
+        return "analysis_error", None
     if not candidate.get("valid"):
-        return "no_valid_candidate"
+        return "no_valid_candidate", None
     if str(candidate.get("verdict", "")).upper() not in GRADE_VERDICTS:
-        return "verdict_not_grade"
+        return "verdict_not_grade", None
 
     # Confirmations the chain requires for THIS mode (decision_engine.py
     # 1580-1596): SCALP needs trigger & (volume|mtf); SWING needs all three.
@@ -92,12 +123,36 @@ def _classify(candidate, mode):
     else:
         confirmed = trigger and volume and mtf
     if not confirmed:
-        return "confirmations_incomplete"
+        return "confirmations_incomplete", None
 
     if candidate.get("liquidation_veto"):
-        return "liquidation_veto"
+        return "liquidation_veto", None
 
-    return "execution_ready"
+    # Condition label: map regime to roadmap vocabulary
+    condition = _classify_condition(candidate, mode)
+    return "execution_ready", condition
+
+
+def _classify_condition(candidate, mode):
+    """Map the candidate's market regime onto the roadmap's six condition names."""
+    regime = candidate.get("regime")
+    if regime is None:
+        return None
+    if regime == "TRENDING_BULL":
+        return "TRENDING_BULL"
+    elif regime == "TRENDING_BEAR":
+        return "TRENDING_BEAR"
+    elif regime == "RANGING":
+        atr_pct = candidate.get("atr_pct")
+        if atr_pct is None:
+            return "RANGING_LOW_VOL"
+        if atr_pct > 0.02:
+            return "RANGING_HIGH_VOL"
+        return "RANGING_LOW_VOL"
+    elif regime == "VOLATILE":
+        return "VOLATILE"
+    else:
+        return "TRANSITION"
 
 
 def main():
@@ -137,8 +192,10 @@ def main():
         print(f"{symbol}: no 5m/15m archive -- MTF cannot be measured here")
 
     counts = collections.Counter()
+    condition_counts = {stage: collections.Counter() for stage in STAGES}
     confidences_ready = []
     ready_stamps = []
+    ready_condition_labels = []  # (timestamp, condition) pairs for ready ticks
     leverage_seen = collections.Counter()
     ceiling_seen = collections.Counter()
     liquidation_reasons = collections.Counter()
@@ -175,18 +232,17 @@ def main():
         candidate = decision.get("trade_candidate") or {}
         ticks += 1
 
-        stage = _classify(candidate, args.mode)
+        stage, condition = _classify(candidate, args.mode)
         counts[stage] += 1
+        if condition is not None:
+            condition_counts[stage][condition] += 1
 
         verdict_names[str(candidate.get("verdict", ""))] += 1
         if stage == "execution_ready":
             confidences_ready.append(candidate.get("confidence"))
-            # Go/No-Go criterion #1 is "on >=3 SEPARATE DAYS", so the
-            # instant is part of the result, not decoration. A count
-            # without its dates cannot answer the criterion, and three
-            # ready ticks inside one hour are one day, not three.
             ready_stamps.append(int(window[-1].get("time") or 0))
-        if stage == "liquidation_veto":
+            ready_condition_labels.append((int(window[-1].get("time") or 0), condition))
+            # Go/No-Go criterion #1 is "on >=3 SEPARATE DAYS", so the            # instant is part of the result, not decoration. A count            # without its dates cannot answer the criterion, and three            # ready ticks inside one hour are one day, not three.        if stage == "liquidation_veto":
             lev = candidate.get("liquidation_leverage")
             if lev is not None:
                 leverage_seen[str(lev)] += 1
@@ -202,19 +258,56 @@ def main():
 
     print(f"\n{'=' * 72}")
     if ready_stamps:
+        # Separate days count
         days = sorted({
             datetime.fromtimestamp(stamp, timezone.utc).strftime("%Y-%m-%d")
             for stamp in ready_stamps
         })
         print(f"READY TICKS on {len(days)} separate day(s): "
               f"{', '.join(days)}")
+        # Condition breakdown per day
+        day_conditions = {}
+        for ts, cond in ready_condition_labels:
+            day = datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d")
+            if day not in day_conditions:
+                day_conditions[day] = collections.Counter()
+            day_conditions[day][cond] += 1
+        for day in sorted(day_conditions.keys()):
+            conds = day_conditions[day]
+            cond_str = ", ".join(f"{c}: {n}" for c, n in sorted(conds.items()))
+            print(f"  {day}: conditions {cond_str}")
+        # All ready timestamps with conditions
+        stamps = sorted({
+            datetime.fromtimestamp(stamp, timezone.utc).strftime("%Y-%m-%d %H:%M")
+            for stamp in ready_stamps        })
+        print("  at: " + ", ".join(stamps[:20]))
     else:
         print("READY TICKS: none -- no day to count")
+    # Go/No-Go criterion summary
+    if ready_stamps:
+        days_unique = len({datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d") for ts in ready_stamps})
+        meets_go_no_go = days_unique >= 3
+        print(f"Go/No-Go criterion #1: {"MET" if meets_go_no_go else "NOT MET"} ({days_unique} separate days of readiness, need >=3)")
+    else:
+        print(f"Go/No-Go criterion #1: NOT MET (0 days of readiness)")
 
     print(f"EXECUTION-READY DIAGNOSIS — {symbol} {args.mode} "
           f"(balance {args.balance})")
     print(f"{len(candles)} candles, stride {args.stride}, "
           f"{ticks} ticks analysed in {elapsed:.1f}s")
+    span_days = (
+        (int(candles[-1]["time"]) - int(candles[0]["time"])) / 86400.0
+        if len(candles) > 1 else 0.0    )
+    print(f"window: {span_days:.1f} days; criterion needs >=3 SEPARATE days")
+    if span_days < 3.0:
+        print(
+            "  WINDOW TOO SHORT: a 0-ready result cannot establish "
+            "anything about a >=3-day criterion."        )
+    if args.stride > 1:
+        print(
+            f"  SPARSE SAMPLING: stride {args.stride} samples 1 minute "
+            f"in {args.stride}; a single-bar ready tick can be missed. "
+            "Use --stride 1 to measure production cadence."        )
     print(f"{'=' * 72}\n")
 
     print("DOWNSTREAM FUNNEL (first gate that consumed each tick)")
@@ -223,8 +316,13 @@ def main():
     for stage in STAGES:
         n = counts.get(stage, 0)
         share = (100.0 * n / total) if total else 0.0
+        # Include condition breakdown if available
+        cond_info = ""
+        if stage in condition_counts and sum(condition_counts[stage].values()) > 0:
+            top_cond = condition_counts[stage].most_common(1)[0]
+            cond_info = f" (top: {top_cond[0]} {top_cond[1]})"
         bar = "#" * int(share / 2)
-        print(f"  {stage:26s} {n:8d} {share:7.1f}%  {bar}")
+        print(f"  {stage:26s} {n:8d} {share:7.1f}%{cond_info}  {bar}")
     if total:
         print(f"  {'-' * 26} {'-' * 8} {'-' * 8}")
         print(f"  {'TOTAL':26s} {total:8d}")
@@ -260,4 +358,6 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
 

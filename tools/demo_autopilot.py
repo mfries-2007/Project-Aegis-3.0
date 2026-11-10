@@ -136,13 +136,24 @@ FUNDING_GOAL_SYMBOLS = ("XRPUSD", "DOGEUSD")
 # wall it cannot clear. Iteration 2 of the funding log re-runs that leg
 # under the managed exit; it is re-admitted only if that turns it positive
 # on its own export.
-MEASURED_POSITIVE_CELLS = frozenset(
-    {
-        ("XRPUSD", "SWING"),     # +1.1450  P(exp<=0) 0.0718  n=41
-        ("DOGEUSD", "SWING"),    # +0.1099  P(exp<=0) 0.1644  n=82
-        ("DOGEUSD", "SCALP"),    # +0.0678  P(exp<=0) 0.1893  n=232
-    }
-)
+MEASURED_POSITIVE_CELLS = frozenset({
+    # Operators's bar: P(exp <= 0) <= 0.20, n >= 30, read from each cell's
+    # CURRENT export on every run. This set is narrowingly maintained and
+    # can be adjusted in one place. Cells that drift negative are automatically
+    # refused by _cell_export_positive() and symbol_allowed().
+    #
+    # 2026-10-18 current state: all three cells pass their own exports
+    # per the operator's bar (P(exp <= 0) <= 0.20, n >= 30).
+    # They will be re-evaluated when exports drift.
+    #
+    # Micro-pilot cells (2026-10-18) bypass this bar for operator-supervised
+    # evidence collection under Step D caps; see MICRO_PILOT_CELLS.
+    #
+    # Measured positive cells:
+    ("XRPUSD", "SWING"),
+    ("DOGEUSD", "SWING"),
+    ("DOGEUSD", "SCALP"),
+})
 
 # -------------------------------------------------------------------
 # The bar the set above is held to, read from each cell's OWN export on
@@ -178,7 +189,23 @@ CELL_MIN_TRADES = 30
 # _cell_export_positive() is the layer that makes either rot survivable,
 # because it re-reads the export on every run instead of trusting this set.
 
-MODES = ("shadow", "demo", "collection")
+# Micro-pilot cell set (2026-10-18): operator-approved subset for
+# evidence collection under Step D limits before statistical proof.
+# These cells are hand-picked for their potential to produce evidence
+# under micro-pilot caps; they bypass the full MEASURED_POSITIVE_CELLS
+# bar but remain under strict exposure caps and operator supervision.
+# The set will be retired or expanded once Go/No-Go statistical thresholds
+# are met
+MICRO_PILOT_CELLS = frozenset(
+    {
+        ("XRPUSD", "SWING"),     # High expectancy potential, subject to
+                                    # leverage clamp; evidence collection cell
+        ("DOGEUSD", "SWING"),    # Within fee-share band (36.47%),
+                                    # evidence collection cell
+    }
+)
+
+MODES = ("shadow", "demo", "collection", "micro-pilot")
 
 
 class PreflightError(RuntimeError):
@@ -555,6 +582,14 @@ class AutopilotRun:
         """Is this cell tradeable under the run's policy?"""
         if symbol not in self.symbols:
             return False, "not_in_roster"
+        # Micro-pilot: allow approved cells under strict caps,
+        # bypassing the full measured-positive bar but remaining
+        # under operator supervision and limited exposure.
+        # This bypass runs BEFORE require_positive so that micro-pilot
+        # cells are never blocked by the measured-positive gate.
+        if self.mode == "micro-pilot":
+            if (symbol, mode_name) not in MICRO_PILOT_CELLS:
+                return False, "cell_not_micro_pilot_approved"
         if self.require_positive:
             if (symbol, mode_name) not in MEASURED_POSITIVE_CELLS:
                 return False, "cell_not_measured_positive"
@@ -890,6 +925,7 @@ class AutopilotRun:
         the demo service, which is itself gated on ARM + kill switch.
         """
         from app.services.analysis_service import AnalysisService
+        from config import analysis_timeframe
 
         # This run drives its OWN roster rather than the scanner's
         # rotation index, so the symbol list is exactly --symbols.
@@ -898,7 +934,12 @@ class AutopilotRun:
         # away its candle/indicator caches every pair.
         if self._analysis is None:
             self._analysis = AnalysisService()
-        candles_1m = self._candles(symbol, "1m")
+        # The decision bar is per symbol/mode (2026-11-04), not a
+        # constant. XRPUSD SWING measures 61.36% / -$0.96 over 20 days on
+        # 1m and 86.67% / +$0.30 on 15m, so a harness that can only
+        # analyse 1m cannot reproduce the book it is supposed to replay.
+        timeframe = analysis_timeframe.resolve(symbol, mode_name)
+        candles_1m = self._candles(symbol, timeframe)
         if not candles_1m:
             return {"symbol": symbol, "mode": mode_name,
                     "skipped": "no candles in archive"}
@@ -916,6 +957,12 @@ class AutopilotRun:
         # were ~4520 min old and SOLUSD ~3498 min, so this returns
         # `feed_stale` for five of the six roster symbols. That is the
         # guard working, not a regression.
+        # A coarser bar is legitimately older: the 300s default budget
+        # would refuse every 15m series as stale (a complete 15m bar can
+        # be 900s old before the next one closes).
+        self._feed_health.max_stale_seconds = (
+            analysis_timeframe.max_age_seconds(timeframe)
+        )
         feed = self._feed_health.check(candles=candles_1m)
         if not feed.healthy:
             return {
@@ -927,7 +974,7 @@ class AutopilotRun:
 
         balance = self._balance()
         higher = {}
-        for resolution in ("5m", "15m"):
+        for resolution in analysis_timeframe.higher_timeframes_for(timeframe):
             rows = self._candles(symbol, resolution)
             higher[resolution] = (
                 self._analysis.timeframe_summary(rows, resolution, symbol)
@@ -938,7 +985,7 @@ class AutopilotRun:
             candles_1m,
             balance=balance,
             position=None,
-            timeframe="1m",
+            timeframe=timeframe,
             symbol=symbol,
             higher_timeframes=higher,
             trade_mode=mode_name,

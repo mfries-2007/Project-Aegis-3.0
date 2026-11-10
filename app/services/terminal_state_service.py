@@ -16,6 +16,7 @@ from app.services.position_service import (
 from app.services.analysis_service import (
     AnalysisService,
 )
+from config import analysis_timeframe
 from app.services.symbol_service import symbol_service
 from app.services.trade_mode_service import (
     execution_mode_service,
@@ -91,66 +92,65 @@ class TerminalStateService:
 
             end = int(time.time())
 
-            # 1,000 minutes provides about 66 x 15m candles:
-            # enough history for the EMA50-based 15m trend.
-            start = end - (1000 * 60)
-
             symbol = self.symbol.current()
 
             trade_mode = self.trade_mode.current()
+
+            # The decision timeframe is per symbol/mode (2026-11-04), not
+            # a constant. XRPUSD SWING measures 61.36% / -$0.96 over 20
+            # days on 1m bars and 86.67% / +$0.30 on 15m, so the bar is a
+            # strategy decision and the window has to scale with it: a
+            # 1000-minute window is only 16 fifteen-minute bars, which is
+            # not even a full 20-period band, let alone the 200-bar width
+            # percentile the regime gate reads (a NaN rank admits every
+            # regime, so the gate would silently be off again).
+            timeframe = analysis_timeframe.resolve(symbol, trade_mode)
+            start = end - analysis_timeframe.window_minutes(timeframe) * 60
 
             print("=" * 60)
             print("TERMINAL STATE SYMBOL :", symbol)
             print("TRADE MODE            :", trade_mode)
             print("=" * 60)
 
-            candles_1m = self.market.candles.history(
+            candles_analysis = self.market.candles.history(
                 symbol,
-                "1m",
+                timeframe,
                 start,
                 end,
             )
 
-            candles_5m = self.market.candles.history(
-                symbol,
-                "5m",
-                start,
-                end,
-            )
-
-            candles_15m = self.market.candles.history(
-                symbol,
-                "15m",
-                start,
-                end,
-            )
-
-            if (
-                candles_1m
-                and candles_5m
-                and candles_15m
+            # Confirmation context follows the analysis bar (1m -> 5m/15m,
+            # 15m -> 1h/4h). An unbackfilled coarser series is reported as
+            # absent rather than blocking the pair: the engines treat a
+            # missing higher timeframe as no evidence.
+            higher_timeframes = {}
+            for higher_tf in analysis_timeframe.higher_timeframes_for(
+                timeframe
             ):
+                rows = self.market.candles.history(
+                    symbol,
+                    higher_tf,
+                    start,
+                    end,
+                )
+                if rows:
+                    higher_timeframes[higher_tf] = (
+                        self.analysis.timeframe_summary(
+                            rows,
+                            higher_tf,
+                            symbol,
+                        )
+                    )
 
-                higher_timeframes = {
-                    "5m": self.analysis.timeframe_summary(
-                        candles_5m,
-                        "5m",
-                        symbol,
-                    ),
-                    "15m": self.analysis.timeframe_summary(
-                        candles_15m,
-                        "15m",
-                        symbol,
-                    ),
-                }
+            if candles_analysis:
 
                 # Pass the selected trading mode into
                 # the analysis/decision pipeline.
                 result = self.analysis.analyze(
-                    candles_1m,
+                    candles_analysis,
                     balance=portfolio.balance,
                     position=symbol_positions,
-                    timeframe="1m",
+                    timeframe=timeframe,
                     symbol=symbol,
                     higher_timeframes=higher_timeframes,
                     trade_mode=trade_mode,
@@ -331,6 +331,43 @@ class TerminalStateService:
                 # falling back to some other ledger.
                 print("TerminalStateService(closed trades):", error)
             strategy_efficiency = self.paper.strategy_efficiency()
+        elif execution_mode == "ANALYSIS":
+            # REAL-MONEY closes. The positions panel has read the live
+            # account in this mode all along (PositionService tags those
+            # rows "LIVE"); this panel had no live source whatsoever and
+            # rendered an empty table while real trades closed -- the
+            # same "it traded but the GUI is blind" gap the operator hit
+            # in demo, found on the 2026-10-30 go-live check. Rows come
+            # from execution/live_journal's own trade files, nothing is
+            # invented, and a journal failure leaves the panel empty
+            # rather than borrowing another mode's ledger.
+            closed_trades_mode = "LIVE"
+            try:
+                from config.instruments import lot_size
+                from execution import live_journal
+
+                live_rows = []
+                for trade in live_journal.closed_trades():
+                    symbol = trade.get("symbol")
+                    lots = float(trade.get("lots") or 0.0)
+                    realized = trade.get("realized") or {}
+                    exit_info = trade.get("exit") or {}
+                    live_rows.append(
+                        {
+                            "closed_at": trade.get("closed_at_utc"),
+                            "symbol": symbol,
+                            "side": trade.get("side"),
+                            # The panel's size cell converts quantity
+                            # back to lots; hand it base units so the
+                            # round trip is exact for every symbol.
+                            "quantity": lots * lot_size(symbol),
+                            "realized_pnl": realized.get("net_pnl"),
+                            "close_reason": exit_info.get("reason") or "--",
+                        }
+                    )
+                recently_closed = live_rows
+            except Exception as error:  # noqa: BLE001
+                print("TerminalStateService(live closed trades):", error)
 
         return TerminalState(
             market=market,
@@ -342,6 +379,7 @@ class TerminalStateService:
             recently_closed=recently_closed,
             closed_trades_mode=closed_trades_mode,
             execution_mode=execution_mode,
+            trade_mode=trade_mode,
             paper_account=self.paper.snapshot(),
             paper_report=self.paper.performance_report(),
             strategy_research=self.paper.strategy_research(),

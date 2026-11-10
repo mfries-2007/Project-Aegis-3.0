@@ -1,0 +1,22 @@
+{
+ "decision/decision_engine.py": [
+  [
+   "        FUNNEL[\"verdict_execute_grade\"] += 1 if verdict.get(\"verdict\") in (\n            \"EXECUTE\", \"HIGH CONVICTION\", \"GOOD\"\n        ) else 0",
+   "        FUNNEL[\"verdict_execute_grade\"] += 1 if verdict.get(\"verdict\") in (\n            \"EXECUTE\", \"HIGH CONVICTION\", \"GOOD\"\n        ) else 0\n        # DIAGNOSTIC (2026-10-23, ETH swing procedure D7): size the\n        # candidates that reached the verdict stage valid but did NOT\n        # execute, split by the actionable cause. Counted on\n        # candidate-valid bars so the pools are directly comparable\n        # with verdict_execute_grade above. watch_unconfirmed = WATCH\n        # with at least one of trigger/volume/mtf missing (the\n        # confirmation tap); watch_below_tier = all three confirmed\n        # yet confidence/edge/quality/risk below the GOOD tier (the\n        # threshold tap). Behaviour-neutral: increments only.\n        if candidate.get(\"valid\") and verdict.get(\"verdict\") not in (\n            \"EXECUTE\", \"HIGH CONVICTION\", \"GOOD\"\n        ):\n            _confirmed_all = all((\n                filter_result.get(\"trigger_confirmed\", False),\n                filter_result.get(\"volume_confirmed\", False),\n                filter_result.get(\"mtf_confirmed\", False),\n            ))\n            if verdict.get(\"verdict\") != \"WATCH\":\n                FUNNEL[\"verdict_other_valid\"] += 1\n            elif _confirmed_all:\n                FUNNEL[\"verdict_watch_below_tier\"] += 1\n            else:\n                FUNNEL[\"verdict_watch_unconfirmed\"] += 1"
+  ]
+ ],
+ "backtesting/backtest_engine.py": [
+  [
+   "from backtesting.cost_model import MAKER, TAKER, CostModel, cost_model_for_leg\nfrom decision.exit_policy import ExitPolicy",
+   "from backtesting.cost_model import MAKER, TAKER, CostModel, cost_model_for_leg\nfrom decision.decision_engine import FUNNEL\nfrom decision.exit_policy import ExitPolicy"
+  ],
+  [
+   "            # -------------------------------------------------\n            # Open ONLY approved signal\n            # -------------------------------------------------\n\n            if position is None:",
+   "            # -------------------------------------------------\n            # Open ONLY approved signal\n            # -------------------------------------------------\n            #\n            # DIAGNOSTIC (2026-10-23, ETH swing procedure D7): an\n            # approved decision arriving while the single position\n            # slot is occupied is dropped silently -- invisible to\n            # every existing counter. Count it so the supply ceiling\n            # of single-slot execution is measured, not assumed.\n            # Behaviour-neutral: increments only.\n            if decision.get(\"valid\", False) and position is not None:\n                FUNNEL[\"approved_blocked_in_position\"] += 1\n\n            if position is None:"
+  ],
+  [
+   "                    # Do not allow zero quantity\n                    # ---------------------------------------------\n\n                    if quantity <= 0:\n                        continue",
+   "                    # Do not allow zero quantity\n                    # ---------------------------------------------\n\n                    if quantity <= 0:\n                        FUNNEL[\"open_refused_zero_quantity\"] += 1\n                        continue"
+  ]
+ ]
+}

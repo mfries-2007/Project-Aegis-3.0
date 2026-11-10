@@ -1,0 +1,40 @@
+{
+  "symbol": "BTCUSD",
+  "strategy": "GARCH Breakout",
+  "mode": "SWING",
+  "resolution": "1m",
+  "days": 90,
+  "balance": 5.0,
+  "leverage": 10.0,
+  "candles": 129601,
+  "elapsed_s": 1084.3,
+  "trades": 34,
+  "trades_per_day": 0.38,
+  "wins": 16,
+  "losses": 18,
+  "win_rate": 47.06,
+  "net": 9.2509818,
+  "gross": 11.4424,
+  "fees": 2.1914,
+  "profit_factor": 1.8719,
+  "first_window": {
+    "trades": 28,
+    "net": 9.6119,
+    "wins": 14,
+    "win_rate": 50.0
+  },
+  "second_window": {
+    "trades": 6,
+    "net": -0.361,
+    "wins": 2,
+    "win_rate": 33.33
+  },
+  "split": "60d/30d by trade timestamp",
+  "checks": {
+    "frequency>=2/day": false,
+    "net>0": true,
+    "profit_factor>=1.3": true,
+    "both_windows_net>0": false
+  },
+  "passed": false
+}

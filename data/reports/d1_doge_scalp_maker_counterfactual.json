@@ -1,0 +1,45 @@
+{
+  "round": "DOGESCALP D1",
+  "knob": "entry=rest p=1.0, tp=maker, sl=maker (fee rates x0.4)",
+  "checkpoint": "data\\reports\\doge_scalp_dev_last_run.json",
+  "n0": 148,
+  "n_predicted": 148,
+  "n_band": [
+    148,
+    193
+  ],
+  "n_band_mechanism": "identical fills assumed; a better equity path can only release open_refused_daily_cap, never remove a trade, so n may not fall below n0",
+  "span_days": 85.51388888888889,
+  "predict": {
+    "fee_share_pct": 30.32,
+    "fee_share_band_pct": [
+      28.32,
+      32.32
+    ],
+    "fees_total": 1.9252,
+    "net_total": 4.4995,
+    "net_r": 0.1983,
+    "PF": 1.1963,
+    "P_exp_le_0": 0.1697,
+    "ci_lower": -0.0305,
+    "DD_pct_closed_chain": 23.27,
+    "DD_band_pct": [
+      20.27,
+      26.27
+    ],
+    "win_rate_pct": 32.4,
+    "freq_per_day": 1.73
+  },
+  "bars_predicted": {
+    "1_expectancy_gt0": true,
+    "1_P_le0_le_0.20": true,
+    "2_PF_ge_1.15": true,
+    "3_share_le_25pct": false,
+    "5_DD_le_20pct": false,
+    "freq_printed_not_scored": 1.730713009582589,
+    "void_rolling8h": "D0 carried 11 (ok <= 12); re-read from the run"
+  },
+  "predicted_verdict": "PASS count 3/5",
+  "contingency_named_2026_10_29": "IF the fee-share band misses, the XRP D1 mechanism is the first suspect: a resting entry fills at the signal level, so gross_pnl moves too and the fee-only arithmetic does not hold. Record BOTH numbers, name the mechanism, do not refit this round.",
+  "n_trades_flipped": 0
+}

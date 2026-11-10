@@ -6,6 +6,24 @@ Final quality gate for AEGIS.
 SCALP and SWING use different confirmation requirements.
 """
 
+import os
+
+
+def _conf_env(name):
+    """Read an optional confidence floor override, or None.
+
+    A malformed value must NOT silently admit everything: unparseable
+    input keeps the coded default.
+    """
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return None
+    try:
+        return float(raw)
+    except ValueError:
+        return None
+
+
 class VerdictEngine:
 
     def calculate(
@@ -20,6 +38,7 @@ class VerdictEngine:
         volume_confirmed=False,
         mtf_confirmed=False,
         mode="SCALP",
+        reversion=False,
     ):
 
         mode = str(mode).upper()
@@ -131,11 +150,37 @@ class VerdictEngine:
 
         else:
 
+            # Kept in lockstep with decision_engine's confirmation
+            # authority -- this rule exists in two places and the
+            # copies must agree, or a tier that says "confirmed" while
+            # the authority rejects (or the reverse) leaks as a silent
+            # WAIT. SWING stays on the strict triple-AND: D8 (2026-10-23)
+            # tested two-of-three and the mtf-only population it
+            # admitted ran -0.017R (n=17) while volume-confirmed trades
+            # held +0.235R (n=52). D7 (2026-10-25) then dropped the
+            # trigger on THIS cell (DOGE SWING) and was REFUTED by its
+            # own registered rule (c): supply came (n 72 -> 240, freq
+            # 2.81/day) but the admitted population ran gross-NEGATIVE
+            # (-0.13R marginal, WR 29.2%, PF 0.903, DD 32.5%) -- the
+            # volume+mtf positive prior does NOT transport here.
+            # Trigger stays required permanently on SWING.
             execution_confirmed = (
                 trigger_confirmed
                 and volume_confirmed
                 and mtf_confirmed
             )
+
+            # Mean-reversion exception (2026-11-02): MTF alignment is
+            # the trend's own claim, and a reversion entry fades that
+            # trend -- requiring it rejects the family outright (0 of
+            # 90 valid XRP reversion candidates had mtf confirmed).
+            # Trigger + volume is the reversion confirmation; the
+            # family's quality is the reversion score. Trend
+            # strategies are unchanged.
+            if reversion:
+                execution_confirmed = (
+                    trigger_confirmed and volume_confirmed
+                )
 
             institutional_confidence = 90
             institutional_edge = 80
@@ -148,6 +193,27 @@ class VerdictEngine:
 
             watch_confidence = 60
             watch_edge = 60
+
+            # -------------------------------------------------
+            # RESEARCH KNOB (2026-11-01, XRP SWING frequency
+            # campaign): the three SWING confidence floors are
+            # the throttle between "candidate valid" (468 in 12d)
+            # and "execute grade" (9). They are absolute numbers
+            # in the code, so no registered round could ever
+            # measure what one point of admission costs or buys.
+            # AEGIS_SWING_*_CONF lowers (or raises) them for a
+            # round; unset keeps 75/82/90 byte-identical, so no
+            # frozen cell changes behaviour by accident.
+            # -------------------------------------------------
+            _gc = _conf_env("AEGIS_SWING_GOOD_CONF")
+            if _gc is not None:
+                good_confidence = _gc
+            _cc = _conf_env("AEGIS_SWING_CONV_CONF")
+            if _cc is not None:
+                conviction_confidence = _cc
+            _ic = _conf_env("AEGIS_SWING_INST_CONF")
+            if _ic is not None:
+                institutional_confidence = _ic
 
         # -------------------------------------------------
         # INSTITUTIONAL GRADE
