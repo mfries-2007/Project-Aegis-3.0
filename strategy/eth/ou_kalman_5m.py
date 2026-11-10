@@ -29,14 +29,27 @@ Registered and gate-addressable, but NOT in the live roster:
     -> 0 trades, passed=False            (25921 bars, 306s)
     -> 0 trades again with AEGIS_MIN_RR=1.0
 
-The refusal is not geometry. Installing decision.research_hook on 4000 bars
-captured all 40 candidates that reached the seam, every one of them with
-fee_wall_ok=True, tp_floor_ok=True, structural_ok=True and confidence 88-92
-against a 68/70 floor, stop_fraction 1.29% and tp_fraction 2.56%. So the
-verdict comes from a rule AFTER the seam: the captured RR is ~1.98 against
-SWING's MIN_RR 2.0 default, and lowering that floor to 1.0 still produced no
-trades, which means at least one further gate is also refusing. That gate is
-still unidentified -- do not quote this book as tradable until it is.
+TWO BLOCKERS, BOTH MEASURED
+---------------------------
+Instrumenting decision.trade_filter over 4000 bars (3824 filter calls, 40
+strategy candidates) named them:
+
+  1. RISK/REWARD. The model aims at ~1R, so candidate rr is p50 1.06 (range
+     0.54-2.57). SWING's MIN_RR default of 2.0 refused 3822 of 3824 calls
+     with "Risk Reward below 2".
+  2. SIZING. With AEGIS_MIN_RR=1.0 the filter APPROVED 21 of the 40
+     candidates and the engine still opened nothing. The median stop is
+     1.29% of price; $5 at a 0.01 ETH lot with a 5% risk budget ($0.25) can
+     only size a stop of 1.24% or tighter before the position rounds to zero.
+
+The seam is not the problem: all 40 arrive with fee_wall_ok, tp_floor_ok,
+structural_ok and confidence 88-92 against a 68/70 floor.
+
+Tightening the stop to fit the lot destroys the edge it was carrying:
+STOP_ATR 2.2 -> 0.65/day at PF 1.13; 1.5 -> 0.68/day at PF 0.93;
+1.2 -> 0.57/day at PF 0.55; 1.0 -> 0.34/day at PF 0.29. A reversion book
+needs room to breathe, and at $5 the room does not fit inside one lot. That
+is why this leg is registered and gate-addressable but not enabled.
 
 TIMEFRAME
 ---------
