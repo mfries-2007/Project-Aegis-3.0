@@ -293,6 +293,14 @@ STRATEGY_CONFIG = {
             # loosening the fee multiple took it to PF 1.01 at 0.55/day
             # and PF 0.78 at 1.18/day, so frequency is NOT the lever.
             "OU Kalman",
+            # ETH OU Kalman 5m (2026-11-10) is REGISTERED but NOT enabled.
+            # The class exists (strategy/eth/ou_kalman_5m.py) and the gate can
+            # address it by name, which is all research needs:
+            # AEGIS_RESEARCH_STRATEGIES="OU Kalman 5m" bypasses this list.
+            # It stays out of the live roster because the engine refuses it:
+            # two 90d runs at 5m returned 0 trades (and 0 again with
+            # AEGIS_MIN_RR=1.0), while the probe harness takes 58. Enabling a
+            # book the engine will not trade would only add noise.
         ],
         # Round-5 scalp verdict (2026-09-29): OB + LS went 0-for-13 on
         # ETH scalp, avgR = -1.00 â€” every trade hit its full stop.

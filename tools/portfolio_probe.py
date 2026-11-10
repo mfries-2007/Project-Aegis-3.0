@@ -132,6 +132,23 @@ def main(argv=None):
         f"dropped_overlap={dropped}"
     )
 
+    # Sizing scales with balance, so the linear net above (every trade sized
+    # off the starting balance) understates a real account, and a raise of the
+    # risk fraction scales every trade linearly. Report both, plus the equity
+    # path and its worst drawdown, because a PF near 1.3 has to survive one.
+    for risk in (0.05, 0.10, 0.15):
+        equity = peak = args.balance
+        worst = 0.0
+        for trade in merged:
+            equity *= 1.0 + (trade["net"] / args.balance) * (risk / 0.05)
+            peak = max(peak, equity)
+            worst = min(worst, equity / peak - 1.0)
+        print(
+            f"compounded risk={risk:.0%}".ljust(22)
+            + f" ${args.balance:.2f} -> ${equity:.2f} "
+            f"({equity / args.balance - 1:+.1%}) max_dd={worst:.1%}"
+        )
+
     # The gate needs both halves of the window positive, so report them.
     mid = span_start + (span_end - span_start) / 2
     first = [t for t in merged if t["time"] < mid]

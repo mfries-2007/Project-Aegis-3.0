@@ -30,6 +30,11 @@ PAIRS = {
     "eth_hawkes": ("ETHUSD", "strategy.eth.hawkes_burst", "ETHHawkesBurst"),
     "eth_vr": ("ETHUSD", "strategy.eth.variance_ratio", "ETHVarianceRatio"),
     "eth_ou": ("ETHUSD", "strategy.eth.ou_kalman", "ETHOUKalman"),
+    "eth_ou_5m": (
+        "ETHUSD",
+        "strategy.eth.ou_kalman_5m",
+        "ETHOUKalman5m",
+    ),
     "xrp_ou": ("XRPUSD", "strategy.xrp.ou_kalman", "XRPOUKalman"),
     "xrp_range": ("XRPUSD", "strategy.xrp.range_expansion", "XRPRangeExpansion"),
 }
