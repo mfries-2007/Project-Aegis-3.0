@@ -129,6 +129,9 @@ def _run_one(symbol, strategy, rows, *, balance, leverage, risk_pct, fee_rate, l
         trades.append(
             {
                 "time": candle["time"],
+                # Exit bar, so merged books can tell real extra frequency
+                # from two models re-trading the same open position.
+                "exit_time": rows[exit_index]["time"],
                 "side": side,
                 "units": units,
                 "gross": gross,
