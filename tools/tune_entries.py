@@ -74,11 +74,32 @@ def main(argv=None):
     parser.add_argument("--balance", type=float, default=5.0)
     parser.add_argument("--risk", type=float, default=0.05)
     parser.add_argument("--sets", default="")
+    parser.add_argument(
+        "--resolution",
+        default="1m",
+        help=(
+            "candle size to signal on. The fee floor is a percentage of "
+            "price, so a coarser bar carries a larger move and the same "
+            "floor becomes reachable -- measured 2026-11-10: XRP's 1m "
+            "Kalman forecast is 0.36x the 8x floor at the median, which is "
+            "why that book never fires."
+        ),
+    )
+    parser.add_argument(
+        "--max-hold",
+        type=int,
+        default=None,
+        help="bar cap per trade; scale it with --resolution (240 1m bars = 4h)",
+    )
     args = parser.parse_args(argv)
 
     symbol, cls = _load(args.strategy)
     symbol = args.symbol or symbol
-    rows = CandleService().load(symbol=symbol, resolution="1m")
+    if args.max_hold:
+        import tools.signal_probe as probe
+
+        probe.MAX_HOLD = args.max_hold
+    rows = CandleService().load(symbol=symbol, resolution=args.resolution)
     window = [r for r in rows if r["time"] >= rows[-1]["time"] - args.days * 86400]
     days = (window[-1]["time"] - window[WARMUP]["time"]) / 86400
     fee = fee_rate(symbol, "taker") * 2

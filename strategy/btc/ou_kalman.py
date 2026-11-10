@@ -34,6 +34,21 @@ deviations that clear 8x the round trip on their own. Run it with:
 
     python -m tools.tune_entries --strategy btc_ou --symbol ETHUSD \
         --days 90 --leverage 100 --sets "MODEL_TARGET_ONLY=1"
+
+THE $5 SIZING WALL (measured 2026-11-10)
+----------------------------------------
+The same seam that fixes ETH makes BTC and XRP dead books, for a reason
+worth keeping visible. Clearing the 8x floor on BTC 1m requires the filter
+to forecast a ~$640 reversion, which only happens in violent patches where
+ATR is ~$445 and the 2.2 ATR stop is ~$979. Risk 5% of $5 is $0.25, so that
+position sizes to 0.00026 units -- below the 0.001 BTC lot -- and the book
+takes 6 signals and 0 trades in 90 days. The notional ceiling puts the
+largest tradeable stop at about 0.36% of price.
+
+XRP clears the lot but not the floor: its 1m forecast is 0.36x the floor at
+the median, so it takes 0 trades; on 15m it takes 221 trades at PF 0.68.
+Neither symbol has a positive model-target book at $5/100x. Use
+`tools.diag_ou_reasons` to see the forecast/floor ratio before tuning.
 """
 
 from __future__ import annotations

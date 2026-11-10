@@ -29,6 +29,13 @@ class XRPOUKalman(BTCOUKalman):
     OBSERVATION_FRAC = 0.0012
     STOP_ATR = 2.0
     MIN_R = 1.2
-    # XRP's 1m reversion distances are small, so aiming at a fee-floor
-    # target the filter never predicted is what kept this book at PF ~0.75.
+    # MEASURED 2026-11-10: this is what makes the book inert. Model-target-
+    # only requires the forecast to clear the 8x fee floor (0.944% of
+    # price), but on XRP 1m the filter's median predicted reversion is
+    # 0.36x that floor, only 4.2% of 18,120 z-qualified bars reach 1x, and
+    # 0.0% reach 8x -- so the 90d gate returns 0 trades at 100x.
+    # Coarser bars make the floor reachable (15m: 221 trades, 2.51/day) and
+    # the edge still is not there (PF 0.68). This book has no positive
+    # configuration at $5/100x; it is kept as the honest negative control
+    # rather than tuned into a positive-looking one.
     MODEL_TARGET_ONLY = True
