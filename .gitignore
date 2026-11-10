@@ -14,7 +14,7 @@ logs/
 cache/
 rest things/
 backtest_output.txt
-data/candles/
+data/candles
 # Generated backtest/report/output artifacts (never commit)
 backtest_output/
 /output.txt

@@ -1,0 +1,40 @@
+{
+  "symbol": "XRPUSD",
+  "strategy": "Range Expansion",
+  "mode": "SWING",
+  "resolution": "1m",
+  "days": 90,
+  "balance": 5.0,
+  "leverage": 100.0,
+  "candles": 129601,
+  "elapsed_s": 1702.1,
+  "trades": 91,
+  "trades_per_day": 1.01,
+  "wins": 31,
+  "losses": 60,
+  "win_rate": 34.07,
+  "net": 0.04068823,
+  "gross": 0.1476,
+  "fees": 0.1069,
+  "profit_factor": 1.0403,
+  "first_window": {
+    "trades": 55,
+    "net": 0.0349,
+    "wins": 18,
+    "win_rate": 32.73
+  },
+  "second_window": {
+    "trades": 36,
+    "net": 0.0058,
+    "wins": 13,
+    "win_rate": 36.11
+  },
+  "split": "60d/30d by trade timestamp",
+  "checks": {
+    "frequency>=2/day": false,
+    "net>0": true,
+    "profit_factor>=1.3": false,
+    "both_windows_net>0": true
+  },
+  "passed": false
+}
