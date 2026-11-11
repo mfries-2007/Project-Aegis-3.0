@@ -84,8 +84,74 @@ class BTCOUKalman(BaseStrategy):
     # before the change: ETH 5m candidate RR p50 1.06 and 3822/3824 filter
     # refusals. ATR geometry is kept only as the MIN_STOP_FRAC sanity check.
     RR_TARGET = 2.0
+
+    # REGIME / VOLATILITY FILTER (2026-11-11): all four bounds default to
+    # None (off), so nothing that already measured changes. The measured
+    # problem they address: on DOGE at a fee-clearing target the anchored
+    # book wins 38.3% of the time against a ~35% break-even, so the exit is
+    # geometry and the remaining lever is WHICH deviations get traded.
+    #   MIN_ADX / MAX_ADX        trend-strength band from indicators["adx14"]
+    #   MIN_VOL_RATIO / MAX_...  14-bar ATR / median 14-bar ATR over 200 bars
+    MIN_ADX = None
+    MAX_ADX = None
+    MIN_VOL_RATIO = None
+    MAX_VOL_RATIO = None
     MODEL_TARGET_ONLY = False   # true: trade only what the filter forecasts
     MIN_STOP_FRAC = 0.5         # stop must be at least this share of the floor
+
+    def _regime_vol_ok(self, analysis, candles):
+        """True when the ADX band and volatility band both accept this bar.
+
+        Every bound is optional; with all four None this returns True and the
+        book behaves exactly as it did before the filter existed.
+        """
+
+        if (
+            self.MIN_ADX is None
+            and self.MAX_ADX is None
+            and self.MIN_VOL_RATIO is None
+            and self.MAX_VOL_RATIO is None
+        ):
+            return True
+
+        if self.MIN_ADX is not None or self.MAX_ADX is not None:
+            adx_value = num(safe_dict(analysis.get("indicators")).get("adx14"))
+            if adx_value is None:
+                return False
+            if self.MIN_ADX is not None and adx_value < float(self.MIN_ADX):
+                return False
+            if self.MAX_ADX is not None and adx_value > float(self.MAX_ADX):
+                return False
+
+        if self.MIN_VOL_RATIO is not None or self.MAX_VOL_RATIO is not None:
+            ranges = []
+            previous_close = None
+            for row in list(candles)[-200:]:
+                try:
+                    high = float(row["high"])
+                    low = float(row["low"])
+                    close = float(row["close"])
+                except (KeyError, TypeError, ValueError):
+                    return False
+                base = previous_close if previous_close is not None else low
+                ranges.append(
+                    max(high - low, abs(high - base), abs(low - base))
+                )
+                previous_close = close
+            if len(ranges) < 40:
+                return False
+            recent = sum(ranges[-14:]) / 14.0
+            history = sorted(ranges[:-14])
+            median = history[len(history) // 2]
+            if median <= 0:
+                return False
+            ratio = recent / median
+            if self.MIN_VOL_RATIO is not None and ratio < float(self.MIN_VOL_RATIO):
+                return False
+            if self.MAX_VOL_RATIO is not None and ratio > float(self.MAX_VOL_RATIO):
+                return False
+
+        return True
 
     def evaluate(self, analysis):
         analysis = safe_dict(analysis)
@@ -107,6 +173,13 @@ class BTCOUKalman(BaseStrategy):
             return make_result(
                 self.name,
                 reason=f"|z| {abs(z):.2f} below entry threshold",
+            )
+
+        if not self._regime_vol_ok(analysis, candles):
+            return make_result(
+                self.name,
+                side="BUY" if z < 0 else "SELL",
+                reason="Refused by the regime/volatility filter",
             )
 
         half_life = reversion_half_life(values[-120:])
