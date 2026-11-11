@@ -155,7 +155,40 @@ So it is a 5m book, not a resolution-free edge -- stated plainly because the dif
 0.90 and 1.05 across bar sizes is exactly the kind of fragility that killed the earlier 18-trade
 regime cell. The saving grace is the sample: 682 trades, not 18.
 
-## 9. Limitations
+## 9. Refinement grid: the stretch threshold, and the applied book
+
+Tighter extremes plus a larger stretch, 5m DOGE, maker leg:
+
+| Extremes | Stretch | Target | Trades | /day | WR | Net | PF | Fee/gross | Halves |
+|---|---|---|---|---|---|---|---|---|---|
+| 5/95 | 2.0 | 20x | 682 | 7.64 | 37.7% | +4.916 | 1.05 | 76% | +1.55 / +3.37 |
+| 5/95 | 3.0 | 20x | 535 | 5.99 | 39.2% | +9.235 | 1.11 | 57% | +3.36 / +5.87 |
+| **5/95** | **3.5** | **20x** | **456** | **5.11** | **40.4%** | **+11.619** | **1.17** | **47.5%** | **+6.51 / +5.11** |
+| 5/95 | 4.0 | 20x | 370 | 4.14 | 40.5% | +9.850 | 1.18 | 46% | +4.31 / +5.54 |
+| 5/95 | 4.5 | 20x | 263 | 2.94 | 35.0% | -3.174 | 0.93 | 209% | -2.16 / -1.02 |
+| 5/95 | 5.0 | 20x | 196 | 2.19 | 33.7% | -4.205 | 0.87 | 1397% | -2.91 / -1.30 |
+| 6/94 | 3.0 | 20x | 567 | 6.35 | 39.3% | +9.767 | 1.11 | 57% | +3.19 / +6.58 |
+| 4/96 | 3.0 | 20x | 497 | 5.57 | 37.2% | +1.544 | 1.02 | 88% | -0.96 / +2.51 |
+| 5/95 | 3.0 | 25x | 446 | 4.99 | 37.4% | +4.178 | 1.06 | 66% | -2.87 / +7.05 |
+| 5/95 | 3.0 | 30x | 389 | 4.36 | 38.0% | +5.376 | 1.09 | 51% | -2.69 / +8.07 |
+| 5/95 | 3.5 | 20x, 72h hold | 536 | 6.00 | 39.2% | +8.980 | 1.11 | 58% | +3.11 / +5.87 |
+| 5/95 | 3.0 | 20x, MIN_SCORE 70 | 413 | 4.62 | 37.5% | +2.169 | 1.03 | 81% | -0.56 / +2.73 |
+
+**Applied to DOGE:** extremes 5/95, `STRETCH_ATR_MIN=3.5`, `ANCHOR_FEE_MULT=20`,
+`ANCHOR_RR=2.0` — i.e. the live book aims at 0.944% with a 0.472% stop, the same levels the
+probe measured, via `RSIRSIReversion.ANCHOR_FEE_MULT`. Values only, no code fork.
+
+Two things the grid settled that guessing would not have:
+
+- **The stretch requirement is the edge**, not the RSI extreme. 5/95 without stretch helped
+  (PF 1.03); 5/95 with a 3.5-ATR stretch is PF 1.17. Looser extremes (6/94) keep most of it,
+  tighter (4/96) lose it.
+- **The peak is real.** 3.5 and 4.0 are both positive in both halves at PF 1.17-1.18, then 4.5
+  falls to 0.93. A fitted point does not produce a two-step plateau followed by a cliff.
+
+Still short of the PF 1.3 gate bar, and still a 5m-only book.
+
+## 10. Limitations
 
 - Probe-level signal simulation (one position at a time, conservative stop-before-target), not
   90-day engine gate verdicts. No gate verdict has passed in this project (0 of 30).

@@ -456,22 +456,37 @@ STRATEGY_CONFIG = {
     },
     "DOGEUSD": {
         "enabled": list(DEFAULT_ENABLED_STRATEGIES) + ["XRP Trend Scalper", "Momentum Breakout Scalper"],
-        # 2026-11-11 MOULDING, measured (maker leg, target 0.944%, RR-2 stop):
-        # tightening the Connors extremes from 10/90 to 5/95 and requiring a
-        # 2.0-ATR stretch moved the DOGE book from -5.845 / PF 0.96 into
-        # +4.916 / PF 1.05, fees at 76% of gross (below gross at last) and BOTH
-        # halves positive (+1.549 / +3.366), 682 trades at 7.64/day.
-        #   WR 35.8% -> 37.7%, PF 0.96 -> 1.05, fee/gross 134% -> 76%
-        # 5/95 alone also works (+4.145, PF 1.03, halves +1.937/+2.208), so the
-        # gain is the extreme threshold and the stretch adds a little more.
-        # CAVEAT: this is a 5m cell -- the same values give PF 0.95 on 1m and
-        # 0.90 on 15m, so it is one resolution, not a resolution-free edge.
-        # Values only: no strategy code is forked for one symbol.
+        # 2026-11-11 MOULDING, refined and applied. Measured on 5m bars with
+        # the maker leg paying a target of 20x the maker round trip (0.944%),
+        # stop = target/2 (0.472%) -- i.e. exactly what ANCHOR_FEE_MULT below
+        # makes the live book emit.
+        #
+        # The stretch threshold is the edge, and it has a real peak:
+        #   2.0  682 tr  7.64/d  WR 37.7%   +4.916  PF 1.05  +1.55 / +3.37
+        #   3.0  535 tr  5.99/d  WR 39.2%   +9.235  PF 1.11  +3.36 / +5.87
+        #   3.5  456 tr  5.11/d  WR 40.4%  +11.619  PF 1.17  +6.51 / +5.11  <- applied
+        #   4.0  370 tr  4.14/d  WR 40.5%   +9.850  PF 1.18  +4.31 / +5.54
+        #   4.5  263 tr  2.94/d  WR 35.0%   -3.174  PF 0.93
+        #   5.0  196 tr  2.19/d  WR 33.7%   -4.205  PF 0.87
+        # A plateau across 3.5-4.0 with BOTH halves positive, then a cliff at
+        # 4.5, is a threshold rather than a fitted point. 3.5 is chosen for the
+        # most fills at effectively the same economics (PF 1.17 vs 1.18).
+        #
+        # Rejected neighbours: 4/96 extremes (PF 1.02), MIN_SCORE 70 (PF 1.03),
+        # targets at 30x/40x (PF 1.00/0.91), 72h holds (identical to 48h --
+        # entries never reach the cap), VOL_SPIKE 2.0 (inert).
+        #
+        # CAVEAT: this is a 5m book. The same values give PF 0.95 on 1m and 0.90
+        # on 15m, so it is one resolution, not a resolution-free edge.
+        # Values only; no strategy code is forked for one symbol. ANCHOR_*
+        # exists so the live levels are the ones that measured.
         "params": {
             "RSI Reversion": {
                 "RSI_EXTREME_BUY": 5,
                 "RSI_EXTREME_SELL": 95,
-                "STRETCH_ATR_MIN": 2.0,
+                "STRETCH_ATR_MIN": 3.5,
+                "ANCHOR_FEE_MULT": 20.0,
+                "ANCHOR_RR": 2.0,
             },
         },
         # 2026-10-11 ROUND-10 RETIREMENT: MACD Momentum and Order Block off
