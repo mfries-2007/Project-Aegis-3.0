@@ -114,6 +114,17 @@ class RSIScalpReversionStrategy(BaseStrategy):
     # distance 0, and returned TAKER every single time.
     MAKER_REST_ATR_OFFSET = MAKER_REST_ATR_OFFSET
 
+    # FEE-FLOOR GEOMETRY (2026-11-11, off unless set per symbol).
+    #
+    # The measured DOGE book does not use the 1R ATR geometry below: it aims at
+    # a target that clears the fee wall by ANCHOR_FEE_MULT and derives the stop
+    # from that target at ANCHOR_RR, which is what strategy.geometry does in the
+    # probe. Without this switch the live book would trade different levels from
+    # the ones that measured +4.916 / PF 1.05, so the measurement would not
+    # carry over. None = legacy geometry, byte-for-byte unchanged.
+    ANCHOR_FEE_MULT = None
+    ANCHOR_RR = 2.0
+
     def evaluate(self, analysis):
         analysis = safe_dict(analysis)
 
@@ -240,6 +251,32 @@ class RSIScalpReversionStrategy(BaseStrategy):
         else:
             structural_sl = price + stop_distance
             structural_tp = price - self.TP_R * stop_distance
+
+        # Fee-floor geometry, when the symbol registers it. Target = the wall
+        # the book was measured against, stop = target / ANCHOR_RR, and the
+        # symbol is refused outright when one lot cannot hold that stop.
+        if self.ANCHOR_FEE_MULT:
+            from strategy.geometry import fit_stop_to_target
+            from strategy.math_kernel import fee_floor
+
+            target_distance = fee_floor(price, self.ANCHOR_FEE_MULT)
+            anchored_stop = fit_stop_to_target(
+                price,
+                target_distance,
+                symbol=analysis.get("symbol"),
+                rr=self.ANCHOR_RR,
+            )
+            if anchored_stop is None:
+                return make_result(
+                    self.name,
+                    reason="Stop too wide for one lot at this balance",
+                )
+            if side == "BUY":
+                structural_sl = price - anchored_stop
+                structural_tp = price + target_distance
+            else:
+                structural_sl = price + anchored_stop
+                structural_tp = price - target_distance
 
         return self._valid(
             side,

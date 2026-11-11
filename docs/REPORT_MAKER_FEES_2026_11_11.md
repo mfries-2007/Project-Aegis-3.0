@@ -186,6 +186,18 @@ Two things the grid settled that guessing would not have:
 - **The peak is real.** 3.5 and 4.0 are both positive in both halves at PF 1.17-1.18, then 4.5
   falls to 0.93. A fitted point does not produce a two-step plateau followed by a cliff.
 
+**Wiring, and the proof it carried over.** The values were inert at first: DOGE had no RSI
+Reversion class and the name was absent from its enabled roster, so a moulding could never fire
+(the same class of bug round-8 found). `strategy/doge/rsi_reversion.py` now holds the measured
+book as its defaults, the registry lists it, and DOGE enables it at confidence floor 60. Run
+through the applied class rather than the probe's shared one:
+
+    455 trades  5.09/day  WR 40.2%  net +11.184  PF 1.16  fees 48.4% of gross
+    halves +6.073 / +5.111
+
+i.e. the class reproduces the grid, so the measurement describes the code that will trade.
+Gate check: enabled in both SCALP and SWING; ETH untouched.
+
 Still short of the PF 1.3 gate bar, and still a 5m-only book.
 
 ## 10. Limitations
