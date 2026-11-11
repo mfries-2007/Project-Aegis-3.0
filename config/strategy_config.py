@@ -456,6 +456,24 @@ STRATEGY_CONFIG = {
     },
     "DOGEUSD": {
         "enabled": list(DEFAULT_ENABLED_STRATEGIES) + ["XRP Trend Scalper", "Momentum Breakout Scalper"],
+        # 2026-11-11 MOULDING, measured (maker leg, target 0.944%, RR-2 stop):
+        # tightening the Connors extremes from 10/90 to 5/95 and requiring a
+        # 2.0-ATR stretch moved the DOGE book from -5.845 / PF 0.96 into
+        # +4.916 / PF 1.05, fees at 76% of gross (below gross at last) and BOTH
+        # halves positive (+1.549 / +3.366), 682 trades at 7.64/day.
+        #   WR 35.8% -> 37.7%, PF 0.96 -> 1.05, fee/gross 134% -> 76%
+        # 5/95 alone also works (+4.145, PF 1.03, halves +1.937/+2.208), so the
+        # gain is the extreme threshold and the stretch adds a little more.
+        # CAVEAT: this is a 5m cell -- the same values give PF 0.95 on 1m and
+        # 0.90 on 15m, so it is one resolution, not a resolution-free edge.
+        # Values only: no strategy code is forked for one symbol.
+        "params": {
+            "RSI Reversion": {
+                "RSI_EXTREME_BUY": 5,
+                "RSI_EXTREME_SELL": 95,
+                "STRETCH_ATR_MIN": 2.0,
+            },
+        },
         # 2026-10-11 ROUND-10 RETIREMENT: MACD Momentum and Order Block off
         # DOGE, BOTH modes. Measured on the 2026-10-11 engine exports
         # (data/backtests/DOGEUSD_{SWING,SCALP}_latest.json):

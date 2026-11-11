@@ -105,7 +105,57 @@ but these books need roughly 20-25% less total cost than maker at 1000 fills to 
 - **Fix BTC's lot wall, not its fees**: the 0.34% ceiling binds at $5; only a larger balance or
   a smaller RR stop changes that.
 
-## 7. Limitations
+## 7. Turnover cut: four times fewer fills, and fees finally fall below gross
+
+Baseline: maker leg paying the 0.944% target, 5m DOGE, ~11-13.5 fills/day, fees 134% of gross.
+Raising the target to 40x the round trip (1.888%, stop 0.944%) and letting positions run 48h:
+
+| Strategy | Fills/day before | Fills/day after | WR | Net | PF | Fee/gross | Halves |
+|---|---|---|---|---|---|---|---|
+| ETH OU 5m | 13.53 | **4.92** | 36.0% | **+1.371** | **1.02** | **76.5%** | -6.320 / +7.691 |
+| ETH OU 5m (60x) | 13.53 | 2.54 | 36.1% | +0.439 | 1.02 | 76.2% | -3.767 / +4.206 |
+| RSI Reversion | 11.20 | 4.59 | 36.1% | -0.429 | 0.99 | 111.3% | -5.818 / +5.389 |
+| Squeeze | 1.49 | 1.13 | 33.7% | -0.529 | 0.96 | 203.6% | -1.335 / +0.805 |
+| Wick | 7.31 | 3.52 | 33.4% | -4.957 | 0.89 | 188.7% | -6.492 / +1.535 |
+| VWAP | 6.21 | 3.25 | 33.8% | -3.597 | 0.92 | 536.2% | -2.285 / -1.312 |
+
+Halving turnover is worth about **+0.06 PF and roughly 58 points of fee share** (134% -> 76.5%),
+and on ETH OU 5m it crosses 1.0. But its profit is entirely second-half (-6.320 / +7.691), so it
+is a regime artefact and not yet a book.
+
+## 8. Fixing the filter values (the change that actually worked)
+
+The weak books were not mis-tuned in geometry (that was already fixed) -- their ENTRY thresholds
+were too loose for a 0.944% target. Tightening the Connors extremes and the stretch requirement
+on the DOGE RSI book, values only:
+
+| RSI filters | Trades | /day | WR | Net | PF | Fee/gross | Halves |
+|---|---|---|---|---|---|---|---|
+| 10/90 (default) | 1000 | 11.20 | 35.8% | -5.845 | 0.96 | 134.3% | -6.887 / +1.041 |
+| **5/95** | 779 | 8.72 | 37.4% | **+4.145** | **1.03** | **81.2%** | **+1.937 / +2.208** |
+| 3/97 | 602 | 6.74 | 36.4% | -1.209 | 0.99 | 109.6% | -0.740 / -0.469 |
+| **5/95 + STRETCH 2.0** | 682 | 7.64 | 37.7% | **+4.916** | **1.05** | **76.1%** | **+1.549 / +3.366** |
+| STRETCH 2.0 alone | 874 | 9.79 | 35.9% | -4.909 | 0.96 | 132.5% | -6.430 / +1.521 |
+| VOL_SPIKE 2.0 | 998 | 11.18 | 35.8% | -6.065 | 0.96 | 136.1% | -7.371 / +1.307 |
+| MIN_SCORE 75 | 292 | 3.27 | 35.6% | -1.989 | 0.96 | 142.0% | +1.001 / -2.990 |
+
+**5/95 + STRETCH 2.0 is the first cell in this project that is net positive, PF above 1.0, fees
+below gross AND positive in both halves.** It is applied as a per-symbol moulding for DOGE
+(`config/strategy_config.py` -> `params`), values only, no code fork.
+
+Robustness, same settings at other bar sizes:
+
+| Bars | Trades | /day | WR | Net | PF | Halves |
+|---|---|---|---|---|---|---|
+| 1m | 1594 | 17.74 | 37.8% | -11.193 | 0.95 | -13.365 / +2.172 |
+| **5m** | 682 | 7.64 | 37.7% | **+4.916** | **1.05** | **+1.549 / +3.366** |
+| 15m | 297 | 3.38 | 34.3% | -4.731 | 0.90 | -4.644 / -0.086 |
+
+So it is a 5m book, not a resolution-free edge -- stated plainly because the difference between
+0.90 and 1.05 across bar sizes is exactly the kind of fragility that killed the earlier 18-trade
+regime cell. The saving grace is the sample: 682 trades, not 18.
+
+## 9. Limitations
 
 - Probe-level signal simulation (one position at a time, conservative stop-before-target), not
   90-day engine gate verdicts. No gate verdict has passed in this project (0 of 30).
