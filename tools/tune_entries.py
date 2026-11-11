@@ -195,6 +195,22 @@ def main(argv=None):
         help="print the pooled book's first/second half nets",
     )
     parser.add_argument(
+        "--leg",
+        choices=("taker", "maker"),
+        default="taker",
+        help=(
+            "execution leg for BOTH entry and exit. Maker is the resting-order "
+            "model the forward cells already use; it sets the round trip the "
+            "fee wall is measured against, not just the probe's fee line."
+        ),
+    )
+    parser.add_argument(
+        "--round-trip",
+        type=float,
+        default=None,
+        help="override the round-trip fee fraction (e.g. 0.000472)",
+    )
+    parser.add_argument(
         "--resolution",
         default="1m",
         help=(
@@ -226,7 +242,18 @@ def main(argv=None):
     rows = CandleService().load(symbol=symbol, resolution=args.resolution)
     window = [r for r in rows if r["time"] >= rows[-1]["time"] - args.days * 86400]
     days = (window[-1]["time"] - window[WARMUP]["time"]) / 86400
-    fee = fee_rate(symbol, "taker") * 2
+    fee = fee_rate(symbol, args.leg) * 2
+    if args.round_trip:
+        fee = float(args.round_trip)
+    # The fee WALL is a percentage of price, so a maker leg does not merely
+    # shrink the probe's cost line: it moves the target the geometry aims at
+    # (0.944% at 8x taker -> 0.378% at 8x maker) and the stop derived from it.
+    # Both modules read their constant at call time, so this is enough.
+    import strategy.geometry as _geometry
+    import strategy.math_kernel as _math
+
+    _geometry.ROUND_TRIP_FEE = fee
+    _math.ROUND_TRIP_FEE = fee
     lot = lot_size(symbol)
 
     configs = _parse_sets(args.sets) or [[]]

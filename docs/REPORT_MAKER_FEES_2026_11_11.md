@@ -1,0 +1,115 @@
+# Maker-fee execution: how far the fee wall drops, and what it buys
+
+Date: 2026-11-11 · Harness: `tools.tune_entries` (probe, signal-level) · 90 days · $5 · 100x · 5m bars
+Geometry: anchored (`strategy.geometry`) — target = fee wall, stop = target / 2 (RR 2.0)
+
+## 1. The question
+
+Every book measured so far sat at 30-38% win rate against a break-even of roughly 35%, and the
+fee drag was always the largest single line in the economics. The forward paper cells already
+use maker exits (`AEGIS_TP_EXIT_LEG=maker`), so the obvious question was: does resting-order
+execution on BOTH legs turn any mechanism positive?
+
+## 2. The fee schedule (from `config.instruments.fee_rate`, GST included)
+
+| Leg | Per side | Round trip | 8x wall | RR-2 stop required |
+|---|---|---|---|---|
+| taker | 0.0590% | 0.1180% | **0.944%** | 0.472% |
+| maker | 0.0236% | 0.0472% | **0.378%** | 0.189% |
+
+Fee share of the target distance:
+
+| Scenario | Fees as a fraction of the target |
+|---|---|
+| taker, 8x wall | 12.5% |
+| maker, 8x maker wall (0.378%) | **12.5%** — unchanged |
+| maker paying the taker wall (0.944%) | **5.0%** |
+
+**This is the trap in the naive experiment.** Because `FEE_MULT` is defined as a multiple of the
+round trip, switching to maker fees lowers the wall proportionally and the fee-to-target ratio
+stays exactly 12.5%. Cheaper execution therefore does nothing by itself. The lever only exists
+if the target STAYS at the taker-sized 0.944% while the cost falls to maker levels — that is
+`--leg maker --fee-mult 20` (20 x 0.0472% = 0.944%).
+
+## 3. Experiment A — maker fees, maker-sized wall (the tautology)
+
+Target 0.378%, stop 0.189%. Every book negative; frequency explodes because a smaller target is
+reached sooner.
+
+| Symbol | Strategy | Trades | /day | WR | Net | PF |
+|---|---|---|---|---|---|---|
+| DOGE | RSI Reversion | 2013 | 22.54 | 37.6% | -59.761 | 0.84 |
+| DOGE | VWAP Band | 831 | 9.31 | 37.2% | -26.954 | 0.83 |
+| DOGE | Squeeze | 149 | 1.67 | 26.9% | -15.930 | 0.52 |
+| DOGE | Donchian | 1145 | 12.82 | 28.2% | -111.869 | 0.55 |
+| DOGE | ETH OU 5m | 2486 | 27.84 | 37.0% | -83.527 | 0.82 |
+| DOGE | Regime Reversion | 956 | 10.70 | 33.8% | -54.186 | 0.72 |
+| ETH | ETH OU 5m | 1226 | 13.73 | 34.0% | -63.495 | 0.72 |
+| ETH | Squeeze | 141 | 1.58 | 26.9% | -14.018 | 0.52 |
+| ETH | VWAP Band | 583 | 6.53 | 34.1% | -29.963 | 0.72 |
+| BTC | GARCH Breakout | 30 | 0.34 | 26.7% | -2.487 | 0.49 |
+| BTC | BTC OU | 221 | 2.47 | 35.3% | -7.196 | 0.74 |
+
+Useful side-effect: at a 0.189% stop BTC becomes sizeable for the first time (its lot ceiling is
+0.34%), so BTC produced 30 and 221 trades where the 0.944% geometry produced none. Both lose.
+
+## 4. Experiment B — maker fees, taker-sized wall (the real test)
+
+Target 0.944%, stop 0.472% — identical geometry to the taker baseline, so only the cost line
+differs. Trade counts match to within one fill except the OU books, whose own model-target
+filter reads the same fee floor and therefore admits more signals when the wall is cheaper.
+
+| Symbol | Strategy | Trades | /day | WR | Net | PF | Taker PF | Delta | Halves (net) |
+|---|---|---|---|---|---|---|---|---|---|
+| DOGE | RSI Reversion | 1000 | 11.20 | 35.8% | -5.845 | **0.96** | 0.78 | +0.18 | -6.887 / +1.041 |
+| DOGE | Squeeze | 133 | 1.49 | 35.3% | -1.177 | **0.95** | 0.77 | +0.18 | +1.226 / -2.404 |
+| DOGE | ETH OU 5m | 1208 | 13.53 | 35.8% | -7.758 | **0.96** | 0.80* | +0.16 | -1.042 / -6.715 |
+| DOGE | Wick Reversion | 653 | 7.31 | 35.4% | -5.984 | 0.94 | 0.77 | +0.17 | -0.506 / -5.478 |
+| DOGE | VWAP Band | 555 | 6.21 | 34.2% | -9.532 | 0.90 | 0.73 | +0.17 | -3.682 / -5.850 |
+| DOGE | Regime Reversion | 505 | 5.65 | 32.3% | -15.206 | 0.82 | 0.76* | +0.06 | -8.642 / -6.564 |
+| DOGE | Donchian | 752 | 8.42 | 30.3% | -32.620 | 0.75 | 0.61 | +0.14 | -14.925 / -17.695 |
+| ETH | ETH OU 1m | 706 | 7.91 | 35.7% | -5.159 | 0.95 | n/a | - | -0.591 / -4.568 |
+| ETH | ETH OU 5m | 647 | 7.24 | 35.4% | -6.806 | 0.93 | n/a | - | -1.043 / -5.763 |
+| ETH | VWAP Band | 364 | 4.08 | 33.2% | -8.547 | 0.85 | n/a | - | -1.519 / -7.028 |
+| BTC | GARCH / OU / Squeeze | **0** | 0.00 | - | 0.000 | - | - | - | - |
+
+\* Different trade counts (the OU filter reads the fee floor), so those deltas are not cost-only.
+
+**BTC produces zero trades at a 0.944% target.** Correct behaviour, not a bug: the RR-2 stop of
+0.472% exceeds BTC's 0.34% lot ceiling at $5, so `strategy.geometry` refuses every signal. BTC
+cannot run this geometry at this balance under any fee level.
+
+## 5. Findings
+
+1. **The fee wall drops 60%**: 0.944% -> 0.378%, and the RR-2 stop with it, 0.472% -> 0.189%.
+2. **That alone buys nothing**, because the wall is a multiple of the round trip: the fee share
+   of the target stays 12.5%.
+3. **Keeping the taker-sized target while paying maker costs is worth about +0.17 PF**
+   (0.78 -> 0.96 RSI, 0.77 -> 0.95 Squeeze, 0.77 -> 0.94 Wick, 0.73 -> 0.90 VWAP, 0.61 -> 0.75
+   Donchian). Fees fall from 12.5% of the target to 5.0%.
+4. **No mechanism turns positive.** Best PF is 0.96 on ~1000 trades, net -$5.85 on a $5 balance.
+   The best half-pair is Squeeze (+1.226 / -2.404); no book is positive in both halves.
+5. **The gross signal is positive on the RSI book**: fees at 134% of gross means gross is about
+   +$17 against $23 of cost. The entry edge exists; the cost structure still exceeds it.
+6. **BTC is a lot-size problem before it is a fee problem**: it can only trade a maker-sized
+   0.378% target, where it loses at PF 0.49 (GARCH) and 0.74 (OU).
+
+## 6. What this implies for the next round
+
+Maker execution is a real +0.17 PF and should be the default assumption for future measurement,
+but these books need roughly 20-25% less total cost than maker at 1000 fills to cross 1.0:
+
+- **Trade fewer, larger targets.** At 1000 fills over 90 days the cost line is dominated by
+  turnover; fewer fills at a bigger target cuts fees per dollar of gross directly.
+- **Maker rebate tier** (`learning/realised_fee_tier.py` exists) instead of the base 0.02%.
+- **Fix BTC's lot wall, not its fees**: the 0.34% ceiling binds at $5; only a larger balance or
+  a smaller RR stop changes that.
+
+## 7. Limitations
+
+- Probe-level signal simulation (one position at a time, conservative stop-before-target), not
+  90-day engine gate verdicts. No gate verdict has passed in this project (0 of 30).
+- Maker fills are assumed certain; `AEGIS_MAKER_FILL_PROBABILITY` exists because they are not,
+  and unfilled rests would cut trade counts and change these numbers.
+- ETH rows have no paired taker baseline at this geometry, so their deltas are not shown.
+- The indicator bundle is screen-grade rather than the production `IndicatorEngine`.

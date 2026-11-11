@@ -24,7 +24,7 @@ WINDOW = 200
 ROUND_TRIP_FEE = 0.00118
 
 
-def fee_floor(price, mult=8.0, round_trip=ROUND_TRIP_FEE):
+def fee_floor(price, mult=8.0, round_trip=None):
     """Smallest target distance whose move clears the round trip by `mult`.
 
     THE measured lesson of the 2026-11-09 round: six strategies lost money
@@ -39,6 +39,11 @@ def fee_floor(price, mult=8.0, round_trip=ROUND_TRIP_FEE):
     and target size rises -- the trade the round asked for.
     """
 
+    if round_trip is None:
+        # Read at call time, not bound as a default: a maker-leg run sets the
+        # module constant to the maker round trip and expects every strategy
+        # built on fee_floor to see the smaller wall.
+        round_trip = ROUND_TRIP_FEE
     return float(price) * round_trip * float(mult)
 
 
