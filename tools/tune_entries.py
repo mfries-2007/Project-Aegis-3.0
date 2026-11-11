@@ -52,6 +52,7 @@ PAIRS = {
     "gen_breakout": ("DOGEUSD", "strategy.breakout", "BreakoutStrategy"),
     "gen_range": ("DOGEUSD", "strategy.range", "RangeStrategy"),
     "doge_wick": ("DOGEUSD", "strategy.doge.wick_reversion", "DOGEWickReversion"),
+    "doge_regime": ("DOGEUSD", "strategy.doge.regime_reversion", "DOGERegimeReversion"),
 }
 
 
@@ -116,6 +117,34 @@ def _anchored(cls, fee_mult=8.0, rr=2.0):
     return Anchored
 
 
+def _regime_gated(cls, score_min):
+    """Require strategy.regime.regime_score >= score_min before the entry runs.
+
+    The reusable form of the filter that first made a DOGE book positive,
+    applied to ANY roster mechanism: a below-par strategy can be re-measured
+    with the same regime gate instead of being re-tuned from scratch, which is
+    the difference between fixing a book and fitting a new one.
+    """
+
+    from strategy.regime import regime_score
+
+    class Gated(cls):
+
+        def evaluate(self, analysis):
+            measured = regime_score(analysis)
+            if measured is None or measured[0] < score_min:
+                return {
+                    "valid": False,
+                    "strategy": getattr(self, "name", cls.__name__),
+                    "side": None,
+                    "confidence": 0,
+                    "reason": "Regime score below threshold",
+                }
+            return super().evaluate(analysis)
+
+    return Gated
+
+
 def _parse_sets(raw):
     configs = []
     for block in (raw or "").split(";"):
@@ -155,6 +184,17 @@ def main(argv=None):
     parser.add_argument("--fee-mult", type=float, default=8.0)
     parser.add_argument("--rr", type=float, default=2.0)
     parser.add_argument(
+        "--regime-gate",
+        action="store_true",
+        help="refuse entries whose continuous chop/volatility score is low",
+    )
+    parser.add_argument("--score-min", type=float, default=0.80)
+    parser.add_argument(
+        "--halves",
+        action="store_true",
+        help="print the pooled book's first/second half nets",
+    )
+    parser.add_argument(
         "--resolution",
         default="1m",
         help=(
@@ -177,6 +217,8 @@ def main(argv=None):
     symbol = args.symbol or symbol
     if args.anchor:
         cls = _anchored(cls, args.fee_mult, args.rr)
+    if args.regime_gate:
+        cls = _regime_gated(cls, args.score_min)
     if args.max_hold:
         import tools.signal_probe as probe
 
@@ -217,6 +259,18 @@ def main(argv=None):
             f"unsized={small}",
             flush=True,
         )
+        if args.halves and trades:
+            stamps = sorted(t["time"] for t in trades)
+            cut = stamps[len(stamps) // 2]
+            first = [t for t in trades if t["time"] < cut]
+            second = [t for t in trades if t["time"] >= cut]
+            print(
+                f"    halves: first n={len(first)} "
+                f"net={sum(t['net'] for t in first):+.3f} | "
+                f"second n={len(second)} "
+                f"net={sum(t['net'] for t in second):+.3f}",
+                flush=True,
+            )
 
 
 if __name__ == "__main__":
