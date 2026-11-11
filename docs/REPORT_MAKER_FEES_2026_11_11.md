@@ -316,6 +316,29 @@ The floor is 80 because the book's ceiling is 83; at 85 it is a permanent no-tra
 over 1m candles, while the book was designed on 5m signals. It is therefore a mode-transfer test as
 much as a forward test, and its first weeks must be read that way.
 
+### 13.1 The geometry was silently re-priced live, and the health check caught it
+
+Before calling the cell live, the applied class was run over the last 400 live 5m DOGE candles. It
+fired 8 valid signals -- and emitted a **1.180% stop with a 2.360% target**. The measured book is
+0.472% / 0.944%. That is not the same strategy wearing the same name.
+
+Cause: `ANCHOR_FEE_MULT` is a multiple of the round-trip fee constant *of the running process*. The
+measurement ran with the MAKER round trip (0.0472%), where 20x = 0.944%. The live app holds the
+TAKER constant (0.118%), where the same 20x = 2.36% -- two and a half times the intended target and
+stop, on every trade. A fee-relative parameter cannot be carried from a measurement into a process
+with a different fee assumption.
+
+Fix: `ANCHOR_TARGET_PCT` pins the target as a fraction of price and takes the ambient constant out
+of the geometry entirely. After it, the same check reports:
+
+    stop   %: min 0.472  median 0.472  max 0.472
+    target %: min 0.944  median 0.944  max 0.944
+    confidence: 63 .. 79   -> 8 of 8 admitted at the cell floor 60
+
+The confidence range is the second half of the same lesson: the probe that measured this book
+applies NO admission floor (only the strategy's own MIN_SCORE 60), so a cell floor of 80 -- or the
+legacy DOGE cell's 85 -- would trade a different, smaller book than the one measured.
+
 ## 14. Limitations
 
 - Probe-level signal simulation (one position at a time, conservative stop-before-target), not
