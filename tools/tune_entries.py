@@ -146,6 +146,65 @@ def _regime_gated(cls, score_min):
     return Gated
 
 
+def _stretch_gated(cls, min_atr, ema_period=50):
+    """Refuse entries unless price sits at least min_atr ATRs from the EMA.
+
+    The reusable form of the filter that made the DOGE RSI book work: its
+    ENTRY threshold, not its exit geometry, was what the 0.944% target
+    punished (10/90 RSI at a 1.2-ATR stretch measured PF 0.96; 5/95 at a
+    3.5-ATR stretch measures PF 1.17). Wrapping a class lets any roster
+    mechanism be re-measured under the SAME gate instead of being re-tuned
+    from scratch -- which is the difference between fixing a book and fitting
+    a new one.
+
+    The measurement is |price - EMA{ema_period}| / ATR14 from the probe's
+    indicator bundle. The period matters: the book that measured PF 1.17
+    anchors on EMA50 (strategy.rsi_reversion.EMA_ANCHOR_PERIOD), so measuring
+    another book against EMA20 would compare different quantities and blame
+    the book for the ruler.
+    A bar the bundle cannot measure is never silently widened: the signal
+    passes through ungated and the caller sees its own numbers.
+    """
+
+    from strategy.helpers import resolve_price, safe_dict
+
+    def _f(value):
+        try:
+            out = float(value)
+        except (TypeError, ValueError):
+            return None
+        return out if out == out else None
+
+    class Stretched(cls):
+
+        def evaluate(self, analysis):
+            result = super().evaluate(analysis)
+            if not isinstance(result, dict) or not result.get("valid"):
+                return result
+
+            info = safe_dict(analysis)
+            price = resolve_price(info)
+            ind = safe_dict(info.get("indicators"))
+            atr = _f(ind.get("atr14"))
+            anchor = _f(ind.get(f"ema{ema_period}"))
+            if price is None or atr is None or atr <= 0 or anchor is None:
+                return result
+
+            stretch = abs(price - anchor) / atr
+            if stretch >= min_atr:
+                return result
+
+            out = dict(result)
+            out.update(
+                valid=False,
+                side=None,
+                reason=f"Stretch {stretch:.2f} ATR below {min_atr:g}",
+            )
+            return out
+
+    return Stretched
+
+
 def _parse_sets(raw):
     configs = []
     for block in (raw or "").split(";"):
@@ -190,6 +249,23 @@ def main(argv=None):
         help="refuse entries whose continuous chop/volatility score is low",
     )
     parser.add_argument("--score-min", type=float, default=0.80)
+    parser.add_argument(
+        "--stretch-ema",
+        type=int,
+        default=50,
+        choices=(20, 50),
+        help="EMA period the stretch gate measures distance from (default 50, "
+        "the anchor the winning DOGE book uses)",
+    )
+    parser.add_argument(
+        "--stretch-min",
+        type=float,
+        default=None,
+        help=(
+            "refuse entries closer than this many ATRs to the EMA20 anchor; "
+            "the gate that turned the DOGE RSI book from PF 0.96 into PF 1.17"
+        ),
+    )
     parser.add_argument(
         "--halves",
         action="store_true",
@@ -236,6 +312,8 @@ def main(argv=None):
         cls = _anchored(cls, args.fee_mult, args.rr)
     if args.regime_gate:
         cls = _regime_gated(cls, args.score_min)
+    if args.stretch_min is not None:
+        cls = _stretch_gated(cls, args.stretch_min, args.stretch_ema)
     if args.max_hold:
         import tools.signal_probe as probe
 

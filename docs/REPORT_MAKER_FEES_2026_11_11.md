@@ -200,7 +200,67 @@ Gate check: enabled in both SCALP and SWING; ETH untouched.
 
 Still short of the PF 1.3 gate bar, and still a 5m-only book.
 
-## 10. Limitations
+## 10. Transplanting the gate: the stretch threshold does NOT travel
+
+The obvious next move was to give every other 5m book the same entry gate. It was measured, and it
+does not work. All runs: 90 days, 5m, maker leg, fee-floor target 20x, stop = target/2, 48h holds,
+`--stretch-min 3.5` (the gate that turned DOGE RSI from PF 0.96 into PF 1.17).
+
+First pass, anchored on EMA20:
+
+| Book | Trades | /day | WR | Net | PF | Fee/gross | Halves | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| gen_bbrsi (BB+RSI) | 206 | 2.31 | 37.9% | +1.483 | 1.05 | 76% | -0.06 / +1.54 | looked positive |
+| gen_squeeze | 17 | 0.19 | 41.2% | +0.506 | 1.20 | 43% | +0.71 / -0.20 | too few trades |
+| doge_wick | 45 | 0.50 | 35.6% | -0.350 | 0.95 | 151% | -1.39 / +1.04 | dead |
+| gen_donchian | 178 | 1.99 | 34.8% | -2.082 | 0.93 | 203% | -3.06 / +0.98 | dead |
+| gen_vwap | 243 | 2.72 | 33.7% | -5.220 | 0.87 | 1461% | -2.34 / -2.88 | dead |
+| eth_ou_5m | 72 | 0.81 | 36.1% | -1.280 | 0.89 | 577% | +0.83 / -2.11 | dead |
+| doge_regime | 28 | 0.31 | 17.9% | -3.764 | 0.37 | 21% | -2.19 / -1.58 | dead |
+| gen_keltner | 7 | 0.08 | 28.6% | -0.374 | 0.70 | 73% | -0.10 / -0.27 | too few |
+| gen_macd | 0 | 0.00 | 0% | 0.000 | n/a | n/a | n/a | never fires |
+| gen_range | 0 | 0.00 | 0% | 0.000 | n/a | n/a | n/a | never fires |
+
+Then the ruler was checked, and that was the wrong ruler. The book that measured PF 1.17 anchors
+its stretch on **EMA50** (`strategy.rsi_reversion.EMA_ANCHOR_PERIOD = 50`), so the transplant above
+measured a different quantity and would have blamed the books for it. Re-run against EMA50:
+
+| Book | Stretch | Trades | /day | WR | Net | PF | Halves |
+|---|---|---|---|---|---|---|---|
+| gen_bbrsi | 3.5 (EMA50) | 309 | 3.46 | 35.0% | -3.855 | **0.92** | -2.58 / -1.28 |
+| gen_bbrsi | 3.0 (EMA50) | 349 | 3.91 | 35.5% | -3.037 | 0.95 | -5.59 / +2.55 |
+| gen_bbrsi | 2.5 (EMA50) | 392 | 4.39 | 36.0% | -2.380 | 0.96 | -3.63 / +1.25 |
+| gen_squeeze | 3.5 (EMA50) | 55 | 0.62 | 34.5% | -0.811 | 0.91 | +0.76 / -1.58 |
+| eth_ou_5m | 3.5 (EMA50) | 245 | 2.74 | 36.3% | -1.564 | 0.96 | +0.34 / -1.90 |
+
+**Not one other 5m book turns positive under the gate.** The single positive first-pass result,
+BB-RSI at PF 1.05, was the ruler rather than the book: on the winning book's own anchor the same
+book measures PF 0.92. That is exactly the trap this project keeps falling into, caught this time
+before anything was enabled.
+
+Why it does not travel: the DOGE RSI book is not "an entry plus a stretch filter". Its score also
+requires RSI2 capitulation, volume capitulation and a rejection wick, and the stretch threshold is
+tuned to that combination. Peel the combo off and the threshold only removes trades -- every other
+book loses its best setups with its worst ones, and the fee share rises.
+
+## 11. What is ready for paper, and what is not
+
+Criteria used: at least 100 closed trades, at least 2 fills/day, net positive in BOTH halves, and
+net profit larger than the fee bill (the operator's own bar).
+
+| Book | Trades | /day | PF | Net | Fees | Both halves | Ready? |
+|---|---|---|---|---|---|---|---|
+| **DOGE RSI Reversion 5m** | **455** | **5.09** | **1.16** | **+11.184** | 48.4% of gross | **+6.073 / +5.111** | **yes -- paper** |
+| gen_bbrsi 5m (EMA20) | 206 | 2.31 | 1.05 | +1.483 | 76% | no (-0.06) | no |
+| gen_bbrsi 5m (EMA50) | 309 | 3.46 | 0.92 | -3.855 | 219% | no | no |
+| eth_ou_5m (turnover cut, no gate) | 439 | 4.92 | 1.02 | +1.371 | 76.5% | no (-6.32 / +7.69) | no |
+| everything else measured | -- | -- | <1.0 | negative | -- | no | no |
+
+The DOGE book clears every criterion except the PF 1.3 gate bar, so it belongs in PAPER, not in
+live sizing. Profit is 2.1x the fee bill (+11.184 net against 5.25 of fees on that run), which is
+the operator's stated bar.
+
+## 12. Limitations
 
 - Probe-level signal simulation (one position at a time, conservative stop-before-target), not
   90-day engine gate verdicts. No gate verdict has passed in this project (0 of 30).
