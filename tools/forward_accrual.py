@@ -110,6 +110,43 @@ CELLS = {
         },
         "unset": ["AEGIS_DAILY_LOSS_CAP", "AEGIS_MAX_OPEN_POSITIONS"],
     },
+    # 2026-11-11: the DOGE 5m RSI book (strategy/doge/rsi_reversion.py).
+    # It is a NEW cell rather than an edit to "doge", because that window's
+    # frozen config (D8, conf85) is an open, unscored evidence channel and
+    # editing it would invalidate every row it has accrued. The old cell's
+    # floor is also why this book could never trade there: its maximum
+    # attainable score is 83 (55 base + 8 extreme RSI2 + 6 stretch + 5
+    # capitulation volume + 5 rejection wick + 4 volatile tape), and 83 < 85
+    # is a permanent no-trade switch, not a quality filter.
+    #
+    # HONESTY ABOUT WHAT THIS MEASURES: ForwardAccrual replays through the
+    # BacktestRunner in SWING mode over 1m candles. The book was designed and
+    # measured on 5m signals (455 trades, 5.09/day, PF 1.16), so this window
+    # is a MODE-TRANSFER test as much as a forward test -- if it accrues
+    # nothing or accrues a different book, that is a finding about the
+    # 5m->1m/SWING transfer, not a contradiction of the design numbers.
+    "doge_rsi": {
+        "symbol": "DOGEUSD",
+        "balance": 5.0,
+        "boundary_utc": "2026-11-11T23:00:00+00:00",
+        "registration": (
+            "2026-11-11 DOGE 5m RSI book (docs/REPORT_MAKER_FEES_2026_11_11.md "
+            "sections 8-11; strategy/doge/rsi_reversion.py), registered before "
+            "any candle after the boundary closed. The design slice is the 90 "
+            "days ending 2026-11-11T22:00Z, which this boundary excludes."
+        ),
+        "frozen": "D1 (2026-11-11: conf80, maker legs both ways, $5)",
+        "set": {
+            "AEGIS_MIN_ENTRY_CONFIDENCE": "80",
+            "AEGIS_MAX_RISK_PER_TRADE": "",
+            "AEGIS_BACKTEST_ENTRY_LEG": "rest",
+            "AEGIS_MAKER_FILL_PROBABILITY": "1.0",
+            "AEGIS_TP_EXIT_LEG": "maker",
+            "AEGIS_SL_EXIT_LEG": "maker",
+            "AEGIS_SESSION_ALLOWLIST": "",
+        },
+        "unset": ["AEGIS_DAILY_LOSS_CAP", "AEGIS_MAX_OPEN_POSITIONS"],
+    },
 }
 
 

@@ -260,7 +260,63 @@ The DOGE book clears every criterion except the PF 1.3 gate bar, so it belongs i
 live sizing. Profit is 2.1x the fee bill (+11.184 net against 5.25 of fees on that run), which is
 the operator's stated bar.
 
-## 12. Limitations
+## 12. BTC and ETH: the faults, measured, and why they are not tunable
+
+Both symbols were pushed through every geometry and mechanism this project has, on 90 days of 5m
+bars, maker leg, with the winning book and with their own books:
+
+| Symbol | Book | Wall | Stop | Trades | /day | WR | Net | PF | Fee/gross |
+|---|---|---|---|---|---|---|---|---|---|
+| BTC | DOGE RSI transplant | 20x (0.944%) | 0.472% | **0** | 0.00 | -- | 0.000 | -- | -- |
+| BTC | DOGE RSI transplant | 8x (0.378%) | 0.189% | 455 | 5.09 | 35.6% | -12.186 | 0.79 | 320% |
+| BTC | RSI defaults (10/90) | 8x | 0.189% | 1370 | 15.34 | 34.6% | -45.028 | 0.74 | 693% |
+| BTC | OU Kalman | 8x | 0.189% | 221 | 2.47 | 35.3% | -7.196 | 0.74 | 609% |
+| ETH | DOGE RSI transplant | 20x | 0.472% | 300 | 3.36 | 33.0% | -8.059 | 0.83 | 368% |
+| ETH | DOGE RSI transplant | 8x | 0.189% | 423 | 4.74 | 33.6% | -23.271 | 0.71 | 3781% |
+| ETH | OU Kalman 5m | 8x | 0.189% | 1229 | 13.76 | 34.0% | -63.952 | 0.72 | 1333% |
+| ETH | OU Kalman 5m + turnover cut | 20x | 0.472% | 439 | 4.92 | 36.0% | +1.371 | 1.02 | 76% |
+
+The faults, stated as causes rather than symptoms:
+
+1. **BTC cannot reach the wide wall at all.** 0.472% x $74.34 of notional per 0.001 lot = $0.351 of
+   risk, against a $0.250 budget (5% of $5). The lot granularity is the binding constraint: 0.001
+   BTC is the smallest tradable unit, so the widest stop BTC can hold is 0.34%. At the narrow 8x
+   wall (0.189%) it DOES trade -- 455 fills -- and still loses 12.186, because a 0.378% target is
+   below BTC's 5m cost of doing business.
+2. **ETH's edge is under its fee wall at every target tried.** ETH can hold both stops, so this is
+   not a sizing fault: 0.83 at the wide wall and 0.71 at the narrow one. Its only positive cell
+   (+1.371) is one-sided (-6.320 / +7.691), i.e. a window, not an edge.
+3. **The RSI book does not transfer.** Same extremes, same stretch, same geometry: DOGE +11.184,
+   ETH -8.059, BTC -12.186. The book is fitted to DOGE's 5m microstructure, which is what a real
+   edge looks like -- and why transplanting it was worth measuring but not worth shipping.
+
+What would actually change the verdict, in order of honesty:
+
+- **BTC needs a smaller lot or a bigger balance**, not a better filter: at 0.0001 BTC lots the wide
+  wall fits, at a $15 balance 5% covers 0.472% of one lot. Neither is a code change.
+- **ETH needs a mechanism whose 5m per-trade edge exceeds ~0.35%**, which nothing in this roster
+  currently has. Sweeping ETH filters further is fitting, not repairing.
+- Nothing measured here justifies turning either symbol's paper cell on.
+
+## 13. DOGE paper cell, registered and running
+
+`tools/forward_accrual.py` gains a `doge_rsi` cell rather than editing the open `doge` window
+(D8, conf85) -- editing that would invalidate every row it has accrued, and its floor is exactly
+why this book could never trade there.
+
+    cell      doge_rsi        symbol DOGEUSD      balance $5
+    boundary  2026-11-11T23:00Z (after the design slice ends; never moved)
+    frozen    D1: conf 80, entry rest, TP maker, SL maker, fill p=1.0
+    first pass: exit 0, "no candles closed after the boundary yet
+                (204,889 spent candles never loaded)"
+
+The floor is 80 because the book's ceiling is 83; at 85 it is a permanent no-trade switch.
+
+**What this window proves and what it does not:** it replays through BacktestRunner in SWING mode
+over 1m candles, while the book was designed on 5m signals. It is therefore a mode-transfer test as
+much as a forward test, and its first weeks must be read that way.
+
+## 14. Limitations
 
 - Probe-level signal simulation (one position at a time, conservative stop-before-target), not
   90-day engine gate verdicts. No gate verdict has passed in this project (0 of 30).
