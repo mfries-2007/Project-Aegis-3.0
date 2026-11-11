@@ -63,6 +63,59 @@ def _load(key):
     return symbol, getattr(module, class_name)
 
 
+def _anchored(cls, fee_mult=8.0, rr=2.0):
+    """Keep a strategy's ENTRY, replace its EXIT with the fee-floor RR geometry.
+
+    Entry quality is otherwise unmeasurable against the walls this project
+    actually has: every roster mechanism aims at its own ATR target, which on
+    DOGE 1m/5m sits far below the 0.944% fee floor, so its hit rate is the hit
+    rate of a target the trade could not afford to reach.
+
+    With --anchor the probe's win rate becomes the hit rate AT a fee-clearing
+    target with the stop derived at RR 2. That is the number the filter
+    (MIN_RR 2.0) and the lot wall require, so it is directly comparable across
+    mechanisms.
+    """
+
+    from strategy.geometry import fit_stop_to_target
+    from strategy.helpers import resolve_price, safe_dict
+    from strategy.math_kernel import fee_floor
+
+    class Anchored(cls):
+
+        def evaluate(self, analysis):
+            result = super().evaluate(analysis)
+            if not isinstance(result, dict) or not result.get("valid"):
+                return result
+
+            info = safe_dict(analysis)
+            price = resolve_price(info)
+            side = result.get("side")
+            if price is None or side not in ("BUY", "SELL"):
+                return result
+
+            target = fee_floor(price, fee_mult)
+            stop = fit_stop_to_target(
+                price, target, symbol=info.get("symbol"), rr=rr
+            )
+
+            out = dict(result)
+            if stop is None:
+                out.update(
+                    valid=False,
+                    side=None,
+                    reason="Stop too wide for one lot at this balance",
+                )
+                return out
+
+            sign = 1.0 if side == "BUY" else -1.0
+            out["structural_sl"] = price - sign * stop
+            out["structural_tp"] = price + sign * target
+            return out
+
+    return Anchored
+
+
 def _parse_sets(raw):
     configs = []
     for block in (raw or "").split(";"):
@@ -95,6 +148,13 @@ def main(argv=None):
     parser.add_argument("--risk", type=float, default=0.05)
     parser.add_argument("--sets", default="")
     parser.add_argument(
+        "--anchor",
+        action="store_true",
+        help="keep the entry, impose a fee-floor target with an RR-2 stop",
+    )
+    parser.add_argument("--fee-mult", type=float, default=8.0)
+    parser.add_argument("--rr", type=float, default=2.0)
+    parser.add_argument(
         "--resolution",
         default="1m",
         help=(
@@ -115,6 +175,8 @@ def main(argv=None):
 
     symbol, cls = _load(args.strategy)
     symbol = args.symbol or symbol
+    if args.anchor:
+        cls = _anchored(cls, args.fee_mult, args.rr)
     if args.max_hold:
         import tools.signal_probe as probe
 

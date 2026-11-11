@@ -53,6 +53,113 @@ def _strategies():
     ]
 
 
+def _indicator_series(rows):
+    """One indicator bundle per bar, computed once over the whole archive.
+
+    WHY THIS EXISTS (measured 2026-11-11): the generic roster strategies read
+    `analysis["indicators"]`, which this probe never populated -- so Donchian,
+    Keltner, MACD, RSI, BB-RSI, ADX, VWAP, Squeeze, Breakout and Range all
+    returned "Missing ATR" and every DOGE sweep of them printed 0 trades. The
+    ten were unmeasurable rather than unprofitable.
+
+    Computed vectorised over the full series rather than per 200-bar window:
+    that is both fast (one pass, not 130k) and closer to the live path, which
+    also carries the full history into the indicator engine.
+    """
+
+    import pandas as pd
+
+    frame = pd.DataFrame(rows)
+    close = frame["close"].astype(float)
+    high = frame["high"].astype(float)
+    low = frame["low"].astype(float)
+    if "volume" in frame:
+        volume = frame["volume"].astype(float)
+    else:
+        volume = pd.Series(1.0, index=frame.index)
+
+    prev_close = close.shift(1)
+    true_range = pd.concat(
+        [high - low, (high - prev_close).abs(), (low - prev_close).abs()],
+        axis=1,
+    ).max(axis=1)
+
+    atr14 = true_range.rolling(14).mean()
+    delta = close.diff()
+    gain = delta.clip(lower=0).rolling(14).mean()
+    loss = (-delta.clip(upper=0)).rolling(14).mean()
+    rsi14 = 100.0 - (100.0 / (1.0 + gain / loss.replace(0, float("nan"))))
+
+    ema20 = close.ewm(span=20, adjust=False).mean()
+    ema50 = close.ewm(span=50, adjust=False).mean()
+    sma20 = close.rolling(20).mean()
+    sma200 = close.rolling(200).mean()
+    std20 = close.rolling(20).std(ddof=0)
+    bollinger = {
+        "middle": sma20,
+        "upper": sma20 + 2.0 * std20,
+        "lower": sma20 - 2.0 * std20,
+    }
+
+    ema12 = close.ewm(span=12, adjust=False).mean()
+    ema26 = close.ewm(span=26, adjust=False).mean()
+    macd_line = ema12 - ema26
+    macd_signal = macd_line.ewm(span=9, adjust=False).mean()
+    macd_payload = {
+        "macd": macd_line,
+        "signal": macd_signal,
+        "histogram": macd_line - macd_signal,
+    }
+
+    up_move = high.diff()
+    down_move = -low.diff()
+    plus_dm = up_move.where((up_move > down_move) & (up_move > 0), 0.0)
+    minus_dm = down_move.where((down_move > up_move) & (down_move > 0), 0.0)
+    atr_wilder = true_range.ewm(alpha=1.0 / 14.0, adjust=False).mean()
+    plus_di = 100.0 * plus_dm.ewm(alpha=1.0 / 14.0, adjust=False).mean() / atr_wilder
+    minus_di = 100.0 * minus_dm.ewm(alpha=1.0 / 14.0, adjust=False).mean() / atr_wilder
+    di_sum = (plus_di + minus_di).replace(0, float("nan"))
+    dx = 100.0 * (plus_di - minus_di).abs() / di_sum
+    adx14 = dx.ewm(alpha=1.0 / 14.0, adjust=False).mean()
+
+    typical = (high + low + close) / 3.0
+    rolling_value = (typical * volume).rolling(20).sum()
+    rolling_volume = volume.rolling(20).sum().replace(0, float("nan"))
+    vwap = rolling_value / rolling_volume
+    momentum = close.diff(10)
+
+    columns = {
+        "atr14": atr14,
+        "adx14": adx14,
+        "rsi14": rsi14,
+        "ema20": ema20,
+        "ema50": ema50,
+        "sma20": sma20,
+        "sma200": sma200,
+        "vwap": vwap,
+        "momentum": momentum,
+    }
+    series = {
+        name: (None if pd.isna(value) else float(value))
+        for name, value in []
+    }
+
+    out = []
+    for index in range(len(frame)):
+        bundle = {}
+        for name, column in columns.items():
+            value = column.iloc[index]
+            bundle[name] = None if pd.isna(value) else float(value)
+        for name, payload in (("bollinger", bollinger), ("macd", macd_payload)):
+            sub = {}
+            for key, column in payload.items():
+                value = column.iloc[index]
+                sub[key] = None if pd.isna(value) else float(value)
+            bundle[name] = sub
+        out.append(bundle)
+    return out
+
+
 def _run_one(symbol, strategy, rows, *, balance, leverage, risk_pct, fee_rate, lot):
     """Walk bars, take one position at a time, settle at SL/TP/max-hold."""
 
@@ -60,12 +167,19 @@ def _run_one(symbol, strategy, rows, *, balance, leverage, risk_pct, fee_rate, l
     i = WARMUP
     n = len(rows)
     skipped_small = 0
+    indicators = _indicator_series(rows)
 
     while i < n - 1:
         candle = rows[i]
         analysis = {
             "price": candle["close"],
+            # The symbol and the indicator bundle are what the generic roster
+            # reads. Without `symbol` the anchored geometry cannot check the
+            # lot wall at all, and without `indicators` ten strategies refuse
+            # every bar with "Missing ATR".
+            "symbol": symbol,
             "candles": rows[i - WARMUP:i + 1],
+            "indicators": indicators[i],
             "regime": "RANGING",
         }
         result = strategy.evaluate(analysis)
