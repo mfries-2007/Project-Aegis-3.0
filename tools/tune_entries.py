@@ -37,6 +37,21 @@ PAIRS = {
     ),
     "xrp_ou": ("XRPUSD", "strategy.xrp.ou_kalman", "XRPOUKalman"),
     "xrp_range": ("XRPUSD", "strategy.xrp.range_expansion", "XRPRangeExpansion"),
+    # Generic, symbol-agnostic roster: every one of these runs on any symbol
+    # via --symbol. Defaulted to DOGEUSD because that is the fine-lot symbol
+    # the 2026-11-11 measurement picked (5m median ATR 0.125% vs PAXG 0.061%,
+    # and 100-unit lots leave a 3.65% sizeable stop against ETH's 1.24%).
+    "gen_donchian": ("DOGEUSD", "strategy.donchian_breakout", "DonchianBreakoutStrategy"),
+    "gen_keltner": ("DOGEUSD", "strategy.keltner_squeeze", "KeltnerSqueezeStrategy"),
+    "gen_macd": ("DOGEUSD", "strategy.macd_momentum", "MACDMomentumStrategy"),
+    "gen_rsi": ("DOGEUSD", "strategy.rsi_reversion", "RSIScalpReversionStrategy"),
+    "gen_bbrsi": ("DOGEUSD", "strategy.bb_rsi_reversion", "BollingerRSIReversionStrategy"),
+    "gen_adx": ("DOGEUSD", "strategy.adx_pullback", "ADXPullbackStrategy"),
+    "gen_vwap": ("DOGEUSD", "strategy.vwap_band_scalp", "VWAPBandScalpStrategy"),
+    "gen_squeeze": ("DOGEUSD", "strategy.squeeze_breakout", "SqueezeBreakoutStrategy"),
+    "gen_breakout": ("DOGEUSD", "strategy.breakout", "BreakoutStrategy"),
+    "gen_range": ("DOGEUSD", "strategy.range", "RangeStrategy"),
+    "doge_wick": ("DOGEUSD", "strategy.doge.wick_reversion", "DOGEWickReversion"),
 }
 
 
