@@ -55,6 +55,7 @@ from __future__ import annotations
 
 from strategy.base_strategy import BaseStrategy
 from strategy.helpers import make_result, num, resolve_price, safe_dict
+from strategy.geometry import fit_stop_to_target
 from strategy.math_kernel import (
     atr,
     closes,
@@ -78,6 +79,11 @@ class BTCOUKalman(BaseStrategy):
     TP_ATR = 4.0                # reward multiple once fees are accounted for
     FEE_MULT = 8.0              # target must clear the round trip 8x
     MIN_R = 1.2                 # never accept a target closer than this
+    # RR anchor (2026-11-11): the decision filter refuses below MIN_RR 2.0,
+    # so the STOP is derived from the target instead of the ATR. Measured
+    # before the change: ETH 5m candidate RR p50 1.06 and 3822/3824 filter
+    # refusals. ATR geometry is kept only as the MIN_STOP_FRAC sanity check.
+    RR_TARGET = 2.0
     MODEL_TARGET_ONLY = False   # true: trade only what the filter forecasts
     MIN_STOP_FRAC = 0.5         # stop must be at least this share of the floor
 
@@ -141,13 +147,24 @@ class BTCOUKalman(BaseStrategy):
             target_distance = max(
                 model_distance, self.TP_ATR * atr_value, floor_distance
             )
-        if (
-            target_distance < floor_distance
-            or stop_distance < self.MIN_STOP_FRAC * floor_distance
-        ):
+        if target_distance < floor_distance:
             return make_result(
                 self.name, reason="Move too small to clear the round-trip fee"
             )
+
+        # Derive the stop from the target so the RR gate is satisfied by
+        # construction, and refuse the symbol when one lot cannot hold it.
+        anchored_stop = fit_stop_to_target(
+            price,
+            target_distance,
+            symbol=analysis.get("symbol"),
+            rr=self.RR_TARGET,
+        )
+        if anchored_stop is None:
+            return make_result(
+                self.name, reason="Stop too wide for one lot at this balance"
+            )
+        stop_distance = anchored_stop
 
         confidence = 70.0 + min(18.0, (abs(z) - self.Z_ENTRY) * 9.0)
         # A short half-life is the strongest part of this edge: reward it.

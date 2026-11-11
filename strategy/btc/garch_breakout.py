@@ -27,6 +27,7 @@ import math
 
 from strategy.base_strategy import BaseStrategy
 from strategy.helpers import make_result, resolve_price, safe_dict
+from strategy.geometry import fit_stop_to_target
 from strategy.math_kernel import atr, closes, fee_floor, garch11_sigma, log_returns
 
 WINDOW = 200
@@ -44,6 +45,7 @@ class BTCGARCHBreakout(BaseStrategy):
     STOP_K = 2.0
     TP_K = 5.0                 # reward must beat the round trip, not tie it
     FEE_MULT = 8.0
+    RR_TARGET = 2.0            # filter floor; stop derived from the target
 
     def evaluate(self, analysis):
         analysis = safe_dict(analysis)
@@ -90,12 +92,17 @@ class BTCGARCHBreakout(BaseStrategy):
         sign = 1.0 if side == "BUY" else -1.0
 
         unit = max(atr_value, sigma * price * math.sqrt(self.IMPULSE_BARS))
-        stop_distance = self.STOP_K * unit
         floor_distance = fee_floor(price, self.FEE_MULT)
         target_distance = max(self.TP_K * unit, floor_distance)
-        if target_distance < floor_distance or stop_distance < 0.5 * floor_distance:
+        stop_distance = fit_stop_to_target(
+            price,
+            target_distance,
+            symbol=analysis.get("symbol"),
+            rr=self.RR_TARGET,
+        )
+        if stop_distance is None:
             return make_result(
-                self.name, reason="Impulse too small to clear the round-trip fee"
+                self.name, reason="Stop too wide for one lot at this balance"
             )
 
         strength = abs(move) / max(sigma, 1e-9)

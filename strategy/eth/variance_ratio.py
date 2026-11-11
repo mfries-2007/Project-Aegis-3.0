@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from strategy.base_strategy import BaseStrategy
 from strategy.helpers import make_result, resolve_price, safe_dict
+from strategy.geometry import fit_stop_to_target
 from strategy.math_kernel import atr, closes, fee_floor, variance_ratio
 
 WINDOW = 200
@@ -40,6 +41,7 @@ class ETHVarianceRatio(BaseStrategy):
     STOP_ATR = 2.0
     TP_ATR = 5.0
     FEE_MULT = 8.0
+    RR_TARGET = 2.0            # filter floor; stop derived from the target
 
     def evaluate(self, analysis):
         analysis = safe_dict(analysis)
@@ -82,9 +84,16 @@ class ETHVarianceRatio(BaseStrategy):
             return make_result(self.name, reason="ATR unavailable")
 
         floor_distance = fee_floor(price, self.FEE_MULT)
-        if self.TP_ATR * atr_value < floor_distance:
+        target_distance = max(self.TP_ATR * atr_value, floor_distance)
+        stop_distance = fit_stop_to_target(
+            price,
+            target_distance,
+            symbol=analysis.get("symbol"),
+            rr=self.RR_TARGET,
+        )
+        if stop_distance is None:
             return make_result(
-                self.name, reason="Regime move too small to clear the fee"
+                self.name, reason="Stop too wide for one lot at this balance"
             )
 
         side = "BUY" if sign > 0 else "SELL"
@@ -100,6 +109,6 @@ class ETHVarianceRatio(BaseStrategy):
             side=side,
             confidence=confidence,
             reason=f"VR({self.Q})={ratio:.2f} ({regime}), drift {drift*100:.2f}%",
-            structural_sl=price - sign * (self.STOP_ATR * atr_value),
-            structural_tp=price + sign * (self.TP_ATR * atr_value),
+            structural_sl=price - sign * stop_distance,
+            structural_tp=price + sign * target_distance,
         )

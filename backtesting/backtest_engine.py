@@ -1168,7 +1168,12 @@ class BacktestEngine:
 
         1. decision["lots"] (already in lots)
         2. decision["position_size"] (quantity in base units -> lots)
-        3. fallback = 1 lot
+        3. fallback = 1 lot ONLY when the decision carries no size at all
+
+        A decision that DOES carry position_size <= 0 is a refusal by the
+        sizing engine and returns 0 lots: at a $5 balance most fine-lot
+        symbols cannot size a fee-clearing stop, and the old fallback turned
+        every one of those refusals into a full lot.
 
         decision_engine returns quantity (e.g. 0.006 BTC), not lots.
         The old code treated that quantity as lots, so int(0.006)=0
@@ -1205,11 +1210,26 @@ class BacktestEngine:
                 if size and size > 0:
                     import math
 
-                    lots = max(1, int(math.floor(qty / size + 1e-9)))
-                    return lots
+                    lots = int(math.floor(qty / size + 1e-9))
+                    if lots > 0:
+                        return lots
+                    # Fits less than one lot: the position is not
+                    # executable. Falling through to the 1-lot fallback
+                    # (the old behaviour) opened a full lot on a size the
+                    # risk engine had just refused -- measured 2026-11-11:
+                    # $5/100x BTC sizes to 0.000716 of a 0.001 lot, the
+                    # engine answered 0.0, and the backtest still traded
+                    # 1 lot, so 10x and 100x produced byte-identical books.
+                    return 0
                 lots = self._normalize_lots(qty)
                 if lots > 0:
                     return lots
+                return 0
+
+            # An explicit non-positive position_size is the sizing engine's
+            # refusal (unaffordable at this balance/stop/lot), not missing
+            # information: honour it instead of opening a default lot.
+            return 0
 
         return 1
 
