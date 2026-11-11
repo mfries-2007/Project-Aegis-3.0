@@ -74,6 +74,7 @@ from strategy.xrp_scalp.xrp_quantum_scalp import XRPQuantumScalper
 from strategy.xrp_scalp.xrp_trend_scalper import XRPTrendScalper
 from strategy.xrp_scalp.momentum_breakout_scalper import MomentumBreakoutScalper
 from strategy.xrp_micro.micro_reversion import XRPMicroReversion
+from strategy.doge.rsi_reversion import DOGERSIReversion
 
 
 # The ENGINE classes this symbol trades, in roster order. Each symbol's
@@ -177,6 +178,12 @@ SYMBOL_STRATEGY_CLASSES = {
         MomentumBreakoutScalper,
     ],
     "DOGEUSD": [
+        # 2026-11-11 the measured 5m RSI book: 456 trades, 5.11/day, WR 40.4%,
+        # net +11.619, PF 1.17, fees 47.5% of gross, both halves positive.
+        # The module docstring carries the stretch curve and the rejections.
+        # Registered so the engine can trade it; whether that is correct is
+        # the pre-registered gate's call, not this comment's.
+        DOGERSIReversion,
         # 2026-11-03 XRP Trend Scalper: momentum continuation on DOGE
         # (100-coin lots, hyperactive scalping candidate).
         XRPTrendScalper,

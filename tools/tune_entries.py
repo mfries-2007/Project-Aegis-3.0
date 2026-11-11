@@ -53,6 +53,7 @@ PAIRS = {
     "gen_range": ("DOGEUSD", "strategy.range", "RangeStrategy"),
     "doge_wick": ("DOGEUSD", "strategy.doge.wick_reversion", "DOGEWickReversion"),
     "doge_regime": ("DOGEUSD", "strategy.doge.regime_reversion", "DOGERegimeReversion"),
+    "doge_rsi": ("DOGEUSD", "strategy.doge.rsi_reversion", "DOGERSIReversion"),
 }
 
 

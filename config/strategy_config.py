@@ -455,7 +455,7 @@ STRATEGY_CONFIG = {
         },
     },
     "DOGEUSD": {
-        "enabled": list(DEFAULT_ENABLED_STRATEGIES) + ["XRP Trend Scalper", "Momentum Breakout Scalper"],
+        "enabled": list(DEFAULT_ENABLED_STRATEGIES) + ["XRP Trend Scalper", "Momentum Breakout Scalper", "RSI Reversion"],
         # 2026-11-11 MOULDING, refined and applied. Measured on 5m bars with
         # the maker leg paying a target of 20x the maker round trip (0.944%),
         # stop = target/2 (0.472%) -- i.e. exactly what ANCHOR_FEE_MULT below
@@ -554,6 +554,9 @@ STRATEGY_CONFIG = {
         
         },
         "min_confidence": {
+            # 2026-11-11: floor matches the strategy's own MIN_SCORE (60);
+            # raising it to 70 measured WORSE (PF 1.03 vs 1.17).
+            "RSI Reversion": 60,
             "MACD Momentum": 70,
             "Donchian Breakout": 75,
             "Squeeze Breakout": 75,
