@@ -485,7 +485,11 @@ STRATEGY_CONFIG = {
                 "RSI_EXTREME_BUY": 5,
                 "RSI_EXTREME_SELL": 95,
                 "STRETCH_ATR_MIN": 3.5,
-                "ANCHOR_FEE_MULT": 20.0,
+                # 0.944% target / 0.472% stop -- the MEASURED levels, pinned
+                # absolutely. A fee multiple would re-price the book against
+                # the live process's taker constant (measured live: 2.36%
+                # target, 1.18% stop, i.e. a different strategy).
+                "ANCHOR_TARGET_PCT": 0.00944,
                 "ANCHOR_RR": 2.0,
             },
         },

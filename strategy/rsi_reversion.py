@@ -123,6 +123,14 @@ class RSIScalpReversionStrategy(BaseStrategy):
     # the ones that measured +4.916 / PF 1.05, so the measurement would not
     # carry over. None = legacy geometry, byte-for-byte unchanged.
     ANCHOR_FEE_MULT = None
+    # Absolute target as a FRACTION of price, and the one to prefer. A fee
+    # multiple is relative to whatever round-trip constant the process holds:
+    # the measurement ran with the MAKER round trip (0.0472%), so 20x meant
+    # 0.944%, while the live app holds the TAKER constant (0.118%), where the
+    # same 20x means 2.36%. That silently re-priced the book -- measured live
+    # at a 1.180% stop / 2.360% target instead of 0.472% / 0.944%. Pinning the
+    # fraction takes the ambient fee constant out of the geometry.
+    ANCHOR_TARGET_PCT = None
     ANCHOR_RR = 2.0
 
     def evaluate(self, analysis):
@@ -255,11 +263,15 @@ class RSIScalpReversionStrategy(BaseStrategy):
         # Fee-floor geometry, when the symbol registers it. Target = the wall
         # the book was measured against, stop = target / ANCHOR_RR, and the
         # symbol is refused outright when one lot cannot hold that stop.
-        if self.ANCHOR_FEE_MULT:
+        if self.ANCHOR_TARGET_PCT or self.ANCHOR_FEE_MULT:
             from strategy.geometry import fit_stop_to_target
             from strategy.math_kernel import fee_floor
 
-            target_distance = fee_floor(price, self.ANCHOR_FEE_MULT)
+            target_distance = (
+                price * self.ANCHOR_TARGET_PCT
+                if self.ANCHOR_TARGET_PCT
+                else fee_floor(price, self.ANCHOR_FEE_MULT)
+            )
             anchored_stop = fit_stop_to_target(
                 price,
                 target_distance,

@@ -49,5 +49,5 @@ class DOGERSIReversion(RSIScalpReversionStrategy):
     # Fee-floor geometry, the levels the book was measured with. The parent's
     # 1R ATR geometry measured PF 0.96 at the same entries because its stops
     # sit inside the 5m noise.
-    ANCHOR_FEE_MULT = 20.0
-    ANCHOR_RR = 2.0
+    ANCHOR_TARGET_PCT = 0.00944   # 0.944% of price, the measured wall
+    ANCHOR_RR = 2.0               # stop = 0.472%, the measured stop

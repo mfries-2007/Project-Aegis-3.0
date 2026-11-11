@@ -135,9 +135,15 @@ CELLS = {
             "any candle after the boundary closed. The design slice is the 90 "
             "days ending 2026-11-11T22:00Z, which this boundary excludes."
         ),
-        "frozen": "D1 (2026-11-11: conf80, maker legs both ways, $5)",
+        "frozen": "D1 (2026-11-11: conf60, maker legs both ways, $5)",
         "set": {
-            "AEGIS_MIN_ENTRY_CONFIDENCE": "80",
+            # 60, not 80 or 85. The probe that measured this book applies NO
+            # admission floor: the strategy's own MIN_SCORE (60) is the only
+            # gate it has. Measured live, its signals land at 63-83 (e.g. conf
+            # 69 = 55 base + 8 extreme RSI2 + 6 ATR stretch), so a floor of 80
+            # would trade a different, smaller book than the one measured --
+            # the same class of mismatch as the D8 cell's 85, just narrower.
+            "AEGIS_MIN_ENTRY_CONFIDENCE": "60",
             "AEGIS_MAX_RISK_PER_TRADE": "",
             "AEGIS_BACKTEST_ENTRY_LEG": "rest",
             "AEGIS_MAKER_FILL_PROBABILITY": "1.0",
