@@ -339,7 +339,68 @@ The confidence range is the second half of the same lesson: the probe that measu
 applies NO admission floor (only the strategy's own MIN_SCORE 60), so a cell floor of 80 -- or the
 legacy DOGE cell's 85 -- would trade a different, smaller book than the one measured.
 
-## 14. Limitations
+## 14. BTC/ETH rebuild: 20 measured configurations, one survivor
+
+Both symbols had already failed across two fee walls and two mechanisms, so the rebuild varied the
+dimensions never touched: payoff shape (RR 2.5 / 3), the symbols' own trend mechanisms, and bar size.
+
+**Payoff shape (RR 3) made it worse, not better** -- the win rate collapses faster than the target grows:
+
+| Symbol | Wall | RR | Trades | WR | Net | PF |
+|---|---|---|---|---|---|---|
+| BTC | 8x | 2.0 | 456 | 35.5% | -12.535 | 0.78 |
+| BTC | 8x | 3.0 | 495 | 28.3% | -24.627 | 0.75 |
+| BTC | 12x | 3.0 | 429 | 24.5% | -17.533 | 0.72 |
+| ETH | 20x | 2.5 | 321 | 27.7% | -10.007 | 0.80 |
+| ETH | 20x | 3.0 | 345 | 25.2% | -11.898 | 0.82 |
+| ETH | 12x | 3.0 | 411 | 25.8% | -20.351 | 0.76 |
+
+**The symbols' own trend mechanisms also lose at 5m** (ADX, Breakout and Range never even reach
+20 trades on ETH -- they return zero; Squeeze PF 0.59; BTC Donchian 0.70; BTC Squeeze 0.70).
+
+**Bar size was the missing dimension, and it only rescued ETH:**
+
+| Symbol | Book | Resolution | Trades | /day | WR | Net | PF | Fee/gross | Halves |
+|---|---|---|---|---|---|---|---|---|---|
+| **ETH** | **Squeeze Breakout** | **15m** | **91** | **1.04** | **44.0%** | **+4.083** | **1.34** | **31.9%** | **+1.713 / +2.370** |
+| ETH | Squeeze, 16x wall | 15m | 97 | 1.10 | 43.3% | +3.003 | 1.25 | 43.5% | +2.882 / +0.121 |
+| ETH | Squeeze, 24x wall | 15m | 84 | 0.96 | 44.0% | +2.451 | 1.32 | 30.0% | +0.444 / +2.008 |
+| ETH | Donchian | 15m | 281 | 3.20 | 37.0% | +0.254 | 1.01 | 96% | -4.651 / +4.905 |
+| ETH | RSI transplant | 15m | 130 | 1.48 | 36.9% | -0.609 | 0.97 | 128% | -0.153 / -0.456 |
+| BTC | Squeeze, 12x wall | 15m | 82 | 0.93 | 37.8% | -0.373 | 0.97 | 114% | +0.713 / -1.086 |
+| BTC | Squeeze, 8x wall | 15m | 85 | 0.97 | 34.1% | -2.485 | 0.77 | 412% | -0.390 / -2.096 |
+| BTC | Donchian | 15m | 363 | 4.13 | 30.6% | -18.256 | 0.62 | 321% | -10.332 / -7.923 |
+
+**ETH is rebuilt and above the bar.** PF 1.34 with WR 44.0% against the 41.6% break-even that RR-2 at
+this fee level requires. It is a plateau, not a spike: PF 1.25 at the 16x wall, 1.34 at 20x, 1.32 at
+24x, WR steady at 43-44%. Hold length is irrelevant (96 bars = 192 bars, identical) because every
+trade resolves on target or stop before the cap.
+
+Why the rebuild worked where the transplant did not: at 5m the same mechanism is PF 0.59, and the
+DOGE RSI book on ETH is PF 0.83. ETH's edge is a compression-then-expansion motion that needs 15m
+bars to pay for the fee wall -- not a reversion snap.
+
+**What changed in code**, so the live book is the measured book:
+
+- `strategy/squeeze_breakout.py` gains `RESAMPLE_MINUTES` (aggregate the feed's 1m candles into 15m
+  bars, with its own ATR over those bars) and `ANCHOR_TARGET_PCT` / `ANCHOR_RR` (absolute fee-floor
+  geometry). Both default to None, so every other symbol's squeeze book is byte-identical.
+- `strategy/eth/squeeze_breakout.py` carries the measured values, per the project rule that ETH
+  tuning lives in the literal per-symbol file rather than the config mould
+  (`tests/test_symbol_params.py` pins `get_symbol_params("ETHUSD") == {}`).
+
+Verified on live 1m ETH candles: 10 valid signals in the last 3,000 bars, **stop 0.472% / target
+0.944% on every one**, confidence 64-84, and the gate admits it in SWING (the mode the app runs);
+SCALP stays disabled by the existing ETH mode table.
+
+**BTC is not rebuilt, and I will not pretend otherwise.** Twenty configurations, both walls, four
+mechanisms, three bar sizes: the best cell is PF 0.97 with split halves. The cause is structural, not
+tuning -- 0.472% of the $74.34 notional behind one 0.001 lot is $0.351 of risk against a $0.250
+budget, so the wide wall is unreachable, and at the narrow wall BTC's 15m ATR (~0.17%) is small
+enough that a 0.378% target sits ~2.2 ATR away while the 0.189% stop sits inside the noise. BTC needs
+smaller lots or a larger balance; no filter fixes that.
+
+## 15. Limitations
 
 - Probe-level signal simulation (one position at a time, conservative stop-before-target), not
   90-day engine gate verdicts. No gate verdict has passed in this project (0 of 30).

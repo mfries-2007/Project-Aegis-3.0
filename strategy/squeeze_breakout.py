@@ -51,11 +51,78 @@ def _coil_extremes(candles, period):
     return max(highs), min(lows)
 
 
+def _resample(candles, minutes):
+    """Aggregate candles into `minutes` bars (open/high/low/close/volume).
+
+    The ETH book is measured on 15m bars, and the app feeds 1m candles into
+    every strategy. Without this the live book would be a 1m squeeze book --
+    a different strategy with different economics (ETH squeeze measured PF
+    0.59 at 5m against PF 1.34 at 15m).
+    """
+    if not minutes or minutes <= 1:
+        return candles
+    bucket = []
+    for candle in candles:
+        stamp = num(candle.get("time"))
+        if stamp is None:
+            continue
+        slot = int(stamp // (minutes * 60))
+        if bucket and bucket[-1][0] == slot:
+            bucket[-1][1].append(candle)
+        else:
+            bucket.append((slot, [candle]))
+    out = []
+    for slot, group in bucket:
+        highs = [num(c.get("high")) for c in group]
+        lows = [num(c.get("low")) for c in group]
+        vols = [num(c.get("volume")) or 0.0 for c in group]
+        closes = [num(c.get("close")) for c in group]
+        if any(h is None for h in highs) or any(l is None for l in lows):
+            continue
+        closes = [c for c in closes if c is not None]
+        if not closes:
+            continue
+        out.append({
+            "time": slot * minutes * 60,
+            "open": num(group[0].get("open")),
+            "high": max(highs),
+            "low": min(lows),
+            "close": closes[-1],
+            "volume": sum(vols),
+        })
+    return out
+
+
+def _atr(candles, period=14):
+    """Simple ATR over the given bars, so a resampled book measures its own
+    volatility rather than inheriting the 1m bundle's."""
+    if len(candles) <= period:
+        return None
+    ranges = []
+    for i in range(1, len(candles)):
+        high = num(candles[i].get("high"))
+        low = num(candles[i].get("low"))
+        prev = num(candles[i - 1].get("close"))
+        if high is None or low is None or prev is None:
+            return None
+        ranges.append(max(high - low, abs(high - prev), abs(low - prev)))
+    return sum(ranges[-period:]) / period
+
+
 class SqueezeBreakoutStrategy(BaseStrategy):
 
     name = "Squeeze Breakout"
 
     MIN_SCORE = 60
+
+    # Measured moulding hook (2026-11-11, ETH). None = byte-identical legacy
+    # behaviour: no resampling, the analysis' own ATR, the strategy's 1R ATR
+    # geometry.
+    RESAMPLE_MINUTES = None
+    # Absolute target as a fraction of price -- never a fee multiple, which
+    # would be re-priced by whichever round trip the process happens to hold.
+    ANCHOR_TARGET_PCT = None
+    ANCHOR_RR = 2.0
 
     def evaluate(self, analysis):
         analysis = safe_dict(analysis)
@@ -65,11 +132,16 @@ class SqueezeBreakoutStrategy(BaseStrategy):
             return make_result(self.name, reason="No price")
 
         candles = analysis.get("candles") or []
+        if self.RESAMPLE_MINUTES:
+            candles = _resample(candles, self.RESAMPLE_MINUTES)
         if len(candles) < COIL_PERIOD + 15:
             return make_result(self.name, reason="Need more candles")
 
         indicators = safe_dict(analysis.get("indicators"))
-        atr = num(indicators.get("atr14"))
+        if self.RESAMPLE_MINUTES:
+            atr = _atr(candles)
+        else:
+            atr = num(indicators.get("atr14"))
         if atr is None or atr <= 0:
             return make_result(self.name, reason="Missing ATR")
 
@@ -178,6 +250,28 @@ class SqueezeBreakoutStrategy(BaseStrategy):
         else:
             structural_sl = close + stop_distance
             structural_tp = close - TP_R * stop_distance
+
+        # Fee-floor geometry: target = the measured wall, stop = target / RR.
+        # Refuses the symbol outright when one lot cannot carry the stop.
+        if self.ANCHOR_TARGET_PCT:
+            from strategy.geometry import fit_stop_to_target
+
+            target_distance = close * self.ANCHOR_TARGET_PCT
+            anchored = fit_stop_to_target(
+                close, target_distance, symbol=analysis.get("symbol"),
+                rr=self.ANCHOR_RR,
+            )
+            if anchored is None:
+                return make_result(
+                    self.name,
+                    reason="Stop too wide for one lot at this balance",
+                )
+            if side == "BUY":
+                structural_sl = close - anchored
+                structural_tp = close + target_distance
+            else:
+                structural_sl = close + anchored
+                structural_tp = close - target_distance
 
         return self._valid(
             side,
