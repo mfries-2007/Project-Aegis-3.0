@@ -11,6 +11,7 @@ PnL model (see Schema.md):
 
 from pathlib import Path
 
+from storage.database.writer_queue import writer_for
 from core.paths import DATA_DIR
 import sqlite3
 from datetime import datetime
@@ -35,15 +36,19 @@ class TradeDatabase:
             self.DB_PATH,
             check_same_thread=False,
             isolation_level=None,
+            timeout=2.0,
         )
+        self._writer = None
         try:
             self.connection.execute("PRAGMA journal_mode=WAL;")
             self.connection.execute("PRAGMA synchronous=FULL;")
             # 2026-11-12: open_trade() died with "database is locked" inside the
             # analysis path because a checkpoint held the write lock past the
-            # default 5 s wait. Patience, and a bounded WAL so checkpoints stay
-            # short (it grew to 750 MB against a 205 MB database).
-            self.connection.execute("PRAGMA busy_timeout=30000")
+            # default 5 s wait. The fix is not patience here -- a 30 s wait
+            # freezes the GUI's analysis tick, which is worse than failing fast.
+            # Writes go through the single writer thread (writer_queue) and this
+            # read connection waits at most WRITE_TIMEOUT for anything.
+            self.connection.execute("PRAGMA busy_timeout=2000")
             self.connection.execute("PRAGMA journal_size_limit=67108864")
         except Exception:
             pass
@@ -144,12 +149,30 @@ class TradeDatabase:
         self.connection.commit()
 
 
+    # The analysis tick calls open_trade() -> save_open() -> save(). It must
+    # never wait on the SQLite write lock: the write is queued to the single
+    # writer thread and this call gives up after WRITE_TIMEOUT with a clear
+    # error rather than freezing the GUI.
+    WRITE_TIMEOUT = 2.0
+
+    @property
+    def writer(self):
+        if self._writer is None:
+            self._writer = writer_for(self.DB_PATH)
+        return self._writer
+
     def save(
         self,
         trade: dict
     ):
+        return self.writer.submit(
+            lambda connection: self._save_row(connection, trade),
+            timeout=self.WRITE_TIMEOUT,
+        )
 
-        cursor = self.connection.cursor()
+    def _save_row(self, connection, trade: dict):
+
+        cursor = connection.cursor()
 
         cursor.execute(
             """
@@ -248,7 +271,7 @@ class TradeDatabase:
 
         )
 
-        self.connection.commit()
+        connection.commit()
 
 
 
@@ -324,16 +347,23 @@ class TradeDatabase:
         dict (key `id`). TradeManager mutations then target this row.
         """
 
-        self.save(trade)
+        def job(connection):
+            self._save_row(connection, trade)
+            row_id = connection.execute(
+                "SELECT last_insert_rowid()"
+            ).fetchone()[0]
+            trade["id"] = row_id
+            return row_id
 
-        row_id = self.connection.execute(
-            "SELECT last_insert_rowid()"
-        ).fetchone()[0]
-        trade["id"] = row_id
-
-        return row_id
+        return self.writer.submit(job, timeout=self.WRITE_TIMEOUT)
 
     def update_trade(self, trade_id, trade: dict):
+        return self.writer.submit(
+            lambda connection: self._update_trade_row(connection, trade_id, trade),
+            timeout=self.WRITE_TIMEOUT,
+        )
+
+    def _update_trade_row(self, connection, trade_id, trade: dict):
         """
         Update the lifecycle-mutable columns of one trade row in place.
         Immutable identity columns (symbol, side, entry, id) and unknown
@@ -357,11 +387,11 @@ class TradeDatabase:
             return 0
 
         values.append(trade_id)
-        cursor = self.connection.execute(
+        cursor = connection.execute(
             f"UPDATE trades SET {', '.join(assignments)} WHERE id = ?",
             values,
         )
-        self.connection.commit()
+        connection.commit()
 
         return cursor.rowcount
 

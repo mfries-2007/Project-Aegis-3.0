@@ -6,10 +6,12 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import time
 import threading
 from pathlib import Path
 
 from core.paths import DATA_DIR
+from storage.database.writer_queue import writer_for
 
 
 class CandleDatabase:
@@ -33,16 +35,15 @@ class CandleDatabase:
         )
 
 
+        # Reads only on this connection now; every write goes to the writer
+        # thread, so this one never waits for a write lock.
         self.connection = sqlite3.connect(
             self.DB_PATH,
             check_same_thread=False,
-            # 2026-11-12: the default 5 s wait expired mid-checkpoint and the
-            # persist thread logged "database is locked" -- 947 times in one
-            # run -- which is why fetched candles never landed and the panels
-            # painted stale bars. Waiting is correct here; the persist thread
-            # is a daemon and nobody is blocked on it.
-            timeout=30.0,
+            timeout=10.0,
         )
+        self._writer = None
+        self._last_fold = 0.0
         try:
             # WAL was previously inherited from whatever TradeDatabase happened
             # to set on the same file; state it here so the candle writer's mode
@@ -108,95 +109,98 @@ class CandleDatabase:
 
 
         self.connection.commit()
-        self._fold_wal()
-
-
 
     # ---------------------------------
     # Save Candles
     # ---------------------------------
+
+    # The collect thread used to hold the SQLite write lock for the length of a
+    # batch and let every other writer wait on it. Writes now go to the single
+    # writer thread (writer_queue), so this call waits on a queue event with a
+    # bounded timeout instead of on a lock with a 30 s one.
+    WRITE_TIMEOUT = 10.0
 
     def save_many(
         self,
         symbol,
         resolution,
         candles,
+        *,
+        timeout=None,
+        wait=True,
     ):
-        with self._write_lock:
-            return self._save_many_locked(
-                symbol,
-                resolution,
-                candles,
-            )
+
+        if not candles:
+            return 0
+
+        if self._writer is None:
+            self._writer = writer_for(self.DB_PATH)
+
+        job = lambda connection: self._save_many_locked(
+            connection,
+            symbol,
+            resolution,
+            candles,
+        )
+
+        if not wait:
+            # Background collection: enqueue and return. The writer drains in
+            # order, so the archive is at most a queue behind, and nothing on a
+            # latency path waits for a 999-row batch or a checkpoint.
+            self._writer.submit_async(job)
+            return len(candles)
+
+        return self._writer.submit(
+            job,
+            timeout=self.WRITE_TIMEOUT if timeout is None else timeout,
+        )
 
     def _save_many_locked(
         self,
+        connection,
         symbol,
         resolution,
         candles,
     ):
+        """The job the writer thread runs; `connection` is the writer's own."""
 
-
-        cursor = self.connection.cursor()
-
-
-
-        for candle in candles:
-
-
-            cursor.execute(
-
-                """
+        # executemany in chunks, not one execute() per row: a 999-row persist
+        # used to spend 250-725 ms in the writer thread (999 statements let the
+        # queue fall behind 18 series and callers timed out), and this is the
+        # same SQL with one statement per 500 rows.
+        statement = """
                 INSERT OR REPLACE INTO candles
-                (
-                    symbol,
-                    resolution,
-                    time,
-                    open,
-                    high,
-                    low,
-                    close,
-                    volume
-                )
+
+                (symbol, resolution, time, open, high, low, close, volume)
 
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """
 
-                """,
-
-                (
-
-                    symbol,
-
-                    resolution,
-
-                    int(candle["time"]),
-
-                    float(candle["open"]),
-
-                    float(candle["high"]),
-
-                    float(candle["low"]),
-
-                    float(candle["close"]),
-
-                    float(
-                        candle.get(
-                            "volume",
-                            0
-                        )
-                    ),
-
-                )
-
+        rows = [
+            (
+                symbol,
+                resolution,
+                int(candle["time"]),
+                float(candle["open"]),
+                float(candle["high"]),
+                float(candle["low"]),
+                float(candle["close"]),
+                float(candle.get("volume", 0)),
             )
+            for candle in candles
+        ]
+
+        cursor = connection.cursor()
+        for offset in range(0, len(rows), 500):
+            cursor.executemany(statement, rows[offset:offset + 500])
+
+        connection.commit()
+        self._fold_wal(connection)
+        return len(candles)
 
 
 
-        self.connection.commit()
-
-
-
-    def _fold_wal(self):
+    def _fold_wal(self, connection):
         """Fold the log back into the database after a bulk write.
 
         A write burst leaves every page it touched in the -wal file; without a
@@ -206,10 +210,19 @@ class CandleDatabase:
         """
 
         try:
+            # Once per 30 s at most: a checkpoint of an 8 MB log costs ~300 ms,
+            # and running it after every 999-row persist made each job 450 ms
+            # in the writer thread, which is how the queue fell behind and
+            # callers timed out. The automatic checkpoint (500 pages) already
+            # keeps the log small between folds.
+            now = time.monotonic()
+            if now - self._last_fold < 30.0:
+                return
             wal = str(self.DB_PATH) + "-wal"
             if not os.path.exists(wal) or os.path.getsize(wal) < 4 * 1024 * 1024:
                 return
-            self.connection.execute("PRAGMA wal_checkpoint(PASSIVE)")
+            self._last_fold = now
+            connection.execute("PRAGMA wal_checkpoint(PASSIVE)")
         except Exception:
             pass
 

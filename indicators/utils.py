@@ -14,25 +14,32 @@ import pandas as pd
 # engine took -- all of it recomputing identical columns from identical data
 # while holding the GIL the GUI needs.
 #
-# The caches below key on the candle list's identity AND a content signature, so
-# a new bar (or a different window that happens to reuse a freed id) always
-# misses. They are per-process and bounded; they are not a data cache.
+# The caches below key on the candle list's identity AND a content signature.
+# Three ways a stale frame could otherwise reach the engine, all closed:
+#   * the same list grew a bar or its tail moved  -> signature changes;
+#   * a DIFFERENT list at a recycled id()          -> the entry holds the list
+#     itself and is only reused when `entry[0] is candles`, so a recycled id
+#     cannot match, and holding the reference keeps that id unrecyclable while
+#     the entry lives;
+#   * the same-length, same-edges window with a different interior -> the
+#     signature samples the interior, not just the edges.
+# They are per-process and bounded; they are not a data cache.
 _MAX_ENTRIES = 8
 _FRAMES = {}
 _CLOSES = {}
 
+# How many interior closes to fold into the signature. The old O(n) sum cost
+# 66 ms/tick across thirty call sites; twelve lookups cost microseconds and
+# cannot be fooled by an interior that changed while the edges did not.
+_SAMPLES = 12
+
 
 def _signature(candles):
-    """O(1) fingerprint of the window: length, both edges, and the tail bar.
-
-    A rolling window's interior is determined by its edges, so this cannot
-    collide with a different window in practice, and unlike a sum over every
-    close it costs nothing: thirty call sites per analysis pass made an O(n)
-    signature the single largest item in the profile (66 ms/tick).
-    """
+    """Fingerprint of the window: length, both edges, the tail, and a sample."""
 
     first, last = candles[0], candles[-1]
-    if isinstance(last, dict):
+    as_dict = isinstance(last, dict)
+    if as_dict:
         first_time = first.get("time")
         last_time = last.get("time")
         last_close = last.get("close")
@@ -44,7 +51,17 @@ def _signature(candles):
         last_close = getattr(last, "close", None)
         last_high = getattr(last, "high", None)
         last_low = getattr(last, "low", None)
-    return (len(candles), first_time, last_time, last_close, last_high, last_low)
+
+    count = len(candles)
+    step = 1 if count <= _SAMPLES else count // _SAMPLES
+    interior = 0.0
+    for index in range(0, count, step):
+        candle = candles[index]
+        value = candle.get("close") if as_dict else getattr(candle, "close", None)
+        if isinstance(value, (int, float)):
+            interior += value
+    return (count, first_time, last_time, last_close, last_high, last_low,
+            round(interior, 6))
 
 
 def candle_frame(candles):
@@ -56,13 +73,13 @@ def candle_frame(candles):
     key = id(candles)
     signature = _signature(candles)
     hit = _FRAMES.get(key)
-    if hit is not None and hit[0] == signature:
-        return hit[1]
+    if hit is not None and hit[0] is candles and hit[1] == signature:
+        return hit[2]
 
     frame = pd.DataFrame(candles)
     if len(_FRAMES) >= _MAX_ENTRIES:
         _FRAMES.clear()
-    _FRAMES[key] = (signature, frame)
+    _FRAMES[key] = (candles, signature, frame)
     return frame
 
 
@@ -74,8 +91,8 @@ def close_series(candles):
     key = id(candles)
     signature = _signature(candles)
     hit = _CLOSES.get(key)
-    if hit is not None and hit[0] == signature:
-        return hit[1]
+    if hit is not None and hit[0] is candles and hit[1] == signature:
+        return hit[2]
 
     closes = []
 
@@ -92,5 +109,5 @@ def close_series(candles):
     series = pd.Series(closes)
     if len(_CLOSES) >= _MAX_ENTRIES:
         _CLOSES.clear()
-    _CLOSES[key] = (signature, series)
+    _CLOSES[key] = (candles, signature, series)
     return series

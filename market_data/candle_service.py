@@ -224,6 +224,7 @@ class CandleService:
             symbol,
             resolution,
             candles,
+            wait=False,
         )
 
 
