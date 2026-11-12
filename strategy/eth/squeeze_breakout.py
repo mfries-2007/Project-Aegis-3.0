@@ -29,7 +29,16 @@ class ETHSqueezeBreakout(SqueezeBreakoutStrategy):
     # 1m squeeze book the app would otherwise trade.
     RESAMPLE_MINUTES = 15
     ANCHOR_TARGET_PCT = 0.00944
-    ANCHOR_RR = 2.0
+    # 2026-11-12 payoff-shape sweep, same entries, same 0.944% target:
+    #
+    #   RR 2.0    91 tr  1.04/d  WR 44.0%   +4.083  PF 1.34  +1.713 / +2.370
+    #   RR 1.25   81 tr  0.92/d  WR 53.1%  +16.178  PF 1.29  +6.786 / +9.392
+    #   RR 1.0    66 tr  0.75/d  WR 57.6%  +10.389  PF 1.26  +9.976 / +0.413
+    #   RR 0.75   refused by strategy.geometry (rr < 1.0)
+    #
+    # 1.25 is the peak: RR 2 leaves money on the table and RR 1 trades the
+    # second half away (its halves split +9.976 / +0.413).
+    ANCHOR_RR = 1.25
 
 
     # Round-7 pre-registration (2026-09-29): TP 2.0R -> 2.5R. Squeeze

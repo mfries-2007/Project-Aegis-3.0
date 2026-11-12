@@ -23,6 +23,7 @@ AEGIS adaptations (documented deviations):
 
 from strategy.base_strategy import BaseStrategy
 from strategy.confidence_score import ConfidenceScore
+from strategy.resample import atr_of as _atr, resample_candles as _resample
 from strategy.helpers import (
     clamp,
     make_result,
@@ -51,69 +52,20 @@ def _coil_extremes(candles, period):
     return max(highs), min(lows)
 
 
-def _resample(candles, minutes):
-    """Aggregate candles into `minutes` bars (open/high/low/close/volume).
-
-    The ETH book is measured on 15m bars, and the app feeds 1m candles into
-    every strategy. Without this the live book would be a 1m squeeze book --
-    a different strategy with different economics (ETH squeeze measured PF
-    0.59 at 5m against PF 1.34 at 15m).
-    """
-    if not minutes or minutes <= 1:
-        return candles
-    bucket = []
-    for candle in candles:
-        stamp = num(candle.get("time"))
-        if stamp is None:
-            continue
-        slot = int(stamp // (minutes * 60))
-        if bucket and bucket[-1][0] == slot:
-            bucket[-1][1].append(candle)
-        else:
-            bucket.append((slot, [candle]))
-    out = []
-    for slot, group in bucket:
-        highs = [num(c.get("high")) for c in group]
-        lows = [num(c.get("low")) for c in group]
-        vols = [num(c.get("volume")) or 0.0 for c in group]
-        closes = [num(c.get("close")) for c in group]
-        if any(h is None for h in highs) or any(l is None for l in lows):
-            continue
-        closes = [c for c in closes if c is not None]
-        if not closes:
-            continue
-        out.append({
-            "time": slot * minutes * 60,
-            "open": num(group[0].get("open")),
-            "high": max(highs),
-            "low": min(lows),
-            "close": closes[-1],
-            "volume": sum(vols),
-        })
-    return out
-
-
-def _atr(candles, period=14):
-    """Simple ATR over the given bars, so a resampled book measures its own
-    volatility rather than inheriting the 1m bundle's."""
-    if len(candles) <= period:
-        return None
-    ranges = []
-    for i in range(1, len(candles)):
-        high = num(candles[i].get("high"))
-        low = num(candles[i].get("low"))
-        prev = num(candles[i - 1].get("close"))
-        if high is None or low is None or prev is None:
-            return None
-        ranges.append(max(high - low, abs(high - prev), abs(low - prev)))
-    return sum(ranges[-period:]) / period
-
-
 class SqueezeBreakoutStrategy(BaseStrategy):
 
     name = "Squeeze Breakout"
 
     MIN_SCORE = 60
+
+    # Tunables as real class attributes (2026-11-12) so a subclass, or
+    # apply_params through config, can actually override them. They were module
+    # constants that evaluate() read directly, which made every override inert:
+    # strategy/eth/squeeze_breakout.py has set COIL_ATR_MULT=3.6 and TP_R=2.5
+    # since 2026-09-29 and neither was ever applied.
+    COIL_ATR_MULT = COIL_ATR_MULT
+    STOP_ATR_MULT = STOP_ATR_MULT
+    TP_R = TP_R
 
     # Measured moulding hook (2026-11-11, ETH). None = byte-identical legacy
     # behaviour: no resampling, the analysis' own ATR, the strategy's 1R ATR
@@ -153,10 +105,18 @@ class SqueezeBreakoutStrategy(BaseStrategy):
         if coil_range <= 0:
             return make_result(self.name, reason="Degenerate coil")
 
+        # Instance reads, not module constants (fixed 2026-11-12): the base read
+        # the module-level COIL_ATR_MULT / STOP_ATR_MULT / TP_R, so a subclass
+        # overriding them -- which is exactly what strategy/eth/squeeze_breakout.py
+        # does, and what apply_params does through config -- changed nothing.
+        # Proven by measurement: a probe with COIL_ATR_MULT=4.5 returned the same
+        # 66 trades, same WR and same net to the decimal as the 4.0 default.
+        coil_atr_mult = getattr(self, "COIL_ATR_MULT", COIL_ATR_MULT)
+
         # -------------------------------------------------
         # SQUEEZE — the coil must actually be compressed
         # -------------------------------------------------
-        if coil_range > COIL_ATR_MULT * atr:
+        if coil_range > coil_atr_mult * atr:
             return make_result(
                 self.name,
                 reason=(
@@ -185,7 +145,9 @@ class SqueezeBreakoutStrategy(BaseStrategy):
         # -------------------------------------------------
         # FEE WALL — same floor as the rest of the roster
         # -------------------------------------------------
-        stop_distance = STOP_ATR_MULT * atr
+        stop_atr_mult = getattr(self, "STOP_ATR_MULT", STOP_ATR_MULT)
+        tp_r = getattr(self, "TP_R", TP_R)
+        stop_distance = stop_atr_mult * atr
         if stop_distance < MIN_STOP_FRACTION * close:
             return make_result(
                 self.name,
@@ -246,10 +208,10 @@ class SqueezeBreakoutStrategy(BaseStrategy):
 
         if side == "BUY":
             structural_sl = close - stop_distance
-            structural_tp = close + TP_R * stop_distance
+            structural_tp = close + tp_r * stop_distance
         else:
             structural_sl = close + stop_distance
-            structural_tp = close - TP_R * stop_distance
+            structural_tp = close - tp_r * stop_distance
 
         # Fee-floor geometry: target = the measured wall, stop = target / RR.
         # Refuses the symbol outright when one lot cannot carry the stop.

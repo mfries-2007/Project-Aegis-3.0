@@ -54,6 +54,12 @@ PAIRS = {
     "doge_wick": ("DOGEUSD", "strategy.doge.wick_reversion", "DOGEWickReversion"),
     "doge_regime": ("DOGEUSD", "strategy.doge.regime_reversion", "DOGERegimeReversion"),
     "doge_rsi": ("DOGEUSD", "strategy.doge.rsi_reversion", "DOGERSIReversion"),
+    # Literal per-symbol books. Reaching these through a PAIRS key (rather than
+    # gen_squeeze plus a --sets prefix on every block) keeps each cell to the
+    # one attribute being varied, so a printed label names the only difference
+    # from the book in the repo.
+    "eth_squeeze": ("ETHUSD", "strategy.eth.squeeze_breakout", "ETHSqueezeBreakout"),
+    "btc_squeeze": ("BTCUSD", "strategy.btc.squeeze_breakout", "BTCSqueezeBreakout"),
 }
 
 
@@ -304,6 +310,20 @@ def main(argv=None):
         default=None,
         help="bar cap per trade; scale it with --resolution (240 1m bars = 4h)",
     )
+    parser.add_argument(
+        "--warmup",
+        type=int,
+        default=None,
+        help=(
+            "bars of history handed to each evaluate() call. The probe defaults "
+            "to 200, which is enough for a 1m book but silently kills any "
+            "book that RESAMPLES: a 15m squeeze needs 35 fifteen-minute bars = "
+            "525 one-minute candles, so at 200 every cell measured 0 trades "
+            "(2026-11-12). The live scanner hands 1000 minutes of history "
+            "(config.analysis_timeframe.window_minutes), so a measurement "
+            "should pass at least that: --warmup 1500 for 15m resampling."
+        ),
+    )
     args = parser.parse_args(argv)
 
     symbol, cls = _load(args.strategy)
@@ -314,10 +334,13 @@ def main(argv=None):
         cls = _regime_gated(cls, args.score_min)
     if args.stretch_min is not None:
         cls = _stretch_gated(cls, args.stretch_min, args.stretch_ema)
-    if args.max_hold:
+    if args.max_hold or args.warmup:
         import tools.signal_probe as probe
 
-        probe.MAX_HOLD = args.max_hold
+        if args.max_hold:
+            probe.MAX_HOLD = args.max_hold
+        if args.warmup:
+            probe.WARMUP = args.warmup
     rows = CandleService().load(symbol=symbol, resolution=args.resolution)
     window = [r for r in rows if r["time"] >= rows[-1]["time"] - args.days * 86400]
     days = (window[-1]["time"] - window[WARMUP]["time"]) / 86400

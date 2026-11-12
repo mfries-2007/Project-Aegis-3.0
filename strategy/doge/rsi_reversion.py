@@ -51,3 +51,16 @@ class DOGERSIReversion(RSIScalpReversionStrategy):
     # sit inside the 5m noise.
     ANCHOR_TARGET_PCT = 0.00944   # 0.944% of price, the measured wall
     ANCHOR_RR = 2.0               # stop = 0.472%, the measured stop
+
+    # THE BAR, at last (2026-11-12). The module docstring has said since 11-11
+    # that this is a 5m book and that the same values give PF 0.95 on 1m -- and
+    # the app fed it 1m, so the live book was the losing one. Measured on the
+    # live 1m feed with the trade walk the app uses:
+    #
+    #   5m (this book)   457 tr  5.12/d  WR 40.0%  +65.410  PF 1.15  +32.6 / +32.8
+    #   1m (was live)    997 tr 11.09/d  WR 49.2%  -58.512  PF 0.91  -16.5 / -42.0
+    #   1m, RR 1.5      1218 tr 13.55/d  WR 42.5% -100.842  PF 0.90
+    #   1m, 0.472% target 2048 tr 22.79/d WR 52.0% -170.655 PF 0.89
+    #
+    # on a $30 book: +65.410 is 218% in 90 days, with both halves positive.
+    RESAMPLE_MINUTES = 5

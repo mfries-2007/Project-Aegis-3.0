@@ -375,7 +375,10 @@ STRATEGY_CONFIG = {
             "MACD Momentum": 78,
 
             "Donchian Breakout": 80,
-            "Squeeze Breakout": 75,
+            # 2026-11-12: 60. The rebuilt ETH book emits 64-84 (live-verified on
+            # 10 signals), so the old 75 floor silently discarded most of the
+            # trades the +16.178 measurement counted.
+            "Squeeze Breakout": 60,
             "ADX Pullback": 70,
             "Breakout": 75,
             "Range": 72,
@@ -563,7 +566,12 @@ STRATEGY_CONFIG = {
             "RSI Reversion": 60,
             "MACD Momentum": 70,
             "Donchian Breakout": 75,
-            "Squeeze Breakout": 75,
+            # 2026-11-12: 60, matching the book's own MIN_SCORE. The new
+            # DOGE squeeze book scores 64-84 (40 base + 20 regime + 12 band
+            # + 12 ADX), so a 75 floor would delete roughly half of the 64
+            # measured trades -- the same mistake the RSI entry above
+            # documents (floor 70 measured PF 1.03 against 1.17 at 60).
+            "Squeeze Breakout": 60,
             "ADX Pullback": 70,
             "Breakout": 75,
             "Range": 72,

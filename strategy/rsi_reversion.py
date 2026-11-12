@@ -24,6 +24,7 @@ in the blended decision.
 """
 
 from strategy.base_strategy import BaseStrategy
+from strategy.resample import atr_of as _atr, resample_candles as _resample
 from strategy.confidence_score import ConfidenceScore
 from strategy.helpers import (
     clamp,
@@ -133,6 +134,17 @@ class RSIScalpReversionStrategy(BaseStrategy):
     ANCHOR_TARGET_PCT = None
     ANCHOR_RR = 2.0
 
+    # THE BAR THE BOOK WAS MEASURED ON (2026-11-12). None = whatever bars the
+    # feed hands us, i.e. the historical behaviour. DOGE sets 5.
+    #
+    # This is not cosmetic. Connors reversion on DOGE measured PF 1.17 / 4.34
+    # +65.410 net on 5m bars and PF 0.91 / -58.512 on the 1m bars the app
+    # actually fed it -- the same code, the same thresholds, opposite results.
+    # A resampled book also measures its OWN ATR: the analysis bundle's atr14
+    # is a 1m ATR, a fifth of a 5m one, so inheriting it would multiply every
+    # stretch threshold by five.
+    RESAMPLE_MINUTES = None
+
     def evaluate(self, analysis):
         analysis = safe_dict(analysis)
 
@@ -151,6 +163,7 @@ class RSIScalpReversionStrategy(BaseStrategy):
             return make_result(self.name, reason="No price")
 
         candles = analysis.get("candles") or []
+        candles = _resample(candles, self.RESAMPLE_MINUTES)
         if len(candles) < 80:
             return make_result(self.name, reason="Need 80+ candles")
 
@@ -180,7 +193,10 @@ class RSIScalpReversionStrategy(BaseStrategy):
         # -------------------------------------------------
         # Stretch: price far from short-horizon fair value
         # -------------------------------------------------
-        atr = num((safe_dict(analysis.get("indicators"))).get("atr14"))
+        if self.RESAMPLE_MINUTES:
+            atr = _atr(candles)
+        else:
+            atr = num((safe_dict(analysis.get("indicators"))).get("atr14"))
         if atr is None or atr <= 0:
             return make_result(self.name, reason="Missing ATR")
         anchor = _ema(closes, EMA_ANCHOR_PERIOD)

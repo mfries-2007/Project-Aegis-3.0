@@ -75,6 +75,7 @@ from strategy.xrp_scalp.xrp_trend_scalper import XRPTrendScalper
 from strategy.xrp_scalp.momentum_breakout_scalper import MomentumBreakoutScalper
 from strategy.xrp_micro.micro_reversion import XRPMicroReversion
 from strategy.doge.rsi_reversion import DOGERSIReversion
+from strategy.doge.squeeze_breakout import DOGESqueezeBreakout
 
 
 # The ENGINE classes this symbol trades, in roster order. Each symbol's
@@ -184,6 +185,11 @@ SYMBOL_STRATEGY_CLASSES = {
         # Registered so the engine can trade it; whether that is correct is
         # the pre-registered gate's call, not this comment's.
         DOGERSIReversion,
+        # 2026-11-12 DOGE squeeze book: 15m bars, 0.944% target, RR 1.25.
+        # 64 trades, 0.73/day, WR 54.7%, +17.015 on a $30 book, PF 1.39,
+        # both halves positive. Measured on the same bars and geometry as
+        # ETH's (PF 1.29) with XRP (0.84) and PAXG (0.93) failing next to it.
+        DOGESqueezeBreakout,
         # 2026-11-03 XRP Trend Scalper: momentum continuation on DOGE
         # (100-coin lots, hyperactive scalping candidate).
         XRPTrendScalper,

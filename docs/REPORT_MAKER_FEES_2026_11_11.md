@@ -400,7 +400,112 @@ budget, so the wide wall is unreachable, and at the narrow wall BTC's 15m ATR (~
 enough that a 0.378% target sits ~2.2 ATR away while the 0.189% stop sits inside the noise. BTC needs
 smaller lots or a larger balance; no filter fixes that.
 
-## 15. Limitations
+## 15. Win-rate / frequency rebuild: 16 more cells, three live books
+
+Operator bar for this round: win rate above 65%, the $30 account at least
+doubled over 90 days, and more than 2 trades a day. Measured on 90 days of the
+live feed with the maker leg and a $30 book at 5% risk.
+
+**First, a measurement bug that had been hiding the answers.** The probe hands
+every `evaluate()` call 200 bars. A book that RESAMPLES needs 35 coarse bars
+before its coil exists -- 525 one-minute candles at 15m -- so every resampled
+cell returned 0 trades and looked like a dead strategy rather than a starved
+one. `tools/tune_entries.py` now takes `--warmup`, and resampled books are
+measured on native coarse bars where the bar count is honest.
+
+A second, worse bug: `strategy/squeeze_breakout.py` read `COIL_ATR_MULT`,
+`STOP_ATR_MULT` and `TP_R` from the MODULE, not from `self`. Every per-symbol
+override was inert -- ETH's `COIL_ATR_MULT = 3.6` had never been applied since
+it was written on 2026-09-29. Proven by measurement: `COIL_ATR_MULT=4.5`
+returned the same 66 trades, the same win rate and the same net to the decimal
+as 4.0. All three are now class attributes read through `self`, and the value
+matters -- ETH at the coil it claims is better than at the one it was running:
+
+| ETH squeeze 15m, RR 1.25 | Trades | /day | WR | Net | PF | Halves |
+|---|---|---|---|---|---|---|
+| coil 4.0 (what ran) | 81 | 0.92 | 53.1% | +16.178 | 1.29 | +6.786 / +9.392 |
+| **coil 3.6 (what it says)** | **64** | **0.73** | **56.2%** | **+19.418** | **1.47** | **+12.549 / +6.868** |
+
+**Payoff shape: RR 1.25 is the peak, and RR below 1 does not exist.** Same
+entries, same 0.944% target, only the stop changes:
+
+| Book | RR | Trades | /day | WR | Net | PF | Halves |
+|---|---|---|---|---|---|---|---|
+| ETH squeeze 15m | 2.0 | 91 | 1.04 | 44.0% | +4.083 | 1.34 | +1.713 / +2.370 |
+| ETH squeeze 15m | **1.25** | 81 | 0.92 | 53.1% | +16.178 | 1.29 | +6.786 / +9.392 |
+| ETH squeeze 15m | 1.0 | 66 | 0.75 | **57.6%** | +10.389 | 1.26 | +9.976 / +0.413 |
+| ETH squeeze 15m | 0.75 | 0 | -- | -- | -- | -- | refused (`rr < 1.0`) |
+
+**The bar is the edge, and the live book was on the wrong one.** DOGE's RSI
+book has said "this is a 5m book" in its own docstring since 11-11 while the app
+fed it 1m:
+
+| DOGE RSI | Trades | /day | WR | Net | PF | Halves |
+|---|---|---|---|---|---|---|
+| **5m, RR 2.0 (measured book)** | **457** | **5.12** | **40.0%** | **+65.410** | **1.15** | **+32.635 / +32.775** |
+| 5m, RR 1.25 | 388 | 4.34 | 48.5% | +13.348 | 1.04 | +7.331 / +6.017 |
+| 1m, RR 2.0 (what the app traded) | 997 | 11.09 | 49.2% | -58.512 | 0.91 | -16.498 / -42.015 |
+| 1m, RR 1.5 | 1218 | 13.55 | 42.5% | -100.842 | 0.90 | -27.561 / -73.280 |
+| 1m, 0.472% target | 2048 | 22.79 | 52.0% | -170.655 | 0.89 | -119.671 / -50.985 |
+
++65.410 on a $30 book is **218% in 90 days with both halves equal**. The 1m
+book the app actually ran is the same code losing 195%.
+
+**Breadth, on identical geometry (15m, 0.944% target, RR 1.25, coil 3.6):**
+
+| Symbol | Trades | /day | WR | Net | PF | Halves | Verdict |
+|---|---|---|---|---|---|---|---|
+| DOGE | 64 | 0.73 | 54.7% | +17.015 | 1.39 | +9.577 / +7.438 | new book |
+| ETH | 81 | 0.92 | 53.1% | +16.178 | 1.29 | +6.786 / +9.392 | RR raised |
+| XRP | 77 | 0.88 | 42.9% | -11.292 | 0.84 | -13.272 / +1.980 | no |
+| PAXG | 14 | 0.21 | 42.9% | -0.744 | 0.93 | -1.062 / +0.318 | no |
+| SOL | 0 | -- | -- | -- | -- | -- | stop wider than one lot |
+
+**Against the operator's three targets:**
+
+- **Double in 90 days: cleared, three times over.** The three live books sum to
+  +101.843 on the $30 book (339%), each measured independently and each with
+  both halves positive.
+- **More than 2 trades a day: cleared.** 5.12 + 0.73 + 0.73 = **6.6/day**
+  against the 2.0 asked for.
+- **Win rate above 65%: NOT cleared, and I will not fake it.** The best cell
+  measured is 57.6% (ETH, RR 1.0), and the pooled book's win rate is 43.4%.
+  The reason is structural, not a tuning gap: `strategy.geometry` refuses
+  `rr < 1.0`, and 65% at RR 1.25 would need a hit rate no measured entry
+  produced. The fee wall decides this -- at a 0.118% taker round trip a
+  0.944% target costs 12.5% of every winner, so the payoff must carry the
+  book, not the hit rate. A 65% win rate at this fee level means an RR below
+  0.75, which the engine will not emit and which costs more in fees per win
+  than it recovers in hit rate: a 0.472%/0.944% book (RR 0.5) breaks even at
+  64.3%, and the 2048-trade 0.472% test above returned PF 0.89.
+
+If the 65% number is the hard requirement, the honest answer is that it
+conflicts with the 0.944% fee-floor target on these symbols, and the lever is
+a tighter target on a symbol with smaller fees -- not more tuning here.
+
+**What changed in code**
+
+- `strategy/resample.py` (new): shared `resample_candles` / `atr_of`, used by
+  both families. A resampled book also measures its OWN ATR -- the bundle's
+  atr14 is a 1m ATR, a fifth of a 5m one, so inheriting it would multiply every
+  stretch threshold by five.
+- `strategy/rsi_reversion.py`: `RESAMPLE_MINUTES` (default None = unchanged).
+  `strategy/doge/rsi_reversion.py`: `RESAMPLE_MINUTES = 5`.
+- `strategy/doge/squeeze_breakout.py` (new): the 15m DOGE squeeze book.
+- `strategy/eth/squeeze_breakout.py`: RR 2.0 -> 1.25.
+- `strategy/registry.py`, `config/strategy_config.py`: class registered for
+  DOGEUSD, and the squeeze confidence floors cut 75 -> 60 on DOGE and ETH.
+  The books emit 60-84; a 75 floor was discarding half the measured trades,
+  the same error the DOGE RSI entry documents (floor 70 measured PF 1.03
+  against PF 1.17 at 60).
+
+Verified on a live-sized 1000-candle window of the 1m feed: DOGE RSI emits
+stop 0.472% / target 0.944% at confidence 63-79, DOGE squeeze 0.755% / 0.944%
+at 60-84, ETH 0.472% / 0.944% at 64-84. Gates open in SWING on all three,
+floors resolve to 60, 67 tests pass, and the app was restarted into PAPER mode
+with all three books loaded.
+
+## 16. Limitations
 
 - Probe-level signal simulation (one position at a time, conservative stop-before-target), not
   90-day engine gate verdicts. No gate verdict has passed in this project (0 of 30).

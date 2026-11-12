@@ -126,13 +126,19 @@ def test_per_symbol_classes_pass_the_roster_gate():
 
 def test_confidence_floor_translates_to_shared_name():
     # ETH Donchian floor is 80 in config — but Donchian is disabled on
-    # ETH, so use the enabled pair: ETH Squeeze floor 75 is keyed by the
-    # shared name and must apply to the ETH class instance. Verified via
+    # ETH, so use the enabled pair: ETH Squeeze is keyed by the shared name
+    # and must apply to the ETH class instance. Verified via
     # get_min_confidence through the gate translation path.
+    #
+    # The value moved 75 -> 60 on 2026-11-12 with the ETH rebuild (the book
+    # emits 64-84, so a 75 floor discarded most of its measured trades). The
+    # assertion is what matters and it is unchanged in strength: 60 is still
+    # distinct from the hardcoded 70 fallback, so it can only pass if the
+    # per-symbol, shared-name lookup actually resolved.
     from config.strategy_config import get_min_confidence
     from strategy.registry import base_strategy_name
     assert base_strategy_name("ETH Squeeze Breakout") == "Squeeze Breakout"
-    assert get_min_confidence("ETHUSD", "Squeeze Breakout") == 75
+    assert get_min_confidence("ETHUSD", "Squeeze Breakout") == 60
 
 
 def test_per_symbol_files_do_not_leak_across_symbols():
