@@ -800,6 +800,29 @@ Note what this does NOT fix: the book still cannot trade at all while the tape i
 trending (it was TRENDING_BULL at the start of this session and TRENDING_BEAR by
 the end), because that is the gate doing its job, not a bug.
 
+**Should the gate be widened? Measured, and the answer is no.** Same 89.3 days,
+same maker fees, $30, engine labels throughout -- the only change is which labels
+the book may act on:
+
+| DOGE RSI 5m, 89.3d | Trades | /day | WR | Net (maker) | PF | Net (taker) | Net/trade (maker) |
+|---|---|---|---|---|---|---|---|
+| A. live gate (RANGING/RANGE/VOLATILE) | 121 | 1.35 | 41.3% | **+24.963** | **1.22** | -1.896 | **+0.206** |
+| C. live + TRENDING_BEAR | 280 | 3.14 | 40.0% | +38.615 | 1.14 | -23.525 | +0.138 |
+| B. gate removed (all labels) | 458 | 5.13 | 39.7% | +60.940 | 1.14 | -40.701 | +0.133 |
+
+Widening the gate does add net (+13.652 from A to C, +36.0 to B) but every added
+trade is worth LESS than the trades the gate already admits (0.206 -> 0.138 ->
+0.133 per trade), PF falls 1.22 -> 1.14, and the whole thing flips sign at taker
+fees (-23.525 / -40.701) because taker fees reach 129-132% of gross. Per entry
+regime, gate-off: TRENDING_BEAR +33.081 over 187 trades, RANGING +20.440 over
+102, TRENDING_BULL +7.419 over 169 -- the bull trades pay +0.044 each, which is
+noise on a $30 book.
+
+Verdict: the reversion book stays a RANGING-tape book. Trending tapes want a
+trend mechanism, not a widened reversion gate, and the current live book is
+already only profitable while every fill is a maker fill. Nothing here is
+enabled.
+
 ### 17.5 ETH squeeze alone: does it clear its own fee bill? (2026-11-12)
 
 `tools/portfolio_replay.py --only eth_squeeze` on its own equity curve, 84.3
