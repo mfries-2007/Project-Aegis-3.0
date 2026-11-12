@@ -90,11 +90,10 @@ class CandleService:
         end: int,
     ):
 
-        print(
-            "CANDLE REQUEST:",
-            symbol,
-            resolution,
-        )
+        # No print here (2026-11-12). This fired on EVERY call, including
+        # the GUI timers, so a redirected stdout turned a repaint into a
+        # synchronous write on the UI thread. It cost no information: the
+        # scanner already logs which pair it analysed.
 
 
         candles = self.market.candles(
