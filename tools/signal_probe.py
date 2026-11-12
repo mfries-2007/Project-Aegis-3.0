@@ -160,6 +160,46 @@ def _indicator_series(rows):
     return out
 
 
+# WHICH REGIME THE PROBE HANDS EACH BAR (2026-11-12)
+# -------------------------------------------------
+# "RANGING" is the historical default and it is a LIE on every bar: the
+# engine's own classifier (market_intelligence.regime) returns TRENDING_BULL
+# most of the time on a 1m crypto tape, and the reversion books refuse
+# anything outside RANGING/RANGE/VOLATILE while the squeeze books score
+# alignment by it. A book measured under this stamp was measured in a market
+# that does not exist, which is how DOGE RSI's 5.12 trades/day was published
+# and then never fired live. Set REGIME_MODE = "live" to compute the label
+# from the same indicator bundle the app feeds its own engine.
+REGIME_MODE = "RANGING"
+
+
+def _live_regime(indicators, price=None):
+    """The engine's regime label for one bar, from the probe's bundle."""
+    from market_intelligence.regime import regime as classify
+    from market_intelligence.strength import strength as classify_strength
+    from market_intelligence.trend import trend as classify_trend
+    from market_intelligence.volatility import volatility as classify_volatility
+
+    ind = dict(indicators or {})
+    # volatility() needs close; the bundle carries atr14 but not the price.
+    if ind.get("close") is None and price is not None:
+        ind["close"] = price
+    try:
+        return classify(
+            classify_trend(ind),
+            classify_strength(ind),
+            classify_volatility(ind),
+        )
+    except (KeyError, TypeError, ValueError):
+        return "UNKNOWN"
+
+
+def _regime_at(indicators, price=None):
+    if REGIME_MODE == "RANGING":
+        return "RANGING"
+    return _live_regime(indicators, price)
+
+
 def _run_one(symbol, strategy, rows, *, balance, leverage, risk_pct, fee_rate, lot):
     """Walk bars, take one position at a time, settle at SL/TP/max-hold."""
 
@@ -180,7 +220,7 @@ def _run_one(symbol, strategy, rows, *, balance, leverage, risk_pct, fee_rate, l
             "symbol": symbol,
             "candles": rows[i - WARMUP:i + 1],
             "indicators": indicators[i],
-            "regime": "RANGING",
+            "regime": _regime_at(indicators[i], candle["close"]),
         }
         result = strategy.evaluate(analysis)
 

@@ -58,10 +58,10 @@ def _load_class(module_name, class_name):
     return getattr(importlib.import_module(module_name), class_name)
 
 
-def build_trades(book, days, warmup):
+def build_trades(book, days, warmup, live_regime=False):
     """Walk one book's bars and return unsized trades (entry/exit levels)."""
     from market_data.candle_service import CandleService
-    from tools.signal_probe import _indicator_series
+    from tools.signal_probe import _indicator_series, _regime_at
 
     key, symbol, module_name, class_name, resolution, max_hold = book
     rows = CandleService().load(symbol=symbol, resolution=resolution)
@@ -80,7 +80,12 @@ def build_trades(book, days, warmup):
             "symbol": symbol,
             "candles": rows[i - warmup:i + 1],
             "indicators": indicators[i],
-            "regime": "RANGING",
+            # live_regime=False keeps the historical RANGING stamp (the
+            # published numbers); True uses the engine's classifier so the
+            # replay sees the regime the app's scanner actually sees.
+            "regime": (
+                _regime_at(indicators[i], candle["close"]) if live_regime else "RANGING"
+            ),
         }
         result = strategy.evaluate(analysis)
         i += 1
@@ -199,6 +204,11 @@ def main(argv=None):
     ap.add_argument("--legs", choices=("maker", "taker"), default="maker")
     ap.add_argument("--fill-prob", type=float, default=1.0)
     ap.add_argument("--miss-mode", choices=("skip", "cross"), default="skip")
+    ap.add_argument("--only", default="",
+                    help="comma-separated book keys to replay (default: all)")
+    ap.add_argument("--live-regime", action="store_true",
+                    help="label bars with the engine's regime classifier instead "
+                         "of stamping RANGING on every bar")
     ap.add_argument("--seeds", type=int, default=1,
                     help="draws for a fill-probability run (mean reported)")
     args = ap.parse_args(argv)
@@ -209,10 +219,17 @@ def main(argv=None):
     def lot_of(symbol):
         return float(lot_size(symbol))
 
+    wanted = {k.strip() for k in args.only.split(",") if k.strip()}
+    unknown = wanted - {b[0] for b in BOOKS}
+    if unknown:
+        raise SystemExit(f"unknown book(s): {', '.join(sorted(unknown))}")
+
     all_trades = []
     per_book = {}
     for book in BOOKS:
-        trades = build_trades(book, args.days, args.warmup)
+        if wanted and book[0] not in wanted:
+            continue
+        trades = build_trades(book, args.days, args.warmup, args.live_regime)
         per_book[book[0]] = trades
         all_trades.extend(trades)
         print(f"[build] {book[0]:13} {len(trades):4} trades", flush=True)

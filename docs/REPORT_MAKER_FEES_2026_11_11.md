@@ -3,6 +3,26 @@
 Date: 2026-11-11 · Harness: `tools.tune_entries` (probe, signal-level) · 90 days · $5 · 100x · 5m bars
 Geometry: anchored (`strategy.geometry`) — target = fee wall, stop = target / 2 (RR 2.0)
 
+> ## CORRECTION (read this before any headline number) — 2026-11-12
+>
+> The per-book nets that lead this report — **+65.410 (DOGE RSI 5m), +36.850 (ETH squeeze
+> 15m), +17.015 (DOGE squeeze 15m)** — are **in-sample, single-book, and each is measured
+> against its own fresh $30**. They are not the account's expected return, and three of them
+> must never be added together. Specifically:
+>
+> - **They ignore the drawdown.** Run on one shared equity curve, the same three books hit a
+>   **65.5% maximum drawdown** and return **+330.11 on $30 (PF 1.11)** — see **17.1**.
+> - **They assume every resting order fills.** At a 0.6 maker fill rate the book is worth
+>   **+148.55 mean** (p10 **+34.83**) — fee and fill sensitivity is **17.1**.
+> - **They do not survive taker fees.** With both legs crossed, the same portfolio is
+>   **−26.02, equity $3.98, PF 0.89, 88.4% drawdown** — the entire result is a maker-fee
+>   bet, see **17.1**.
+> - **+65.410 was measured with `regime="RANGING"` stamped on every bar**, a market state
+>   the live engine rarely produces. Its honest live-gated trade rate is in **17.4**.
+>
+> The account-level numbers are **17.1–17.3**. Anything before section 17 is a signal
+> measurement, not a portfolio return.
+
 ## 1. The question
 
 Every book measured so far sat at 30-38% win rate against a break-even of roughly 35%, and the
@@ -451,6 +471,10 @@ fed it 1m:
 +65.410 on a $30 book is **218% in 90 days with both halves equal**. The 1m
 book the app actually ran is the same code losing 195%.
 
+**CORRECTED in 17.4:** this cell was measured with `regime="RANGING"` stamped on
+every bar. With the engine's own regime label the same book does **1.35 trades/day,
+not 5.12**, and nets **+27.529** at $30. Treat 5.12/day as retired.
+
 **Breadth, on identical geometry (15m, 0.944% target, RR 1.25, coil 3.6):**
 
 | Symbol | Trades | /day | WR | Net | PF | Halves | Verdict |
@@ -467,7 +491,9 @@ book the app actually ran is the same code losing 195%.
   +101.843 on the $30 book (339%), each measured independently and each with
   both halves positive.
 - **More than 2 trades a day: cleared.** 5.12 + 0.73 + 0.73 = **6.6/day**
-  against the 2.0 asked for.
+  against the 2.0 asked for. **CORRECTED in 17.4:** DOGE's 5.12 was measured with
+  a stamped regime; live-gated it is 1.35/day, so the honest total is
+  1.35 + 0.73 + 0.73 = **2.8/day** -- still over the bar, but not by 3x.
 - **Win rate above 65%: NOT cleared, and I will not fake it.** The best cell
   measured is 57.6% (ETH, RR 1.0), and the pooled book's win rate is 43.4%.
   The reason is structural, not a tuning gap: `strategy.geometry` refuses
@@ -706,6 +732,7 @@ diagnosis on the running paper process, using the scanner's own analysis path:
   on every single bar (`tools/signal_probe._run_one`). Live, that gate is real,
   so the book's true live rate is lower than measured by however often the tape
   is not ranging -- currently it is zero, because the tape is trending.
+  **Measured in 17.4: 1.35/day, not 5.12/day.**
 - The squeeze books do trade in TRENDING regimes, so they are not blocked by
   this; they simply fire ~1.5/day and ~0.7/day, and no post-restart tick has
   yet coincided with a signal.
@@ -717,6 +744,77 @@ trade.** Claiming otherwise would be inventing a fill. The proof that has to
 happen is a scanner tick where one of the three books is valid and admitted;
 until then the forward cells are the evidence channel.
 
+
+### 17.4 The DOGE RSI book under the LIVE regime gate (2026-11-12)
+
+Sections 11-16 measured DOGE RSI with `tools.signal_probe._run_one` hard-coding
+`"regime": "RANGING"` into every bar's analysis. The live scanner does not do
+that: `app/services/analysis_service.py` labels each bar with the engine's own
+classifier (`market_intelligence.regime`, fed by `trend`/`strength`/`volatility`),
+and `strategy/rsi_reversion.evaluate` refuses anything outside
+RANGING / RANGE / VOLATILE. The published 5.12 trades/day therefore described a
+market that does not exist.
+
+`tools/signal_probe.py` now has `REGIME_MODE` ("RANGING" for the historical
+stamp, "live" for the engine label), `tools/tune_entries.py --live-regime` and
+`tools/portfolio_replay.py --live-regime`. Same book, same 90-day window, same
+maker fees, $30, 5% risk, 100x -- only the regime label changes:
+
+| DOGE RSI, 5m native bars, 89.5d | Trades | /day | WR | Net | PF | Halves |
+|---|---|---|---|---|---|---|
+| stamped RANGING (the published cell) | 458 | 5.13 | 40.2% | +67.975 | 1.15 | +35.479 / +32.496 |
+| **LIVE regime gate** | **121** | **1.35** | 42.1% | **+27.529** | **1.24** | +13.328 / +14.201 |
+
+**The rate collapses by 74%, and that is the honest number.** 5.12/day is
+retired; the live-gated book is a ~1.35/day book. Two things survive: the book
+is still profitable (PF 1.24, both halves positive) and the win rate does not
+collapse -- the gate removes trades, it does not remove the edge.
+
+Why the gate costs so much is measurable rather than mysterious. Engine labels
+on 25,921 DOGE 5m bars (90 days):
+
+| Regime | Bars | Share |
+|---|---|---|
+| RANGING | 11,045 | 42.6% |
+| TRENDING_BEAR | 7,628 | 29.4% |
+| TRENDING_BULL | 7,248 | 28.0% |
+
+So 57.4% of the tape is invisible to the book by construction, and the losses it
+avoids are the trend-continuation trades it was never allowed to take.
+
+Note what this does NOT fix: the book still cannot trade at all while the tape is
+TRENDING_BULL (the live status at the time of writing), because that is the gate
+doing its job, not a bug.
+
+### 17.5 ETH squeeze alone: does it clear its own fee bill? (2026-11-12)
+
+`tools/portfolio_replay.py --only eth_squeeze` on its own equity curve, 84.3
+days, $30, 5% risk, one position at a time. The question was whether section 17's
++330.11 depends on the two DOGE books or whether ETH carries its own weight.
+
+| ETH squeeze 15m alone | Trades | WR | Net | PF | Fees / gross | Max DD |
+|---|---|---|---|---|---|---|
+| maker, every rest fills (the published claim) | 132 | 50.8% | **+48.530** | 1.29 | 32% | 37.9% |
+| maker, 0.6 fill, missed entry = no trade | 73 | 50.7% | **+21.081** | 1.26 | 34% | 24.1% |
+| maker, 0.6 fill, missed entry CROSSED at taker | 132 | 50.8% | **+40.279** | 1.25 | 42% | 40.7% |
+| **taker both legs, every entry fills** | 132 | 50.8% | **+8.418** | **1.07** | **82%** | **51.0%** |
+
+Answers:
+
+- **It clears its fee bill, but barely.** At taker fees on both legs it is still
+  positive (+8.418, PF 1.07) -- the only book in the roster that survives that
+  test -- but fees eat 82% of gross and the drawdown is 51%. On a $30 account
+  that is a grind, not an edge worth 5% risk per trade.
+- **The result does not depend on DOGE.** ETH alone compounds +48.530 and its
+  first/second half split (+9.253 / +27.597 at fixed $5 sizing) is positive on
+  both sides. Removing DOGE does not turn it negative; it lowers the total.
+- **Maker fill probability is the whole story.** At 0.6 fills the book keeps
+  +21.081 (43% of the claim) and the answer to "does it still pay" is yes, at
+  roughly one fifth of the risk-adjusted return the headline implies.
+- **The regime stamp does not matter for this book.** Replayed with the live
+  regime label the numbers are identical to the decimal: the squeeze book scores
+  regime alignment as a confidence bonus, it is not gated by it. The 17.4
+  correction therefore applies to DOGE RSI, not to either squeeze book.
 
 - Probe-level signal simulation (one position at a time, conservative stop-before-target), not
   90-day engine gate verdicts. No gate verdict has passed in this project (0 of 30).

@@ -143,6 +143,14 @@ class RSIScalpReversionStrategy(BaseStrategy):
     # A resampled book also measures its OWN ATR: the analysis bundle's atr14
     # is a 1m ATR, a fifth of a 5m one, so inheriting it would multiply every
     # stretch threshold by five.
+    #
+    # CORRECTION (2026-11-12): those 5m numbers were measured with
+    # regime="RANGING" stamped on every bar (`tools/signal_probe._run_one`),
+    # which this book then accepts. Under the engine's REAL regime label the
+    # same DOGE 5m book does 1.35 trades/day (not 5.12) and nets +27.529 (not
+    # +65.410) at $30 with maker fees -- profitable, 74% less frequent. Use
+    # `tools/tune_entries.py --live-regime` for any figure you intend to
+    # compare with the live scanner. See report section 17.4.
     RESAMPLE_MINUTES = None
 
     def evaluate(self, analysis):

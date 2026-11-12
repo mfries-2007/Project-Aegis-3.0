@@ -221,7 +221,16 @@ def _parse_sets(raw):
         spec = []
         for pair in block.split(","):
             name, _, value = pair.partition("=")
-            spec.append((name.strip(), float(value)))
+            value = value.strip()
+            # --sets is typed by float(); a switch like RESAMPLE_MINUTES is
+            # turned OFF with None and a flag with True/False, so accept those
+            # literal words instead of dying inside float().
+            if value.lower() in ("none", "null"):
+                spec.append((name.strip(), None))
+            elif value.lower() in ("true", "false"):
+                spec.append((name.strip(), value.lower() == "true"))
+            else:
+                spec.append((name.strip(), float(value)))
         configs.append(spec)
     return configs
 
@@ -271,6 +280,16 @@ def main(argv=None):
         help=(
             "refuse entries closer than this many ATRs to the EMA20 anchor; "
             "the gate that turned the DOGE RSI book from PF 0.96 into PF 1.17"
+        ),
+    )
+    parser.add_argument(
+        "--live-regime",
+        action="store_true",
+        help=(
+            "label each bar with the engine's own regime classifier "
+            "(TRENDING_BULL/RANGING/...) instead of stamping RANGING on every "
+            "bar. Use this to measure what the LIVE gate would actually allow; "
+            "the default stamp measures a market that does not exist."
         ),
     )
     parser.add_argument(
@@ -335,8 +354,11 @@ def main(argv=None):
         cls = _regime_gated(cls, args.score_min)
     if args.stretch_min is not None:
         cls = _stretch_gated(cls, args.stretch_min, args.stretch_ema)
-    if args.max_hold or args.warmup:
+    if args.live_regime or args.max_hold or args.warmup:
         import tools.signal_probe as probe
+
+        if args.live_regime:
+            probe.REGIME_MODE = "live"
 
         if args.max_hold:
             probe.MAX_HOLD = args.max_hold

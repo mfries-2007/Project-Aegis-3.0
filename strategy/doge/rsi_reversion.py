@@ -63,4 +63,16 @@ class DOGERSIReversion(RSIScalpReversionStrategy):
     #   1m, 0.472% target 2048 tr 22.79/d WR 52.0% -170.655 PF 0.89
     #
     # on a $30 book: +65.410 is 218% in 90 days, with both halves positive.
+    #
+    # BOTH of those 5m numbers are now known to be optimistic, and the trade
+    # RATE is simply wrong (measured 2026-11-12): the probe that produced them
+    # stamped regime="RANGING" on every bar, which this class then waves through
+    # -- so it counted trades on trending bars the live gate refuses. Re-run
+    # with the engine's own regime label and the same 5m book measures
+    #
+    #   121 tr  1.35/d  WR 42.1%  +27.529  PF 1.24  +13.3 / +14.2   ($30, maker)
+    #
+    # i.e. 26% of the published trade count and PF 1.24 rather than 1.15. Still
+    # positive, still both halves positive, no longer a 5-trades-a-day book.
+    # See docs/REPORT_MAKER_FEES_2026_11_11.md section 17.4.
     RESAMPLE_MINUTES = 5
