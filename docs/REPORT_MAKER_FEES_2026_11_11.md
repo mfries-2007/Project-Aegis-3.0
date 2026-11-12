@@ -578,6 +578,55 @@ and on a live-sized 1,000-candle window it emits stop 0.629% / target 0.944%
 at confidence 64-84, 13 signals in the last 3,000 bars against 10 before.
 67 tests pass.
 
+### 16.1 Correction (operator review, 2026-11-12)
+
+Two claims in section 16 were too strong and are corrected here rather than
+quietly edited.
+
+**1. "A peak in both directions" / "every neighbour positive" was wrong.**
+The ridge is bumpy: at RR 1.5 the immediate tight-side neighbour **collapses**
+to +12.720 (coil 4.5) against +36.850 at 5.5 -- a 66% drop between adjacent
+settings. Only the loose side holds (+30.051 at coil 7.0). So 5.5 is a ridge
+WITH A DIP beside it, and part of its margin is that dip, not a broad peak.
+The code comments in `strategy/eth/squeeze_breakout.py` now say this
+explicitly so a future round cannot read the old wording as robustness.
+
+**2. +36.850 is IN-SAMPLE, and section 16 did not say so.** The book was
+chosen from eleven cells measured on the same 90 days, which is a search
+surface, not evidence. Section 16 presented the winning cell next to the
+losing ones without stating that the selection itself was the pollution.
+
+**What was done about it:** a forward cell now exists for this exact book --
+`eth_squeeze` in `tools/forward_accrual.py`, boundary **2026-11-12T09:57Z**
+(one minute after the newest closed candle), frozen config E1 = conf 60, rest
+entry p=1.0, maker legs both ways, $30. It replays only candles that closed
+after the boundary, so no design-slice candle can enter it, and the cell
+stops short of a verdict until 30 closed outcomes. That window, not this
+report, is where the book is judged. No parameter may be touched while it
+accrues.
+
+### 16.2 Does ETH's coil lesson transfer to DOGE? No (measured)
+
+The obvious next move after ETH's rebuild was to loosen DOGE's coil the same
+way. Measured on the same 90 days and bars:
+
+| DOGE squeeze 15m | Trades | /day | WR | Net | PF | Halves |
+|---|---|---|---|---|---|---|
+| **coil 3.6, RR 1.25 (current)** | **64** | **0.73** | **54.7%** | **+17.015** | **1.39** | **+9.577 / +7.438** |
+| coil 4.5, RR 1.25 | 111 | 1.26 | 49.5% | +7.852 | 1.09 | +13.474 / -5.622 |
+| coil 5.5, RR 1.25 | 146 | 1.66 | 48.0% | +2.976 | 1.02 | +2.107 / +0.868 |
+| coil 3.6, RR 1.5 | 66 | 0.75 | 47.0% | +10.132 | 1.19 | +10.117 / +0.014 |
+| coil 4.5, RR 1.5 | 116 | 1.32 | 43.1% | -0.621 | 0.99 | +11.148 / -11.769 |
+| coil 5.5, RR 1.5 | 153 | 1.74 | 41.8% | -7.504 | 0.95 | +4.884 / -12.388 |
+| coil 7.0, RR 1.5 | 184 | 2.09 | 40.2% | -19.775 | 0.89 | +1.600 / -21.375 |
+
+**DOGE is already at its best setting and is left untouched.** Every step away
+from coil 3.6 is worse, monotonically, on both payoffs, and the damage is
+always in the second half -- the extra trades arrive after the edge has been
+spent. Coil depth is a per-symbol property: ETH wanted 5.5, DOGE wants 3.6,
+and porting one to the other would have destroyed 55% of DOGE's net with a
+"+17% frequency" label on it.
+
 ## 17. Limitations
 
 - Probe-level signal simulation (one position at a time, conservative stop-before-target), not

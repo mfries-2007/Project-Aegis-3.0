@@ -153,6 +153,43 @@ CELLS = {
         },
         "unset": ["AEGIS_DAILY_LOSS_CAP", "AEGIS_MAX_OPEN_POSITIONS"],
     },
+    # 2026-11-12: the rebuilt ETH squeeze book (strategy/eth/squeeze_breakout.py,
+    # coil 5.5 / RR 1.5 / 0.944% target, 15m bars resampled from the 1m feed).
+    #
+    # WHY THIS CELL EXISTS: the book was chosen from ELEVEN cells measured on
+    # the SAME 90 days, and its winner (+36.850) sits next to a +12.720 dip at
+    # coil 4.5. That is a search surface, not evidence: the selection is
+    # in-sample by construction, and the ridge's bumpiness means a good number
+    # can survive on one window and not the next. This cell is the out-of-sample
+    # channel, registered before any candle after the boundary has closed, so
+    # the design window cannot leak into it.
+    #
+    # NO TUNING follows this: the parameters frozen below are the measured ones.
+    # Editing them invalidates the window.
+    "eth_squeeze": {
+        "symbol": "ETHUSD",
+        "balance": 30.0,
+        "boundary_utc": "2026-11-12T09:57:00+00:00",
+        "registration": (
+            "2026-11-12 ETH squeeze rebuild (docs/REPORT_MAKER_FEES_2026_11_11.md "
+            "section 16; strategy/eth/squeeze_breakout.py), registered before any "
+            "candle after the boundary closed. The design slice is the 90 days "
+            "ending at the boundary, which this window excludes."
+        ),
+        "frozen": "E1 (2026-11-12: conf60, maker legs both ways, rest entry p=1.0, $30)",
+        "set": {
+            # 60: the book emits 64-84 on live data, so a 75 floor would trade a
+            # different (smaller) book than the one measured.
+            "AEGIS_MIN_ENTRY_CONFIDENCE": "60",
+            "AEGIS_MAX_RISK_PER_TRADE": "",
+            "AEGIS_BACKTEST_ENTRY_LEG": "rest",
+            "AEGIS_MAKER_FILL_PROBABILITY": "1.0",
+            "AEGIS_TP_EXIT_LEG": "maker",
+            "AEGIS_SL_EXIT_LEG": "maker",
+            "AEGIS_SESSION_ALLOWLIST": "",
+        },
+        "unset": ["AEGIS_DAILY_LOSS_CAP", "AEGIS_MAX_OPEN_POSITIONS"],
+    },
 }
 
 

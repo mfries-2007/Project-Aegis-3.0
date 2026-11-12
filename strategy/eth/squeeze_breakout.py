@@ -12,8 +12,16 @@ module constant, so the book ran at 4.0 for two months -- and when it WAS
 applied the book got worse in trade count and better in PF. Loosening the
 coil the other way is what doubles this book: 5.5 ATR at RR 1.5 returns
 +36.850 over 90 days at 1.50 trades/day, against +19.418 at 0.73/day for the
-3.6/1.25 book. Both are plateaus with every neighbour positive in both
-halves; see the class body for all fifteen cells.
+3.6/1.25 book.
+
+HONESTLY: that ridge is NOT smooth, and the book is NOT out-of-sample. At
+RR 1.5 freely adjacent settings read +12.720 (coil 4.5), +36.850 (5.5) and
++30.051 (7.0) -- a 66% dip between neighbours, so 5.5 is a narrow read on a
+bumpy surface rather than a broad plateau. And the winner was chosen from
+eleven cells measured on the SAME 90 days, so the selection is in-sample by
+construction. The out-of-sample channel is the forward cell registered in
+tools/forward_accrual.py ("eth_squeeze"); that window, not this file, decides
+whether the book is real. Read the class body for the full ridge.
 """
 
 from strategy.squeeze_breakout import SqueezeBreakoutStrategy
@@ -57,6 +65,24 @@ class ETHSqueezeBreakout(SqueezeBreakoutStrategy):
     # halves +9.253 / +27.597. MIN_SCORE 40 is the one loosening that fails:
     # 84 extra trades at a negative net, so admission stays at the strategy's
     # own 60 rather than being opened up.
+    #
+    # THE RIDGE IS BUMPY -- DO NOT CALL THIS A "PEAK IN BOTH DIRECTIONS".
+    # At RR 1.5 the immediate neighbour on the tight side collapses:
+    #
+    #   coil 4.5 -> +12.720 (PF 1.15)     <- a 66% DROP next to 5.5
+    #   coil 5.5 -> +36.850 (PF 1.37)     <- applied
+    #   coil 7.0 -> +30.051 (PF 1.26)     <- the loose side does hold
+    #
+    # So 5.5 is a ridge WITH A DIP beside it, not a broad peak; part of its
+    # margin over 5.5's own neighbourhood is that dip. The 7.0 cell is what
+    # keeps this credible (a looser coil retains 82% of the net), and the
+    # tight side at RR 1.25 (3.6 -> +19.418) is genuinely worse, which is why
+    # 3.6 was abandoned.
+    #
+    # ALL OF IT IS IN-SAMPLE: eleven cells, one 90-day window, winner reported.
+    # The verdict belongs to the forward cell ("eth_squeeze" in
+    # tools/forward_accrual.py, boundary 2026-11-12T09:57Z). Do not tune these
+    # numbers against the design window again.
     ANCHOR_RR = 1.5
 
 

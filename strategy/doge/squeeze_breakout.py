@@ -44,6 +44,18 @@ class DOGESqueezeBreakout(SqueezeBreakoutStrategy):
     ANCHOR_TARGET_PCT = 0.00944
     ANCHOR_RR = 1.25
 
-    # DOGE coils run tighter than the shared 4.0 default before a breakout
-    # means anything (same finding as ETH's 3.6).
+    # 3.6, and it STAYS 3.6 -- measured 2026-11-12, after ETH was found to want
+    # a LOOSER coil (3.6 -> 5.5 doubled ETH's book). That does not transfer:
+    #
+    #   DOGE @ RR 1.25:  coil 3.6 +17.015 (0.73/d, PF 1.39)  <- this book
+    #                    coil 4.5  +7.852 (1.26/d, PF 1.09)
+    #                    coil 5.5  +2.976 (1.66/d, PF 1.02)
+    #   DOGE @ RR 1.50:  coil 3.6 +10.132 (0.75/d, PF 1.19)
+    #                    coil 4.5  -0.621 (1.32/d, PF 0.99)
+    #                    coil 5.5  -7.504 (1.74/d, PF 0.95)
+    #                    coil 7.0 -19.775 (2.09/d, PF 0.89)
+    #
+    # Loosening buys DOGE frequency and sells its edge: every step away from
+    # 3.6 is worse, monotonically, on both payoffs. Coil depth is a per-symbol
+    # property, not a house rule -- do not port ETH's value here.
     COIL_ATR_MULT = 3.6
