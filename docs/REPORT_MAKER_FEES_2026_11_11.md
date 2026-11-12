@@ -782,9 +782,23 @@ on 25,921 DOGE 5m bars (90 days):
 So 57.4% of the tape is invisible to the book by construction, and the losses it
 avoids are the trend-continuation trades it was never allowed to take.
 
+Cross-check on the ACTUAL live path -- the app feeds 1m candles and the class
+resamples them to 5m, with the regime label taken from the 1m bar. Same book,
+7 days, because a 30-day 1m run does not finish inside the harness window:
+
+| DOGE RSI, 1m feed + 5m resample, 7d | Trades | /day | WR | Net | PF |
+|---|---|---|---|---|---|
+| stamped RANGING | 43 | 7.22 | 44.2% | +6.476 | 1.17 |
+| LIVE regime gate | 6 | **1.01** | 66.7% | +3.939 | 2.21 |
+
+The same collapse, on the same path the scanner runs: 7.2/day -> 1.0/day. Six
+trades is far too few to trust the win rate or the PF (one trade moves them by
+double digits), so the only figure to carry forward is the RATE, and it agrees
+with the 90-day 5m-native cell (1.35/day).
+
 Note what this does NOT fix: the book still cannot trade at all while the tape is
-TRENDING_BULL (the live status at the time of writing), because that is the gate
-doing its job, not a bug.
+trending (it was TRENDING_BULL at the start of this session and TRENDING_BEAR by
+the end), because that is the gate doing its job, not a bug.
 
 ### 17.5 ETH squeeze alone: does it clear its own fee bill? (2026-11-12)
 
@@ -810,7 +824,9 @@ Answers:
   both sides. Removing DOGE does not turn it negative; it lowers the total.
 - **Maker fill probability is the whole story.** At 0.6 fills the book keeps
   +21.081 (43% of the claim) and the answer to "does it still pay" is yes, at
-  roughly one fifth of the risk-adjusted return the headline implies.
+  roughly one fifth of the risk-adjusted return the headline implies. (The
+  all-taker rows at fill 1.0 and fill 0.6 are identical on purpose: a missed
+  maker entry pays taker, which an all-taker book was paying already.)
 - **The regime stamp does not matter for this book.** Replayed with the live
   regime label the numbers are identical to the decimal: the squeeze book scores
   regime alignment as a confidence bonus, it is not gated by it. The 17.4
