@@ -6,13 +6,15 @@ from __future__ import annotations
 
 import pandas as pd
 
+from indicators.utils import candle_frame
+
 
 def adx(candles, period=14):
 
     if len(candles) < period * 2:
         return None
 
-    df = pd.DataFrame(candles)
+    df = candle_frame(candles)
 
     high = df["high"]
     low = df["low"]

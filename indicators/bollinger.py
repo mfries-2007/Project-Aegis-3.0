@@ -6,13 +6,15 @@ from __future__ import annotations
 
 import pandas as pd
 
+from indicators.utils import candle_frame
+
 
 def bollinger(candles, period=20):
 
     if len(candles) < period:
         return None
 
-    df = pd.DataFrame(candles)
+    df = candle_frame(candles)
 
     close = df["close"]
 

@@ -6,13 +6,15 @@ from __future__ import annotations
 
 import pandas as pd
 
+from indicators.utils import candle_frame
+
 
 def vwap(candles):
 
     if not candles:
         return None
 
-    df = pd.DataFrame(candles)
+    df = candle_frame(candles)
 
     tp = (
         df["high"] +
