@@ -34,8 +34,22 @@ class CandleDatabase:
 
         self.connection = sqlite3.connect(
             self.DB_PATH,
-            check_same_thread=False,    
+            check_same_thread=False,
+            # 2026-11-12: the default 5 s wait expired mid-checkpoint and the
+            # persist thread logged "database is locked" -- 947 times in one
+            # run -- which is why fetched candles never landed and the panels
+            # painted stale bars. Waiting is correct here; the persist thread
+            # is a daemon and nobody is blocked on it.
+            timeout=30.0,
         )
+        try:
+            # Keep the -wal file bounded: a 750 MB WAL against a 205 MB database
+            # makes every checkpoint a long write that other writers then time
+            # out against. 64 MB is folded back on checkpoint instead.
+            self.connection.execute("PRAGMA journal_size_limit=67108864")
+            self.connection.execute("PRAGMA busy_timeout=30000")
+        except Exception:
+            pass
 
 
         self.create_table()

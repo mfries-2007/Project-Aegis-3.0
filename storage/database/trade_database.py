@@ -39,6 +39,12 @@ class TradeDatabase:
         try:
             self.connection.execute("PRAGMA journal_mode=WAL;")
             self.connection.execute("PRAGMA synchronous=FULL;")
+            # 2026-11-12: open_trade() died with "database is locked" inside the
+            # analysis path because a checkpoint held the write lock past the
+            # default 5 s wait. Patience, and a bounded WAL so checkpoints stay
+            # short (it grew to 750 MB against a 205 MB database).
+            self.connection.execute("PRAGMA busy_timeout=30000")
+            self.connection.execute("PRAGMA journal_size_limit=67108864")
         except Exception:
             pass
 
