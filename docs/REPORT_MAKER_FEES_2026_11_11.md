@@ -627,7 +627,96 @@ spent. Coil depth is a per-symbol property: ETH wanted 5.5, DOGE wants 3.6,
 and porting one to the other would have destroyed 55% of DOGE's net with a
 "+17% frequency" label on it.
 
-## 17. Limitations
+## 17. One account, not three: portfolio replay (2026-11-12)
+
+Every number above measures ONE book against a fresh $30. Summing them
+(+65.410 + 17.015 + 36.850 = "398%") is not an account: it assumes all three
+hold a full $30 simultaneously, ignores that one cash pool funds them, and
+ignores compounding. `tools/portfolio_replay.py` replays the three books on a
+single equity curve instead -- entries merged in time order, each sized from
+the SHARED equity at open (5% risk, 100x cap, whole lots), one position per
+symbol, cash moving only on close.
+
+Window 88.5 days, $30 start, maker legs, fill probability 1.0:
+
+| | Value |
+|---|---|
+| trades | 653 (7.38/day) |
+| win rate | 43.6% |
+| **net** | **+330.11** (final equity $360.11) |
+| profit factor | **1.11** |
+| fees | 55.8% of gross |
+| **max drawdown** | **65.5%** (closed equity) |
+
+The net is far larger than the +119.275 sum and the quality is far worse: at
+5% risk per trade on compounding equity the account rides a 65.5% drawdown to
+get there, and PF falls from 1.15-1.47 per book to 1.11 combined. The headline
+should be read as "compounding at 5% risk on a thin edge", not as a 12x.
+
+### 17.1 Maker fill probability and taker fees (the assumption behind all of it)
+
+`AEGIS_MAKER_FILL_PROBABILITY=1.0` assumes every resting order fills. It does
+not. Four scenarios, same window and books:
+
+| Scenario | Trades | /day | Net | PF | Max DD |
+|---|---|---|---|---|---|
+| maker, fill 1.0 (the claim) | 653 | 7.38 | **+330.11** | 1.11 | 65.5% |
+| maker, fill 0.6, missed entries dropped (25 draws) | ~394 | 4.45 | **+148.55** mean (p10 +34.83 / p90 +254.91) | 1.14 | 56.6% median / 74.4% worst |
+| maker, fill 0.6, missed entries CROSSED at taker (25 draws) | 653 | 7.38 | **+122.08** mean (p10 +112.59 / p90 +130.76) | 1.08 | 67.3% median |
+| **taker both legs, fill 1.0** | 653 | 7.38 | **-26.02** (final equity $3.98) | **0.89** | **88.4%** |
+
+Read that last row carefully: **the desk does not survive taker fees.** Fees
+reach 151% of gross and the account is worth $3.98 of its $30. Even at a
+realistic 0.6 maker fill rate the profit holds -- +148.55 with a +34.83 tenth
+percentile, still 5x the balance -- but it is 45% of the claimed figure, and
+the median drawdown stays above 55% in every scenario. The 3.9x-to-12x framing
+of the earlier sections does not survive contact with costs and fills.
+
+### 17.2 The 65% win-rate hunt at smaller fee-wall targets
+
+Operator order: measure a 0.472% target and the 0.378% maker wall with an RR
+1.0 stop (stop = target) on DOGE 5m and ETH 15m, and say whether any reaches
+65% win rate with PF above 1.2.
+
+| Book | Target | Trades | /day | WR | Net | PF | Halves |
+|---|---|---|---|---|---|---|---|
+| DOGE RSI 5m | 0.472% | 505 | 5.65 | 54.3% | -10.735 | 0.97 | -22.444 / +11.708 |
+| DOGE RSI 5m | 0.378% | 552 | 6.18 | 54.7% | -25.216 | 0.94 | -12.476 / -12.740 |
+| ETH squeeze 15m | 0.472% | 161 | 1.83 | **55.9%** | +4.263 | 1.04 | -2.864 / +7.127 |
+| ETH squeeze 15m | 0.378% | 167 | 1.90 | 51.5% | -23.093 | 0.82 | -28.311 / +5.218 |
+
+**None of them reaches 65%, and none keeps PF above 1.2.** The best win rate
+across every configuration measured in this report is still 57.6% (ETH, RR 1.0,
+0.944% target), and the smaller the target the worse the economics: at 0.378%
+the fee bill is 132-424% of gross because a 0.378% move has to pay 0.0472%
+twice before it pays anything. Smaller targets buy hit rate in theory and lose
+it in fees here -- the 0.472% ETH cell is the only one above PF 1.0 and it does
+not clear the 1.2 bar.
+
+### 17.3 Live admission: still zero fills, and now a concrete reason
+
+The paper ledger (`data/paper_trading/trades.jsonl`) holds **0 rows**. Live
+diagnosis on the running paper process, using the scanner's own analysis path:
+
+- Both symbols currently analyse as regime **TRENDING_BULL**.
+- The decision object returns `action: NO TRADE` at confidence 48 (DOGE) / 54
+  (ETH) -- no strategy produced a valid signal at those ticks.
+- **DOGE RSI Reversion refuses any regime other than RANGING/RANGE/VOLATILE.**
+  Its measured 5.12 trades/day came from a probe that stamps `regime="RANGING"`
+  on every single bar (`tools/signal_probe._run_one`). Live, that gate is real,
+  so the book's true live rate is lower than measured by however often the tape
+  is not ranging -- currently it is zero, because the tape is trending.
+- The squeeze books do trade in TRENDING regimes, so they are not blocked by
+  this; they simply fire ~1.5/day and ~0.7/day, and no post-restart tick has
+  yet coincided with a signal.
+
+So the honest status is: **the books are enabled, gated correctly (floors
+resolve to 60) and emitting valid signals on live data, but no live tick has
+yet produced an admitted entry, and the ledger therefore cannot show a real
+trade.** Claiming otherwise would be inventing a fill. The proof that has to
+happen is a scanner tick where one of the three books is valid and admitted;
+until then the forward cells are the evidence channel.
+
 
 - Probe-level signal simulation (one position at a time, conservative stop-before-target), not
   90-day engine gate verdicts. No gate verdict has passed in this project (0 of 30).
