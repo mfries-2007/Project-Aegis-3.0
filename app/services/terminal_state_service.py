@@ -159,13 +159,6 @@ class TerminalStateService:
                 decision = result["decision"]
                 validate_decision_payload(decision)
 
-                print(
-                    "\n================ DECISION KEYS ================"
-                )
-                print(decision.keys())
-                print(
-                    "==============================================="
-                )
 
                 analysis = result["analysis"]
 
