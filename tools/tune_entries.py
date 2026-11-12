@@ -59,6 +59,7 @@ PAIRS = {
     # one attribute being varied, so a printed label names the only difference
     # from the book in the repo.
     "eth_squeeze": ("ETHUSD", "strategy.eth.squeeze_breakout", "ETHSqueezeBreakout"),
+    "eth_rsi": ("ETHUSD", "strategy.eth.rsi_reversion", "ETHRSIReversion"),
     "btc_squeeze": ("BTCUSD", "strategy.btc.squeeze_breakout", "BTCSqueezeBreakout"),
 }
 

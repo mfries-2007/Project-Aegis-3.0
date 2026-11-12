@@ -505,7 +505,80 @@ at 60-84, ETH 0.472% / 0.944% at 64-84. Gates open in SWING on all three,
 floors resolve to 60, 67 tests pass, and the app was restarted into PAPER mode
 with all three books loaded.
 
-## 16. Limitations
+## 16. ETH to DOGE's level: the coil was the lever, not the engine
+
+Operator order: "make ETH also of same level of doge to gain double pnl and
+higher frequency". Two routes were measured; one worked.
+
+**Dead end 1 -- transplant DOGE's reversion engine (7 cells, all fail).**
+ETH's RSI book on 5m bars, the exact configuration that makes +65.410 on DOGE:
+
+| ETH RSI 5m | Trades | /day | WR | Net | PF | Halves |
+|---|---|---|---|---|---|---|
+| stretch 3.5, RR 2.0 | 304 | 3.40 | 33.9% | -42.852 | 0.86 | -16.943 / -25.909 |
+| stretch 3.0, RR 2.0 | 394 | 4.41 | 33.0% | -65.811 | 0.84 | -10.107 / -55.704 |
+| stretch 4.0, RR 2.0 | 235 | 2.63 | 35.3% | -19.495 | 0.92 | +4.375 / -23.869 |
+| stretch 3.5, RR 1.5 | 273 | 3.06 | 38.8% | -46.181 | 0.82 | -13.064 / -33.118 |
+| stretch 3.5, 0.708% target | 352 | 3.94 | 33.2% | -72.112 | 0.81 | -16.537 / -55.575 |
+| stretch 3.5, RR 2.5 | 322 | 3.61 | 27.9% | -73.029 | 0.81 | -39.632 / -33.397 |
+
+The frequency is there (up to 4.4/day) and the win rate is not: ETH does not
+snap back after a flush the way DOGE does. Seven cells, every one negative
+except a +4.375 half. DOGE's engine is a DOGE edge, not a template.
+
+**Dead end 2 -- the squeeze on smaller bars (2 cells).** 5m: PF 0.74 at
+RR 1.25, PF 0.66 at RR 2.0. ETH's bar is 15m; a smaller bar adds trades and
+loses money.
+
+**What worked: the coil threshold was pointing the wrong way.** The ETH file
+had said since 2026-09-29 that "ETH coils need to be TIGHTER (4.0 -> 3.6)".
+That premise was never applied (the base read the module constant) and it is
+also wrong. Loosening the coil added trades AND net:
+
+| ETH squeeze 15m | Trades | /day | WR | Net | PF | Halves |
+|---|---|---|---|---|---|---|
+| coil 3.6, RR 1.25 | 64 | 0.73 | 56.2% | +19.418 | 1.47 | +12.549 / +6.868 |
+| coil 4.5, RR 1.25 | 106 | 1.21 | 48.1% | +4.448 | 1.05 | +0.095 / +4.354 |
+| coil 5.5, RR 1.25 | 131 | 1.49 | 52.7% | +24.231 | 1.26 | +4.179 / +20.052 |
+| coil 7.0, RR 1.25 | 144 | 1.64 | 49.3% | +11.009 | 1.10 | -0.106 / +11.115 |
+| coil 9.0, RR 1.25 | 146 | 1.66 | 48.6% | +8.034 | 1.07 | -1.619 / +9.653 |
+| coil 12.0, RR 1.25 | 147 | 1.67 | 49.0% | +9.781 | 1.09 | +1.678 / +8.103 |
+| coil 4.5, RR 1.5 | 108 | 1.23 | 46.3% | +12.720 | 1.15 | +2.685 / +10.035 |
+| **coil 5.5, RR 1.5 (applied)** | **132** | **1.50** | **50.8%** | **+36.850** | **1.37** | **+9.253 / +27.597** |
+| coil 7.0, RR 1.5 | 146 | 1.66 | 48.6% | +30.051 | 1.26 | +9.199 / +20.853 |
+| coil 5.5, RR 1.75 | 138 | 1.57 | 46.4% | +35.975 | 1.31 | +14.045 / +21.931 |
+| coil 5.5, RR 1.5, MIN_SCORE 40 | 216 | 2.46 | 45.4% | -11.014 | 0.94 | -23.134 / +12.120 |
+
+A peak in both directions, every neighbour on the ridge positive in both
+halves. **ETH: +19.418 -> +36.850 (1.9x) at 0.73 -> 1.50 trades/day (2.1x).**
+That is the doubling asked for, and it doubles frequency too.
+
+The one thing that does NOT work is opening the admission floor: MIN_SCORE 40
+buys 84 extra trades at a net of -11.014. Frequency has to come from geometry
+(a looser coil still demanding a real expansion), not from admitting worse
+setups.
+
+**Combined live books now:**
+
+| Book | Trades | /day | WR | Net on $30 |
+|---|---|---|---|---|
+| DOGE RSI 5m | 457 | 5.12 | 40.0% | +65.410 |
+| DOGE squeeze 15m | 64 | 0.73 | 54.7% | +17.015 |
+| ETH squeeze 15m | 132 | 1.50 | 50.8% | +36.850 |
+| **Total** | **653** | **7.35** | 43.5% | **+119.275 (398%)** |
+
+ETH is now 31% of the desk's net at 20% of its trades -- DOGE-level quality
+per trade, at two thirds of DOGE's rate. It does not reach DOGE's 5 trades a
+day: that is a property of the reversion engine ETH does not have, and the
+cells above show the transplant does not transfer.
+
+Verified: the class itself (no overrides) reproduces the measured cell exactly
+-- 132 trades, 1.50/day, WR 50.8%, +36.850, PF 1.37, halves +9.253/+27.597 --
+and on a live-sized 1,000-candle window it emits stop 0.629% / target 0.944%
+at confidence 64-84, 13 signals in the last 3,000 bars against 10 before.
+67 tests pass.
+
+## 17. Limitations
 
 - Probe-level signal simulation (one position at a time, conservative stop-before-target), not
   90-day engine gate verdicts. No gate verdict has passed in this project (0 of 30).

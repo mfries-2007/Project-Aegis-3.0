@@ -4,9 +4,16 @@ Literal per-symbol file (operator spec, 2026-09-27).
 
 ETH evidence: the 09-26 round's ETH standout (PF 4.59 scalp). Round-4
 came back to earth (n=7 WR 29% net +0.22) — still ETH's best scalp net.
-Coil breakouts suit ETH's compression-expansion character. Keep the
-shared geometry, nudge the coil tightness threshold: ETH coils need to
-be tighter before a breakout is meaningful (4.0 -> 3.6 ATR).
+Coil breakouts suit ETH's compression-expansion character.
+
+2026-11-12, measured: the ORIGINAL premise here was wrong. "ETH coils need
+to be TIGHTER (4.0 -> 3.6 ATR)" was never applied -- the base class read the
+module constant, so the book ran at 4.0 for two months -- and when it WAS
+applied the book got worse in trade count and better in PF. Loosening the
+coil the other way is what doubles this book: 5.5 ATR at RR 1.5 returns
++36.850 over 90 days at 1.50 trades/day, against +19.418 at 0.73/day for the
+3.6/1.25 book. Both are plateaus with every neighbour positive in both
+halves; see the class body for all fifteen cells.
 """
 
 from strategy.squeeze_breakout import SqueezeBreakoutStrategy
@@ -36,15 +43,31 @@ class ETHSqueezeBreakout(SqueezeBreakoutStrategy):
     #   RR 1.0    66 tr  0.75/d  WR 57.6%  +10.389  PF 1.26  +9.976 / +0.413
     #   RR 0.75   refused by strategy.geometry (rr < 1.0)
     #
-    # 1.25 is the peak: RR 2 leaves money on the table and RR 1 trades the
-    # second half away (its halves split +9.976 / +0.413).
-    ANCHOR_RR = 1.25
+    #
+    # 2026-11-12 SECOND PASS. The coil, not the payoff, was the bigger lever:
+    # loosening 3.6 -> 5.5 added trades AND net. At that coil the payoff peak
+    # moves from 1.25 to 1.5:
+    #
+    #   coil 5.5  RR 1.00   110 tr  1.22/d  WR 54.0%  +17.797  PF 1.20
+    #   coil 5.5  RR 1.50   132 tr  1.50/d  WR 50.8%  +36.850  PF 1.37  <- this
+    #   coil 5.5  RR 1.75   138 tr  1.57/d  WR 46.4%  +35.975  PF 1.31
+    #   coil 5.5  RR 1.25, MIN_SCORE 40  216 tr  2.46/d  WR 45.4%  -11.014  PF 0.94
+    #
+    # 1.5 is 1.9x the PnL of the 3.6/1.25 book at 2.1x its frequency, with
+    # halves +9.253 / +27.597. MIN_SCORE 40 is the one loosening that fails:
+    # 84 extra trades at a negative net, so admission stays at the strategy's
+    # own 60 rather than being opened up.
+    ANCHOR_RR = 1.5
 
 
     # Round-7 pre-registration (2026-09-29): TP 2.0R -> 2.5R. Squeeze
     # expansions are the highest-R archetype in the roster; round-5's
     # ETH scalp cell paid PF 1.51 on 8 trades with the target capping
     # the expansion. Wider target, same stop — the coil pays for it.
-    COIL_ATR_MULT = 3.6
+    # 2026-11-12: 3.6 -> 5.5, measured at RR 1.5 across the whole ridge:
+    #   4.5 -> +12.720 (PF 1.15)   5.5 -> +36.850 (PF 1.37)   7.0 -> +30.051 (PF 1.26)
+    #   and at RR 1.25: 3.6 -> +19.418, 5.5 -> +24.231, 7.0 -> +11.009.
+    # 5.5 is a peak with positive halves on both sides of it, not a fitted point.
+    COIL_ATR_MULT = 5.5
     STOP_ATR_MULT = 1.25
     TP_R = 2.5

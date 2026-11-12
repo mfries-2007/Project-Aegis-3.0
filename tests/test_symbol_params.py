@@ -89,12 +89,18 @@ def test_btc_tuning_comes_from_btc_files():
 
 def test_eth_tuning_comes_from_eth_files():
     # ETH ADX Pullback widens the trend bar + stop (round-4 anatomy);
-    # Squeeze tightens the coil threshold (3.6 vs shared 4.0).
+    # Squeeze now LOOSENS the coil threshold (5.5 vs shared 4.0, measured
+    # 2026-11-12: the tighter 3.6 premise was never applied and, when it was,
+    # cost trades -- 5.5 at RR 1.5 returns +36.850 against +19.418).
+    from strategy.squeeze_breakout import SqueezeBreakoutStrategy
     adx = _engine_strategy("ETHUSD", "ETH ADX Pullback")
     assert adx.ADX_TREND_BAR == 28.0
     assert adx.STOP_ATR_MULT == 1.6
     squeeze = _engine_strategy("ETHUSD", "ETH Squeeze Breakout")
-    assert squeeze.COIL_ATR_MULT == 3.6
+    assert squeeze.COIL_ATR_MULT == 5.5
+    # The contract this test exists for: the value comes from the ETH literal
+    # file, so it must differ from the shared class default.
+    assert squeeze.COIL_ATR_MULT != SqueezeBreakoutStrategy.COIL_ATR_MULT
 
 
 def test_per_symbol_classes_pass_the_roster_gate():
