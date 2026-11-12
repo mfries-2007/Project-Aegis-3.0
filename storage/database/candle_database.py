@@ -4,6 +4,7 @@ Candle Database
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import threading
 from pathlib import Path
@@ -43,10 +44,20 @@ class CandleDatabase:
             timeout=30.0,
         )
         try:
-            # Keep the -wal file bounded: a 750 MB WAL against a 205 MB database
-            # makes every checkpoint a long write that other writers then time
-            # out against. 64 MB is folded back on checkpoint instead.
-            self.connection.execute("PRAGMA journal_size_limit=67108864")
+            # WAL was previously inherited from whatever TradeDatabase happened
+            # to set on the same file; state it here so the candle writer's mode
+            # is not a side effect of import order.
+            self.connection.execute("PRAGMA journal_mode=WAL")
+            # WAL SIZE (2026-11-12). Nothing in the app ever folded the log back
+            # in: SQLite's automatic checkpoint is opportunistic and gives up
+            # when a reader is mid-snapshot, and the app reads constantly, so the
+            # log grew to 169 MB (once 750 MB) against a 205 MB database while
+            # every individual write was tiny. Checkpoint often, on the writer
+            # connection, and let the file PHYSICALLY shrink: journal_size_limit
+            # was 64 MB, which is why a finished checkpoint still left a 58 MB
+            # file behind.
+            self.connection.execute("PRAGMA wal_autocheckpoint=500")
+            self.connection.execute("PRAGMA journal_size_limit=8388608")
             self.connection.execute("PRAGMA busy_timeout=30000")
         except Exception:
             pass
@@ -97,6 +108,7 @@ class CandleDatabase:
 
 
         self.connection.commit()
+        self._fold_wal()
 
 
 
@@ -183,6 +195,23 @@ class CandleDatabase:
         self.connection.commit()
 
 
+
+    def _fold_wal(self):
+        """Fold the log back into the database after a bulk write.
+
+        A write burst leaves every page it touched in the -wal file; without a
+        checkpoint the file keeps that high-water mark (and, before the size
+        limit above, never gave it back). PASSIVE never blocks a reader, so it
+        is safe to run on the writer thread with the app live.
+        """
+
+        try:
+            wal = str(self.DB_PATH) + "-wal"
+            if not os.path.exists(wal) or os.path.getsize(wal) < 4 * 1024 * 1024:
+                return
+            self.connection.execute("PRAGMA wal_checkpoint(PASSIVE)")
+        except Exception:
+            pass
 
     # ---------------------------------
     # Load Candles

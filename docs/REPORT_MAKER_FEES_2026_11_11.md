@@ -474,7 +474,7 @@ book the app actually ran is the same code losing 195%.
 
 **CORRECTED in 17.4:** this cell was measured with `regime="RANGING"` stamped on
 every bar. With the engine's own regime label the same book does **1.35 trades/day,
-not 5.12**, and nets **+27.529** at $30. Treat 5.12/day as retired.
+not 5.12**, and nets **+24.963** at $30 (17.4). Treat 5.12/day as retired.
 
 **Breadth, on identical geometry (15m, 0.944% target, RR 1.25, coil 3.6):**
 
@@ -587,17 +587,23 @@ setups.
 
 **Combined live books now:**
 
-| Book | Trades | /day | WR | Net on $30 |
+| Book | Trades | /day | WR | Net on $30 (additive) |
 |---|---|---|---|---|
-| DOGE RSI 5m | 457 | 5.12 | 40.0% | +65.410 |
-| DOGE squeeze 15m | 64 | 0.73 | 54.7% | +17.015 |
-| ETH squeeze 15m | 132 | 1.50 | 50.8% | +36.850 |
-| **Total** | **653** | **7.35** | 43.5% | **+119.275 (398%)** |
+| DOGE RSI 5m | 458 | 5.17 | 39.7% | +41.258 |
+| DOGE squeeze 15m | 64 | 0.72 | 54.7% | +15.914 |
+| ETH squeeze 15m | 133 | 1.50 | 51.1% | +50.659 |
+| **Total (sum of parts)** | **655** | **7.39** | -- | **+107.831 (359%)** |
 
-ETH is now 31% of the desk's net at 20% of its trades -- DOGE-level quality
-per trade, at two thirds of DOGE's rate. It does not reach DOGE's 5 trades a
-day: that is a property of the reversion engine ETH does not have, and the
-cells above show the transplant does not transfer.
+These are the same 655 trades that appear in section 17.0, measured on each
+book's own curve; the additive column is NOT what one account earns. On one
+shared balance the same trades produce **+337.769 at 43.5% win rate and a 63.5%
+drawdown** (17.0) -- read the per-book nets as "who contributes", never as
+returns.
+
+ETH is the single largest contributor: +50.659 of the +107.831 additive total
+(47%) from 133 of the 655 trades (20%). Its rate is 1.50/day against DOGE RSI's
+5.17/day -- under a third -- because the reversion engine's cadence does not
+transfer to a squeeze book, as the cells above show.
 
 Verified: the class itself (no overrides) reproduces the measured cell exactly
 -- 132 trades, 1.50/day, WR 50.8%, +36.850, PF 1.37, halves +9.253/+27.597 --
@@ -719,10 +725,13 @@ order and settles only on the exit; on the same trades the headline moves from
 **+270.219** (entry-order) to **+337.769** (exit-order). Here the lookahead was
 costing money rather than manufacturing it, but it was still not a real account.
 
-**Path sensitivity, stated plainly:** the identical replay measured +330.11 on
-the 11-11 archive and +337.77 today, and each book alone moved by up to $6 when
-two extra trades appeared in the window. These are one-path numbers on a thin
-edge, not an expectation.
+**Path sensitivity, stated plainly:** the same replay on the 11-11 archive
+measured a few dollars lower, and each book alone moved by up to $6 when two
+extra trades appeared in the window. The only two figures this report quotes
+for the combined pass are its two settlement orders on today's archive
+(**+270.219** entry-order, **+337.769** exit-order); anything else is archive
+drift, not a third estimate. These are one-path numbers on a thin edge, not an
+expectation.
 
 ### 17.1 Maker fill probability and taker fees (the assumption behind all of it)
 
@@ -889,18 +898,23 @@ Verdict: the gate is right to block. A trending tape wants a trend mechanism (th
 squeeze books are that mechanism), not a widened reversion gate. Nothing is
 enabled, and no strategy constant was changed.
 
-**Which rate does the live scanner actually produce? ~1.0-1.1/day, not 1.35.**
+**Which rate does the live scanner actually produce? ~1.1/day, not 1.35.**
 The app labels regime from the 1m analysis before the book resamples to 5m, so
 the 5m-label cell above is not literally the live path. Re-measured with the
-label taken from the 1m bar (13 days, the most the harness finished):
+label taken from the 1m bar, **29.0 days** (the earlier 13-day cell was too
+short to quote a rate from):
 
-| DOGE RSI, 1m labels, 5m resample | Trades | /day | WR | Net | PF | Halves |
-|---|---|---|---|---|---|---|
-| live gate | 14 | **1.08** | 64.3% | +9.155 | 2.12 | +2.406 / +6.748 |
+| DOGE RSI, 1m labels, 5m resample | Trades | /day | WR | Net | PF | Fees/gross | Halves |
+|---|---|---|---|---|---|---|---|
+| live gate, 29.0d | 33 | **1.14** | 42.4% | +1.766 | 1.06 | 73.4% | -6.682 / +8.448 |
 
-Fourteen trades is a sample, not an estimate -- the WR and PF there are noise --
-but the RATE agrees with the 5m-label cell (1.35/day) and with the stamped-vs-live
-ratio. The reason the two label sources agree is measurable: the engine's label
+**The rate holds; the money does not.** 1.14/day over 33 trades is the same
+1.0-1.35 band the 5m-label cell sits in, so "which bar labels the regime" is not
+what decides whether DOGE trades. But the 29-day net is +1.766 on $30 with fees
+at 73.4% of gross and a negative first half -- and the 14-trade cell this table
+used to show (+9.155, PF 2.12) was noise, as warned. One more reason the
+1.35/day cell is the wrong number to plan against: the app is on the 1m path,
+and on it the book is flat-to-a-dollar. The reason the two label sources agree is measurable: the engine's label
 mix is almost identical on the two bar sizes (DOGE, same window: 1m 40.6%
 RANGING / 31.6% BEAR / 27.8% BULL; 5m 42.5% / 29.5% / 27.9%). So on this symbol
 "which timeframe labels the regime" is not what decides whether DOGE trades --
@@ -909,8 +923,8 @@ the tape is trending ~59% of the time on either one.
 ### 17.5 ETH squeeze alone: does it clear its own fee bill? (2026-11-12)
 
 `tools/portfolio_replay.py --only eth_squeeze` on its own equity curve, 84.3
-days, $30, 5% risk, one position at a time. The question was whether section 17's
-+330.11 depends on the two DOGE books or whether ETH carries its own weight.
+days, $30, 5% risk, one position at a time. The question was whether the section 17
+headline depends on the two DOGE books or whether ETH carries its own weight.
 
 | ETH squeeze 15m alone | Trades | WR | Net | PF | Fees / gross | Max DD |
 |---|---|---|---|---|---|---|
@@ -940,6 +954,38 @@ Answers:
   regime label the numbers are identical to the decimal: the squeeze book scores
   regime alignment as a confidence bonus, it is not gated by it. The 17.4
   correction therefore applies to DOGE RSI, not to either squeeze book.
+
+### 17.6 Does the ETH squeeze book survive the 1m label? No. (2026-11-12)
+
+17.5 said the regime stamp does not matter for this book, and that was measured
+by replaying it on 15m bars. The app does not do that: it labels the regime from
+the 1m analysis and evaluates every tick. Same book, same 29.0-day window, same
+fees, $30, 5% risk -- only the bar the walk runs on changes:
+
+| ETH squeeze, 29.0d | Trades | /day | WR | Net | PF | Fees/gross | Halves |
+|---|---|---|---|---|---|---|---|
+| 15m bars, 15m label (the published method) | 50 | 1.73 | 58.0% | **+27.061** | 1.84 | 16.5% | +25.790 / +1.270 |
+| 1m bars, 1m label (what the app does) | 154 | **5.32** | 40.3% | **-17.721** | 0.86 | **1259.3%** | -14.791 / -2.930 |
+
+- **The rate triples and the net flips negative.** 5.32 trades/day against 1.73,
+  and -17.721 against +27.061, with both halves negative.
+- **The mechanism is fee share, not a worse signal.** Fees are 1259% of gross on
+  the 1m path: the book fires many small expansions that each pay a round trip,
+  and the 15m geometry's edge is smaller than the cost of entering it on 1m
+  timing.
+- **This is a book-level sensitivity, not a method artefact.** The DOGE cell in
+  17.4 uses the identical method and its rate barely moved between the two label
+  sources (1.14 vs 1.35/day). ETH's squeeze book is the one that cannot be traded
+  on the 1m path the app actually runs.
+- So section 17's ETH contribution (+50.659 alone, 17.0) is a 15m-bar number. On
+  the live 1m path it is a losing book, and the +337.769 combined replay --
+  which builds ETH from 15m bars -- overstates the desk by however much this
+  cell is worth.
+
+Both rows are the probe harness over the same 29 days, so they compare to each
+other; they are not the 84.3-day portfolio replay in 17.5 (133 trades, +50.659).
+
+**Caveats that apply to every cell above:**
 
 - Probe-level signal simulation (one position at a time, conservative stop-before-target), not
   90-day engine gate verdicts. No gate verdict has passed in this project (0 of 30).
