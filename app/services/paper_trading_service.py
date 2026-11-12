@@ -1,11 +1,34 @@
 """Application facade for the Phase 8 paper-trading engine."""
 
+import os
 from pathlib import Path
 from typing import Dict, Optional
 
 from paper_trading.engine import PaperTradingEngine
 from paper_trading.models import AccountSnapshot, PaperPosition
 from paper_trading.storage import PaperTradeStorage
+
+
+def configured_balance(default: float = 10_000.0) -> float:
+    """Paper starting balance, from AEGIS_PAPER_BALANCE when it is set.
+
+    The engine restores `balance = initial_balance + realised`, so this is
+    the account's CAPITAL BASE, not a label: with the default 10_000 every
+    percentage the book makes or loses is quoted against a balance nobody
+    funded. The operator runs this account at a fixed size, so the value has
+    to come from the launch path rather than from a code default.
+
+    Unset, empty or nonsense keeps the historical default, so tests and every
+    caller that passes an explicit balance behave exactly as before.
+    """
+    raw = (os.environ.get("AEGIS_PAPER_BALANCE") or "").strip()
+    if not raw:
+        return default
+    try:
+        value = float(raw)
+    except ValueError:
+        return default
+    return value if value > 0 else default
 
 
 def _notify_open(position) -> None:
@@ -32,11 +55,13 @@ class PaperTradingService:
 
     def __init__(
         self,
-        initial_balance: float = 10_000.0,
+        initial_balance: Optional[float] = None,
         fee_rate: Optional[float] = None,
         storage_path: Optional[Path] = None,
         max_margin_per_position: Optional[float] = None,
     ):
+        if initial_balance is None:
+            initial_balance = configured_balance()
         storage = (
             PaperTradeStorage(storage_path)
             if storage_path is not None
