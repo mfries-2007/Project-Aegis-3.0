@@ -28,6 +28,11 @@ WHAT IT STILL DOES NOT MODEL
 - Book signals are generated independently of the shared equity, so a trade
   that the account could not afford is skipped at sizing time rather than
   never having been signalled (the probe has the same seam).
+- Cash settles at the EXIT, in event order (fixed 2026-11-12; the earlier pass
+  settled in entry order and sized 31% of entries from profits not yet banked).
+  Margin is NOT modelled: at 100x the required margin is ~1% of notional, and
+  peak open notional measured 25x equity across three positions, so it never
+  binds -- but a lower leverage setting would need a real free-cash check.
 - Fees are linear; no slippage beyond the fee, no partial fills, no funding.
 - One position per symbol (the app's rule), but different symbols may hold
   positions simultaneously -- that is the app's behaviour too.
@@ -143,21 +148,45 @@ def simulate(trades, *, balance, risk_pct, leverage, lot_of, leg_fee,
     unsized = 0
     missed = 0
 
-    for t in sorted(trades, key=lambda x: x["entry_time"]):
-        units = (equity * risk_pct) / t["risk_per_unit"]
-        units = min(units, (equity * leverage) / t["entry"])
-        lot = lot_of(t["symbol"])
-        units = (int(units / lot)) * lot
-        if units <= 0:
-            unsized += 1
+    # SETTLEMENT ORDER (2026-11-12). This used to iterate in ENTRY order and add
+    # each trade's net to equity immediately, so a trade opened at 09:00 and
+    # closed at 17:00 was banked before a trade that opened at 10:00 was sized.
+    # Measured on the three live books: 202 of 655 entries (31%) were sized from
+    # equity that contained a trade which had not closed yet -- a lookahead the
+    # account cannot have. Entries and exits are now merged in TIME order, so
+    # cash only moves when a position really closes.
+    events = []
+    for index, t in enumerate(trades):
+        events.append((t["entry_time"], 0, index, True))
+        events.append((t["exit_time"], 1, index, False))
+    events.sort(key=lambda e: (e[0], e[1]))
+
+    open_units = {}
+    for when, kind, index, is_entry in events:
+        t = trades[index]
+        if is_entry:
+            units = (equity * risk_pct) / t["risk_per_unit"]
+            units = min(units, (equity * leverage) / t["entry"])
+            lot = lot_of(t["symbol"])
+            units = (int(units / lot)) * lot
+            if units <= 0:
+                unsized += 1
+                continue
+
+            entry_fee_rate = leg_fee(t["symbol"])
+            if fill_prob < 1.0 and rng.random() > fill_prob:
+                if miss_mode == "skip":
+                    missed += 1
+                    continue
+                entry_fee_rate = leg_fee(t["symbol"], "taker")
+
+            open_units[index] = (units, entry_fee_rate)
             continue
 
-        entry_fee_rate = leg_fee(t["symbol"])
-        if fill_prob < 1.0 and rng.random() > fill_prob:
-            if miss_mode == "skip":
-                missed += 1
-                continue
-            entry_fee_rate = leg_fee(t["symbol"], "taker")
+        sized = open_units.pop(index, None)
+        if sized is None:
+            continue
+        units, entry_fee_rate = sized
 
         sign = 1.0 if t["side"] == "BUY" else -1.0
         gross = units * (t["exit"] - t["entry"]) * sign
@@ -169,6 +198,7 @@ def simulate(trades, *, balance, risk_pct, leverage, lot_of, leg_fee,
         closed.append({**t, "units": units, "gross": gross, "fees": fees, "net": net,
                        "equity": equity})
 
+    closed.sort(key=lambda r: r["exit_time"])
     return closed, equity, max_dd, unsized, missed
 
 

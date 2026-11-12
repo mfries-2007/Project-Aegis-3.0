@@ -11,11 +11,12 @@ Geometry: anchored (`strategy.geometry`) — target = fee wall, stop = target / 
 > must never be added together. Specifically:
 >
 > - **They ignore the drawdown.** Run on one shared equity curve, the same three books hit a
->   **65.5% maximum drawdown** and return **+330.11 on $30 (PF 1.11)** — see **17.1**.
+>   **63.5% maximum drawdown** and return **+337.77 on $30 (PF 1.10)** — see **17** and the
+>   per-book decomposition in **17.0**.
 > - **They assume every resting order fills.** At a 0.6 maker fill rate the book is worth
->   **+148.55 mean** (p10 **+34.83**) — fee and fill sensitivity is **17.1**.
+>   **+85.72 mean** (p10 **+28.33**) — fee and fill sensitivity is **17.1**.
 > - **They do not survive taker fees.** With both legs crossed, the same portfolio is
->   **−26.02, equity $3.98, PF 0.89, 88.4% drawdown** — the entire result is a maker-fee
+>   **−25.16, equity $4.84, PF 0.91, 84.8% drawdown** — the entire result is a maker-fee
 >   bet, see **17.1**.
 > - **+65.410 was measured with `regime="RANGING"` stamped on every bar**, a market state
 >   the live engine rarely produces. Its honest live-gated trade rate is in **17.4**.
@@ -663,21 +664,65 @@ single equity curve instead -- entries merged in time order, each sized from
 the SHARED equity at open (5% risk, 100x cap, whole lots), one position per
 symbol, cash moving only on close.
 
-Window 88.5 days, $30 start, maker legs, fill probability 1.0:
+Window 88.6 days, $30 start, maker legs, fill probability 1.0, cash settling at
+each EXIT (see 17.0):
 
 | | Value |
 |---|---|
-| trades | 653 (7.38/day) |
-| win rate | 43.6% |
-| **net** | **+330.11** (final equity $360.11) |
-| profit factor | **1.11** |
-| fees | 55.8% of gross |
-| **max drawdown** | **65.5%** (closed equity) |
+| trades | 655 (7.40/day) |
+| win rate | 43.5% |
+| **net** | **+337.769** (final equity $367.77) |
+| profit factor | **1.10** |
+| fees | 58.9% of gross |
+| **max drawdown** | **63.5%** (closed equity) |
 
-The net is far larger than the +119.275 sum and the quality is far worse: at
-5% risk per trade on compounding equity the account rides a 65.5% drawdown to
-get there, and PF falls from 1.15-1.47 per book to 1.11 combined. The headline
-should be read as "compounding at 5% risk on a thin edge", not as a 12x.
+The net is far larger than the +107.831 sum of the three books measured alone
+(17.0), and the quality is far worse: at 5% risk per trade on compounding equity
+the account rides a 63.5% drawdown to get there, and PF falls from 1.05-1.30 per
+book to 1.10 combined. The headline should be read as "compounding at 5% risk on
+a thin edge", not as an 11x.
+
+### 17.0 Per-book decomposition, and why the parts do not add up
+
+| Book, alone (own curve) | Trades | WR | Net | PF | Fees/gross | Max DD | Final |
+|---|---|---|---|---|---|---|---|
+| DOGE RSI 5m | 458 | 39.7% | +41.258 | 1.05 | 73.6% | 60.8% | $71.26 |
+| DOGE squeeze 15m | 64 | 54.7% | +15.914 | 1.25 | 33.3% | 23.4% | $45.91 |
+| ETH squeeze 15m | 133 | 51.1% | +50.659 | 1.30 | 31.6% | 37.9% | $80.66 |
+| **sum of parts (additive)** | 655 | -- | **+107.831** | -- | -- | -- | -- |
+| **all three on one balance** | 655 | 43.5% | **+337.769** | 1.10 | 58.9% | 63.5% | $367.77 |
+
+**The 3.1x gap is compounding, not hidden edge.** Both rows contain the same 655
+trades. Alone, each book compounds to its own growth factor (2.38x, 1.53x,
+2.69x); multiplying those gives 9.77x = +263.19 on $30, and the combined curve
+lands at +337.77. The additive sum is the wrong arithmetic for one account: it
+treats a 2.4x and a 2.7x as if they were +$41 and +$51 stacked, when in a single
+account the second multiplies the first. (The combined result also lands ABOVE
+the product of parts -- the books' drawdowns arrive at different times, so the
+shared equity path is smoother than any one of them alone.)
+
+**Is the simulation over-holding concurrent positions? No, measured:**
+
+| Check | Measured |
+|---|---|
+| max SIMULTANEOUS positions at any entry | **3** (one per symbol -- the app's rule) |
+| peak open notional / equity | **25.1x** against a 100x-per-trade cap (300x available) |
+| entries taken with more than one position open | 31.8% |
+
+Margin never binds at 100x, so "over-holding" would have to show up as notional;
+it does not. What the shared pass DID have was a **lookahead**: it iterated in
+ENTRY order and banked each trade's net immediately, so a trade opened at 09:00
+and closed at 17:00 was counted before a trade opened at 10:00 was sized.
+Measured: **202 of 655 entries (31%) were sized from equity containing a trade
+that had not closed yet.** `simulate()` now merges entries and exits in time
+order and settles only on the exit; on the same trades the headline moves from
+**+270.219** (entry-order) to **+337.769** (exit-order). Here the lookahead was
+costing money rather than manufacturing it, but it was still not a real account.
+
+**Path sensitivity, stated plainly:** the identical replay measured +330.11 on
+the 11-11 archive and +337.77 today, and each book alone moved by up to $6 when
+two extra trades appeared in the window. These are one-path numbers on a thin
+edge, not an expectation.
 
 ### 17.1 Maker fill probability and taker fees (the assumption behind all of it)
 
@@ -686,17 +731,17 @@ not. Four scenarios, same window and books:
 
 | Scenario | Trades | /day | Net | PF | Max DD |
 |---|---|---|---|---|---|
-| maker, fill 1.0 (the claim) | 653 | 7.38 | **+330.11** | 1.11 | 65.5% |
-| maker, fill 0.6, missed entries dropped (25 draws) | ~394 | 4.45 | **+148.55** mean (p10 +34.83 / p90 +254.91) | 1.14 | 56.6% median / 74.4% worst |
-| maker, fill 0.6, missed entries CROSSED at taker (25 draws) | 653 | 7.38 | **+122.08** mean (p10 +112.59 / p90 +130.76) | 1.08 | 67.3% median |
-| **taker both legs, fill 1.0** | 653 | 7.38 | **-26.02** (final equity $3.98) | **0.89** | **88.4%** |
+| maker, fill 1.0 (the claim) | 655 | 7.40 | **+337.77** | 1.10 | 63.5% |
+| maker, fill 0.6, missed entries dropped (5 draws) | ~390 | 4.40 | **+85.72** mean (p10 +28.33 / p90 +212.43) | 1.08 | 69.7% median |
+| maker, fill 0.6, missed entries CROSSED at taker (5 draws) | 655 | 7.40 | **+122.16** mean (p10 +110.23 / p90 +124.22) | 1.07 | 65.0% |
+| **taker both legs, fill 1.0** | 655 | 7.40 | **-25.16** (final equity $4.84) | **0.91** | **84.8%** |
 
 Read that last row carefully: **the desk does not survive taker fees.** Fees
-reach 151% of gross and the account is worth $3.98 of its $30. Even at a
-realistic 0.6 maker fill rate the profit holds -- +148.55 with a +34.83 tenth
-percentile, still 5x the balance -- but it is 45% of the claimed figure, and
-the median drawdown stays above 55% in every scenario. The 3.9x-to-12x framing
-of the earlier sections does not survive contact with costs and fills.
+reach 136.9% of gross and the account is worth $4.84 of its $30. Even at a
+realistic 0.6 maker fill rate the profit holds -- +85.72 with a +28.33 tenth
+percentile, still ~3x the balance -- but it is a quarter of the claimed figure,
+and the median drawdown is 69.7% in that scenario. The 3.9x-to-12x framing of the
+earlier sections does not survive contact with costs and fills.
 
 ### 17.2 The 65% win-rate hunt at smaller fee-wall targets
 
@@ -760,10 +805,18 @@ stamp, "live" for the engine label), `tools/tune_entries.py --live-regime` and
 `tools/portfolio_replay.py --live-regime`. Same book, same 90-day window, same
 maker fees, $30, 5% risk, 100x -- only the regime label changes:
 
-| DOGE RSI, 5m native bars, 89.5d | Trades | /day | WR | Net | PF | Halves |
+| DOGE RSI, 5m native bars, 89.3d | Trades | /day | WR | Net | PF | Halves |
 |---|---|---|---|---|---|---|
-| stamped RANGING (the published cell) | 458 | 5.13 | 40.2% | +67.975 | 1.15 | +35.479 / +32.496 |
-| **LIVE regime gate** | **121** | **1.35** | 42.1% | **+27.529** | **1.24** | +13.328 / +14.201 |
+| $30 RE-RUN, stamped RANGING (not the published cell -- see below) | 458 | 5.13 | 39.7% | **+60.940** | 1.14 | +35.435 / +25.504 |
+| **LIVE regime gate** | **121** | **1.35** | 41.3% | **+24.963** | **1.22** | +13.328 / +11.635 |
+
+The first row is a re-run, not the published figure. Section 16 published
+**457 trades / +65.410** for this cell at $30; today's archive cannot reproduce it
+to the digit because (a) the 90-day window has moved on since 11-11 and two extra
+trades now sit in it, and (b) the probe's warmup shifts where the walk starts --
+at $5 the same cell measures 458 trades at warmup 400 and 447 at warmup 1500.
+Both rows above come from ONE script and ONE window, so the comparison between
+them is like-for-like; the absolute levels are ~10% below the 11-11 archive.
 
 **The rate collapses by 74%, and that is the honest number.** 5.12/day is
 retired; the live-gated book is a ~1.35/day book. Two things survive: the book
@@ -800,28 +853,58 @@ Note what this does NOT fix: the book still cannot trade at all while the tape i
 trending (it was TRENDING_BULL at the start of this session and TRENDING_BEAR by
 the end), because that is the gate doing its job, not a bug.
 
-**Should the gate be widened? Measured, and the answer is no.** Same 89.3 days,
-same maker fees, $30, engine labels throughout -- the only change is which labels
-the book may act on:
+**Should the gate be widened? Measured tape by tape, and the answer is no.**
+Same 89.3 days, same $30, engine labels throughout; the only change is which
+labels the book may act on. A cell that "allows" a trending label shows it to the
+base class as RANGING (the base refuses trending outright); a cell that does not
+allow it passes the label through so the refusal fires.
 
-| DOGE RSI 5m, 89.3d | Trades | /day | WR | Net (maker) | PF | Net (taker) | Net/trade (maker) |
-|---|---|---|---|---|---|---|---|
-| A. live gate (RANGING/RANGE/VOLATILE) | 121 | 1.35 | 41.3% | **+24.963** | **1.22** | -1.896 | **+0.206** |
-| C. live + TRENDING_BEAR | 280 | 3.14 | 40.0% | +38.615 | 1.14 | -23.525 | +0.138 |
-| B. gate removed (all labels) | 458 | 5.13 | 39.7% | +60.940 | 1.14 | -40.701 | +0.133 |
+| DOGE RSI 5m, 89.3d | Trades | /day | WR | Net (maker) | PF | Net (taker) | Net/trade | Halves (maker) |
+|---|---|---|---|---|---|---|---|---|
+| **live gate** (RANGING/RANGE/VOLATILE) | 121 | 1.35 | 41.3% | **+24.963** | **1.22** | -1.896 | **+0.206** | +13.328 / +11.635 |
+| live + TRENDING_BULL | 280 | 3.14 | 40.0% | +38.615 | 1.14 | -23.525 | +0.138 | +6.040 / +32.575 |
+| live + TRENDING_BEAR | 299 | 3.35 | 39.8% | +41.719 | 1.14 | -24.638 | +0.140 | +37.222 / +4.498 |
+| gate removed (all labels) | 458 | 5.13 | 39.7% | +60.940 | 1.14 | -40.701 | +0.133 | +35.435 / +25.504 |
 
-Widening the gate does add net (+13.652 from A to C, +36.0 to B) but every added
-trade is worth LESS than the trades the gate already admits (0.206 -> 0.138 ->
-0.133 per trade), PF falls 1.22 -> 1.14, and the whole thing flips sign at taker
-fees (-23.525 / -40.701) because taker fees reach 129-132% of gross. Per entry
-regime, gate-off: TRENDING_BEAR +33.081 over 187 trades, RANGING +20.440 over
-102, TRENDING_BULL +7.419 over 169 -- the bull trades pay +0.044 each, which is
-noise on a $30 book.
+The extra frequency does **not** pay for itself:
 
-Verdict: the reversion book stays a RANGING-tape book. Trending tapes want a
-trend mechanism, not a widened reversion gate, and the current live book is
-already only profitable while every fill is a maker fill. Nothing here is
-enabled.
+- **Each added trade is worth less than the ones already admitted**: +0.206 per
+  trade live, +0.140 with BEAR, +0.138 with BULL, +0.133 with everything. Adding
+  bull tapes raises net (+13.652) by adding 159 trades at half the per-trade
+  edge; adding bear tapes raises it (+16.756) the same way. You are buying
+  volume with quality, on a book whose problem is not volume.
+- **PF falls 1.22 -> 1.14** in both widening directions, and the whole thing
+  flips sign at taker fees (-23.5 / -24.6, fees 129% of gross). Widening
+  multiplies exposure to the maker-fill assumption the live book already depends
+  on.
+- **Neither trending half is stable.** +BULL earns almost all of its net in the
+  second half (+6.0 then +32.6) and +BEAR the mirror image (+37.2 then +4.5).
+  The live gate is the only configuration whose two halves are balanced
+  (+13.3 / +11.6), which is the signature of an edge rather than a lucky period.
+- A previous version of this table labelled the BULL cell "TRENDING_BEAR": the
+  wrapper admitted a refused label instead of showing it, so both cells were
+  measured but mislabelled. The numbers above are the corrected, separated run.
+
+Verdict: the gate is right to block. A trending tape wants a trend mechanism (the
+squeeze books are that mechanism), not a widened reversion gate. Nothing is
+enabled, and no strategy constant was changed.
+
+**Which rate does the live scanner actually produce? ~1.0-1.1/day, not 1.35.**
+The app labels regime from the 1m analysis before the book resamples to 5m, so
+the 5m-label cell above is not literally the live path. Re-measured with the
+label taken from the 1m bar (13 days, the most the harness finished):
+
+| DOGE RSI, 1m labels, 5m resample | Trades | /day | WR | Net | PF | Halves |
+|---|---|---|---|---|---|---|
+| live gate | 14 | **1.08** | 64.3% | +9.155 | 2.12 | +2.406 / +6.748 |
+
+Fourteen trades is a sample, not an estimate -- the WR and PF there are noise --
+but the RATE agrees with the 5m-label cell (1.35/day) and with the stamped-vs-live
+ratio. The reason the two label sources agree is measurable: the engine's label
+mix is almost identical on the two bar sizes (DOGE, same window: 1m 40.6%
+RANGING / 31.6% BEAR / 27.8% BULL; 5m 42.5% / 29.5% / 27.9%). So on this symbol
+"which timeframe labels the regime" is not what decides whether DOGE trades --
+the tape is trending ~59% of the time on either one.
 
 ### 17.5 ETH squeeze alone: does it clear its own fee bill? (2026-11-12)
 
@@ -831,22 +914,25 @@ days, $30, 5% risk, one position at a time. The question was whether section 17'
 
 | ETH squeeze 15m alone | Trades | WR | Net | PF | Fees / gross | Max DD |
 |---|---|---|---|---|---|---|
-| maker, every rest fills (the published claim) | 132 | 50.8% | **+48.530** | 1.29 | 32% | 37.9% |
-| maker, 0.6 fill, missed entry = no trade | 73 | 50.7% | **+21.081** | 1.26 | 34% | 24.1% |
-| maker, 0.6 fill, missed entry CROSSED at taker | 132 | 50.8% | **+40.279** | 1.25 | 42% | 40.7% |
-| **taker both legs, every entry fills** | 132 | 50.8% | **+8.418** | **1.07** | **82%** | **51.0%** |
+| maker, every rest fills | 133 | 51.1% | **+50.659** | 1.30 | 31.6% | 37.9% |
+| maker, 0.6 fill, missed entry = no trade | 74 | 51.4% | **+22.500** (p10 +5.60) | 1.28 | 33.4% | 24.1% |
+| maker, 0.6 fill, missed entry CROSSED at taker | 133 | 51.1% | **+42.196** | 1.26 | 40.5% | 39.6% |
+| **taker both legs, every entry fills** | 133 | 51.1% | **+9.267** | **1.07** | **80.7%** | **51.0%** |
+
+(Same book, exit-time settlement -- see 17.0. The earlier 132-trade / +48.530 row
+was measured before the settlement fix and on the 11-11 archive.)
 
 Answers:
 
 - **It clears its fee bill, but barely.** At taker fees on both legs it is still
-  positive (+8.418, PF 1.07) -- the only book in the roster that survives that
-  test -- but fees eat 82% of gross and the drawdown is 51%. On a $30 account
+  positive (+9.267, PF 1.07) -- the only book in the roster that survives that
+  test -- but fees eat 80.7% of gross and the drawdown is 51%. On a $30 account
   that is a grind, not an edge worth 5% risk per trade.
-- **The result does not depend on DOGE.** ETH alone compounds +48.530 and its
+- **The result does not depend on DOGE.** ETH alone compounds +50.659 and its
   first/second half split (+9.253 / +27.597 at fixed $5 sizing) is positive on
   both sides. Removing DOGE does not turn it negative; it lowers the total.
 - **Maker fill probability is the whole story.** At 0.6 fills the book keeps
-  +21.081 (43% of the claim) and the answer to "does it still pay" is yes, at
+  +22.500 (44% of the claim) and the answer to "does it still pay" is yes, at
   roughly one fifth of the risk-adjusted return the headline implies. (The
   all-taker rows at fill 1.0 and fill 0.6 are identical on purpose: a missed
   maker entry pays taker, which an all-taker book was paying already.)
