@@ -255,10 +255,12 @@ def _run_nightly_pass(today):
     import subprocess
     import sys
 
+    global _MAINTENANCE_PROCESS
+
     env = dict(os.environ)
     env["AEGIS_MAINTENANCE_MARKER"] = today
     try:
-        subprocess.Popen(
+        _MAINTENANCE_PROCESS = subprocess.Popen(
             [sys.executable, "-m", "app.services.nightly_learning"],
             cwd=str(Path(__file__).resolve().parents[2]),
             env=env,
@@ -270,6 +272,9 @@ def _run_nightly_pass(today):
         print("[MAINTENANCE]", error)
         return None
     return {"ok": True, "delegated": "subprocess"}
+
+
+_MAINTENANCE_PROCESS = None
 
 
 def maybe_daily_maintenance():
@@ -298,6 +303,14 @@ def maybe_daily_maintenance():
                 return None  # already ran today
         except OSError:
             pass
+        # IN FLIGHT GUARD (2026-11-13). The marker is only written after the
+        # pass finishes, and this runs from a 30 s timer -- measured on the
+        # real trigger: the child took ~60 s, so the next tick spawned a
+        # SECOND full pass (4 rows in the process list, two chains running at
+        # once). The Popen handle is the only state that says "a pass is
+        # still running" from the parent side.
+        if _MAINTENANCE_PROCESS is not None and _MAINTENANCE_PROCESS.poll() is None:
+            return None
         threading.Thread(
             target=_run_nightly_pass,
             args=(today,),
