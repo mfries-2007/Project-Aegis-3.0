@@ -1708,7 +1708,17 @@ class DecisionEngine:
                 _bal = float(account_balance)
             except (TypeError, ValueError):
                 _bal = 0.0
-            if _bal > 0 and _bal < 10:
+            # Threshold is configurable (2026-11-13): the 5% tier was
+            # hard-wired below $10, so a $30 paper balance could never reach
+            # the 5% the operator asked for -- it sat on the 2% normal tier.
+            # Default stays 10, so nothing changes unless a launch sets it.
+            try:
+                _small_below = float(
+                    os.environ.get("AEGIS_SMALL_ACCOUNT_RISK_BELOW", "10")
+                )
+            except (TypeError, ValueError):
+                _small_below = 10.0
+            if _bal > 0 and _bal < _small_below:
                 small_account_risk = True
         if small_account_risk:
             # Small account: risk scales up so positions are tradeable.

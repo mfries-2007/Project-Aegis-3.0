@@ -106,7 +106,9 @@ if (-not $fresh) {
         $env:AEGIS_ROTATION_MODE                = 'SWING'
         # ETH D15 frozen (docs/ETH_SWING_PROCEDURE_2026_10_22.md)
         $env:AEGIS_SESSION_ALLOWLIST_ETHUSD     = 'LONDON,LONDON_NEWYORK,ASIA'
-        $env:AEGIS_MAX_RISK_PER_TRADE_ETHUSD    = '0.004'
+        $env:AEGIS_MAX_RISK_PER_TRADE_ETHUSD    = '0.05'
+        # 2026-11-13: $30 must reach the 5% tier (was hard-wired below $10).
+        $env:AEGIS_SMALL_ACCOUNT_RISK_BELOW     = '35'
         # DOGE D8 frozen (docs/DOGE_SWING_PROCEDURE_2026_10_24.md):
         # conf 85, all five sessions (= no gate), cap 0 (= legacy)
         $env:AEGIS_MIN_ENTRY_CONFIDENCE_DOGEUSD = '85'

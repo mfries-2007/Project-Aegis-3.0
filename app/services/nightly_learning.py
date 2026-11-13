@@ -11,6 +11,7 @@ is the only approach that works identically in dev and in the build.
 """
 
 import json
+import os
 import sys
 from datetime import datetime, timezone
 
@@ -413,4 +414,16 @@ def _append_log(result, log_path):
 if __name__ == "__main__":
     summary = run_nightly_learning()
     print(json.dumps(summary, indent=2, sort_keys=True))
+    # Launched by app/services/autostart_service.py as a subprocess, so the
+    # trading loop keeps its GIL; the completion marker is written here, after
+    # the pass succeeds, exactly as the in-process thread used to do it.
+    marker = os.environ.get("AEGIS_MAINTENANCE_MARKER")
+    if marker and summary.get("ok"):
+        try:
+            from app.services.autostart_service import MAINTENANCE_STATE
+
+            MAINTENANCE_STATE.parent.mkdir(parents=True, exist_ok=True)
+            MAINTENANCE_STATE.write_text(marker, encoding="utf-8")
+        except Exception as error:  # noqa: BLE001 - the pass itself succeeded
+            print("[MAINTENANCE] marker write failed:", error)
     sys.exit(0 if summary["ok"] else 1)

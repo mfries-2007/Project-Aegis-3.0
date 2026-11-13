@@ -236,6 +236,9 @@ class PaperAutomation:
         # second listener, a partial exit followed by the final close).
         self._counted_closes = set()
         self.last_action = None
+        # Set when sizing refuses for a reason worth logging verbatim
+        # (a sub-lot risk size), so the skip message carries the numbers.
+        self._size_refusal = None
         self._day_counts = {}
         # (symbol, level) -> monotonic deadline after a timeout; one
         # rest-timeout bar-window (12 ticks) before the same level may
@@ -393,7 +396,7 @@ class PaperAutomation:
 
         quantity = self.quantity_for_decision(decision, symbol)
         if quantity <= 0:
-            self.last_action = (
+            self.last_action = getattr(self, "_size_refusal", None) or (
                 "skipped: below one tradable lot (lot minimum or "
                 "margin limit at current balance/leverage)"
             )
@@ -455,6 +458,7 @@ class PaperAutomation:
             size = float(size)
         except (TypeError, ValueError):
             size = None
+        self._size_refusal = None
         if size is None:
             lots = self.minimum_lots
         elif size >= 1.0:
@@ -463,7 +467,23 @@ class PaperAutomation:
         else:
             # A fractional position_size is a base-currency quantity;
             # convert it through the symbol's contract size.
-            lots = lots_for_quantity(symbol, size) or self.minimum_lots
+            lots = lots_for_quantity(symbol, size)
+            if lots <= 0:
+                # MINIMUM-LOT FLOOR (2026-11-13). This used to read
+                # `lots_for_quantity(...) or self.minimum_lots`, which turned
+                # any sub-lot risk size into one full lot. Measured on the
+                # 2026-11-12 ETH ADX Pullback trade: the 0.4% registered cap
+                # on a $30 balance sizes 0.0048 ETH -- 0.48 of one lot -- and
+                # the floor opened 0.01 ETH, 2.1x the cap it was supposed to
+                # respect. A size the account cannot fund honestly is a
+                # refusal, not a rounding problem.
+                one_lot = lot_size(symbol) or 0.0
+                self._size_refusal = (
+                    f"refused: risk size {float(size):.6g} {symbol} is below "
+                    f"one lot ({one_lot:g} {symbol}); no position opened"
+                )
+                self.last_action = self._size_refusal
+                return 0.0
         if lots < self.minimum_lots:
             lots = self.minimum_lots
 

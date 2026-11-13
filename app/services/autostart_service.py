@@ -28,6 +28,7 @@ is consumed on read.
 import json
 import os
 import threading
+from pathlib import Path
 from datetime import datetime, timezone
 
 from app.services.execution_safety_service import execution_safety_service
@@ -235,17 +236,40 @@ def check_stop_now(window):
 
 
 def _run_nightly_pass(today):
-    """Do the actual nightly-learning work. Runs off the GUI thread."""
-    try:
-        from app.services.nightly_learning import run_nightly_learning
+    """Run the nightly-learning chain in a SEPARATE PROCESS.
 
-        summary = run_nightly_learning()
-        MAINTENANCE_STATE.parent.mkdir(parents=True, exist_ok=True)
-        MAINTENANCE_STATE.write_text(today, encoding="utf-8")
-        return summary
+    It ran as a daemon thread until 2026-11-13, and the measured cost was a
+    12.5-minute freeze of the trading loop: the heartbeat sat at 07:12:51 and
+    the decision stream stopped at 07:12:31 until the watchdog relaunched the
+    app at 07:25:12. The chain is CPU-bound pandas/sklearn, and a thread shares
+    the app's interpreter -- the GIL is only handed over between bytecode
+    switches, so the tick loop (also Python) ran only in the gaps while joblib
+    helpers competed inside the same process.
+
+    A subprocess has its own interpreter: the trading loop keeps its GIL and
+    the OS scheduler shares the cores, so a five-minute training pass costs
+    some throughput, not the heartbeat. The child writes the completion marker
+    after a successful pass, so a crashed pass is retried tomorrow instead of
+    being silently marked done.
+    """
+    import subprocess
+    import sys
+
+    env = dict(os.environ)
+    env["AEGIS_MAINTENANCE_MARKER"] = today
+    try:
+        subprocess.Popen(
+            [sys.executable, "-m", "app.services.nightly_learning"],
+            cwd=str(Path(__file__).resolve().parents[2]),
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
     except Exception as error:  # noqa: BLE001 - never break the tick
         print("[MAINTENANCE]", error)
         return None
+    return {"ok": True, "delegated": "subprocess"}
 
 
 def maybe_daily_maintenance():

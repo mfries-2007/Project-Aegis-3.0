@@ -157,9 +157,14 @@ class TradeDatabase:
 
     @property
     def writer(self):
-        if self._writer is None:
-            self._writer = writer_for(self.DB_PATH)
-        return self._writer
+        # getattr, not `self._writer`: subclasses in the tests build their own
+        # connection without calling __init__, and the lazy writer used to
+        # raise AttributeError on them (6 multislot tests, found 2026-11-13).
+        current = getattr(self, "_writer", None)
+        if current is None:
+            current = writer_for(self.DB_PATH)
+            self._writer = current
+        return current
 
     def save(
         self,
