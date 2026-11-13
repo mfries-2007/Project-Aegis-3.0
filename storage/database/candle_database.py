@@ -147,13 +147,27 @@ class CandleDatabase:
             # Background collection: enqueue and return. The writer drains in
             # order, so the archive is at most a queue behind, and nothing on a
             # latency path waits for a 999-row batch or a checkpoint.
-            self._writer.submit_async(job)
+            try:
+                span = (int(candles[0]["time"]), int(candles[-1]["time"]))
+            except (KeyError, TypeError, ValueError):
+                span = None
+            self._writer.submit_async(job, key=(symbol, resolution), span=span)
             return len(candles)
 
         return self._writer.submit(
             job,
             timeout=self.WRITE_TIMEOUT if timeout is None else timeout,
         )
+
+    _RESOLUTION_SECONDS = {
+        "1m": 60, "3m": 180, "5m": 300, "15m": 900, "30m": 1800,
+        "1h": 3600, "2h": 7200, "4h": 14400, "6h": 21600, "12h": 43200,
+        "1d": 86400, "1w": 604800,
+    }
+
+    @classmethod
+    def _resolution_seconds(cls, resolution):
+        return cls._RESOLUTION_SECONDS.get(str(resolution).lower(), 60)
 
     def _save_many_locked(
         self,
@@ -175,6 +189,29 @@ class CandleDatabase:
 
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """
+
+        # WRITE AMPLIFICATION (measured 2026-11-13): the collector hands the
+        # writer its whole 999-bar window every few seconds, and the writer
+        # rewrote every row of it. With 18 series that is ~18k row writes per
+        # cycle, which out-ran a 4.6 jobs/s writer: depth reached 242 and the
+        # archive fell 5-14 minutes behind. Only rows at or after the stored
+        # edge can be new; three bars of overlap keep late corrections and
+        # gaps self-healing without rewriting history.
+        keep_from = None
+        try:
+            row = connection.execute(
+                "SELECT MAX(time) FROM candles WHERE symbol = ? AND resolution = ?",
+                (symbol, resolution),
+            ).fetchone()
+            if row and row[0] is not None:
+                keep_from = int(row[0]) - 3 * self._resolution_seconds(resolution)
+        except Exception:
+            keep_from = None
+
+        if keep_from is not None:
+            candles = [c for c in candles if int(c["time"]) >= keep_from]
+            if not candles:
+                return 0
 
         rows = [
             (

@@ -261,6 +261,18 @@ def run():
         not guaranteed to fire when the application quits, and this is the
         path the STOP_NOW poller uses.
         """
+        # QUEUED WRITES (2026-11-13). Candle persists are fire-and-forget, so
+        # whatever is still in the writer queue at this point is dropped when
+        # the process dies -- silently, with no error anywhere. Drain first,
+        # then stop the threads that produce more work.
+        try:
+            from storage.database.writer_queue import drain_writers
+
+            if not drain_writers(15.0):
+                print("[SHUTDOWN] writer queue did not drain in 15s")
+        except Exception as error:  # noqa: BLE001 - shutdown must not raise
+            print("[SHUTDOWN] writer drain failed:", error)
+
         try:
             _scanner_timer.stop()
             _scanner_worker.stop()
@@ -285,6 +297,15 @@ def run():
             run_nightly_learning()
         except Exception as error:  # noqa: BLE001 - app exit must not raise
             print("[SHUTDOWN] nightly learning failed:", error)
+
+        # The learning chain writes trades and evidence too; drain again so the
+        # last of it lands before the interpreter goes away.
+        try:
+            from storage.database.writer_queue import shutdown_writers
+
+            shutdown_writers(15.0)
+        except Exception as error:  # noqa: BLE001 - app exit must not raise
+            print("[SHUTDOWN] writer shutdown failed:", error)
 
     app.aboutToQuit.connect(_shutdown)
 
