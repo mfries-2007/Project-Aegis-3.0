@@ -421,6 +421,28 @@ def _market_context_kwargs(analysis, candles, price):
         return {}
 
 
+def risk_percent_for(balance, risk_level):
+    """Per-trade risk fraction for a balance and risk grade.
+
+    Extracted 2026-11-13 so the paper-sizing probe can exercise the SAME tier
+    the tick uses instead of re-implementing it: a $30 balance sits in the
+    small-account band (AEGIS_SMALL_ACCOUNT_RISK_BELOW, default $10) and takes
+    5% at LOW risk, which is what puts ETH on 5 lots instead of 2.
+    """
+    risk_level = str(risk_level or "").upper()
+    try:
+        _bal = float(balance)
+    except (TypeError, ValueError):
+        _bal = 0.0
+    try:
+        _small_below = float(os.environ.get("AEGIS_SMALL_ACCOUNT_RISK_BELOW", "10"))
+    except (TypeError, ValueError):
+        _small_below = 10.0
+    if _bal > 0 and _bal < _small_below:
+        return {"LOW": 0.05, "MEDIUM": 0.07, "HIGH": 0.10}.get(risk_level, 0.10)
+    return {"LOW": 0.02, "MEDIUM": 0.015, "HIGH": 0.01}.get(risk_level, 0.01)
+
+
 class DecisionEngine:
 
     def __init__(self):
@@ -1702,44 +1724,7 @@ class DecisionEngine:
         # risk per trade is the zone where small accounts can actually move.
         # Higher risk on small accounts is intentional: with $1 you cannot
         # wait for perfect setups, you have to take what the market gives.
-        small_account_risk = False
-        if account_balance is not None:
-            try:
-                _bal = float(account_balance)
-            except (TypeError, ValueError):
-                _bal = 0.0
-            # Threshold is configurable (2026-11-13): the 5% tier was
-            # hard-wired below $10, so a $30 paper balance could never reach
-            # the 5% the operator asked for -- it sat on the 2% normal tier.
-            # Default stays 10, so nothing changes unless a launch sets it.
-            try:
-                _small_below = float(
-                    os.environ.get("AEGIS_SMALL_ACCOUNT_RISK_BELOW", "10")
-                )
-            except (TypeError, ValueError):
-                _small_below = 10.0
-            if _bal > 0 and _bal < _small_below:
-                small_account_risk = True
-        if small_account_risk:
-            # Small account: risk scales up so positions are tradeable.
-            # 5% for LOW, 7% for MEDIUM, 10% for HIGH at sub-$10 balances.
-            risk_percent = {
-                "LOW": 0.05,
-                "MEDIUM": 0.07,
-                "HIGH": 0.10,
-            }.get(
-                risk_level,
-                0.10,
-            )
-        else:
-            risk_percent = {
-                "LOW": 0.02,
-                "MEDIUM": 0.015,
-                "HIGH": 0.01,
-            }.get(
-                risk_level,
-                0.01,
-            )
+        risk_percent = risk_percent_for(account_balance, risk_level)
 
         # Per-symbol exchange cap (config.instruments.max_leverage).
         # XRPUSD lists 100x; the old hardcoded 150x was not offered by

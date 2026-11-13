@@ -540,6 +540,14 @@ class PaperAutomation:
         self._day_counts[today] = self._day_counts.get(today, 0) + 1
         symbol = decision["symbol"]
         quantity = self.quantity_for_decision(decision, symbol)
+        if quantity <= 0:
+            # The refusal has to hold for every caller, not only the one that
+            # runs the entry gate: sizing said this account cannot fund the
+            # trade at the risk it asked for.
+            self.last_action = getattr(self, "_size_refusal", None) or (
+                f"refused: no executable quantity for {symbol}"
+            )
+            return None
         candidate = {
                 "execution_ready": True,
                 "symbol": symbol,
