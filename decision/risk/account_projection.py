@@ -344,7 +344,7 @@ class AccountProjection:
     # Empty Result
     # -------------------------------------------------
 
-    def _empty(self):
+    def _empty(self, reason="Required margin exceeds available margin"):
 
         return {
 
@@ -394,6 +394,6 @@ class AccountProjection:
 
             "risk_reward": 0,
 
-            "reason": None,
+            "reason": reason,
 
         }
