@@ -30,7 +30,7 @@ import ctypes
 import sys
 from pathlib import Path
 
-MUTEX_NAME = r"Local\\AegisAppMain"
+MUTEX_NAME = r"Local\AegisAppMain"
 ERROR_ALREADY_EXISTS = 183
 
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
