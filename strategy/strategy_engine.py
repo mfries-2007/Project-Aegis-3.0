@@ -38,7 +38,7 @@ def _regime_conflict_gate_open() -> bool:
     import os
 
     raw = os.environ.get("AEGIS_REGIME_CONFLICT_GATE", "").strip().lower()
-    return raw not in ("0", "false", "off", "open")
+    return raw in ("0", "false", "off", "open")
 
 
 def _trace_context(analysis):

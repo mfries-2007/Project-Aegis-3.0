@@ -164,6 +164,8 @@ class AccountProjection:
         required_leverage = (
             notional
             / balance
+            if balance > 0
+            else float("inf")
         )
 
         # -------------------------------------------------
@@ -273,13 +275,16 @@ class AccountProjection:
 
         valid = affordable
 
-        if required_leverage > maximum_leverage:
-
-            valid = False
-
         # -------------------------------------------------
         # Result
         # -------------------------------------------------
+
+        # -------------------------------------------------
+        # Reason
+        # -------------------------------------------------
+        reason = None
+        if not affordable:
+            reason = "Required margin exceeds available margin"
 
         return {
 
@@ -320,6 +325,8 @@ class AccountProjection:
             "affordable": affordable,
 
             "valid": valid,
+
+            "reason": reason,
 
             "potential_loss": potential_loss,
 
@@ -386,5 +393,7 @@ class AccountProjection:
             "profit_percent": 0,
 
             "risk_reward": 0,
+
+            "reason": None,
 
         }
